@@ -56,6 +56,24 @@ const EPREUVE_GARDES = "tests/unit/paquet-gardes-de-la-source.test.mjs";
 const EPREUVE_RUBY = "tests/unit/paquet-ruby-demande.test.mjs";
 const EPREUVE_CONTENU = "tests/unit/paquet-secrets-du-contenu.test.mjs";
 
+// Les gardes d'une application EXTÉRIEURE (#351, ADR 0055).
+const IDENTIFIANTS_CHIFFRES = "tools/paquet/identifiants-chiffres.mjs";
+const FINS_DE_LIGNE = "tools/paquet/fins-de-ligne.mjs";
+const SCHEMA = "tools/paquet/schema-de-l-application.mjs";
+const DOCKERFILE = "tools/build-reference-image/guest.Dockerfile";
+const SONDE = "src/vm/sonde-de-demarrage.mjs";
+const APPLICATION = "src/coquille/installation-interrompue.mjs";
+const DEPHASAGE = "src/coquille/dephasage.mjs";
+
+const EPREUVE_EXTERIEURE = "tests/unit/paquet-application-exterieure.test.mjs";
+const EPREUVE_SONDE = "tests/unit/vm-sonde-de-demarrage.test.mjs";
+const EPREUVE_SILENCE = "tests/unit/vm-sonde-silence.test.mjs";
+const SIGNE_DE_VIE = "src/vm/signe-de-vie.mjs";
+const EPREUVE_SIGNE_DE_VIE = "tests/unit/vm-signe-de-vie.test.mjs";
+const APPLICATION_DE_REFERENCE = "src/coquille/application-de-reference.mjs";
+const EPREUVE_EN_ECHEC = "tests/unit/coquille-application-en-echec.test.mjs";
+const EPREUVE_DEPHASAGE = "tests/unit/coquille-dephasage.test.mjs";
+
 /**
  * Les gardes de #236, et la façon exacte de les retirer.
  *
@@ -249,6 +267,222 @@ export const MUTATIONS = Object.freeze([
     avant: "    (entree) => entree?.fichier === fichier && entree?.cle === cle,\n",
     apres: "    (entree) => entree?.cle === cle,\n",
     epreuves: [EPREUVE_CONTENU],
+  },
+  // --- #351 : une application extérieure, non modifiée, se fabrique et démarre -----------------
+  {
+    nom: "un chiffré Rails AVEC sa clé n'est pas exclu : la paire reste refusée",
+    garde: "identifiantsChiffresSansCle — la présence de la clé",
+    fichier: IDENTIFIANTS_CHIFFRES,
+    avant: "    return cle !== null && !presents.has(cle);\n",
+    apres: "    return cle !== null;\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "un chiffré Rails sans sa clé n'entre pas dans le paquet",
+    garde: "examinerLaSource — le retrait des identifiants exclus",
+    fichier: FABRIQUE,
+    avant: "  const fichiers = retenus.filter((relatif) => !exclus.includes(relatif));\n",
+    apres: "  const fichiers = retenus;\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "un fichier binaire n'est jamais normalisé",
+    garde: "finsDeLigneNormalisees — le critère du texte",
+    fichier: FINS_DE_LIGNE,
+    avant:
+      "  if (!estDuTexte(octets) || !octets.includes(CRLF)) return { octets, normalise: false };\n",
+    apres: "  if (!octets.includes(CRLF)) return { octets, normalise: false };\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "un CR isolé n'est pas une fin de ligne",
+    garde: "finsDeLigneNormalisees — seul le CR suivi d'un LF est retiré",
+    fichier: FINS_DE_LIGNE,
+    avant: "    if (octets[rang] === CR && octets[rang + 1] === LF) continue;\n",
+    apres: "    if (octets[rang] === CR) continue;\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "un schema.rb à soulignés est lu en entier",
+    garde: "schemaLu — le retrait des soulignés",
+    fichier: SCHEMA,
+    avant: '  if (dump !== null) return dump[1].replaceAll("_", "");\n',
+    apres: "  if (dump !== null) return dump[1];\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "une application sans migration a le schéma 0",
+    garde: "schemaLu — le schéma d'une base sans migration",
+    fichier: SCHEMA,
+    avant: "  if (versions.length === 0) return SCHEMA_SANS_MIGRATION;\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "le verrou gagne la plateforme `ruby` avant `bundle install`",
+    garde: "guest.Dockerfile — `bundle lock --add-platform ruby`",
+    fichier: DOCKERFILE,
+    avant: "    BUNDLE_FROZEN=false linux32 bundle lock --add-platform ruby; \\\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "`storage/` du paquet est un lien vers le disque de données",
+    garde: "guest.Dockerfile — `ln -sfn var/storage storage` avant `db:migrate`",
+    fichier: DOCKERFILE,
+    avant: "    ln -sfn var/storage storage; \\\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "la durabilité SQLite est chargée dans tout processus Ruby du guest",
+    garde: "guest.Dockerfile — `RUBYOPT` dans `env.sh`",
+    fichier: DOCKERFILE,
+    avant: "      echo 'export RUBYOPT=-r/opt/vault/durabilite-rails.rb'; \\\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "toute réponse de Rails vaut « prêt », pas seulement un 200",
+    garde: "attendreQueRailsReponde — la réponse, quel que soit son statut",
+    fichier: SONDE,
+    avant:
+      "      return { durationMs: maintenant() - debut, sante: santeDe(reponse), statut: reponse.statut };\n",
+    apres:
+      "      if (reponse.statut === 200) {\n" +
+      "        return { durationMs: maintenant() - debut, sante: santeDe(reponse), statut: 200 };\n" +
+      "      }\n",
+    epreuves: [EPREUVE_SONDE],
+  },
+  {
+    nom: "une base neuve est préparée, graines comprises (`db:prepare`)",
+    garde: "guest.Dockerfile — `db:prepare` à la fabrication",
+    fichier: DOCKERFILE,
+    avant: "    linux32 ruby bin/rails db:prepare; \\\n",
+    apres: "    linux32 ruby bin/rails db:migrate; \\\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "les assets compilés en amd64 entrent dans le paquet",
+    garde: "guest.Dockerfile — `COPY --from=assets`",
+    fichier: DOCKERFILE,
+    avant: "COPY --from=assets /assets/public/assets public/assets\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "`assets:precompile` passe par `ruby`, sans compter sur le bit d'exécution",
+    garde: "guest.Dockerfile — `ruby bin/rails` à l'étage `assets`",
+    fichier: DOCKERFILE,
+    avant: "      SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \\\n",
+    apres: "      SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile; \\\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "les feuilles compilées sont listées par Propshaft (`app/assets/builds`)",
+    garde: "guest.Dockerfile — `COPY --from=assets` des builds",
+    fichier: DOCKERFILE,
+    avant: "COPY --from=assets /assets/app/assets/builds app/assets/builds\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
+    nom: "un FROM --platform reste jugé sur son image épinglée",
+    garde: "analyserDockerfile — les options de FROM sautées",
+    fichier: "tools/build-reference-image/pinning-contract.mjs",
+    avant:
+      "    const from = aplati.match(/^\\s*FROM\\s+(?:--\\S+\\s+)*(\\S+)(?:\\s+AS\\s+(\\S+))?/i);\n",
+    apres: "    const from = aplati.match(/^\\s*FROM\\s+(\\S+)(?:\\s+AS\\s+(\\S+))?/i);\n",
+    epreuves: ["tests/unit/build-pinning.test.mjs"],
+  },
+  {
+    nom: "un guest MUET échoue après la fenêtre de silence",
+    garde: "exigerUnSigneDeVie — la comparaison au silence permis",
+    fichier: SONDE,
+    avant: "  if (silence <= silenceMs) return;\n",
+    apres: "  return;\n",
+    epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "un guest muet qui CALCULE est vivant",
+    garde: "creerSuiviDActivite — le taux d'instructions au-dessus du seuil",
+    fichier: SIGNE_DE_VIE,
+    avant: "    return (executees * 1000) / duree >= SEUIL_D_ACTIVITE_PAR_SECONDE;\n",
+    apres: "    return false;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "un guest au REPOS n'est pas vivant",
+    garde: "creerSuiviDActivite — le seuil, et non toute instruction",
+    fichier: SIGNE_DE_VIE,
+    avant: "    return (executees * 1000) / duree >= SEUIL_D_ACTIVITE_PAR_SECONDE;\n",
+    apres: "    return executees > 0;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "le compteur 32 bits qui reboucle est lu par différence non signée",
+    garde: "creerSuiviDActivite — le modulo 2^32",
+    fichier: SIGNE_DE_VIE,
+    avant: "    const executees = (apres - avant + MAX_32_BITS) % MAX_32_BITS;\n",
+    apres: "    const executees = apres - avant;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "une entrée-sortie du disque de données est un signe de vie",
+    garde: "creerSuiviDActivite — le compte d'entrées-sorties",
+    fichier: SIGNE_DE_VIE,
+    avant: "        entreesSorties !== echantillon.entreesSorties\n",
+    apres: "        false\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "l'écho de la sonde n'est pas un signe de vie",
+    garde: "creerSuiviDActivite — le filtre `@VLT1`",
+    fichier: SIGNE_DE_VIE,
+    avant: "      if (!ECHO_DE_LA_SONDE.test(String(texte))) derniere = maintenant();\n",
+    apres: "      derniere = maintenant();\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "un guest qui boucle en écrivant échoue au plafond absolu",
+    garde: "attendreQueRailsReponde — le plafond `totalTimeoutMs`",
+    fichier: SONDE,
+    avant: "  } while (maintenant() - debut < totalTimeoutMs);\n",
+    apres: "  } while (maintenant() - debut < totalTimeoutMs * 10);\n",
+    epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "le plafond du démarrage dépasse les 300 s qui déclaraient upkeep en échec",
+    garde: "DELAI_BOOT_MS — le plafond annoncé",
+    fichier: APPLICATION_DE_REFERENCE,
+    avant: "export const DELAI_BOOT_MS = PLAFOND_DU_DEMARRAGE_EN_SECONDES * 1000;\n",
+    apres: "export const DELAI_BOOT_MS = 300_000;\n",
+    epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "une application arrêtée fait échouer tout de suite",
+    garde: "attendreQueRailsReponde — la marque d'arrêt du guest",
+    fichier: SONDE,
+    avant: "    if (estArretee()) {\n",
+    apres: "    if (false) {\n",
+    epreuves: [EPREUVE_SONDE],
+  },
+  {
+    nom: "une cause en clair devient un démarrage refusé typé",
+    garde: "applicationEnEchec — la réponse typée de la coquille",
+    fichier: APPLICATION,
+    avant: '  if (typeof cause !== "string" || cause === "") return null;\n',
+    apres: "  return null;\n",
+    epreuves: [EPREUVE_EN_ECHEC],
+  },
+  {
+    nom: "l'installation dit aussi l'identité servie",
+    garde: "deciderLeDephasage — `servie.id` à l'installation",
+    fichier: DEPHASAGE,
+    avant:
+      "        : { id: descripteur.application.id, ...versionEtSchema(descripteur.application) };\n",
+    apres: "        : versionEtSchema(descripteur.application);\n",
+    epreuves: [EPREUVE_DEPHASAGE],
   },
 ]);
 
