@@ -40,24 +40,37 @@ const LONGUEUR_MAX_D_UNE_LIGNE = 240;
  * Les signatures d'échec qu'une application Rails rencontre en arrivant dans un coffre, du plus
  * précis au plus général. Le texte dit ce qui manque, pas ce que Ruby a imprimé.
  */
+//
+// Chaque motif vise le MESSAGE D'ERREUR que Ruby, Bundler ou Rails impriment, jamais un mot : le
+// motif `database` de la première rédaction s'éveillait sur toute ligne qui nommait une base, et
+// `secret_key_base` sur la ligne de l'outil qui venait justement de la fournir (essai réel du 28/11).
 const CAUSES_CONNUES = Object.freeze([
   {
-    motif: /secret_key_base/i,
+    motif: /Missing `?secret_key_base/,
     texte: "Rails exige une clé secrète (secret_key_base) et ne l'a pas trouvée.",
   },
   {
-    motif: /\r': No such file|ruby\r|bad interpreter/,
+    motif: /\r': No such file|bad interpreter/,
     texte: "Un script de l'application a des fins de ligne Windows (CRLF).",
   },
   {
-    motif: /Bundler::GemNotFound|Could not find .* in locally installed gems|bundle install/,
+    motif:
+      /Bundler::GemNotFound|Could not find .* in (locally installed gems|any of the sources)|Run `bundle install`/,
     texte: "Une gemme du Gemfile.lock manque dans le paquet.",
   },
   {
-    motif: /ActiveRecord::|SQLite3::|database/i,
+    motif:
+      /ActiveRecord::(ConnectionNotEstablished|NoDatabaseError|DatabaseConnectionError|StatementInvalid)|SQLite3::\w+Exception|PG::\w+(Error|Bad)/,
     texte: "Rails n'a pas pu ouvrir sa base de données.",
   },
 ]);
+
+/**
+ * Les lignes que l'OUTIL écrit lui-même dans le journal de l'application (`guest-init.sh`,
+ * `secret-du-coffre.sh`, `schema-du-volume.sh`) : elles disent ce que le coffre a fait, jamais ce que
+ * l'application a rencontré. Elles ne sont ni une cause ni « la dernière ligne de l'application ».
+ */
+const LIGNE_DE_L_OUTIL = /^\[(vault|init|schema)\]/;
 
 /** Une ligne lisible : sans caractère de contrôle, et bornée. */
 function lisible(ligne) {
@@ -94,9 +107,8 @@ export function causeDuDemarrage({
   derniereErreur = null,
   lignes = [],
 }) {
-  const parlantes = lignes
-    .map(lisible)
-    .filter((ligne) => ligne !== "" && !ligne.startsWith(MARQUE_D_ARRET));
+  const deLApplication = lignes.filter((ligne) => !LIGNE_DE_L_OUTIL.test(String(ligne).trim()));
+  const parlantes = deLApplication.map(lisible).filter((ligne) => ligne !== "");
   const phrases = [];
   if (arretee) {
     phrases.push("L'application s'est arrêtée pendant son démarrage.");
@@ -105,7 +117,9 @@ export function causeDuDemarrage({
     const duree = delaiS === null ? "" : ` en ${delaiS} s`;
     phrases.push(`L'application n'a pas répondu${duree}${sonde === null ? "" : ` : ${sonde}`}.`);
   }
-  const connue = CAUSES_CONNUES.find(({ motif }) => lignes.some((ligne) => motif.test(ligne)));
+  const connue = CAUSES_CONNUES.find(({ motif }) =>
+    deLApplication.some((ligne) => motif.test(ligne)),
+  );
   if (connue !== undefined) phrases.push(connue.texte);
   const derniere = parlantes.at(-1);
   if (derniere !== undefined) phrases.push(`Dernière ligne de l'application : « ${derniere} ».`);
