@@ -57,10 +57,18 @@ Fusionné, avec le numéro de la PR :
   (ADR 0052, #345, #341) ;
 - la fabrication du paquet refuse un Ruby demandé et non vérifié, des secrets dans le contenu, et
   les liens symboliques (#344, #342) ;
-- la scène : une direction sombre, pétrole et laiton, en plein écran (ADR 0051, #339).
+- la scène : une direction sombre, pétrole et laiton, en plein écran (ADR 0051, #339) ;
+- une application Rails extérieure, non modifiée, démarre dans un coffre : `secret_key_base` fourni
+  par le coffre, assets compilés, base neuve préparée avec ses graines (ADR 0055, #351, #353) ;
+- PostgreSQL durable dans le guest, posé par l'outil quand l'application le déclare (ADR 0056,
+  #343, #354) ;
+- le verrouillage par inactivité ne coupe plus un démarrage en cours (#356, #357) ;
+- le bandeau de mise à jour ne pousse plus à adopter une version non vérifiée (#347, #350).
 
-Le chantier « applications tierces » (#351) est en cours, avec les PR ouvertes #353 et #354 : rien
-n'en est fusionné.
+Essai réel du 28 novembre sous Chrome : une application Rails 8.1 sur PostgreSQL, non modifiée,
+s'affiche dans un coffre avec ses styles et ses graines. Restent : un premier démarrage de 7 à
+10 minutes, de cause non établie ; l'identité de l'application, encore passée à la main
+(`--id`, `--version`) ; les assets qui exigent une chaîne npm (esbuild, Bun), non couverts.
 
 ### Ce qui manque avant un premier usage
 

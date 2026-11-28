@@ -301,15 +301,23 @@ Linux) ; #345 (#341, le cadre ne peut rien envoyer hors de son origine,
 #344 (#342, gardes de fabrication du paquet : Ruby demandé vérifié, secrets par contenu, liens
 symboliques refusés) ; #331 (Playwright 1.64.1).
 
-**Chantier « applications tierces » (#351), en cours, aucune PR fusionnée.** Sont ouvertes : #353
-(une application Rails extérieure, non modifiée, démarre dans un coffre ; ADR 0055) ; #354 (#343,
-PostgreSQL durable dans le guest ; ADR 0056) ; #352 (#348, téléchargement anticipé pendant les
-étapes 1 à 3 ; le gain de bout en bout n'est pas prouvé). Un essai réel, le 28 novembre, sur une
-fusion locale de #353 et #354 non publiée, a affiché une application Rails 8.1 sur PostgreSQL, non
-modifiée, dans un coffre sous Chrome ; restent la page sans style (assets non compilés) et les
-graines non chargées, en cours dans #353. Exigence du mainteneur (27 novembre) : l'outil s'adapte à
-l'application Rails, jamais l'inverse, et rien n'y est propre à une application. #347 (critique)
-reste ouverte : la coquille n'est authentifiée par rien ; sa PR #350 est ouverte.
+**28 novembre 2026 — fusionné : applications tierces, PostgreSQL, inactivité.** #353 (#351, une
+application Rails extérieure, non modifiée, démarre dans un coffre ;
+[ADR 0055](decisions/0055-une-application-rails-exterieure-demarre-sans-s-adapter.md) : assets
+compilés dans un étage amd64, `db:prepare` et graines à la fabrication, `db:migrate` seul au boot) ;
+#354 (#343, PostgreSQL durable dans le guest ;
+[ADR 0056](decisions/0056-postgresql-durable-dans-le-guest.md)) ; #357 (#356, le délai d'inactivité
+est suspendu pendant un démarrage, note à l'ADR 0032) ; #350 (#347, textes du bandeau). Essai réel
+sous Chrome, sur ces PR : une application Rails 8.1 sur PostgreSQL, non modifiée, s'affiche avec ses
+styles et ses dix zones semées ; sans aucun geste pendant le démarrage, le coffre n'a été ni
+verrouillé ni rechargé. Exigence du mainteneur (27 novembre) : l'outil s'adapte à l'application
+Rails, jamais l'inverse, et rien n'y est propre à une application.
+
+Restent ouverts : #347 (critique, la coquille n'est authentifiée par rien) ; #352 (#348,
+téléchargement anticipé, gain de bout en bout non prouvé) ; un premier démarrage de 7 à 10 minutes
+après la création du coffre, contre 2 minutes ensuite, de cause non établie ; l'identité de
+l'application, que la fabrication ne devine pas encore ; le geste « Reprendre l'installation », que
+la suspension de #357 ne couvre pas.
 
 ## 6 — Échanges chiffrés optionnels
 
