@@ -29,7 +29,7 @@ Le détail est dans l'[architecture](docs/architecture.md) et le [modèle de men
 
 ## Statut
 
-État au 26 novembre 2026.
+État au 28 novembre 2026.
 
 ### Ce qui fonctionne
 
@@ -47,6 +47,20 @@ Le détail est dans l'[architecture](docs/architecture.md) et le [modèle de men
 - le démarrage hors connexion, une fois l'application installée (ADR 0046, ADR 0048).
 
 Les mesures et leurs protocoles sont dans les [attributs de qualité](docs/quality-attributes.md).
+
+### Depuis le 26 novembre
+
+Fusionné, avec le numéro de la PR :
+
+- le cadre de l'application ne peut rien envoyer hors de son origine : une CSP injectée par le
+  Service Worker du cadre, une autre portée par le courtier, `frame-src 'none'`, sans liste blanche
+  (ADR 0052, #345, #341) ;
+- la fabrication du paquet refuse un Ruby demandé et non vérifié, des secrets dans le contenu, et
+  les liens symboliques (#344, #342) ;
+- la scène : une direction sombre, pétrole et laiton, en plein écran (ADR 0051, #339).
+
+Le chantier « applications tierces » (#351) est en cours, avec les PR ouvertes #353 et #354 : rien
+n'en est fusionné.
 
 ### Ce qui manque avant un premier usage
 

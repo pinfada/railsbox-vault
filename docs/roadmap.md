@@ -282,6 +282,29 @@ cause du blocage Firefox ; #74 l'a livrée (`src/vm/scheduling-loop.mjs`, amende
 et le runtime bat désormais sur les trois moteurs sous la CSP servie — ce que `npm run test:vm`
 mesure, moteur par moteur.
 
+**Du 26 au 28 novembre 2026 — fusionné : coquille, paquet, scène.** Fusionnées les 26 et 27 novembre
+: #323 (D1h-b, le Service Worker de la coquille sert la
+[réserve hors connexion](decisions/0048-le-service-worker-de-la-coquille-sert-la-reserve-hors-connexion.md),
+#299) ; #314 (C5, revalidation de l'emplacement et de la clé de volume sous le handle, #311) et #321
+(C2, interface de la révocation d'urgence) ; #332 et #333 (l'image dans l'arbre publié et l'envoi
+inerte, [ADR 0050](decisions/0050-l-image-dans-l-arbre-publie-et-l-envoi-inerte.md), proposé) ; #338
+(README) ; #339 (la scène, [ADR 0051](decisions/0051-la-scene-sombre-petrole-et-laiton.md), accepté
+le 27 novembre ; le laiton du bouton est uni, un dégradé ayant produit des à-coups sous WebKit
+Linux) ; #345 (#341, le cadre ne peut rien envoyer hors de son origine,
+[ADR 0052](decisions/0052-le-cadre-ne-peut-rien-envoyer-hors-de-son-origine.md), accepté par #346) ;
+#344 (#342, gardes de fabrication du paquet : Ruby demandé vérifié, secrets par contenu, liens
+symboliques refusés) ; #331 (Playwright 1.64.1).
+
+**Chantier « applications tierces » (#351), en cours, aucune PR fusionnée.** Sont ouvertes : #353
+(une application Rails extérieure, non modifiée, démarre dans un coffre ; ADR 0055) ; #354 (#343,
+PostgreSQL durable dans le guest ; ADR 0056) ; #352 (#348, téléchargement anticipé pendant les
+étapes 1 à 3 ; le gain de bout en bout n'est pas prouvé). Un essai réel, le 28 novembre, sur une
+fusion locale de #353 et #354 non publiée, a affiché une application Rails 8.1 sur PostgreSQL, non
+modifiée, dans un coffre sous Chrome ; restent la page sans style (assets non compilés) et les
+graines non chargées, en cours dans #353. Exigence du mainteneur (27 novembre) : l'outil s'adapte à
+l'application Rails, jamais l'inverse, et rien n'y est propre à une application. #347 (critique)
+reste ouverte : la coquille n'est authentifiée par rien ; sa PR #350 est ouverte.
+
 ## 6 — Échanges chiffrés optionnels
 
 Deux utilisateurs peuvent échanger des paquets confidentiels, authentifiés et résistants au rejeu
