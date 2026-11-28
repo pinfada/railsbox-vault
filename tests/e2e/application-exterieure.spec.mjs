@@ -35,10 +35,11 @@
 //
 // ## Comment la fixture a été écrite
 //
-// `rails new application-rails-new` (Rails 8.1.4.1, Ruby 3.3.12, `linux/amd64`), puis
+// `rails new application-rails-new --css=tailwind` (Rails 8.1.4.1, Ruby 3.3.12, `linux/amd64`), puis
 // `bundle lock --remove-platform` de toutes les plateformes sauf `x86_64-linux` (le verrou de l'essai
 // réel), puis `bin/rails generate scaffold Note body:text` et `bin/rails db:migrate` en développement,
-// qui écrit `db/schema.rb` — l'application ORDINAIRE : `rails new` seul n'a rien qui écrive. Enfin le
+// qui écrit `db/schema.rb` — l'application ORDINAIRE : `rails new` seul n'a rien qui écrive —, et une
+// ligne dans `db/seeds.rb` (`Note.find_or_create_by!(body: "Une note de la graine")`). Enfin le
 // dépôt tel qu'un clone Windows le donne : fichiers suivis seulement (`master.key` et les bases de
 // développement sont ignorés par le `.gitignore` de `rails new`), textes en CRLF, binaires intacts.
 // `.gitattributes` la marque `-text` : git n'en normalise aucun octet.
@@ -62,6 +63,8 @@ const BUDGET_DEMARRAGE_MS = 600_000;
 const BUDGET_GESTE_MS = 120_000;
 /** Ce que la personne écrit dans le formulaire du scaffold : la MUTATION que le boot à froid relit. */
 const NOTE = `note ecrite avant le boot a froid ${Date.now()}`;
+/** Ce que `db/seeds.rb` de la fixture crée : la convention d'une base neuve, jouée à la fabrication. */
+const NOTE_DE_LA_GRAINE = "Une note de la graine";
 
 const FABRIQUER =
   "« npm run app:paquet -- --retirer-precedent », « npm run app:paquet -- --source " +
@@ -189,6 +192,20 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
     timeout: BUDGET_GESTE_MS,
   });
+
+  // --- 2 bis. Les GRAINES et les ASSETS : `db/seeds.rb` a été joué, le CSS Tailwind est compilé ------
+  // La convention Rails pour une base neuve est `db:prepare` : création, schéma, puis `db/seeds.rb`.
+  // Le CSS de Tailwind n'existe qu'une fois `assets:precompile` joué ; sans lui, la page s'affiche nue.
+  await allerA(page, "/notes");
+  await expect(pageServie(page).locator("body")).toContainText(NOTE_DE_LA_GRAINE, {
+    timeout: BUDGET_GESTE_MS,
+  });
+  const fondDuBouton = await pageServie(page)
+    .locator('a[href="/notes/new"]')
+    .evaluate((lien) => getComputedStyle(lien).backgroundColor);
+  expect(fondDuBouton, "le CSS Tailwind du bouton « New note » ne s'applique pas").not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
 
   // --- 3. Une ÉCRITURE ordinaire : le formulaire du scaffold, soumis dans le cadre -------------------
   await allerA(page, "/notes/new");

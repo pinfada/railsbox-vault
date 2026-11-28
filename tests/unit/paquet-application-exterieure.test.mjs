@@ -106,8 +106,8 @@ test("la fixture est bien une application `rails new` en CRLF, verrou x86_64-lin
 
 test("une application Rails ordinaire, non modifiée, passe l'examen de la source", () => {
   const examen = examinerLaSource(FIXTURE, { id: "rails-new", version: "1.0.0" });
-  // `db/schema.rb` écrit `define(version: 2026_11_28_085132)` : la version entière, sans soulignés.
-  assert.equal(examen.schema, "20261128085132");
+  // `db/schema.rb` écrit `define(version: 2026_11_28_130928)` : la version entière, sans soulignés.
+  assert.equal(examen.schema, "20261128130928");
   assert.deepEqual(examen.exclus, ["config/credentials.yml.enc"]);
   assert.ok(!examen.fichiers.includes("config/credentials.yml.enc"));
   assert.ok(!examen.fichiers.includes("config/master.key"));
@@ -147,4 +147,29 @@ test("`storage/` du paquet est un lien vers le disque de données, posé avant `
 test("la durabilité est chargée dans le guest et constatée à la fabrication", () => {
   assert.match(DOCKERFILE, /echo 'export RUBYOPT=-r\/opt\/vault\/durabilite-rails\.rb'/);
   assert.match(DOCKERFILE, /bin\/rails runner \/opt\/vault\/verifier-durabilite\.rb/);
+});
+
+// --- Les assets et les graines d'une application ordinaire ----------------------------------------
+
+test("une base NEUVE est préparée à la fabrication : schéma, puis graines (`db:prepare`)", () => {
+  assert.match(DOCKERFILE, /linux32 ruby bin\/rails db:prepare/);
+  assert.doesNotMatch(DOCKERFILE, /linux32 ruby bin\/rails db:migrate/);
+});
+
+test("une migration au BOOT ne rejoue jamais les graines d'un coffre existant", () => {
+  const script = readFileSync(
+    join(RACINE_DEPOT, "tools", "build-reference-image", "guest", "schema-du-volume.sh"),
+    "utf8",
+  );
+  assert.match(script, /bin\/rails db:migrate/);
+  assert.doesNotMatch(script, /db:(prepare|seed|setup|reset)/);
+});
+
+test("les assets sont compilés sur un étage amd64 épinglé, puis versés dans le paquet", () => {
+  assert.match(
+    DOCKERFILE,
+    /^FROM --platform=linux\/amd64 ruby:[^@\s]+@sha256:[0-9a-f]{64} AS assets$/m,
+  );
+  assert.match(DOCKERFILE, /bin\/rails assets:precompile/);
+  assert.match(DOCKERFILE, /^COPY --from=assets \/assets\/public\/assets public\/assets$/m);
 });
