@@ -123,6 +123,19 @@ n'est jamais resté au repos plus d'une seconde avant d'être prêt. La sonde é
 aucun signe de vie (`SILENCE_MAX_MS`), ou au plafond absolu de 900 s (`DELAI_BOOT_MS`) pour un guest
 qui boucle. La page dit ce plafond dès que le démarrage dépasse son estimation.
 
+### 10. Les assets sont compilés en amd64, et une base neuve est préparée
+
+`tailwindcss-ruby` ne publie aucun exécutable i386 : `assets:precompile` tourne sur un étage amd64
+(`assets`), sur l'image Ruby déjà épinglée par `sources.json`, et le paquet reçoit `public/assets` —
+du code, pas des données. C'est le mécanisme de RailsBox (`assets-amd64.Dockerfile`), sans sa chaîne
+npm. Une source sans Propshaft ni Sprockets dans son verrou n'installe rien. `verify-pinning` juge
+désormais l'image d'un `FROM --platform=…`, et non l'option.
+
+La fabrication joue `db:prepare`, la convention de Rails pour une base NEUVE : création, schéma
+(`schema.rb` et les `*_schema.rb` des bases `cache`, `queue` et `cable`), puis `db/seeds.rb`. Au
+boot, une montée de schéma (ADR 0042) joue `db:migrate` et jamais les graines : un coffre existant
+n'est pas rensemencé, et une épreuve le tient.
+
 ## Ce qui est écarté
 
 - **Une route de santé injectée dans l'application** (middleware, initialiseur) : c'est ajouter du
@@ -138,9 +151,8 @@ qui boucle. La page dit ce plafond dès que le démarrage dépasse son estimatio
   application `rails new` augmentée d'un scaffold : la fabrication, le démarrage sous Chromium, une
   réponse de Rails, une note écrite par le formulaire et relue après verrouillage, instantané écarté
   et boot à froid.
-- Les bases `cache`, `queue` et `cable` de Rails 8 naissent vides : la fabrication joue
-  `db:migrate`, et non `db:prepare`, qui chargerait leurs `*_schema.rb`. Une application qui s'en
-  sert au premier rendu échouerait ; le scaffold n'en dépend pas.
+- Les assets qui exigent une chaîne npm (esbuild, dart-sass par npm, Bun) ne sont pas compilés :
+  l'étage amd64 n'a que Ruby, ce qui couvre Propshaft, Sprockets, importmap et `tailwindcss-rails`.
 - Les groupes `development` et `test` du Gemfile sont installés : `BUNDLE_WITHOUT` n'est pas posé,
   il changerait aussi le bundle de la référence.
 - `active_record_encryption` et les credentials métier restent absents.

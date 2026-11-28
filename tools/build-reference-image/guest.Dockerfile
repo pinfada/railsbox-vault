@@ -147,6 +147,46 @@ RUN set -eu; \
     } > /opt/vault/env.sh
 
 ########################################################################
+# Étage `assets` : la PRÉCOMPILATION des assets, en amd64 (#351, ADR 0055).
+########################################################################
+#
+# Une application conventionnelle sert un CSS et un JS COMPILÉS : `assets:precompile` (Propshaft ou
+# Sprockets) les dépose dans `public/assets`, et Tailwind (`tailwindcss-rails`) n'existe qu'une fois
+# son CSS construit. Sans ce geste, la page s'affichait sans aucun style. Or `tailwindcss-ruby` ne
+# publie AUCUN exécutable i386 : la compilation se fait donc ici, en amd64, et le paquet i386 ne reçoit
+# que le résultat — du CSS et du JS ordinaires, indépendants de l'architecture. C'est le mécanisme de
+# RailsBox (`tools/build-v86-image/assets-amd64.Dockerfile`, même propriétaire, MIT), sans sa chaîne
+# npm : une application qui exige Node pour ses assets n'est pas encore couverte.
+#
+# L'image est celle que `sources.json` épingle déjà pour les épreuves de l'application. Une source
+# sans pipeline d'assets (ni Propshaft, ni Sprockets dans son verrou) n'installe rien ici : la
+# référence n'en a pas. Les assets compilés vont dans le PAQUET : c'est du code, pas des données.
+FROM --platform=linux/amd64 ruby:3.3.12-slim-bookworm@sha256:41120b37f3a8147ae5dbca5020b5be4dafaa8ffa589ee539d184dad0ba0b5ae5 AS assets
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 RAILS_ENV=production RACK_ENV=production \
+    BUNDLE_WITHOUT=development:test BUNDLE_FROZEN=false
+WORKDIR /assets
+COPY --from=application Gemfile Gemfile.lock ./
+RUN set -eu; \
+    mkdir -p public/assets; \
+    if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      apt-get update; \
+      apt-get install -y --no-install-recommends build-essential pkg-config git \
+        libyaml-dev libsqlite3-dev libpq-dev libxml2-dev libxslt1-dev; \
+      rm -rf /var/lib/apt/lists/*; \
+      bundle install; \
+    else \
+      echo "[assets] aucun pipeline d'assets dans le verrou : rien à compiler"; \
+    fi
+COPY --from=application . ./
+RUN set -eu; \
+    mkdir -p public/assets app/assets/builds; \
+    if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile; \
+      rm -f tmp/local_secret.txt; \
+      echo "[assets] $(find public/assets -type f | wc -l) fichiers compilés"; \
+    fi
+
+########################################################################
 # Étage `disque-app` : le PAQUET applicatif et sa GRAINE de données.
 ########################################################################
 #
@@ -196,6 +236,11 @@ RUN set -eu; \
 
 COPY --from=application . ./
 RUN cp /opt/vault-verrou/Gemfile.lock Gemfile.lock && rm -rf /opt/vault-verrou
+# Les assets compilés par l'étage amd64 (#351) : du code, versé dans le PAQUET. `app/assets/builds`
+# aussi, comme RailsBox : Propshaft y relit au rendu la liste des feuilles de `stylesheet_link_tag
+# :app`, et le CSS de Tailwind, compilé mais absent de cette liste, n'était jamais lié par la page.
+COPY --from=assets /assets/public/assets public/assets
+COPY --from=assets /assets/app/assets/builds app/assets/builds
 
 # Un SECRET dans la source arrête la construction ICI aussi, et pas seulement dans
 # `verify-pinning.mjs` : une application extérieure n'est pas dans l'arbre du dépôt, et son
@@ -240,6 +285,14 @@ RUN set -eu; \
 # (Windows) et faux sur un exécutant Linux — l'invariant n'y était alors pas créé, et le boot de la
 # recette rendait 404 sur /vault/invariant. Constat de la CI de la PR #237.
 #
+# `db:prepare`, et non `db:migrate` (#351) : c'est la convention de Rails pour une base NEUVE, et la
+# graine en est une. Pour chaque base de l'environnement, il crée, charge le schéma (`schema.rb`,
+# `cache_schema.rb`, `queue_schema.rb`, `cable_schema.rb`) ou joue les migrations s'il n'y en a pas,
+# puis joue `db/seeds.rb` — une seule fois, puisque la base vient de naître. Les bases `cache`, `queue`
+# et `cable` de Rails 8 naissaient vides. Au BOOT, une montée de schéma (ADR 0042,
+# `schema-du-volume.sh`) joue `db:migrate`, et jamais les graines : un coffre existant n'est pas
+# rensemencé.
+#
 # La construction charge Rails en production, et Rails exige alors un `secret_key_base` dès son
 # initialisation (ActiveStorage y construit son vérificateur de messages) : `ArgumentError: Missing
 # secret_key_base` arrêtait ici toute application qui ne le dérive pas elle-même (#351). Celui du
@@ -270,7 +323,7 @@ RUN set -eu; \
     mkdir -p var/db var/storage tmp/pids log; \
     if [ -d storage ] && [ ! -L storage ]; then cp -a storage/. var/storage/; rm -rf storage; fi; \
     ln -sfn var/storage storage; \
-    linux32 ruby bin/rails db:migrate; \
+    linux32 ruby bin/rails db:prepare; \
     if [ -f bin/vault-fixture ]; then \
       linux32 ruby bin/vault-fixture create; \
       linux32 ruby bin/vault-fixture create; \

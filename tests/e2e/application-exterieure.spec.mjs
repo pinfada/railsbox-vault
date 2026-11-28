@@ -200,17 +200,26 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   await expect(pageServie(page).locator("body")).toContainText(NOTE_DE_LA_GRAINE, {
     timeout: BUDGET_GESTE_MS,
   });
-  const fondDuBouton = await pageServie(page)
-    .locator('a[href="/notes/new"]')
-    .evaluate((lien) => getComputedStyle(lien).backgroundColor);
-  expect(fondDuBouton, "le CSS Tailwind du bouton « New note » ne s'applique pas").not.toBe(
-    "rgba(0, 0, 0, 0)",
-  );
+  // La feuille arrive par le relais APRÈS le document : le style est attendu, pas lu d'un coup.
+  await expect
+    .poll(
+      () =>
+        pageServie(page)
+          .locator('a[href="/notes/new"]')
+          .evaluate((lien) => getComputedStyle(lien).backgroundColor),
+      { message: "le CSS Tailwind du bouton « New note » ne s'applique pas", timeout: 60_000 },
+    )
+    .not.toBe("rgba(0, 0, 0, 0)");
 
   // --- 3. Une ÉCRITURE ordinaire : le formulaire du scaffold, soumis dans le cadre -------------------
   await allerA(page, "/notes/new");
   await pageServie(page).locator("#note_body").fill(NOTE, { timeout: BUDGET_GESTE_MS });
-  await pageServie(page).locator("input[type=submit]").click();
+  // Le formulaire est SOUMIS comme son bouton le ferait (`requestSubmit`, événement `submit` compris,
+  // que Turbo intercepte) : stylé par Tailwind et sous le pli d'un cadre de 480 px, le bouton ne passe
+  // pas le contrôle « visible et stable » de Playwright.
+  await pageServie(page)
+    .locator("form")
+    .evaluate((formulaire) => formulaire.requestSubmit());
   await expect(pageServie(page).locator("body")).toContainText("Note was successfully created", {
     timeout: BUDGET_GESTE_MS,
   });

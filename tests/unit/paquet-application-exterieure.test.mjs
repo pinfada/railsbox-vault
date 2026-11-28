@@ -137,9 +137,9 @@ test("l'arbre du paquet normalise les textes de la source sans toucher ses binai
 
 // --- La durabilité des données d'une application ordinaire -----------------------------------------
 
-test("`storage/` du paquet est un lien vers le disque de données, posé avant `db:migrate`", () => {
+test("`storage/` du paquet est un lien vers le disque de données, posé avant `db:prepare`", () => {
   const lien = DOCKERFILE.indexOf("ln -sfn var/storage storage");
-  const migration = DOCKERFILE.indexOf("linux32 ruby bin/rails db:migrate");
+  const migration = DOCKERFILE.indexOf("linux32 ruby bin/rails db:prepare");
   assert.ok(lien > 0, "le lien est posé");
   assert.ok(lien < migration, "avant que les bases naissent");
 });
@@ -172,4 +172,10 @@ test("les assets sont compilés sur un étage amd64 épinglé, puis versés dans
   );
   assert.match(DOCKERFILE, /bin\/rails assets:precompile/);
   assert.match(DOCKERFILE, /^COPY --from=assets \/assets\/public\/assets public\/assets$/m);
+  // Propshaft relit `app/assets/builds` au rendu pour lier les feuilles de `:app` : sans elle, le
+  // CSS de Tailwind est compilé mais jamais lié.
+  assert.match(
+    DOCKERFILE,
+    /^COPY --from=assets \/assets\/app\/assets\/builds app\/assets\/builds$/m,
+  );
 });
