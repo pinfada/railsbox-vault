@@ -181,6 +181,16 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
    * tout ce qui s'est passé. Le boot acquiert AVANT d'ouvrir le volume : rien n'a été démarré ni modifié.
    */
   artefactDuDemarrageRefuse: "VAULT_COQUILLE_ARTEFACT_DU_DEMARRAGE_REFUSE",
+  /**
+   * La machine a démarré, mais l'APPLICATION n'a jamais répondu : elle s'est arrêtée pendant son
+   * démarrage, ou elle n'a rien rendu dans le délai (#351).
+   *
+   * Il porte sa CAUSE en clair (`motif`) : la dernière erreur de la sonde et ce que l'application a
+   * imprimé en dernier (`src/vm/sonde-de-demarrage.mjs`). C'était « sans cause identifiée » après
+   * cinq minutes, ou une installation déclarée inachevée alors qu'elle avait abouti. Le volume est
+   * installé et ses données intactes : « Démarrer l'application » reste possible.
+   */
+  applicationEnEchec: "VAULT_COQUILLE_APPLICATION_EN_ECHEC",
 
   // --- Le RELAIS HTTP vers l'application du guest (#192, ADR 0038) -----------------------------
   /**
@@ -364,7 +374,10 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   reserveAlteree: "VAULT_COQUILLE_RESERVE_ALTEREE",
   /** Le contrôleur, le Worker de confiance ou `libv86` ne sont pas de la version que la page porte. */
   reserveDivergente: "VAULT_COQUILLE_RESERVE_DIVERGENTE",
-  /** Révocation CONNUE (plancher ou retrait) : cette version a été retirée par son éditeur. */
+  /**
+   * Révocation CONNUE (plancher ou retrait) : cette version est ANNONCÉE retirée, par un Service Worker
+   * que l'hébergeur sert et que rien n'authentifie (#347). Le message ne l'attribue pas à l'éditeur.
+   */
   reservePerimee: "VAULT_COQUILLE_RESERVE_PERIMEE",
 });
 
@@ -423,6 +436,8 @@ const MESSAGES = Object.freeze({
     "Le premier démarrage n'a pas pu acquérir les artefacts du boot, et le volume n'a jamais démarré : l'installation est inachevée.",
   [CODES_REFUS_COQUILLE.artefactDuDemarrageRefuse]:
     "Un artefact du démarrage n'a pas pu être acquis depuis cette origine, sur un volume qui a déjà démarré : rien n'a été ouvert ni modifié.",
+  [CODES_REFUS_COQUILLE.applicationEnEchec]:
+    "La machine a démarré, mais l'application n'a jamais répondu : elle s'est arrêtée ou n'a rien rendu dans le délai.",
   [CODES_REFUS_COQUILLE.applicationNonDemarree]:
     "L'application n'est pas démarrée : il n'y a rien à servir tant que le coffre n'a pas été ouvert et l'application lancée.",
   [CODES_REFUS_COQUILLE.requeteHttpRefusee]:
@@ -490,7 +505,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.reserveDivergente]:
     "La coquille a changé pendant l'ouverture. Rechargez la page.",
   [CODES_REFUS_COQUILLE.reservePerimee]:
-    "Cette version a été retirée par son éditeur. Elle se remplace ; fermez toutes les fenêtres du coffre, puis rouvrez-le.",
+    "Cette version de la coquille est annoncée comme retirée, et cette annonce n'est pas vérifiée : le coffre ne s'ouvre pas avec elle. Une autre version, non vérifiée elle aussi, s'appliquera à la prochaine ouverture du coffre, une fois toutes ses fenêtres fermées.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */

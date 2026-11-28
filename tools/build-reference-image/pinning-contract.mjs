@@ -70,7 +70,9 @@ export function analyserDockerfile(texte, options = {}) {
 
   for (const { numero, contenu } of instructionsDockerfile(texte)) {
     const aplati = contenu.replace(/\n/g, " ");
-    const from = aplati.match(/^\s*FROM\s+(\S+)(?:\s+AS\s+(\S+))?/i);
+    // Les OPTIONS de FROM (`--platform=linux/amd64`) précèdent l'image : elles sont sautées, et c'est
+    // l'image qui est jugée (#351 : l'étage amd64 des assets).
+    const from = aplati.match(/^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i);
     if (from) {
       const [, reference, etage] = from;
       if (!etages.has(reference)) {
