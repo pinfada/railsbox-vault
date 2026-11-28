@@ -152,3 +152,39 @@ test("la cause est bornée et ne porte aucun caractère de contrôle", () => {
   // eslint-disable-next-line no-control-regex
   assert.doesNotMatch(cause, /[\u0000-\u001f\u007f]/);
 });
+
+test("les lignes de l'OUTIL ne sont jamais prises pour la cause : seule l'application parle", () => {
+  // Le journal de l'essai réel du 28/11 (upkeep) : Puma s'est tu après son PID, et la seule ligne
+  // qui nommait `secret_key_base` était celle de `secret-du-coffre.sh`.
+  const cause = causeDuDemarrage({
+    delaiS: 300,
+    derniereErreur: new Error("le pont a refusé la requête : application-injoignable (code 7)"),
+    lignes: [
+      "[vault] secret_key_base tire pour ce coffre",
+      "[vault] secret_key_base EPHEMERE : le disque de donnees refuse l'ecriture",
+      "[init] lancement de l'application",
+      "[init] database : bundle install ruby\r",
+      "Puma starting in single mode...",
+      "* PID: 280",
+    ],
+  });
+  assert.doesNotMatch(cause, /clé secrète|base de données|gemme|fins de ligne/);
+  assert.match(cause, /Dernière ligne de l'application : « \* PID: 280 »/);
+});
+
+test("le motif de la base ne s'éveille que sur une ERREUR de base, pas sur le mot « database »", () => {
+  const lignes = [
+    "* Environment: production",
+    "Loading database configuration from config/database.yml",
+  ];
+  assert.doesNotMatch(causeDuDemarrage({ arretee: true, lignes }), /base de données/);
+  assert.match(
+    causeDuDemarrage({
+      arretee: true,
+      lignes: [
+        "ActiveRecord::ConnectionNotEstablished: connection to server failed (PG::ConnectionBad)",
+      ],
+    }),
+    /base de données/,
+  );
+});
