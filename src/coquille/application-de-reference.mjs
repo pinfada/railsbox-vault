@@ -36,6 +36,7 @@
 // même identifiant. Le manifeste voisin en reste la source à la lecture (ADR 0016).
 
 import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
+import { PLAFOND_DU_DEMARRAGE_EN_SECONDES } from "./durees-annoncees.mjs";
 import {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
@@ -74,6 +75,7 @@ import {
 } from "./mise-a-jour-applicative.mjs";
 import { VOLUME_ALGORITHM, createManifest } from "../vm/volume-manifest.mjs";
 import {
+  applicationEnEchec,
   echecDInstallationReconnu,
   echecDUnArtefactDuDemarrage,
   echecDuPremierBoot,
@@ -462,7 +464,13 @@ export function ouvreurSousLEnveloppe({ cleDeVolume }) {
  * budget. Une borne serrée ferait échouer un démarrage pour la lenteur de la machine plutôt que
  * pour un défaut du produit.
  */
-export const DELAI_BOOT_MS = 300_000;
+//
+// Depuis #351, c'est un PLAFOND ABSOLU, et non plus le délai qui décide : un démarrage échoue d'abord
+// quand le guest se TAIT (`SILENCE_MAX_MS`, `src/vm/sonde-de-demarrage.mjs`). Le plafond n'arrête
+// qu'un guest qui boucle en écrivant. 300 s déclaraient en échec upkeep (Rails 8.1, PostgreSQL), qui
+// aurait écouté vers 400 s sous Chrome (92 s sous le banc Node, rapport ≈ 4,3 mesuré sur le même
+// boot) ; 900 s laissent plus du double. La valeur est celle que la page ANNONCE.
+export const DELAI_BOOT_MS = PLAFOND_DU_DEMARRAGE_EN_SECONDES * 1000;
 
 /**
  * Copie SUPERFICIELLE d'un objet, ne gardant que ses valeurs SIMPLES.
@@ -665,15 +673,24 @@ async function booterLePaquet({
       }),
     });
   } catch (erreur) {
-    const code = codeDuRefusDuGuest(erreur) ?? refusDeLArtefactAbsent(erreur);
-    if (code !== null) return refusDeDemarrage(code, prepare);
-    // Un artefact du boot non acquis sur un volume jamais démarré : installation INACHEVÉE (#250).
-    const inachevee = await echecDuPremierBoot(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-    if (inachevee !== null) return inachevee;
-    // Le même échec sur un volume QUI A SERVI : c'est l'adresse qui n'a pas fourni l'application,
-    // et il n'y a rien à reprendre — les données sont là, et rien ne les a touchées (#255).
-    const refuse = await echecDUnArtefactDuDemarrage(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-    if (refuse !== null) return refuse;
-    throw erreur;
+    return traduireLEchecDuBoot(erreur, prepare);
   }
+}
+
+/** Ce qu'un boot ÉCHOUÉ devient : une réponse typée, ou l'erreur d'origine, relevée telle quelle. */
+async function traduireLEchecDuBoot(erreur, prepare) {
+  const code = codeDuRefusDuGuest(erreur) ?? refusDeLArtefactAbsent(erreur);
+  if (code !== null) return refusDeDemarrage(code, prepare);
+  // La machine a démarré, l'APPLICATION n'a pas répondu : sa cause en clair est dite (#351), et ce
+  // n'est pas une installation inachevée — le versement a abouti, le guest a battu.
+  const enEchec = applicationEnEchec(erreur);
+  if (enEchec !== null) return enEchec;
+  // Un artefact du boot non acquis sur un volume jamais démarré : installation INACHEVÉE (#250).
+  const inachevee = await echecDuPremierBoot(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
+  if (inachevee !== null) return inachevee;
+  // Le même échec sur un volume QUI A SERVI : c'est l'adresse qui n'a pas fourni l'application,
+  // et il n'y a rien à reprendre — les données sont là, et rien ne les a touchées (#255).
+  const refuse = await echecDUnArtefactDuDemarrage(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
+  if (refuse !== null) return refuse;
+  throw erreur;
 }

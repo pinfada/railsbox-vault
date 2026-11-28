@@ -525,29 +525,40 @@ l'application, puis — pour la référence seule — de `vault-invariant.json` 
 
 **Ce que l'application doit respecter** pour être empaquetable :
 
-- **Ruby 3.3.12** et le `Gemfile.lock` résolu pour la plateforme `ruby` : le bundle est compilé en
-  i386 par le Ruby de l'image, et `BUNDLE_FORCE_RUBY_PLATFORM` est posé. Si le Gemfile porte une
+- **Ruby 3.3.12**. Le bundle est compilé en i386 par le Ruby de l'image, sous
+  `BUNDLE_FORCE_RUBY_PLATFORM` ; un `Gemfile.lock` qui ne connaît que `x86_64-linux` reçoit la
+  plateforme `ruby` dans la COPIE, à la construction (#351, ADR 0055). Si le Gemfile porte une
   directive `ruby`, elle doit accepter ce Ruby, lu dans `tools/build-reference-image/sources.json`
   (#342, `tools/paquet/ruby-demande.mjs`, sémantique de `Gem::Requirement` reprise de RailsBox) :
   `ruby "~> 3.3.10"`, `ruby "~> 3.3"` ou `ruby ">= 3.1", "< 3.5"` passent, `ruby "3.3.10"` est
   refusé. `ruby file: ".ruby-version"` est une égalité stricte, et ce fichier doit entrer dans le
   paquet, car Bundler le relit au démarrage. Un `.ruby-version` seul, sans directive, n'engage pas
   Bundler et ne refuse rien ;
-- **SQLite**, sous `/app/var/db` (`VAULT_DATABASE_PATH`), et ActiveStorage sous `/app/var/storage`
-  (`VAULT_STORAGE_ROOT`). PostgreSQL reste hors périmètre (ADR 0004) ;
+- **SQLite ou PostgreSQL**, selon l'adaptateur que la section `production` de `config/database.yml`
+  déclare (#343, `tools/paquet/base-de-donnees.mjs`, ADR 0056). SQLite vit sous `/app/var/db`
+  (`VAULT_DATABASE_PATH`). Pour `adapter: postgresql`, la fabrication prépare un cluster PostgreSQL
+  15 dans la graine (`/app/var/pg`, `initdb --data-checksums`, migrations, arrêt propre), et le
+  guest le démarre après le montage du disque de données puis fournit `DATABASE_URL` à Rails :
+  l'application n'a rien à changer. La configuration du serveur est celle de l'outil (`fsync`,
+  `synchronous_commit` et `full_page_writes` à `on`, refusée sinon par `verify-pinning.mjs`, relue
+  par `SHOW` à chaque boot). Une base nommée (`primary:`, `cache:`…) n'a aujourd'hui que `primary`
+  de raccordé ; MySQL et un mélange de moteurs sont refusés en clair. ActiveStorage vit sous
+  `/app/var/storage` (`VAULT_STORAGE_ROOT`) ;
 - **toute écriture durable sous `/app/var`, et nulle part ailleurs.** Ce qui est écrit dans `/app`
   (y compris `tmp/` et le cache) vit en RAM pour la session et disparaît au boot à froid, **sans
   erreur** : c'est une exigence de compatibilité, pas un défaut (#210, `SECURITY.md`) ;
 - **aucun secret** : la fabrication refuse tout fichier que désigne un motif de `SECRETS_REFUSES`
   (`tools/paquet/identite-de-l-application.mjs`), c'est-à-dire la clé maîtresse
-  (`config/master.key`), les identifiants chiffrés (`config/credentials.yml.enc`), les clés et
-  identifiants d'environnement (`config/credentials/*.key`, `config/credentials/*.yml.enc`), les
-  fichiers d'environnement (`.env`, `.env.*`, à toute profondeur), les certificats et magasins
-  (`*.pem`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`), les clés SSH privées (`id_rsa`, `id_dsa`,
-  `id_ecdsa`, `id_ed25519`) et, sous `config/`, tout fichier dont le nom annonce un secret
-  (`secret`, `key`). Le `secret_key_base` se dérive d'une chaîne publique. La fabrication refuse
-  avant le premier `docker build`, et le Dockerfile refuse à nouveau les secrets de Rails (clé
-  maîtresse, identifiants chiffrés, clés et identifiants d'environnement) ;
+  (`config/master.key`), les identifiants chiffrés accompagnés de leur clé, les clés et identifiants
+  d'environnement (`config/credentials/*.key`, `config/credentials/*.yml.enc`), les fichiers
+  d'environnement (`.env`, `.env.*`, à toute profondeur), les certificats et magasins (`*.pem`,
+  `*.p12`, `*.pfx`, `*.jks`, `*.keystore`), les clés SSH privées (`id_rsa`, `id_dsa`, `id_ecdsa`,
+  `id_ed25519`) et, sous `config/`, tout fichier dont le nom annonce un secret (`secret`, `key`). Un
+  `credentials.yml.enc` SANS sa clé — le cas de tout dépôt `rails new` — est EXCLU du paquet, et la
+  fabrication le dit (#351). Le `secret_key_base` est fourni par le coffre (`SECRET_KEY_BASE`, tiré
+  au premier démarrage, `SECURITY.md`). La fabrication refuse avant le premier `docker build`, et le
+  Dockerfile refuse à nouveau les secrets de Rails (clé maîtresse, identifiants chiffrés, clés et
+  identifiants d'environnement) ;
 - **aucun secret dans le CONTENU des fichiers** non plus (#342,
   `tools/paquet/secrets-du-contenu.mjs`, signaux repris de `tools/detect/env-secrets.mjs` de
   RailsBox). Une valeur à forme de jeton connu (`ghp_…`, `sk_live_…`, `AKIA…`, clé privée PEM…) est

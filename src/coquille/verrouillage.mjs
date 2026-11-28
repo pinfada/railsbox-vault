@@ -351,6 +351,8 @@ export function surveillanceDInactivite({
   let dernierSigneMs = null;
   /** Un verrouillage par DÉLAI refusé pour cause d'ORDRE, et qui reste DÛ. Voir `noterUnVerrouillageDu`. */
   let verrouillageDu = false;
+  /** Un DÉMARRAGE est en vol : le délai ne court pas. Voir `suspendre`. */
+  let suspendue = false;
 
   const desarmer = () => {
     if (minuterie !== null) annuler(minuterie);
@@ -394,6 +396,9 @@ export function surveillanceDInactivite({
      * qui interroge en boucle.
      */
     armer(etat) {
+      // Une surveillance SUSPENDUE ne se ré-arme pas : pendant un boot, la page ré-arme à chaque
+      // réponse d'état, et chacune reposerait le délai que la suspension retient (#356).
+      if (suspendue) return false;
       if (etat !== ETATS_DU_VOLUME.ouvert) {
         desarmer();
         verrouillageDu = false;
@@ -411,6 +416,33 @@ export function surveillanceDInactivite({
     },
     /** DÉSARME : le verrouillage l'appelle, et le coffre fermé n'a plus de délai à courir. */
     desarmer,
+    /**
+     * SUSPEND la surveillance pendant un DÉMARRAGE (#356).
+     *
+     * La coquille demande d'attendre « sans rien toucher » jusqu'au plafond du boot, quinze
+     * minutes, et le délai est de dix. Sans suspension, l'échéance tombait pendant le boot, restait
+     * DUE (ADR 0032, décision 5) et se jouait à sa conclusion : le coffre se verrouillait, la
+     * coquille rechargeait, et le démarrage était perdu pour qui avait suivi la consigne.
+     *
+     * Suspendre DÉSARME, et rien ne ré-arme avant `reprendre` : ni un état publié, ni un geste, ni
+     * une vérification d'échéance. Ce n'est PAS une activité : les barrières et les battements du
+     * guest ne comptent toujours pas, si bien qu'une application qui tourne se verrouille seule.
+     * Le coût est écrit dans l'ADR 0032 : la fenêtre sans délai s'allonge de la durée d'un boot,
+     * que le plafond du Worker et la mort par silence bornent.
+     */
+    suspendre() {
+      suspendue = true;
+      desarmer();
+    },
+    /**
+     * REPREND la surveillance à la conclusion d'un démarrage — succès, refus ou échec — et l'arme
+     * sur l'état publié, avec un délai PLEIN et neuf : le temps d'avant le clic ne se reporte pas
+     * après le boot. Rend ce que rend `armer`, et s'appelle donc sur la surveillance elle-même.
+     */
+    reprendre(etat) {
+      suspendue = false;
+      return this.armer(etat);
+    },
     /**
      * Enregistre un signe de vie de la PERSONNE. Rend `true` si l'échéance a été repoussée.
      *
