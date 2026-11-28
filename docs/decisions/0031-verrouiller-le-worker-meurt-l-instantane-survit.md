@@ -499,7 +499,9 @@ elle le **déclare** au lieu de passer au vert par vacuité.
   par inactivité refusé pour cause d'ordre est désormais noté **DÛ** et joué à la conclusion du
   boot, succès ou échec — la personne qui clique est là et recliquera ; le délai, lui, n'a personne
   pour le faire. Sans cela, chaque retour d'onglet pendant un boot repoussait l'échéance de dix
-  minutes (constat 3 de la revue de sécurité de la PR #177) ;
+  minutes (constat 3 de la revue de sécurité de la PR #177). **Note datée du 2026-11-28 (#356)** :
+  le délai ne court plus PENDANT un démarrage. La surveillance est suspendue au départ du boot et
+  reprend à sa conclusion avec un délai plein ; voir l'ADR 0032, décision 5 ;
 - **le SCELLEMENT de l'instantané est constaté par l'absence de marqueurs connus**, et non par une
   vérification cryptographique : le scénario de bout en bout n'a ni la DEK ni rien qui y mène. Il
   exige de ne retrouver dans le corps aucun des marqueurs que le guest a écrits en clair. Ce que
