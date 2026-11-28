@@ -109,6 +109,10 @@ export default [
       // L'application `rails new` de l'épreuve #351 : un code TIERS, gardé tel que `rails new` l'a
       // écrit. Le relire ici le jugerait selon nos règles, et le corriger le rendrait « modifié ».
       "tests/fixtures/application-rails-new/**",
+      // Application GÉNÉRÉE par `rails new -d postgresql` (#343, ADR 0056) : ses scripts sont ceux
+      // du générateur, et l'épreuve exige qu'elle reste non modifiée. Les juger ici obligerait à les
+      // réécrire.
+      "apps/rails-new-postgresql/**",
     ],
   },
   eslint.configs.recommended,
