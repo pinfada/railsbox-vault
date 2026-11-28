@@ -73,7 +73,7 @@ test("un guest MUET échoue après la fenêtre de silence, sans attendre le plaf
     },
   );
   assert.ok(h.etat.instant < 300_000, `échec à ${h.etat.instant} ms`);
-  assert.ok(h.etat.instant >= 180_000, `trop tôt : ${h.etat.instant} ms`);
+  assert.ok(h.etat.instant >= 100_000, `trop tôt : ${h.etat.instant} ms`);
 });
 
 test("un guest qui BOUCLE en écrivant échoue au plafond absolu", async () => {

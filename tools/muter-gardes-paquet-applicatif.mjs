@@ -68,6 +68,8 @@ const DEPHASAGE = "src/coquille/dephasage.mjs";
 const EPREUVE_EXTERIEURE = "tests/unit/paquet-application-exterieure.test.mjs";
 const EPREUVE_SONDE = "tests/unit/vm-sonde-de-demarrage.test.mjs";
 const EPREUVE_SILENCE = "tests/unit/vm-sonde-silence.test.mjs";
+const SIGNE_DE_VIE = "src/vm/signe-de-vie.mjs";
+const EPREUVE_SIGNE_DE_VIE = "tests/unit/vm-signe-de-vie.test.mjs";
 const APPLICATION_DE_REFERENCE = "src/coquille/application-de-reference.mjs";
 const EPREUVE_EN_ECHEC = "tests/unit/coquille-application-en-echec.test.mjs";
 const EPREUVE_DEPHASAGE = "tests/unit/coquille-dephasage.test.mjs";
@@ -359,6 +361,46 @@ export const MUTATIONS = Object.freeze([
     avant: "  if (silence <= silenceMs) return;\n",
     apres: "  return;\n",
     epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "un guest muet qui CALCULE est vivant",
+    garde: "creerSuiviDActivite — le taux d'instructions au-dessus du seuil",
+    fichier: SIGNE_DE_VIE,
+    avant: "    return (executees * 1000) / duree >= SEUIL_D_ACTIVITE_PAR_SECONDE;\n",
+    apres: "    return false;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "un guest au REPOS n'est pas vivant",
+    garde: "creerSuiviDActivite — le seuil, et non toute instruction",
+    fichier: SIGNE_DE_VIE,
+    avant: "    return (executees * 1000) / duree >= SEUIL_D_ACTIVITE_PAR_SECONDE;\n",
+    apres: "    return executees > 0;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "le compteur 32 bits qui reboucle est lu par différence non signée",
+    garde: "creerSuiviDActivite — le modulo 2^32",
+    fichier: SIGNE_DE_VIE,
+    avant: "    const executees = (apres - avant + MAX_32_BITS) % MAX_32_BITS;\n",
+    apres: "    const executees = apres - avant;\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "une entrée-sortie du disque de données est un signe de vie",
+    garde: "creerSuiviDActivite — le compte d'entrées-sorties",
+    fichier: SIGNE_DE_VIE,
+    avant: "        entreesSorties !== echantillon.entreesSorties\n",
+    apres: "        false\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
+  },
+  {
+    nom: "l'écho de la sonde n'est pas un signe de vie",
+    garde: "creerSuiviDActivite — le filtre `@VLT1`",
+    fichier: SIGNE_DE_VIE,
+    avant: "      if (!ECHO_DE_LA_SONDE.test(String(texte))) derniere = maintenant();\n",
+    apres: "      derniere = maintenant();\n",
+    epreuves: [EPREUVE_SIGNE_DE_VIE],
   },
   {
     nom: "un guest qui boucle en écrivant échoue au plafond absolu",

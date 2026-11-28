@@ -110,15 +110,18 @@ et synchronise ActiveStorage `Disk` après chaque téléversement — ce que la 
 `database.yml` et son `DurableDiskService`. `verifier-durabilite.rb` le CONSTATE à la fabrication et
 la refuse sinon. Les limites de ce mécanisme sont dans `SECURITY.md`.
 
-### 9. Un démarrage n'échoue que si le guest se tait, ou au plafond
+### 9. Un démarrage n'échoue que si le guest est à l'arrêt, ou au plafond
 
 Le délai fixe de 300 s, compté depuis le démarrage de la VM, déclarait en échec une application qui
-avançait (upkeep, Rails 8.1 et PostgreSQL : 92 s sous le banc Node, ≈ 400 s attendus sous Chrome).
-La sonde échoue désormais quand le guest ne dit RIEN pendant 240 s (`SILENCE_MAX_MS`) — l'écho de
-ses propres trames `@VLT1` n'est pas un signe de vie —, ou au plafond absolu de 900 s
-(`DELAI_BOOT_MS`), pour un guest qui boucle en écrivant. Le plus long silence d'un démarrage sain
-est le chargement de Rails : 43 s sous Node pour upkeep, ≈ 185 s attendus sous Chrome. La page dit
-ce plafond dès que le démarrage dépasse son estimation.
+avançait (upkeep, Rails 8.1 et PostgreSQL). Le chargement de Rails est MUET : une fenêtre fondée sur
+les seules lignes l'aurait déclaré en échec aussi. Le signe de vie est donc ce que l'hôte mesure
+(`src/vm/signe-de-vie.mjs`) : les instructions exécutées par le guest (`get_instruction_counter` de
+v86, au-dessus de 10 M par seconde), les entrées-sorties de son disque de données, et ses lignes,
+hors écho des trames `@VLT1` de la sonde. Mesuré le 28/11 sur upkeep : 80 à 170 M d'instructions par
+seconde pendant le chargement de Rails, sous Node comme sous Chromium, 0,6 à 1 M au repos ; le guest
+n'est jamais resté au repos plus d'une seconde avant d'être prêt. La sonde échoue après 120 s sans
+aucun signe de vie (`SILENCE_MAX_MS`), ou au plafond absolu de 900 s (`DELAI_BOOT_MS`) pour un guest
+qui boucle. La page dit ce plafond dès que le démarrage dépasse son estimation.
 
 ## Ce qui est écarté
 

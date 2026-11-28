@@ -32,22 +32,16 @@ export const CHEMIN_DE_LA_SONDE = "/vault/health";
 export const MARQUE_D_ARRET = "[vault] application arretee";
 
 /**
- * La FENÊTRE DE SILENCE : un guest qui ne dit RIEN pendant ce temps est déclaré en échec (#351).
+ * La FENÊTRE DE SILENCE : un guest sans AUCUN signe de vie pendant ce temps — ni ligne, ni calcul, ni
+ * entrée-sortie du disque de données (`signe-de-vie.mjs`) — est déclaré en échec (#351).
  *
- * Le plus long silence d'un démarrage sain est le chargement de Rails, entre le `PID` de Puma et son
- * `Listening` : Puma n'écrit rien pendant. Mesuré le 28/11/2026 sur upkeep (Rails 8.1, PostgreSQL)
- * sous le banc Node : 43 s (49,0 → 92,2 s). Le même boot sous Chrome a mis environ 4,3 fois plus
- * longtemps jusqu'au `PID` (≈ 210 s contre 49 s), d'où ≈ 185 s attendus sous Chrome. 240 s laissent
- * une marge d'un tiers ; un guest vraiment muet échoue ainsi avant les 300 s d'hier.
+ * Mesuré le 28/11/2026 sur upkeep (Rails 8.1, PostgreSQL), du lancement de la VM à la première
+ * réponse : sous Node comme sous Chromium, le guest n'est JAMAIS resté au repos (moins de 10 M
+ * d'instructions par seconde) plus d'une seconde avant d'être prêt — chargement muet de Rails compris.
+ * Le repos ne vient qu'après. 120 s ne déclarent donc en échec qu'un guest réellement à l'arrêt —
+ * bloqué sur une attente qui ne vient pas —, avec une marge de deux ordres de grandeur.
  */
-export const SILENCE_MAX_MS = 240_000;
-
-/**
- * Ce qui n'est PAS un signe de vie : l'ÉCHO de nos propres trames `@VLT1`. Tant que le pont n'a pas
- * passé le terminal en mode brut — ou si le guest est resté à l'invite `(initramfs)` —, le tty renvoie
- * chaque requête de la sonde : la compter ferait tenir pour vivant un guest qui ne fait que l'écho.
- */
-export const ECHO_DE_LA_SONDE = /VLT1/;
+export const SILENCE_MAX_MS = 120_000;
 
 /** Ce qu'une cause peut peser : elle s'affiche dans une alerte, pas dans un journal. */
 export const LONGUEUR_MAX_DE_LA_CAUSE = 600;
