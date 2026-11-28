@@ -67,6 +67,8 @@ const DEPHASAGE = "src/coquille/dephasage.mjs";
 
 const EPREUVE_EXTERIEURE = "tests/unit/paquet-application-exterieure.test.mjs";
 const EPREUVE_SONDE = "tests/unit/vm-sonde-de-demarrage.test.mjs";
+const EPREUVE_SILENCE = "tests/unit/vm-sonde-silence.test.mjs";
+const APPLICATION_DE_REFERENCE = "src/coquille/application-de-reference.mjs";
 const EPREUVE_EN_ECHEC = "tests/unit/coquille-application-en-echec.test.mjs";
 const EPREUVE_DEPHASAGE = "tests/unit/coquille-dephasage.test.mjs";
 
@@ -349,6 +351,30 @@ export const MUTATIONS = Object.freeze([
       "        return { durationMs: maintenant() - debut, sante: santeDe(reponse), statut: 200 };\n" +
       "      }\n",
     epreuves: [EPREUVE_SONDE],
+  },
+  {
+    nom: "un guest MUET échoue après la fenêtre de silence",
+    garde: "exigerUnSigneDeVie — la comparaison au silence permis",
+    fichier: SONDE,
+    avant: "  if (silence <= silenceMs) return;\n",
+    apres: "  return;\n",
+    epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "un guest qui boucle en écrivant échoue au plafond absolu",
+    garde: "attendreQueRailsReponde — le plafond `totalTimeoutMs`",
+    fichier: SONDE,
+    avant: "  } while (maintenant() - debut < totalTimeoutMs);\n",
+    apres: "  } while (maintenant() - debut < totalTimeoutMs * 10);\n",
+    epreuves: [EPREUVE_SILENCE],
+  },
+  {
+    nom: "le plafond du démarrage dépasse les 300 s qui déclaraient upkeep en échec",
+    garde: "DELAI_BOOT_MS — le plafond annoncé",
+    fichier: APPLICATION_DE_REFERENCE,
+    avant: "export const DELAI_BOOT_MS = PLAFOND_DU_DEMARRAGE_EN_SECONDES * 1000;\n",
+    apres: "export const DELAI_BOOT_MS = 300_000;\n",
+    epreuves: [EPREUVE_SILENCE],
   },
   {
     nom: "une application arrêtée fait échouer tout de suite",

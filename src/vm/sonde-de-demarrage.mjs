@@ -31,6 +31,24 @@ export const CHEMIN_DE_LA_SONDE = "/vault/health";
 /** La ligne que `guest-init.sh` écrit dans le journal de l'application quand elle s'arrête. */
 export const MARQUE_D_ARRET = "[vault] application arretee";
 
+/**
+ * La FENÊTRE DE SILENCE : un guest qui ne dit RIEN pendant ce temps est déclaré en échec (#351).
+ *
+ * Le plus long silence d'un démarrage sain est le chargement de Rails, entre le `PID` de Puma et son
+ * `Listening` : Puma n'écrit rien pendant. Mesuré le 28/11/2026 sur upkeep (Rails 8.1, PostgreSQL)
+ * sous le banc Node : 43 s (49,0 → 92,2 s). Le même boot sous Chrome a mis environ 4,3 fois plus
+ * longtemps jusqu'au `PID` (≈ 210 s contre 49 s), d'où ≈ 185 s attendus sous Chrome. 240 s laissent
+ * une marge d'un tiers ; un guest vraiment muet échoue ainsi avant les 300 s d'hier.
+ */
+export const SILENCE_MAX_MS = 240_000;
+
+/**
+ * Ce qui n'est PAS un signe de vie : l'ÉCHO de nos propres trames `@VLT1`. Tant que le pont n'a pas
+ * passé le terminal en mode brut — ou si le guest est resté à l'invite `(initramfs)` —, le tty renvoie
+ * chaque requête de la sonde : la compter ferait tenir pour vivant un guest qui ne fait que l'écho.
+ */
+export const ECHO_DE_LA_SONDE = /VLT1/;
+
 /** Ce qu'une cause peut peser : elle s'affiche dans une alerte, pas dans un journal. */
 export const LONGUEUR_MAX_DE_LA_CAUSE = 600;
 
@@ -104,6 +122,7 @@ function sondeEnClair(derniereErreur) {
 export function causeDuDemarrage({
   arretee = false,
   delaiS = null,
+  silenceS = null,
   derniereErreur = null,
   lignes = [],
 }) {
@@ -112,6 +131,12 @@ export function causeDuDemarrage({
   const phrases = [];
   if (arretee) {
     phrases.push("L'application s'est arrêtée pendant son démarrage.");
+  } else if (silenceS !== null) {
+    const sonde = sondeEnClair(derniereErreur);
+    phrases.push(
+      `L'application ne donne plus signe de vie depuis ${silenceS} s` +
+        `${sonde === null ? "" : ` : ${sonde}`}.`,
+    );
   } else {
     const sonde = sondeEnClair(derniereErreur);
     const duree = delaiS === null ? "" : ` en ${delaiS} s`;
@@ -151,13 +176,41 @@ function santeDe(reponse) {
 }
 
 /**
+ * LÈVE si le guest se tait depuis plus de `silenceMs` : rien de neuf sur sa série ni dans le journal
+ * de l'application. Sans `derniereActivite`, le silence se compte depuis le début de l'attente.
+ */
+function exigerUnSigneDeVie({
+  maintenant,
+  derniereActivite,
+  debut,
+  silenceMs,
+  derniereErreur,
+  lignes,
+}) {
+  const depuis = derniereActivite === null ? debut : Math.max(debut, derniereActivite());
+  const silence = maintenant() - depuis;
+  if (silence <= silenceMs) return;
+  const silenceS = Math.round(silence / 1000);
+  throw new DemarrageSansReponse(
+    `Le guest se tait depuis ${silenceS} s ; dernière erreur de la sonde : ${derniereErreur.message}`,
+    causeDuDemarrage({ silenceS, derniereErreur, lignes: lignes() }),
+  );
+}
+
+/**
  * ATTEND que Rails réponde, et rend la durée mesurée et la santé éventuelle.
+ *
+ * Deux bornes, et non plus une (essai réel du 28/11, #351) : la FENÊTRE DE SILENCE — le guest qui ne
+ * dit plus rien pendant `silenceMs` est déclaré en échec — et le PLAFOND absolu `totalTimeoutMs`, pour
+ * qu'un guest qui boucle en écrivant ne tienne pas indéfiniment. `derniereActivite` rend l'instant de
+ * la dernière ligne du guest, selon la même horloge que `maintenant`.
  *
  * @param {{ requete: (methode: string, chemin: string, reglages?: object) => Promise<{
  *             statut: number, corps: Uint8Array }>,
  *           lignes: () => readonly string[],
  *           totalTimeoutMs: number, probeTimeoutMs?: number, intervalMs?: number,
- *           pause?: (ms: number) => Promise<void>, maintenant?: () => number }} reglages
+ *           pause?: (ms: number) => Promise<void>, maintenant?: () => number,
+ *           silenceMs?: number, derniereActivite?: (() => number) | null }} reglages
  * @returns {Promise<{ durationMs: number, sante: Record<string, any> | null, statut: number }>}
  */
 export async function attendreQueRailsReponde({
@@ -168,6 +221,8 @@ export async function attendreQueRailsReponde({
   intervalMs = 2_000,
   pause = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms)),
   maintenant = () => Date.now(),
+  silenceMs = SILENCE_MAX_MS,
+  derniereActivite = null,
 }) {
   const debut = maintenant();
   const estArretee = () => lignes().some((ligne) => String(ligne).includes(MARQUE_D_ARRET));
@@ -186,6 +241,7 @@ export async function attendreQueRailsReponde({
       );
     }
     await pause(intervalMs);
+    exigerUnSigneDeVie({ maintenant, derniereActivite, debut, silenceMs, derniereErreur, lignes });
   } while (maintenant() - debut < totalTimeoutMs);
   const delaiS = Math.round(totalTimeoutMs / 1000);
   throw new DemarrageSansReponse(

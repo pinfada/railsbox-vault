@@ -10,6 +10,14 @@ export const ESTIMATION_DU_DEMARRAGE_EN_SECONDES = 120;
 /** L'estimation d'un démarrage SUIVANT : « moins de trente secondes » (#266 B2-6). */
 export const ESTIMATION_D_UN_DEMARRAGE_SUIVANT_EN_SECONDES = 30;
 
+/**
+ * Le PLAFOND d'un démarrage (#351) : au-delà, même un guest qui écrit encore est déclaré en échec.
+ * Il est dit à la personne dès que le démarrage dépasse l'estimation, pour que l'attente annoncée
+ * reste honnête : le coffre attend tant que l'application avance, et pas au-delà. La coquille en
+ * fait son délai de boot (`DELAI_BOOT_MS`, `application-de-reference.mjs`) : une seule source.
+ */
+export const PLAFOND_DU_DEMARRAGE_EN_SECONDES = 900;
+
 /** Une durée en clair, sans « (s) » : « 1 seconde », « 45 secondes », « 5 minutes ». */
 export function dureeEnClair(secondes) {
   if (secondes < 120) return `${secondes} seconde${secondes > 1 ? "s" : ""}`;

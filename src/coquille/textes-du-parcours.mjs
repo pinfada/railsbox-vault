@@ -19,6 +19,7 @@ import {
   DUREE_DE_PLUS_TARD,
   ESTIMATION_DU_DEMARRAGE_EN_SECONDES,
   ESTIMATION_D_UN_DEMARRAGE_SUIVANT_EN_SECONDES,
+  PLAFOND_DU_DEMARRAGE_EN_SECONDES,
   dureeEnClair,
 } from "./durees-annoncees.mjs";
 
@@ -550,7 +551,8 @@ export const MESSAGES = Object.freeze({
     secondes >
     (premier ? ESTIMATION_DU_DEMARRAGE_EN_SECONDES : ESTIMATION_D_UN_DEMARRAGE_SUIVANT_EN_SECONDES)
       ? `Démarrage en cours depuis ${dureeEnClair(secondes)}. C'est plus long que prévu, cela ` +
-        `arrive sur cet appareil ; rien n'est perdu. ${vie}`
+        `arrive sur cet appareil ; rien n'est perdu. Le coffre attend tant que l'application ` +
+        `avance, jusqu'à ${dureeEnClair(PLAFOND_DU_DEMARRAGE_EN_SECONDES)} au plus. ${vie}`
       : `Démarrage en cours depuis ${dureeEnClair(secondes)}, ${
           premier ? "sur environ deux minutes" : "en général moins de trente secondes"
         }. ${vie}`,

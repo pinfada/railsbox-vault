@@ -110,6 +110,16 @@ et synchronise ActiveStorage `Disk` après chaque téléversement — ce que la 
 `database.yml` et son `DurableDiskService`. `verifier-durabilite.rb` le CONSTATE à la fabrication et
 la refuse sinon. Les limites de ce mécanisme sont dans `SECURITY.md`.
 
+### 9. Un démarrage n'échoue que si le guest se tait, ou au plafond
+
+Le délai fixe de 300 s, compté depuis le démarrage de la VM, déclarait en échec une application qui
+avançait (upkeep, Rails 8.1 et PostgreSQL : 92 s sous le banc Node, ≈ 400 s attendus sous Chrome).
+La sonde échoue désormais quand le guest ne dit RIEN pendant 240 s (`SILENCE_MAX_MS`) — l'écho de
+ses propres trames `@VLT1` n'est pas un signe de vie —, ou au plafond absolu de 900 s
+(`DELAI_BOOT_MS`), pour un guest qui boucle en écrivant. Le plus long silence d'un démarrage sain
+est le chargement de Rails : 43 s sous Node pour upkeep, ≈ 185 s attendus sous Chrome. La page dit
+ce plafond dès que le démarrage dépasse son estimation.
+
 ## Ce qui est écarté
 
 - **Une route de santé injectée dans l'application** (middleware, initialiseur) : c'est ajouter du

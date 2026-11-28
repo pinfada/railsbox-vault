@@ -15,7 +15,11 @@ import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
 import { createSerialHttpClient } from "./serial-http-client.mjs";
-import { DemarrageSansReponse, attendreQueRailsReponde } from "./sonde-de-demarrage.mjs";
+import {
+  DemarrageSansReponse,
+  ECHO_DE_LA_SONDE,
+  attendreQueRailsReponde,
+} from "./sonde-de-demarrage.mjs";
 import { BRIDGE_MODES, installDurabilityBridge } from "./v86-flush-bridge.mjs";
 
 const POLL_INTERVAL_MS = 20;
@@ -243,11 +247,14 @@ export function createReferenceGuestSession({
   let transcript = "";
   /** Les DERNIÈRES lignes du journal de l'application, dont la cause d'un échec se lit (#351). */
   let lignesRecentes = [];
+  /** L'instant de la dernière ligne du guest qui n'est pas l'écho de la sonde : son signe de vie. */
+  let derniereActivite = Date.now();
   const decoder = new TextDecoder("utf-8", { fatal: false });
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
     onLog: (texte) => {
       lignesRecentes = [...lignesRecentes.slice(1 - LIGNES_RECENTES_GARDEES), texte];
+      if (!ECHO_DE_LA_SONDE.test(texte)) derniereActivite = Date.now();
       onJournal(texte);
     },
   });
@@ -351,6 +358,7 @@ export function createReferenceGuestSession({
         const pret = await attendreQueRailsReponde({
           requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
           lignes: () => lignesRecentes,
+          derniereActivite: () => derniereActivite,
           totalTimeoutMs,
           probeTimeoutMs,
           intervalMs,

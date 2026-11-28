@@ -36,6 +36,7 @@
 // même identifiant. Le manifeste voisin en reste la source à la lecture (ADR 0016).
 
 import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
+import { PLAFOND_DU_DEMARRAGE_EN_SECONDES } from "./durees-annoncees.mjs";
 import {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
@@ -463,7 +464,13 @@ export function ouvreurSousLEnveloppe({ cleDeVolume }) {
  * budget. Une borne serrée ferait échouer un démarrage pour la lenteur de la machine plutôt que
  * pour un défaut du produit.
  */
-export const DELAI_BOOT_MS = 300_000;
+//
+// Depuis #351, c'est un PLAFOND ABSOLU, et non plus le délai qui décide : un démarrage échoue d'abord
+// quand le guest se TAIT (`SILENCE_MAX_MS`, `src/vm/sonde-de-demarrage.mjs`). Le plafond n'arrête
+// qu'un guest qui boucle en écrivant. 300 s déclaraient en échec upkeep (Rails 8.1, PostgreSQL), qui
+// aurait écouté vers 400 s sous Chrome (92 s sous le banc Node, rapport ≈ 4,3 mesuré sur le même
+// boot) ; 900 s laissent plus du double. La valeur est celle que la page ANNONCE.
+export const DELAI_BOOT_MS = PLAFOND_DU_DEMARRAGE_EN_SECONDES * 1000;
 
 /**
  * Copie SUPERFICIELLE d'un objet, ne gardant que ses valeurs SIMPLES.
