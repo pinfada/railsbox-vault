@@ -38,6 +38,7 @@ const VERROUILLAGE = "src/coquille/verrouillage.mjs";
 const GESTES = "src/coquille/gestes-du-cycle.mjs";
 
 const EPREUVE = "tests/unit/coquille-verrouillage.test.mjs";
+const EPREUVE_DEMARRAGE = "tests/unit/coquille-inactivite-au-demarrage.test.mjs";
 
 /**
  * Les gardes de #169, et la façon exacte de les retirer.
@@ -342,6 +343,40 @@ export const MUTATIONS = Object.freeze([
       '  liaison.racine.querySelector("#verrouiller-le-coffre")?.addEventListener("click", () => {',
     apres: '  liaison.racine.querySelector("#fermer-le-coffre")?.addEventListener("click", () => {',
     epreuves: [EPREUVE],
+  },
+  // Le délai SUSPENDU pendant un démarrage (#356) : sans ces gardes, le délai tombe pendant le
+  // boot, reste DÛ, se joue à sa conclusion, et le démarrage est perdu.
+  {
+    nom: "une surveillance SUSPENDUE ne se ré-arme pas sur un état publié",
+    garde: "surveillanceDInactivite.armer — la suspension tient contre les réponses d'état du boot",
+    fichier: VERROUILLAGE,
+    avant: "      if (suspendue) return false;\n",
+    apres: "",
+    epreuves: [EPREUVE_DEMARRAGE],
+  },
+  {
+    nom: "suspendre DÉSARME la minuterie en cours",
+    garde: "surveillanceDInactivite.suspendre — aucune échéance ne survit à la suspension",
+    fichier: VERROUILLAGE,
+    avant: "      suspendue = true;\n      desarmer();\n",
+    apres: "      suspendue = true;\n",
+    epreuves: [EPREUVE_DEMARRAGE],
+  },
+  {
+    nom: "la reprise LÈVE la suspension et pose un délai plein",
+    garde: "surveillanceDInactivite.reprendre — le coffre ne reste pas sans délai après le boot",
+    fichier: VERROUILLAGE,
+    avant: "      suspendue = false;\n",
+    apres: "",
+    epreuves: [EPREUVE_DEMARRAGE],
+  },
+  {
+    nom: "le démarrage SUSPEND le délai avant de solliciter le Worker",
+    garde: "demarrer — l'appel de `avantDemarrage`",
+    fichier: GESTES,
+    avant: "  contexte.avantDemarrage?.();\n",
+    apres: "",
+    epreuves: [EPREUVE, EPREUVE_DEMARRAGE],
   },
 ]);
 
