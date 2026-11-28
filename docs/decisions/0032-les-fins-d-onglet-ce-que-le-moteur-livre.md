@@ -175,6 +175,24 @@ L'option écartée est le simple ré-armement sur l'échéance conservée : l'é
 dépassée, la minuterie repartirait à zéro milliseconde, se réveillerait, se ferait refuser, et
 ré-armerait — une boucle serrée pendant tout le boot.
 
+**Note datée du 2026-11-28 (#356) — le délai est SUSPENDU pendant un démarrage.** Le dû joué à la
+conclusion du boot avait un coût que cette décision n'avait pas vu : la coquille demande d'attendre
+« sans rien toucher » jusqu'au plafond de quinze minutes, et le délai est de dix. Sur une machine
+lente (Chrome, 28/11), l'échéance tombait pendant le boot, restait due, et se jouait à sa conclusion
+: le coffre se verrouillait, la coquille rechargeait, et le démarrage était perdu pour qui avait
+suivi la consigne. Désormais, `demarrer` appelle `avantDemarrage` avant de solliciter le Worker, et
+la page y SUSPEND la surveillance (`surveillance.suspendre()`) : aucune minuterie, aucune échéance,
+et ni un état publié ni un geste ne ré-arment. Le `finally` de `demarrer` la REPREND
+(`surveillance.reprendre(etat)`) avec un délai **plein et neuf**, succès, refus ou échec. Le dû
+reste tel quel, et ne naît plus d'un boot. Ce qui ne change pas : les barrières et les battements du
+guest ne sont toujours pas une activité — une application qui tourne se verrouille seule ; le geste
+refusé pendant un boot reste refusé ; les fins d'onglet ne changent pas. **Le coût, assumé** : la
+fenêtre pendant laquelle un coffre ouvert ne se verrouille pas seul s'allonge de la durée d'un
+démarrage, que bornent le plafond du Worker et la mort par silence ; seul un geste de la coquille
+lance un démarrage, jamais le cadre applicatif. La campagne `verrouillage` gagne quatre mutants
+(suspension tenue contre `armer`, désarmement à la suspension, levée à la reprise, appel de
+`avantDemarrage`), tous TUÉS.
+
 ## Mesures
 
 Relevé du **2026-09-09**, `npm run test:fins-d-onglet`, Windows 11 Home `win32` 10.0.26200, Node
