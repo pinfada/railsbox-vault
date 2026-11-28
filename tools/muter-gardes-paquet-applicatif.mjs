@@ -371,6 +371,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_EXTERIEURE],
   },
   {
+    nom: "`assets:precompile` passe par `ruby`, sans compter sur le bit d'exécution",
+    garde: "guest.Dockerfile — `ruby bin/rails` à l'étage `assets`",
+    fichier: DOCKERFILE,
+    avant: "      SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \\\n",
+    apres: "      SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile; \\\n",
+    epreuves: [EPREUVE_EXTERIEURE],
+  },
+  {
     nom: "les feuilles compilées sont listées par Propshaft (`app/assets/builds`)",
     garde: "guest.Dockerfile — `COPY --from=assets` des builds",
     fichier: DOCKERFILE,
