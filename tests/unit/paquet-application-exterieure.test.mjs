@@ -179,3 +179,12 @@ test("les assets sont compilés sur un étage amd64 épinglé, puis versés dans
     /^COPY --from=assets \/assets\/app\/assets\/builds app\/assets\/builds$/m,
   );
 });
+
+test("chaque `bin/rails` du Dockerfile passe par `ruby` : le bit d'exécution ne survit pas au contexte", () => {
+  // Une source clonée sous Windows, ou recopiée dans l'arbre filtré, perd souvent son bit
+  // d'exécution : `bin/rails` appelé directement rend « Permission denied » (lot 6, CI de #353).
+  const directs = DOCKERFILE.split("\n")
+    .filter((ligne) => !ligne.trimStart().startsWith("#"))
+    .filter((ligne) => /(^|[^\w/])bin\/rails\b/.test(ligne) && !/\bruby bin\/rails\b/.test(ligne));
+  assert.deepEqual(directs, []);
+});
