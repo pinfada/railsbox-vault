@@ -101,6 +101,9 @@ sont dans la [viabilité](docs/viabilite.md). La matrice complète est dans la
   survit volontairement au verrouillage afin d'éviter un redémarrage à froid ;
 - perdre tous les moyens d'ouverture, code de récupération compris, rend le volume définitivement
   inaccessible : RailsBox Vault ne possède aucun séquestre.
+- la coquille, qui reçoit la phrase, n'est authentifiée par rien : ni SRI, ni empreinte embarquée,
+  ni signature. Un hébergeur ou une CI compromis peut publier une coquille qui reçoit la phrase au
+  prochain déverrouillage (#347).
 
 Le détail, les conséquences et les scénarios couverts figurent dans le
 [modèle de menace](SECURITY.md). L'usage sur des données sensibles reste fermé par ses conditions.
