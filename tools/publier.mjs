@@ -47,7 +47,7 @@
 // la seconde une lacune de PROVENANCE — et refuserait au passage tout arbre de développement.
 
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { ARBRES, EXCLUSIONS } from "./publier-arborescences.mjs";
@@ -78,6 +78,7 @@ import {
 } from "./publier-sources.mjs";
 import { produireLaReserve } from "./publier-reserve.mjs";
 import { CHEMIN_DU_DESCRIPTEUR, copierLImage } from "./publier-image.mjs";
+import { formeDuDescripteur } from "../src/coquille/descripteur-applicatif.mjs";
 import {
   controlerLesLimites,
   decrireLesLimites,
@@ -216,6 +217,37 @@ export async function exigerSortieUtilisable(sortie, racine = REPOSITORY_ROOT) {
         `précédente.`,
     );
   }
+}
+
+/** Une source distincte des arbres effacés, vérifiée avant toute construction. */
+export async function verifierSourceImage(source, sortie) {
+  let reel;
+  try {
+    reel = await realpath(source);
+    if (!(await stat(reel)).isDirectory()) throw new Error("pas un dossier");
+  } catch (erreur) {
+    throw new Error(`Source d'image inaccessible : ${source}.`, { cause: erreur });
+  }
+  const contient = (parent, enfant) => {
+    const ecart = relative(parent, enfant);
+    return ecart === "" || (ecart !== ".." && !ecart.startsWith(`..${sep}`) && !isAbsolute(ecart));
+  };
+  for (const chemin of [sortie, ...NOMS_DARBRES.map((nom) => join(sortie, nom))]) {
+    const cible = await cheminReel(chemin);
+    if (contient(reel, cible) || contient(cible, reel))
+      throw new Error("La source d'image et la sortie de publication doivent être séparées.");
+  }
+  let descripteur;
+  try {
+    descripteur = JSON.parse(await readFile(join(reel, CHEMIN_DU_DESCRIPTEUR), "utf8"));
+  } catch (erreur) {
+    throw new Error(`Descripteur de la source d'image absent ou illisible : ${source}.`, {
+      cause: erreur,
+    });
+  }
+  const forme = formeDuDescripteur(descripteur);
+  if (!forme.valide) throw new Error(`Descripteur de la source d'image refusé : ${forme.motif}.`);
+  return reel;
 }
 
 /**
@@ -380,7 +412,9 @@ async function construireArbre(arbre, options) {
   }
   // L'image est copiée APRÈS la réserve : elle n'y entre pas (le magasin OPFS la range, ADR 0044) et la
   // réserve relit tout l'arbre en mémoire — plus de 200 Mio de plus pour rien.
-  const image = avecImage ? await copierLImage({ racine: REPOSITORY_ROOT, destination }) : null;
+  const image = avecImage
+    ? await copierLImage({ racine: options.sourceImage ?? REPOSITORY_ROOT, destination })
+    : null;
   await exigerPolitiqueUniforme(arbre, destination, options);
 
   const epinglage = await fusionnerEpinglages(destination, empreinte, epinglagesAttendus(arbre));
@@ -668,7 +702,7 @@ async function verdictDesLimites(racine, arbre, nomProfil) {
 const AIDE = `node tools/publier.mjs [--commit <ref>] [--sortie <dir>] [--tolerer-incomplet]
                       [--origine-coquille <url>] [--origine-application <url>]
                       [--sequence <n>] [--plancher <n>]
-                      [--avec-image]
+                      [--avec-image [--source-image <dir>]]
 node tools/publier.mjs --verifier <arbre> [--tolerer-incomplet] [--profil <hébergeur>]
 `;
 
@@ -690,6 +724,14 @@ async function principal(argv) {
   // référence illisible ne doit pas emporter la publication précédente au passage (#106).
   const sortie = resolve(lireOption(argv, "sortie", join(REPOSITORY_ROOT, SORTIE_PAR_DEFAUT)));
   await exigerSortieUtilisable(sortie);
+  const sourceImageDemandee = lireOption(argv, "source-image");
+  const avecImage = argv.includes("--avec-image");
+  if (sourceImageDemandee !== null && !avecImage)
+    throw new Error("--source-image exige --avec-image.");
+  const sourceImage =
+    sourceImageDemandee === null
+      ? null
+      : await verifierSourceImage(resolve(sourceImageDemandee), sortie);
   const reference = lireOption(argv, "commit");
   if (reference !== null) exigerReferenceResoluble(REPOSITORY_ROOT, reference);
 
@@ -713,7 +755,8 @@ async function principal(argv) {
     origineApplication,
     banc,
     tolererIncomplet,
-    avecImage: argv.includes("--avec-image"),
+    avecImage,
+    sourceImage,
   });
 }
 

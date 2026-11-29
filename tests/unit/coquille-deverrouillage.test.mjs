@@ -622,6 +622,10 @@ test("TOUTE réponse du canal privilégié est appariable : aucune ne peut reste
     // il prolonge — et la coquille l'ignore si cette corrélation n'est pas en vol.
     TYPES_PRIVILEGIES.battement,
     TYPES_PRIVILEGIES.barriere,
+    // Ce dialogue est initié par le Worker et apparié par son courtier à l'aide de son propre id,
+    // pas par le mécanisme de réponses aux gestes de la page.
+    TYPES_PRIVILEGIES.parametresDemandes,
+    TYPES_PRIVILEGIES.parametresSoumis,
   ]);
   for (const type of Object.values(TYPES_PRIVILEGIES)) {
     assert.equal(

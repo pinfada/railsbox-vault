@@ -18,6 +18,10 @@ import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
+import {
+  VERSION_DESCRIPTEUR_MULTIBASES,
+  motifDeLaDeclarationMultibases,
+} from "./declaration-multibases.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
 
@@ -36,7 +40,8 @@ export const estUneRedirection = (reponse) =>
   reponse.type === "opaqueredirect" || (reponse.status >= 300 && reponse.status < 400);
 
 /**
- * Version de descripteur que ce module sait lire. Une autre est refusée, jamais devinée.
+ * Version de référence historique. Le lecteur accepte aussi la v4 multi-bases sous ses gardes
+ * spécifiques ; les autres versions sont refusées, jamais devinées.
  *
  * **v3 depuis #298 (ADR 0046 § 6), et les v1 et v2 ne sont PAS portées.** La v1 décrivait UN disque sans
  * empreinte (#236). La v2 décrit trois morceaux avec leurs empreintes, mais `boot.empreintes` — le noyau,
@@ -146,8 +151,16 @@ export function formeDuDescripteur(descripteur) {
   const refus = (motif) => ({ valide: false, motif });
   if (typeof descripteur !== "object" || descripteur === null)
     return refus("descripteur illisible");
-  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
+  if (
+    ![DESCRIPTEUR_VERSION_ATTENDUE, VERSION_DESCRIPTEUR_MULTIBASES].includes(
+      descripteur.descripteurVersion,
+    )
+  ) {
     return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
+  }
+  if (descripteur.descripteurVersion === VERSION_DESCRIPTEUR_MULTIBASES) {
+    const motif = motifDeLaDeclarationMultibases(descripteur);
+    if (motif !== null) return refus(motif);
   }
   if (typeof descripteur.application?.id !== "string" || descripteur.application.id.length === 0) {
     return refus("identité d'application absente");

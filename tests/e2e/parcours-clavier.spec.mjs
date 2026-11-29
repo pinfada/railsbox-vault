@@ -124,6 +124,7 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(
     rails.getByRole("heading", { name: "Une note écrite au clavier", exact: true }),
   ).toBeVisible({ timeout: 120_000 });
+  await activer(a, menu);
   await activer(a, bouton(a, "Continuer : Verrouiller et rouvrir"));
   await attendre(a, "Verrouiller votre coffre");
   chronologie.etape("5-verrouillage-clavier");

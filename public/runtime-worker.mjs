@@ -77,6 +77,7 @@ import { reponseDeDemarrageRefuse } from "/src/coquille/mise-a-jour-applicative.
 import { reprendreSiSignatureConfirmee } from "/src/coquille/reprise-installation.mjs";
 import { constaterLExclusivite } from "/src/coquille/exclusivite-du-volume.mjs";
 import { exigerLeBackend } from "/src/coquille/cycle-de-vie.mjs";
+import { creerCourtierDeParametres } from "/src/coquille/courtier-de-parametres.mjs";
 import { ETATS_DU_VOLUME, chargeUtileDEtat } from "/src/coquille/etat-de-la-coquille.mjs";
 import { feuilleEprouvee } from "/src/coquille/preuve-de-la-feuille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
@@ -212,6 +213,13 @@ self.addEventListener("message", (event) => {
     // la file, dans l'ordre d'arrivée.
     const decode = decoderMessage(message.data);
     if (decode.ok && decode.type === TYPES_PRIVILEGIES.etat) return publierLEtat(correlation);
+    // La réponse dénoue la demande du démarrage en cours ; la mettre dans sa file créerait un interblocage.
+    if (decode.ok && decode.type === TYPES_PRIVILEGIES.parametresSoumis) {
+      if (decode.message.annule === true && typeof decode.message.id === "string")
+        courtierParametres.annuler(decode.message.id);
+      else courtierParametres.recevoir(decode.message.id, decode.message.valeurs);
+      return;
+    }
     // Pendant un geste LONG, un geste de portabilité est refusé ICI, jamais mis en file (ADR 0039).
     const pendantUnGesteLong = decode.ok ? portabilite.refusALArrivee(decode.type) : null;
     if (pendantUnGesteLong !== null) return repondreCode(pendantUnGesteLong, correlation);
@@ -231,6 +239,9 @@ self.addEventListener("message", (event) => {
 
 /** File d'exécution du canal privilégié : un message à la fois, dans l'ordre d'arrivée. */
 let chaine = Promise.resolve();
+const courtierParametres = creerCourtierDeParametres({
+  notifier: ({ id, noms }) => repondre(TYPES_PRIVILEGIES.parametresDemandes, null, { id, noms }),
+});
 
 /**
  * L'identifiant de corrélation d'un message reçu, ou `null`.
@@ -491,13 +502,19 @@ async function demarrerLApplication(message, correlation) {
     erreur.code = CODES_REFUS_COQUILLE.etapeHorsOrdre;
     throw erreur;
   }
-  const demarrage = await enBattant(correlation, () =>
-    demarrerLaVm({
-      cleDeVolume,
-      reprendreParInstantane: message?.reprendreParInstantane !== false,
-      miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
-    }),
-  );
+  let demarrage;
+  try {
+    demarrage = await enBattant(correlation, () =>
+      demarrerLaVm({
+        cleDeVolume,
+        reprendreParInstantane: message?.reprendreParInstantane !== false,
+        miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
+        obtenirParametres: (noms) => courtierParametres.demander(noms),
+      }),
+    );
+  } finally {
+    courtierParametres.annuler();
+  }
   if (!demarrage.demarree) {
     return repondre(
       TYPES_PRIVILEGIES.applicationReponse,

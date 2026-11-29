@@ -38,6 +38,7 @@ function page({
   travailleurs,
   etatPartage,
   surEtat,
+  delais = DELAIS,
 } = {}) {
   const actif = controleur ?? new FauxSW({ reponses: reponsesSaines() });
   const reg = inscription ?? new FausseInscription({ active: actif });
@@ -47,7 +48,7 @@ function page({
   const reserve = creerLaReserveDeLaPage({
     navigateur: fauxNavigateur(cont),
     sequencePage,
-    delais: DELAIS,
+    delais,
     etatPartage,
     surEtat: (etat) => {
       etats.push(etat);
@@ -474,7 +475,11 @@ test("COURSE à la création : vérification SUSPENDUE, révocation connue avant
   const sain = reponsesSaines();
   const actif = new FauxSW({ reponses: { ...sain, verifier: () => lenteur.promesse } });
   const reg = new FausseInscription({ active: actif });
-  const p = page({ controleur: actif, inscription: reg });
+  const p = page({
+    controleur: actif,
+    inscription: reg,
+    delais: { ...DELAIS, delaiReponseMs: 300 },
+  });
   const encours = p.ouvrir();
   await attendre(15);
   // Pendant l'attente : un Worker apparaît, s'installe, porte un plancher supérieur.

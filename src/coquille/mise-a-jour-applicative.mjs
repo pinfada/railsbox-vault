@@ -23,6 +23,7 @@ import {
 } from "./dephasage.mjs";
 import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
 import { MOTIFS_DE_SCHEMA } from "../vm/constat-de-schema.mjs";
+import { comparerSchemasMultiples } from "../vm/schemas-multiples.mjs";
 import { PHASES_DU_BOOT, autoriserLaPhaseDesDonnees, poserLaPhase } from "../vm/phase-du-boot.mjs";
 import { readVolumeManifest, writeVolumeManifest } from "../vm/opfs-volume-open.mjs";
 import {
@@ -221,9 +222,24 @@ export async function inscrireLIntention({ nom, prepare, inscrire = writeVolumeM
   const cible = {
     version: prepare.descripteur.application.version,
     schema: prepare.descripteur.application.schema,
+    ...(prepare.descripteur.application.schemas === undefined
+      ? {}
+      : {
+          schemas: prepare.descripteur.application.schemas,
+          empreinteInventaire: prepare.descripteur.application.empreinteInventaire,
+        }),
   };
   const deja = prepare.manifeste.app.migration;
-  if (deja?.version === cible.version && deja?.schema === cible.schema) return false;
+  const memesSchemas =
+    (deja?.schemas === undefined && cible.schemas === undefined) ||
+    comparerSchemasMultiples(deja?.schemas, cible.schemas).issue === "identique";
+  if (
+    deja?.version === cible.version &&
+    deja?.schema === cible.schema &&
+    memesSchemas &&
+    deja?.empreinteInventaire === cible.empreinteInventaire
+  )
+    return false;
   await inscrire(
     nom,
     manifesteAvecIntention(prepare.manifeste, cible, prepare.schemaDeduit ?? null),
@@ -261,6 +277,24 @@ function schemaConstate(constat) {
   return constat.volume ?? null;
 }
 
+function schemasMultiplesConformes(avant, application, constat, schema) {
+  return (
+    comparerSchemasMultiples(application.schemas, constat.schemas).issue === "identique" &&
+    !["invalide", "anterieur"].includes(
+      comparerSchemasMultiples(
+        avant.app.schemas,
+        application.schemas,
+        avant.app.migration?.schemas ?? null,
+      ).issue,
+    ) &&
+    constat.schemas?.primary === schema &&
+    constat.empreinteInventaire === application.empreinteInventaire &&
+    typeof application.empreinteInventaire === "string" &&
+    (avant.app.migration === undefined ||
+      avant.app.migration.empreinteInventaire === application.empreinteInventaire)
+  );
+}
+
 /**
  * Fait SUIVRE le manifeste du coffre après un boot RÉUSSI : sa version devient celle du paquet booté,
  * son schéma celui que les données portent. Rend ce qui a été écrit, ou pourquoi rien ne l'a été.
@@ -292,14 +326,29 @@ export async function suivreLeConstat({
   // inscrit : c'est lui qu'on fait suivre, jamais un manifeste reconstruit de rien.
   const avant = manifeste ?? (await lireManifeste(nom));
   if (avant === null) return { ecrit: false, motif: "aucun manifeste à faire suivre" };
+  const multiples = avant.app.schemas !== undefined || application.schemas !== undefined;
+  if (multiples && !schemasMultiplesConformes(avant, application, constat, schema))
+    return { ecrit: false, motif: "schémas multiples non constatés ou divergents" };
   if (
     avant.app.version === application.version &&
     avant.app.schema === schema &&
+    (!multiples ||
+      comparerSchemasMultiples(avant.app.schemas, application.schemas).issue === "identique") &&
+    (!multiples || avant.app.empreinteInventaire === application.empreinteInventaire) &&
     avant.app.migration === undefined
   ) {
     return { ecrit: false, motif: "déjà à jour" };
   }
-  await inscrire(nom, manifesteAvecApplication(avant, { version: application.version, schema }));
+  await inscrire(
+    nom,
+    manifesteAvecApplication(avant, {
+      version: application.version,
+      schema,
+      ...(multiples
+        ? { schemas: application.schemas, empreinteInventaire: application.empreinteInventaire }
+        : {}),
+    }),
+  );
   return {
     ecrit: true,
     de: { version: avant.app.version, schema: avant.app.schema ?? null },

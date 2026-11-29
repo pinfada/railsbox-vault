@@ -168,6 +168,9 @@ COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
 COPY tools/build-reference-image/guest/secret-du-coffre.sh /opt/vault/secret-du-coffre.sh
 COPY tools/build-reference-image/guest/durabilite-rails.rb /opt/vault/durabilite-rails.rb
+COPY tools/build-reference-image/guest/connexions-postgresql.rb tools/build-reference-image/guest/constater-bases-postgresql.rb tools/build-reference-image/guest/preparer-bases-experimentales.rb /opt/vault/
+COPY tools/build-reference-image/guest/parametres-applicatifs.py tools/build-reference-image/guest/recevoir-parametres.py tools/build-reference-image/guest/lancer-avec-parametres.py /opt/vault/
+COPY tools/build-reference-image/guest/ancre-migrations.py tools/build-reference-image/guest/recevoir-ancre-migrations.py tools/build-reference-image/guest/inventorier-bases-postgresql.rb tools/build-reference-image/guest/planifier-migrations-multiples.rb /opt/vault/
 COPY tools/build-reference-image/guest/mesure-memoire.sh /opt/vault/mesure-memoire.sh
 COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
 COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
@@ -201,6 +204,10 @@ RUN set -eu; \
       echo '# PostgreSQL (#343, ADR 0056) : le paquet dit sa base ; Rails reçoit la connexion de l outil.'; \
       echo 'if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null)" = postgresql ]; then'; \
       echo '  export DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"'; \
+      echo 'fi'; \
+      echo 'if [ -f /run/vault-bases-experimentales.env ]; then'; \
+      echo '  . /run/vault-bases-experimentales.env'; \
+      echo '  export RUBYOPT="$RUBYOPT -r/opt/vault/connexions-postgresql.rb"'; \
       echo 'fi'; \
     } > /opt/vault/env.sh
 
@@ -387,17 +394,31 @@ COPY tools/build-reference-image/guest/durabilite-rails.rb tools/build-reference
 # l'outil, puis arrêt `fast` (checkpoint écrit : la graine porte un cluster cohérent, sans reprise
 # à jouer au premier boot). Repris de RailsBox (base/app.Dockerfile), durci par ADR 0056.
 ARG BASE_DE_DONNEES=sqlite3
+# Réservé aux essais de fabrication ; l'import normal refuse encore les schémas secondaires.
+ARG VAULT_EXPERIENCE_BASES_SECONDAIRES=""
+ARG VAULT_EXPERIENCE_VARIABLES=""
 COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
+COPY tools/build-reference-image/guest/connexions-postgresql.rb tools/build-reference-image/guest/inventorier-bases-postgresql.rb /opt/vault/
 COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
 COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 RUN set -eu; \
     export SECRET_KEY_BASE_DUMMY=1; \
     export RUBYOPT=-r/opt/vault/durabilite-rails.rb; \
+    if [ -n "$VAULT_EXPERIENCE_BASES_SECONDAIRES" ]; then \
+      test "$BASE_DE_DONNEES" = postgresql; \
+      VAULT_BASES_SECONDAIRES="$VAULT_EXPERIENCE_BASES_SECONDAIRES"; export VAULT_BASES_SECONDAIRES; \
+      RUBYOPT="$RUBYOPT -r/opt/vault/connexions-postgresql.rb"; export RUBYOPT; \
+      linux32 ruby -e 'exit 0'; \
+    fi; \
     case "$BASE_DE_DONNEES" in \
       sqlite3 | postgresql) ;; \
       *) echo "REFUS : base de données inconnue : $BASE_DE_DONNEES" >&2; exit 1 ;; \
     esac; \
     mkdir -p var/db var/storage tmp/pids log; \
+    if [ -n "$VAULT_EXPERIENCE_VARIABLES" ]; then \
+      test ! -e /app/db/.vault-variables.json; \
+      linux32 ruby -rjson -e 'v=ARGV.fetch(0).split(",",-1); interdits=%w[PATH HOME SHELL ENV BASH_ENV RUBYOPT RUBYLIB GEM_HOME GEM_PATH DATABASE_URL SECRET_KEY_BASE PORT PYTHONPATH PYTHONHOME]; prefixes=%w[VAULT_ LD_ DYLD_ BUNDLE_ PG RUBY_ RAILS_ GEM_ PYTHON OPENSSL_]; abort "variables invalides" unless v.length <= 32 && v.uniq == v && v.all? { |n| /\A[A-Z][A-Z0-9_]{0,63}\z/.match?(n) && !interdits.include?(n) && !prefixes.any? { |p| n.start_with?(p) } && !n.end_with?("_DATABASE_URL") }; File.write("/app/db/.vault-variables.json",JSON.generate(v))' "$VAULT_EXPERIENCE_VARIABLES"; \
+    fi; \
     if [ -d storage ] && [ ! -L storage ]; then cp -a storage/. var/storage/; rm -rf storage; fi; \
     ln -sfn var/storage storage; \
     if [ "$BASE_DE_DONNEES" = postgresql ]; then \
@@ -416,6 +437,11 @@ RUN set -eu; \
     fi; \
     linux32 ruby bin/rails runner /opt/vault/verifier-durabilite.rb; \
     if [ "$BASE_DE_DONNEES" = postgresql ]; then \
+      if [ -n "$VAULT_EXPERIENCE_BASES_SECONDAIRES" ]; then \
+        test ! -e /app/db/.vault-inventaire.json; \
+        noms=$(printf '%s' "$VAULT_BASES_SECONDAIRES" | tr ',' ' '); \
+        linux32 ruby /opt/vault/inventorier-bases-postgresql.rb primary $noms > /app/db/.vault-inventaire.json; \
+      fi; \
       sh /opt/vault/postgresql.sh arreter; \
       echo "[disque-app] cluster PostgreSQL : $(du -sh var/pg | cut -f1)"; \
     fi; \
@@ -437,6 +463,11 @@ RUN set -eu; \
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
 RUN set -eu; \
+    if [ -n "$VAULT_EXPERIENCE_BASES_SECONDAIRES" ]; then \
+      VAULT_BASES_SECONDAIRES="$VAULT_EXPERIENCE_BASES_SECONDAIRES"; export VAULT_BASES_SECONDAIRES; \
+      RUBYOPT=-r/opt/vault/connexions-postgresql.rb; export RUBYOPT; \
+      DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"; export DATABASE_URL; \
+    fi; \
     SECRET_KEY_BASE_DUMMY=1 linux32 ruby -e 'require "./config/environment"'; \
     rm -f tmp/local_secret.txt; \
     test -d tmp/cache/bootsnap; \
@@ -457,7 +488,15 @@ RUN set -eu; \
       '' | *[!0-9]* | 0?*) echo "REFUS : schéma invalide : $SCHEMA_DE_L_APPLICATION" >&2; exit 1 ;; \
     esac; \
     test "${#SCHEMA_DE_L_APPLICATION}" -le 14; \
+    if [ -n "$VAULT_EXPERIENCE_BASES_SECONDAIRES" ]; then \
+      linux32 ruby -rjson -e 'abort "schema principal incoherent" unless JSON.parse(File.read(ARGV[0])).fetch("schemas").fetch("primary") == ARGV[1]' /app/db/.vault-inventaire.json "$SCHEMA_DE_L_APPLICATION"; \
+    fi; \
     mv /app/var /graine; \
+    if [ -n "$VAULT_EXPERIENCE_BASES_SECONDAIRES" ]; then \
+      test ! -e /graine/.vault-inventaire.json; \
+      cp /app/db/.vault-inventaire.json /graine/.vault-inventaire.json; \
+      chmod 600 /graine/.vault-inventaire.json; \
+    fi; \
     mkdir -p /app/var /app/log /app/tmp/pids; \
     printf '%s\n' "$SCHEMA_DE_L_APPLICATION" > /graine/.vault-schema; \
     mkdir -p /app/db; \

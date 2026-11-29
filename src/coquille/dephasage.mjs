@@ -44,6 +44,7 @@
 // démarrage est refusé sous `SCHEMA_DU_COFFRE_INCONNU`.
 
 import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
+import { comparerSchemasMultiples } from "../vm/schemas-multiples.mjs";
 
 /** Les issues d'une décision de déphasage. */
 export const ISSUES_DU_DEPHASAGE = Object.freeze({
@@ -115,7 +116,13 @@ export function comparerVersions(a, b) {
 }
 
 function versionEtSchema(application) {
-  return { version: application.version, schema: application.schema };
+  return {
+    version: application.version,
+    schema: application.schema,
+    ...(application.schemas === undefined
+      ? {}
+      : { schemas: application.schemas, empreinteInventaire: application.empreinteInventaire }),
+  };
 }
 
 /** Les paquets que le descripteur sert, du courant au précédent. */
@@ -168,7 +175,14 @@ export function deciderLeDephasage({ manifeste, descripteur }) {
     return Object.freeze({ issue: ISSUES_DU_DEPHASAGE.installer, servie });
   }
   const app = manifeste.app;
-  const coffre = { id: app.id, version: app.version, schema: app.schema ?? null };
+  const coffre = {
+    id: app.id,
+    version: app.version,
+    schema: app.schema ?? null,
+    ...(app.schemas === undefined
+      ? {}
+      : { schemas: app.schemas, empreinteInventaire: app.empreinteInventaire }),
+  };
   if (descripteur === null) return refus(C.applicationNonServie, { coffre, servie: null });
   const servie = { id: descripteur.application.id, ...versionEtSchema(descripteur.application) };
   if (app.id !== servie.id) return refus(C.applicationEtrangere, { coffre, servie });
@@ -186,14 +200,44 @@ export function deciderLeDephasage({ manifeste, descripteur }) {
  * La TABLE version × schéma, une fois l'identité admise. Extraite de `deciderLeDephasage` pour rester
  * sous le plafond de fonction (#93).
  */
+function precedentCorrespond(servi, constat) {
+  return (
+    servi.paquet === PAQUETS_SERVIS.precedent &&
+    servi.version === constat.version &&
+    comparerSchemas(servi.schema, constat.schema) === 0 &&
+    ((constat.schemas === undefined && servi.schemas === undefined) ||
+      (comparerSchemasMultiples(constat.schemas, servi.schemas).issue === "identique" &&
+        constat.empreinteInventaire === servi.empreinteInventaire))
+  );
+}
+
 function deciderSurLaTable({ constat, servie, servis }) {
   const version = comparerVersions(servie.version, constat.version);
   const schema = comparerSchemas(servie.schema, constat.schema);
+  let schemas = null;
+  if (constat.schemas !== undefined || servie.schemas !== undefined) {
+    schemas = comparerSchemasMultiples(constat.schemas, servie.schemas);
+    if (
+      schemas.issue === "invalide" ||
+      constat.schemas.primary !== constat.schema ||
+      servie.schemas.primary !== servie.schema ||
+      !/^[a-f0-9]{64}$/.test(constat.empreinteInventaire ?? "") ||
+      !/^[a-f0-9]{64}$/.test(servie.empreinteInventaire ?? "")
+    )
+      return refus(C.schemaDivergent, { coffre: constat, servie });
+    if (schemas.issue === "anterieur")
+      return refus(C.applicationAnterieure, { coffre: constat, servie });
+  }
   if (version < 0 || (version > 0 && schema < 0)) {
     return refus(C.applicationAnterieure, { coffre: constat, servie });
   }
   if (version === 0) {
-    if (schema !== 0) return refus(C.schemaDivergent, { coffre: constat, servie });
+    if (
+      schema !== 0 ||
+      schemas?.issue === "migration" ||
+      (schemas !== null && constat.empreinteInventaire !== servie.empreinteInventaire)
+    )
+      return refus(C.schemaDivergent, { coffre: constat, servie });
     return Object.freeze({
       issue: ISSUES_DU_DEPHASAGE.ouvrir,
       paquet: PAQUETS_SERVIS.courant,
@@ -204,17 +248,15 @@ function deciderSurLaTable({ constat, servie, servis }) {
   // Le coffre peut-il s'ouvrir SUR SA VERSION ? Seulement si l'origine sert encore un paquet de
   // cette version exacte ET de ce schéma exact : « Plus tard » ne doit pas devenir une mise à jour
   // déguisée, ni un retour arrière.
-  const actuel = servis.find(
-    (servi) =>
-      servi.paquet === PAQUETS_SERVIS.precedent &&
-      servi.version === constat.version &&
-      comparerSchemas(servi.schema, constat.schema) === 0,
-  );
+  const actuel = servis.find((servi) => precedentCorrespond(servi, constat));
   return Object.freeze({
     issue: ISSUES_DU_DEPHASAGE.miseAJour,
     coffre: constat,
     servie,
-    migration: schema > 0,
+    migration:
+      schema > 0 ||
+      schemas?.issue === "migration" ||
+      (schemas !== null && constat.empreinteInventaire !== servie.empreinteInventaire),
     plusTard: actuel !== undefined,
     reprise: false,
   });
@@ -227,7 +269,22 @@ function deciderSurLaTable({ constat, servie, servis }) {
  */
 function deciderLaReprise({ constat, servie, cible }) {
   const plusRecente = comparerVersions(servie.version, constat.version) > 0;
-  if (!plusRecente || comparerSchemas(servie.schema, cible.schema) < 0) {
+  const schemas =
+    constat.schemas !== undefined || servie.schemas !== undefined || cible.schemas !== undefined
+      ? comparerSchemasMultiples(constat.schemas, servie.schemas, cible.schemas)
+      : null;
+  if (
+    !plusRecente ||
+    comparerSchemas(servie.schema, cible.schema) < 0 ||
+    (schemas !== null &&
+      (schemas.issue !== "migration" ||
+        !cible.schemas ||
+        constat.schemas.primary !== constat.schema ||
+        servie.schemas.primary !== servie.schema ||
+        cible.schemas.primary !== cible.schema ||
+        !/^[a-f0-9]{64}$/.test(cible.empreinteInventaire ?? "") ||
+        cible.empreinteInventaire !== servie.empreinteInventaire))
+  ) {
     return refus(C.miseAJourInterrompue, { coffre: { ...constat, migration: cible }, servie });
   }
   return Object.freeze({
@@ -267,7 +324,11 @@ export function paquetADemarrer(decision, { miseAJour = false } = {}) {
   if (decision.plusTard) {
     return {
       paquet: PAQUETS_SERVIS.precedent,
-      application: { version: decision.coffre.version, schema: decision.coffre.schema },
+      application: {
+        version: decision.coffre.version,
+        schema: decision.coffre.schema,
+        ...(decision.coffre.schemas === undefined ? {} : { schemas: decision.coffre.schemas }),
+      },
       miseAJour: false,
     };
   }

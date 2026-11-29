@@ -12,6 +12,8 @@
 // ouvrir de handle, ce qui le garde vérifiable sans réseau ni support.
 
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
+import { creerCanalParametres } from "./canal-parametres.mjs";
+import { creerCanalAncreMigrations } from "./canal-ancre-migrations.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
 import { createSerialHttpClient } from "./serial-http-client.mjs";
@@ -153,13 +155,45 @@ function construireEmulateur({ V86, artifacts, wasm, rootfs, appAdapter, cmdline
  * applicatives relayées par le pont. Le banc de reprise s'en sert pour horodater les jalons de boot
  * et décomposer le temps de reprise. Aucun effet sur le démarrage.
  */
-function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscript }) {
+function brancherLaSerie(
+  emulator,
+  { decoder, onSerial, client, ajouterAuTranscript, canal, canalAncre },
+) {
   emulator.add_listener("serial0-output-byte", (byte) => {
-    const fragment = decoder.decode(new Uint8Array([byte]), { stream: true });
+    const brut = decoder.decode(new Uint8Array([byte]), { stream: true });
+    const fragment = canal === null ? brut : canal.filtrer(brut);
+    if (fragment === "") return;
+    canalAncre?.ingerer(fragment);
     ajouterAuTranscript(fragment);
     onSerial(fragment);
     client.ingest(fragment);
   });
+}
+
+function canalFacultatif(parametres, lireEmulateur) {
+  return parametres === null
+    ? null
+    : creerCanalParametres({
+        ...parametres,
+        envoyer: (trame) => lireEmulateur().serial0_send(trame),
+      });
+}
+
+function canalAncreFacultatif(ancre, lireEmulateur, surAccord) {
+  return ancre === null
+    ? null
+    : creerCanalAncreMigrations({
+        ancre,
+        envoyer: (trame) => lireEmulateur().serial0_send(trame),
+        surAccord,
+      });
+}
+
+function creerCanaux(parametres, ancre, lireEmulateur, surAccord) {
+  return {
+    canal: canalFacultatif(parametres, lireEmulateur),
+    canalAncre: canalAncreFacultatif(ancre, lireEmulateur, surAccord),
+  };
 }
 
 /**
@@ -238,22 +272,23 @@ export function createReferenceGuestSession({
   mode = BRIDGE_MODES.full,
   onJournal = () => {},
   onSerial = () => {},
+  parametresDemarrage = null,
+  ancreDemarrage = null,
+  surAncreAcceptee = () => {},
   boucle = null,
   cadence = (rappel) => cadencer(rappel, { periodeMs: POLL_INTERVAL_MS, boucle }),
 }) {
   verifierLesInjections({ V86, appAdapter, cmdline });
 
   let emulator = null;
+  const { canal, canalAncre } = creerCanaux(
+    parametresDemarrage,
+    ancreDemarrage,
+    () => emulator,
+    surAncreAcceptee,
+  );
   let bridge = null;
-  /**
-   * Tampon du DISQUE SYSTÈME, à état DIFFÉRENTIEL (#65). Il remplace le `{ buffer }` que v86
-   * transformait en `SyncBuffer` — dont l'état capturé était le disque ENTIER, 385 Mio par
-   * instantané. Il est construit au boot et retenu ici : la capture et la restauration passent par
-   * lui.
-   *
-   * Depuis #236 il porte le disque COMPOSÉ — table de partitions, rootfs, paquet applicatif —, et
-   * non plus le rootfs nu : le delta reste celui des blocs que le guest écrit, où qu'ils soient.
-   */
+  // Le disque système composé garde seulement son delta pour les instantanés (#65, #236).
   let disqueSysteme = null;
   let transcript = "";
   /** Les DERNIÈRES lignes du journal de l'application, dont la cause d'un échec se lit (#351). */
@@ -271,7 +306,6 @@ export function createReferenceGuestSession({
   });
 
   const wait = creerAttenteCadencee({ cadence, lireTranscript: () => transcript });
-
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return {
@@ -302,6 +336,8 @@ export function createReferenceGuestSession({
         decoder,
         onSerial,
         client,
+        canal,
+        canalAncre,
         ajouterAuTranscript: (fragment) => {
           transcript += fragment;
         },
@@ -394,8 +430,14 @@ export function createReferenceGuestSession({
       return client.request(methode, chemin, reglages);
     },
 
+    attendreInitialisation() {
+      return Promise.all([canal?.resultat ?? null, canalAncre?.resultat ?? null]);
+    },
+
     /** Arrête la VM et RETIRE le pont : le prototype de v86 est un état global partagé. */
     stop() {
+      canal?.annuler();
+      canalAncre?.annuler();
       if (emulator) emulator.stop();
       if (bridge) bridge.uninstall();
       bridge = null;

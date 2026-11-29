@@ -50,12 +50,13 @@ const ADOPTEES = new WeakSet();
  * @param {{ blocOctets?: number }} [options]
  */
 export function creerTamponRootfs(image, { blocOctets = BLOC_OCTETS } = {}) {
-  if (ADOPTEES.has(image)) {
+  // Deux vues distinctes peuvent désigner les mêmes octets et donc le même disque déjà sali.
+  if (ADOPTEES.has(image.buffer)) {
     throw new Error(
       "Image de rootfs déjà adoptée par un tampon : elle a été écrite par un guest, elle n'est plus pristine, et l'empreinte d'image prise à l'acquisition ne la décrirait plus. Acquérir le runtime une seconde fois est le geste correct.",
     );
   }
-  ADOPTEES.add(image);
+  ADOPTEES.add(image.buffer);
   const memoire = image;
   /** Index des blocs écrits DEPUIS le chargement. C'est tout l'état que ce tampon publie. */
   const salis = new Set();

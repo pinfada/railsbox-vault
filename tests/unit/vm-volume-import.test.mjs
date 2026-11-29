@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
-import { encoderEnTeteV3, tailleDeFichier } from "../../src/vm/volume-chiffre-format.mjs";
+import {
+  encoderEnTeteV3,
+  encoderEnTeteV4,
+  tailleDeFichier,
+} from "../../src/vm/volume-chiffre-format.mjs";
 import { FAULT_KINDS, createFaultPlan } from "../../src/vm/fault-plan.mjs";
 import { STORAGE_ERROR_CODES, StorageError } from "../../src/vm/storage-errors.mjs";
 import {
@@ -17,11 +21,13 @@ import { ARCHIVE_ERROR_CODES, isArchiveError } from "../../src/vm/archive-errors
 import { IMPORT_ERROR_CODES, isImportError } from "../../src/vm/import-errors.mjs";
 import { BUDGET_DIAGNOSTIC_CODES } from "../../src/vm/storage-budget.mjs";
 import { createSha256Stream } from "../../src/vm/sha256-stream.mjs";
+import { accorderManifesteEtContenu } from "../../src/vm/archive-manifeste.mjs";
 import { exportVolumeToBytes } from "../../src/vm/archive-en-memoire.mjs";
 import { CONSISTENCY_KINDS } from "../../src/vm/volume-export.mjs";
 import {
   MANIFEST_FORMAT_VERSION,
   createManifest,
+  parseManifest,
   serializeManifest,
 } from "../../src/vm/volume-manifest.mjs";
 import {
@@ -309,6 +315,86 @@ test("une archive vérifiée restaure le volume octet pour octet, puis le manife
   // Révocation AVANT la restauration : la cible cesse d'être présentée comme valide dès la mutation.
   assert.equal(cible.etat.revocations, 1);
   assert.ok(cible.etat.flushes >= 1, "la restauration franchit une barrière de durabilité");
+});
+
+test("une archive expérimentale v5 porte un fichier v4 et conserve les inventaires à la restauration", async () => {
+  const tailleLogique = 8 * SECTOR_SIZE;
+  const contenu = new Uint8Array(tailleDeFichier({ formatVersion: 4, tailleLogique }));
+  contenu.set(
+    encoderEnTeteV4({
+      tailleLogique,
+      identifiantVolume: IDENTIFIANT_VOLUME,
+      scellementComplet: true,
+    }),
+  );
+  const manifest = createManifest({
+    formatVersion: 5,
+    runtime: { version: "1.4.2", artifact: null, minWriter: "1.0.0" },
+    app: {
+      id: "railsbox/reference",
+      version: "3.1.0",
+      schema: "1",
+      schemas: { primary: "1", cache: "2" },
+      empreinteInventaire: "a".repeat(64),
+    },
+    volumeSize: tailleLogique,
+    volume: { id: IDENTIFIANT_VOLUME, algorithm: "aes-256-gcm" },
+  });
+  const fabriquer = (octets) =>
+    exportVolumeToBytes({
+      source: {
+        size: octets.length,
+        read: (offset, length) => Promise.resolve(octets.slice(offset, offset + length)),
+      },
+      manifest,
+      consistency: cohérence,
+      cle: CLE,
+    });
+  const { archive } = await fabriquer(contenu);
+  const cibleParDefaut = cibleMemoire();
+  await assert.rejects(
+    () => importArchive({ source: sourceArchive(archive), target: cibleParDefaut }),
+    (erreur) => isManifestError(erreur, MANIFEST_ERROR_CODES.formatTooNew),
+  );
+  assert.equal(cibleParDefaut.etat.ouvertures, 0);
+  const cible = cibleMemoire();
+  const expectations = { supportedFormat: { current: 5, minReadable: 4 } };
+  const manifesteAvecDigest = {
+    ...manifest,
+    identity: { algorithm: "sha-256", digest: "c".repeat(64) },
+  };
+  assert.throws(
+    () =>
+      accorderManifesteEtContenu(
+        {
+          manifest: manifesteAvecDigest,
+          content: { length: contenu.length - 1, digest: "c".repeat(64) },
+        },
+        { expectations, enforceCompatibility: true },
+      ),
+    (erreur) => isArchiveError(erreur, ARCHIVE_ERROR_CODES.geometryMismatch),
+  );
+  await importArchive({ source: sourceArchive(archive), target: cible, expectations });
+  assert.deepEqual(cible.etat.bytes, contenu);
+  assert.deepEqual(parseManifest(cible.etat.manifestBytes).app.schemas, manifest.app.schemas);
+  assert.equal(parseManifest(cible.etat.manifestBytes).app.empreinteInventaire, "a".repeat(64));
+
+  const autre = contenu.slice();
+  autre.set(
+    encoderEnTeteV4({ tailleLogique, identifiantVolume: "b".repeat(32), scellementComplet: true }),
+  );
+  const cibleInvalide = cibleMemoire();
+  const archiveInvalide = (await fabriquer(autre)).archive;
+  await assert.rejects(
+    () =>
+      importArchive({
+        source: sourceArchive(archiveInvalide),
+        target: cibleInvalide,
+        expectations,
+      }),
+    (erreur) => isArchiveError(erreur, ARCHIVE_ERROR_CODES.malformed),
+  );
+  assert.equal(cibleInvalide.etat.ouvertures, 0);
 });
 
 test("une archive au contenu altéré est refusée AVANT toute mutation de la cible", async () => {

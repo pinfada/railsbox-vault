@@ -271,7 +271,7 @@ export async function libellesDeLaMiseEnForme() {
     aide: LIBELLES_DE_LA_PAGE.aideDeLEtape,
     relais: libelleDuDocument(
       relais,
-      /<details id="details-du-courtier">\s*<summary>([^<]+)<\/summary>/u,
+      /<details id="details-du-courtier">\s*<summary\s+aria-label="([^"]+)"/u,
       "repli du relais applicatif",
     ),
   };

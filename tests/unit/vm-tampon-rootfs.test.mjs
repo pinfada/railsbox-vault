@@ -148,6 +148,7 @@ test("une image DÉJÀ adoptée ne peut pas l'être une seconde fois", () => {
   const image = imagePristine();
   creerTamponRootfs(image);
   assert.throws(() => creerTamponRootfs(image), /adoptée/i);
+  assert.throws(() => creerTamponRootfs(new Uint8Array(image.buffer)), /adoptée/i);
   // TÉMOIN POSITIF : une autre image s'adopte.
   creerTamponRootfs(imagePristine());
 });

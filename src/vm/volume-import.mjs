@@ -54,6 +54,7 @@ import {
 import { encoderFichierDEngagement } from "./archive-engagement.mjs";
 import { MANIFEST_SIDECAR_SUFFIX, manifestSidecarName } from "./opfs-sync-access.mjs";
 import { parseManifest, serializeManifest } from "./volume-manifest.mjs";
+import { formatDuFichierDeManifeste } from "./archive-manifeste.mjs";
 
 /** Bloc de streaming par défaut : identique à celui de l'export, très en deçà du budget de 64 Mio. */
 export const DEFAULT_IMPORT_BLOCK_BYTES = 4 * 1024 * 1024;
@@ -585,7 +586,9 @@ async function assertIdentiteDeLArchive({ verdict, read, volumeSize }) {
 
   const formatVersion = verdict.manifest.formatVersion;
   const enTete = await read(verdict.contentOffset, EN_TETE_OCTETS);
-  const lu = decoderEnTeteDeVolume(enTete, { formatVersion });
+  const lu = decoderEnTeteDeVolume(enTete, {
+    formatVersion: formatDuFichierDeManifeste(formatVersion),
+  });
   if (!lu.valide) {
     throw new ArchiveError(
       ARCHIVE_ERROR_CODES.malformed,

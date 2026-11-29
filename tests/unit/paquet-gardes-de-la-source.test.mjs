@@ -26,6 +26,7 @@ import test, { after } from "node:test";
 import {
   examinerLaSource,
   fabriquerLePaquet,
+  preparerLArbreDuPaquet,
   RACINE_DEPOT,
 } from "../../tools/paquet/fabriquer-paquet.mjs";
 
@@ -242,6 +243,62 @@ test("un lien est refusé aussi quand la source est un dépôt git (liste de `gi
   if (init.status !== 0) assert.fail(`git init a échoué : ${init.stderr}`);
   assert.throws(() => examinerLaSource(source, IDENTITE), refusePour("lien-symbolique"));
 });
+
+test("un dépôt Git conserve les noms accentués et les espaces sans inclure les fichiers ignorés", () => {
+  const fichier = "app/views/échéance finale.html.erb";
+  const source = application({
+    [fichier]: "<p>Vue de test</p>\n",
+    ".gitignore": "local-ignore.txt\n",
+    "local-ignore.txt": "fichier privé hors du paquet\n",
+  });
+  for (const args of [
+    ["init", "-q"],
+    ["-c", "core.quotepath=true", "add", "--all"],
+  ]) {
+    const resultat = spawnSync("git", ["-C", source, ...args], { encoding: "utf8" });
+    assert.equal(resultat.status, 0, resultat.stderr);
+  }
+  const identite = examinerLaSource(source, IDENTITE);
+  assert.ok(identite.fichiers.includes(fichier));
+  assert.ok(!identite.fichiers.includes("local-ignore.txt"));
+  const { arbre } = preparerLArbreDuPaquet(source, identite.fichiers);
+  crees.push(arbre);
+  assert.equal(readFileSync(join(arbre, fichier), "utf8"), "<p>Vue de test</p>\n");
+});
+
+test("un dépôt Git refuse une liste illisible au lieu de copier les fichiers ignorés", () => {
+  const source = application({ ".gitignore": "local-ignore.txt\n", "local-ignore.txt": "privé\n" });
+  const init = spawnSync("git", ["-C", source, "init", "-q"], { encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  const chemin = process.env.PATH;
+  process.env.PATH = "";
+  try {
+    assert.throws(() => examinerLaSource(source, IDENTITE), /Impossible de lire la liste.*Git/);
+  } finally {
+    process.env.PATH = chemin;
+  }
+});
+
+test(
+  "un dépôt Git conserve un saut de ligne dans un nom de fichier",
+  { skip: process.platform === "win32" },
+  () => {
+    const fichier = "app/views/ligne\nsuivante.html.erb";
+    const source = application({ [fichier]: "<p>Vue</p>\n" });
+    for (const args of [
+      ["init", "-q"],
+      ["add", "--all"],
+    ]) {
+      const resultat = spawnSync("git", ["-C", source, ...args], { encoding: "utf8" });
+      assert.equal(resultat.status, 0, resultat.stderr);
+    }
+    const identite = examinerLaSource(source, IDENTITE);
+    assert.ok(identite.fichiers.includes(fichier));
+    const { arbre } = preparerLArbreDuPaquet(source, identite.fichiers);
+    crees.push(arbre);
+    assert.equal(readFileSync(join(arbre, fichier), "utf8"), "<p>Vue</p>\n");
+  },
+);
 
 // --- Avant le premier `docker build` -------------------------------------------------------------
 

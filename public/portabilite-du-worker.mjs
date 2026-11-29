@@ -82,6 +82,7 @@ import {
 } from "/src/vm/volume-export.mjs";
 import { importArchive } from "/src/vm/volume-import.mjs";
 import { parseManifest } from "/src/vm/volume-manifest.mjs";
+import { descripteurDeManifeste } from "/src/coquille/descripteur-de-manifeste.mjs";
 
 /**
  * RÉCUPÈRE le disque applicatif, puis en rend un accès BRUT — le chemin v4 de `ouvrirPourExport`,
@@ -367,7 +368,15 @@ async function restaurer(contexte, message, correlation) {
     throw refus(CODES_REFUS_COQUILLE.archiveSansRecuperation);
   }
   const lu = await prim.lireLeDescripteur();
-  const expectations = lu.present ? { app: { id: lu.descripteur.application.id } } : {};
+  const attentesDuPaquet = lu.present ? descripteurDeManifeste(lu.descripteur) : null;
+  const expectations = lu.present
+    ? {
+        app: { id: lu.descripteur.application.id },
+        ...(attentesDuPaquet.supportedFormat === undefined
+          ? {}
+          : { supportedFormat: attentesDuPaquet.supportedFormat }),
+      }
+    : {};
 
   return contexte.enBattant(correlation, () =>
     restaurerSousLeVerrou(contexte, { archive, expectations }, correlation),

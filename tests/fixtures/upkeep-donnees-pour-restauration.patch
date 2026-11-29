@@ -1,0 +1,14 @@
+diff --git a/db/seeds.rb b/db/seeds.rb
+--- a/db/seeds.rb
++++ b/db/seeds.rb
+@@ -22 +22,10 @@ end
+ puts "Seeded #{Area.count} areas"
++
++# Fixture de banc : tache a completer avant la sauvegarde.
++area = Area.find_by!(name: "Kitchen")
++item = Equipment.find_or_create_by!(area: area, name: "Fixture coffre")
++MaintenanceTask.find_or_create_by!(equipment: item, name: "Verification sauvegarde coffre") do |task|
++  task.frequency_value = 1
++  task.frequency_unit = "months"
++  task.next_due_at = 1.day.ago
++end
