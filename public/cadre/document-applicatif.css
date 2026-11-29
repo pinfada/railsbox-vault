@@ -74,3 +74,37 @@ iframe {
     transition: none;
   }
 }
+
+/* Le diagnostic reste accessible sans réserver une bande à l'application. */
+.diagnostic-du-relais {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+}
+.diagnostic-du-relais details {
+  font-size: 12px;
+  padding: 0;
+}
+.diagnostic-du-relais summary {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px;
+  text-align: center;
+  color: var(--texte);
+  background: var(--fond);
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 8px;
+  opacity: 0.85;
+}
+.diagnostic-du-relais details[open] {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: min(480px, calc(100vw - 16px));
+  max-height: min(70vh, 500px);
+  overflow: auto;
+  background: var(--fond);
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  box-shadow: 0 -8px 24px #0003;
+}

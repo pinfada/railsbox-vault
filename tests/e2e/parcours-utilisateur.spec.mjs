@@ -256,6 +256,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
       .fill(LIBELLE, { timeout: BUDGET_PREMIERE_PAGE_MS });
     await servie.getByRole("button", { name: "Enregistrer" }).click();
     await expect(servie.getByRole("heading", { name: LIBELLE })).toBeVisible({ timeout: 120_000 });
+    await a.locator("#menu-du-coffre > summary").click();
     await bouton(a, "Continuer : Verrouiller et rouvrir").click();
   });
 
@@ -399,7 +400,9 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await attendreLEcran(b, "Votre application");
     await expect(b.getByText(/La visite est finie/)).toBeVisible();
     await expect(bouton(b, "Verrouiller mon coffre")).toBeVisible();
+    await b.locator("#menu-du-coffre > summary").click();
     await expect(bouton(b, "Sauvegarder mon coffre")).toBeVisible();
+    await b.locator("#menu-du-coffre > summary").click();
     await relireLaNote(b);
   });
 

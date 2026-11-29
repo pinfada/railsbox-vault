@@ -25,7 +25,7 @@
   --ombre: #000000;
   --danger: #f4a097;
   --danger-sur-papier: #a8322a;
-  --barre: 52px;
+  --barre: 48px;
   --crans: 0;
 }
 * {
@@ -665,16 +665,29 @@ html[data-travail-pret="true"] .entete-du-coffre {
   position: fixed;
   inset: 0 0 auto;
   z-index: 3;
-  height: var(--barre);
+  height: 44px;
   padding: 0 12px;
+  gap: 8px;
   flex-wrap: nowrap;
-  background: var(--fond);
-  border-bottom: 1px solid var(--laiton);
+  background: #f7fafa;
+  color: #243b3e;
+  border-bottom: 1px solid #d5e0df;
+}
+html[data-travail-pret="true"] .entete-du-coffre > svg,
+html[data-travail-pret="true"] .entete-du-coffre > h1,
+html[data-travail-pret="true"] .entete-du-coffre > .barre-etat {
+  display: none;
+}
+html[data-travail-pret="true"] #menu-du-coffre {
+  margin-left: auto;
+}
+html[data-travail-pret="true"] .entete-du-coffre svg {
+  color: #526d69;
 }
 /* Le titre de la barre est le nom du coffre, pas celui de l'étape (R1-bis, point 2). */
 html[data-travail-pret="true"] .entete-du-coffre h1 {
-  margin: 0 12px 0 8px;
-  font-size: 15px;
+  margin: 0 6px 0 0;
+  font-size: 13px;
   line-height: var(--barre);
   letter-spacing: -0.3px;
   white-space: nowrap;
@@ -704,9 +717,9 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #parcours-titre 
 html[data-travail-pret="true"] .barre-etat {
   display: block;
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   line-height: var(--barre);
-  color: var(--secondaire);
+  color: #536b6d;
   white-space: nowrap;
 }
 html[data-travail-pret="true"] #menu-du-coffre {
@@ -715,17 +728,46 @@ html[data-travail-pret="true"] #menu-du-coffre {
   border: 0;
 }
 #menu-du-coffre > summary {
-  width: 104px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
   min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid var(--trait);
-  border-radius: 10px;
-  font-size: 14px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
   font-weight: 600;
 }
+#menu-du-coffre > summary::before {
+  width: 6px;
+  height: 6px;
+  content: "";
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+#menu-du-coffre[open] > summary::before {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
 #menu-du-coffre[open] > summary {
-  background: var(--laiton-clair);
-  color: var(--inverse);
+  background: #e2eded;
+  color: #17383c;
+}
+.action-du-coffre {
+  display: none;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #fff0c5;
+  color: #654b11;
+  font-size: 11px;
+  font-weight: 600;
+}
+html[data-travail-pret="true"]:has(
+    #gestes-du-panneau > #parcours-continuer:not([data-hors-etape]):not([hidden])
+  )
+  .action-du-coffre {
+  display: inline-block;
 }
 #menu-du-coffre > p {
   position: absolute;
@@ -744,7 +786,7 @@ html[data-travail-pret="true"] #menu-du-coffre {
 }
 html[data-travail-pret="true"] [data-bloc="espace-de-travail"] {
   position: fixed;
-  inset: var(--barre) 0 0;
+  inset: 44px 0 0;
   z-index: 1;
   margin: 0;
   display: flex;
@@ -831,8 +873,7 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]) main {
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]) [data-bloc="espace-de-travail"] {
   right: min(440px, 100%);
 }
-/* Les gestes de la barre : placés là par le script, dans l'ordre visuel (titre, Sauvegarder,
-   Verrouiller, Continuer, Coffre) ; l'ordre du clavier est donc celui de l'écran. */
+/* La barre conserve le verrouillage ; les autres actions restent dans le panneau du coffre. */
 #gestes-de-la-barre {
   display: none;
 }
@@ -840,7 +881,7 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
   display: flex;
   gap: 8px;
   margin-left: auto;
-  margin-right: 8px;
+  margin-right: 0;
 }
 #gestes-de-la-barre > button {
   width: auto;
@@ -852,11 +893,43 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
   white-space: nowrap;
   box-shadow: none;
 }
+#gestes-de-la-barre > #verrouiller-le-coffre {
+  position: relative;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: #37565a;
+  font-size: 0;
+}
+#gestes-de-la-barre > #verrouiller-le-coffre:hover {
+  background: #e2eded;
+}
+#gestes-de-la-barre > #verrouiller-le-coffre::before,
+#gestes-de-la-barre > #verrouiller-le-coffre::after {
+  position: absolute;
+  content: "";
+  border: 1.7px solid currentColor;
+}
+#gestes-de-la-barre > #verrouiller-le-coffre::before {
+  left: 15px;
+  top: 20px;
+  width: 14px;
+  height: 11px;
+  border-radius: 2px;
+}
+#gestes-de-la-barre > #verrouiller-le-coffre::after {
+  left: 18px;
+  top: 13px;
+  width: 8px;
+  height: 10px;
+  border-radius: 8px 8px 0 0;
+}
 #gestes-de-la-barre > [data-hors-etape],
 #gestes-du-panneau > [data-hors-etape] {
   display: none;
 }
-/* Les gestes que la barre n'a pas la largeur de porter, en tête du panneau du coffre. */
+/* Les actions du coffre, en tête de son panneau. */
 #gestes-du-panneau {
   display: flex;
   flex-direction: column;
@@ -1594,4 +1667,51 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     outline: 0;
     box-shadow: none;
   }
+}
+.dialogue-parametres {
+  width: min(31rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.9rem;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 1rem 3rem rgb(15 23 42 / 22%);
+}
+
+.dialogue-parametres::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+
+.dialogue-parametres form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.dialogue-parametres h2,
+.dialogue-parametres p {
+  margin: 0;
+}
+
+.dialogue-parametres label {
+  margin-top: 0.5rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dialogue-parametres input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid #64748b;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.dialogue-parametres-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }

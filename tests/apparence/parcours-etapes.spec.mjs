@@ -72,6 +72,14 @@ for (const theme of ["light", "dark"]) {
     await exigerLaTailleCourante(page, "parcours-reussite");
     for (const largeur of QUATRE_LARGEURS) {
       await page.setViewportSize({ width: largeur, height: 900 });
+      const menu = page.locator("#menu-du-coffre > summary");
+      await expect(menu).toHaveAccessibleName(/Coffre.*À faire/);
+      await expect(page.locator("#gestes-de-la-barre #parcours-continuer")).toHaveCount(0);
+      await menu.click();
+      await expect(page.locator("#gestes-du-panneau #parcours-continuer")).toBeVisible();
+      await expect(page.locator("#gestes-du-panneau #sauvegarder-le-coffre")).toBeVisible();
+      await expect(page.locator("#gestes-du-panneau #verrouiller-le-coffre")).toBeVisible();
+      await menu.click();
       await verifier(page, testInfo, `etape-4-prete-simulee-${largeur}`);
       if (largeur >= 1024) {
         const cadre = await page.locator("#cadre-applicatif").boundingBox();
@@ -147,6 +155,8 @@ for (const theme of ["light", "dark"]) {
     // Application démarrée (état simulé) : « Démarrer » se retire, « Verrouiller » reste, au clavier.
     await simulerLigneDuCycle(page, "cycle:application-demarree");
     await expect(bouton(page, "Démarrer l'application")).toBeHidden();
+    await expect(page.locator(".action-du-coffre")).toBeHidden();
+    await page.locator("#menu-du-coffre > summary").click();
     const verrouiller = bouton(page, "Verrouiller mon coffre");
     await expect(verrouiller).toBeVisible();
     for (let appuis = 0; appuis < 60; appuis += 1) {
