@@ -58,6 +58,7 @@ import { finsDeLigneNormalisees } from "./fins-de-ligne.mjs";
 import { identifiantsChiffresSansCle } from "./identifiants-chiffres.mjs";
 import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
+import { anomaliesDesBasesSecondaires } from "./bases-secondaires.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
 import {
   confronterALaRetention,
@@ -82,13 +83,14 @@ const SOURCES = JSON.parse(
   readFileSync(join(RACINE_DEPOT, "tools", "build-reference-image", "sources.json"), "utf8"),
 );
 
-const ETIQUETTE_PAQUET = "railsbox-vault-paquet:local";
+const ETIQUETTE_PAQUET = process.env.VAULT_ETIQUETTE_PAQUET ?? "railsbox-vault-paquet:local";
 
 /** L'identité de l'application de RÉFÉRENCE, celle que `app:paquet` sans `--source` fabrique. */
 const ID_DE_LA_REFERENCE = JSON.parse(
   readFileSync(join(RACINE_DEPOT, "apps", "reference", "vault-invariant.json"), "utf8"),
 ).application.id;
-const ETIQUETTE_FABRICANT = "railsbox-vault-diskbuilder:local";
+const ETIQUETTE_FABRICANT =
+  process.env.VAULT_ETIQUETTE_FABRICANT ?? "railsbox-vault-diskbuilder:local";
 
 /**
  * @param {string[]} arguments_
@@ -248,10 +250,13 @@ export function examinerLaSource(source, options) {
   });
   // La base que la PRODUCTION déclare (#343, ADR 0056) : refusée avec les autres gardes, d'un coup.
   const cheminDatabaseYml = join(source, "config", "database.yml");
-  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({
-    databaseYml: existsSync(cheminDatabaseYml) ? readFileSync(cheminDatabaseYml, "utf8") : null,
-  });
+  const databaseYml = existsSync(cheminDatabaseYml)
+    ? readFileSync(cheminDatabaseYml, "utf8")
+    : null;
+  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({ databaseYml });
   anomalies.push(...anomaliesDeLaBase);
+  // Une seule base dans le coffre (#360, ADR 0057) : une base secondaire de DONNÉES est refusée.
+  anomalies.push(...anomaliesDesBasesSecondaires({ databaseYml }));
   if (anomalies.length > 0) throw erreurDeRefus(source, anomalies);
   const identite = identiteDeLApplication({ options, vaultApp, invariant });
   const cheminSchema = join(source, "db", "schema.rb");
