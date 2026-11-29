@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// LE LANCEUR des dix-huit campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
+// LE LANCEUR des dix-neuf campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
 // code de sortie non nul, et publie une table (campagne, mutants, tués, survivants, durée).
 //
 //     npm run check:mutations                          # TOUT, en séquence (poste de développement)
@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 const RACINE = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * Les dix-huit campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
+ * Les dix-neuf campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
  * une ligne ici ET la placer dans un lot de `LOTS` — le lanceur ne connaît rien d'autre du contrat que le nom du script et `--json`.
  */
 export const CAMPAGNES = Object.freeze([
@@ -56,6 +56,7 @@ export const CAMPAGNES = Object.freeze([
   { nom: "hierarchie-de-cles", script: "tools/muter-gardes-hierarchie-de-cles.mjs" },
   { nom: "hors-ligne", script: "tools/muter-gardes-hors-ligne.mjs" },
   { nom: "instantane", script: "tools/muter-gardes-instantane.mjs" },
+  { nom: "instantane-distribue", script: "tools/muter-gardes-instantane-distribue.mjs" },
   { nom: "magasin", script: "tools/muter-gardes-magasin.mjs" },
   { nom: "outillage-ci", script: "tools/muter-gardes-outillage-ci.mjs" },
   { nom: "paquet-applicatif", script: "tools/muter-gardes-paquet-applicatif.mjs" },
@@ -91,6 +92,7 @@ export const LOTS = Object.freeze([
     "fins-d-onglet",
     "hierarchie-de-cles",
     "instantane",
+    "instantane-distribue",
     "outillage-ci",
     "paquet-applicatif",
     "persistance",

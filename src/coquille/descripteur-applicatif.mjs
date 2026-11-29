@@ -17,6 +17,7 @@
 import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
+import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
@@ -175,6 +176,12 @@ export function formeDuDescripteur(descripteur) {
   }
   const empreintes = formeDesEmpreintesDuBoot(descripteur.boot.empreintes);
   if (empreintes !== null) return refus(empreintes);
+  // L'INSTANTANÉ DISTRIBUÉ, facultatif (#349, ADR 0057) : absent, la distribution démarre à froid ;
+  // présent, il est contrôlé ici comme tout ce qui traverse la frontière.
+  if (descripteur.instantane !== undefined) {
+    const instantane = formeDeLInstantane(descripteur.instantane);
+    if (instantane !== null) return refus(`instantané distribué refusé : ${instantane}`);
+  }
   return { valide: true, motif: null };
 }
 

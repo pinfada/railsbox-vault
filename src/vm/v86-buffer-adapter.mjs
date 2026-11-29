@@ -28,6 +28,7 @@
 
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { STORAGE_ERROR_CODES, StorageError } from "./storage-errors.mjs";
+import { MARQUE_DISTRIBUEE } from "./instantane-distribue/liaison.mjs";
 
 /**
  * Toute défaillance du support devient une `StorageError` avant d'entrer dans le journal ou dans
@@ -186,6 +187,28 @@ function confronterLiaisonPresentee(etat, liaison) {
 }
 
 /**
+ * Confronte la MARQUE d'un instantané DISTRIBUÉ (#349, ADR 0057) : la mémoire de fabrication ne
+ * porte aucune liaison de volume, seulement la taille du disque qu'elle a vu. Elle n'est admise que
+ * sur un adaptateur ARMÉ — le delta du disque de données a été appliqué à CE volume pour CETTE
+ * restauration — et sur un disque de la même taille. Sans le delta, la mémoire décrirait des blocs
+ * que le volume ne porte pas.
+ */
+function confronterLaMarqueDistribuee(etat, { arme, taille }) {
+  if (!arme) {
+    throw new StorageError(
+      STORAGE_ERROR_CODES.identiteVolume,
+      "Restauration refusée : une mémoire distribuée n'est restaurée que sur un volume qui a reçu son delta, et ce volume ne l'a pas reçu.",
+    );
+  }
+  if (etat[1] !== taille) {
+    throw new StorageError(
+      STORAGE_ERROR_CODES.identiteVolume,
+      `Restauration refusée : la mémoire distribuée a vu un disque de ${etat[1]} octets, le volume en porte ${taille}.`,
+    );
+  }
+}
+
+/**
  * @param {{ backend: import("./memory-block-backend.mjs").MemoryBlockBackend,
  *           onFatal: (error: StorageError) => void,
  *           liaisonDeVolume?: () => { volume: string, sequence: number, generation: number } }} options
@@ -219,6 +242,8 @@ export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = nul
   };
 
   const quiescence = creerQuiescence(fail);
+  /** Armé quand le delta d'un instantané distribué a été appliqué au volume (#349, ADR 0057). */
+  let repriseDistribueeArmee = false;
 
   // Le contrat est RENDU directement : l'adaptateur n'a jamais eu besoin de se nommer lui-même, et
   // le rendre tel quel laisse voir qu'au-delà des quelques gestes ci-dessus, cette fabrique ne fait
@@ -361,7 +386,19 @@ export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = nul
      * qui n'a pas encore démarré — il n'y a rien à quiescer.
      */
     set_state(etat) {
+      if (Array.isArray(etat) && etat[0] === MARQUE_DISTRIBUEE) {
+        confronterLaMarqueDistribuee(etat, {
+          arme: repriseDistribueeArmee,
+          taille: backend.size(),
+        });
+        return;
+      }
       confronterLiaisonPresentee(etat, liaisonOuRefus(liaisonDeVolume));
+    },
+
+    /** ARME la reprise distribuée : appelé une fois le delta appliqué et flushé, jamais avant. */
+    armerLaRepriseDistribuee() {
+      repriseDistribueeArmee = true;
     },
 
     /** État observable par le runtime, jamais par le guest. */

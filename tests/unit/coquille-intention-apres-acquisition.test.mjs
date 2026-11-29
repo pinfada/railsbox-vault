@@ -137,10 +137,14 @@ test("preparerLeBoot dit au crochet si la réserve tient TOUT : vrai seulement p
 
 test("le démarrage n'inscrit l'intention QUE par le crochet (cliquet de source)", async () => {
   const { readFile } = await import("node:fs/promises");
-  const source = await readFile(
-    new URL("../../src/coquille/application-de-reference.mjs", import.meta.url),
-    "utf8",
-  );
+  // Le boot du paquet vit dans `boot-du-paquet.mjs` depuis #349 : les deux modules sont relus.
+  const source = [
+    await readFile(
+      new URL("../../src/coquille/application-de-reference.mjs", import.meta.url),
+      "utf8",
+    ),
+    await readFile(new URL("../../src/coquille/boot-du-paquet.mjs", import.meta.url), "utf8"),
+  ].join("\n");
   assert.doesNotMatch(source, /inscrireLIntention\(/, "aucune inscription avant l'acquisition");
   assert.match(source, /avantLeBoot: avantLeBootDuPaquet\(/);
 });

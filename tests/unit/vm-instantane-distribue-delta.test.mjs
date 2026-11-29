@@ -58,7 +58,10 @@ test("un delta d'un autre disque est refusé", () => {
 
 test("un delta tronqué, prolongé ou à la marque fausse est refusé", () => {
   const delta = encoderLeDelta({ disqueOctets: DISQUE, blocs: new Map([[1, bloc(1)]]) });
-  assert.throws(() => decoderLeDelta(delta.subarray(0, delta.byteLength - 1), { disqueOctets: DISQUE }), /longueur/);
+  assert.throws(
+    () => decoderLeDelta(delta.subarray(0, delta.byteLength - 1), { disqueOctets: DISQUE }),
+    /longueur/,
+  );
   const long = new Uint8Array(delta.byteLength + 1);
   long.set(delta);
   assert.throws(() => decoderLeDelta(long, { disqueOctets: DISQUE }), /longueur/);
@@ -79,7 +82,8 @@ test("un bloc hors du disque ou des index non croissants sont refusés", () => {
   });
   // Le second index est réécrit à 3 : un doublon.
   const vue = new DataView(delta.buffer, delta.byteOffset);
-  vue.setUint32(24 + 4 + BLOC_DU_DELTA, 3, true);
+  // En-tête de 28 octets, puis une entrée de 4 + 4096 octets : le second index est à 28 + 4100.
+  vue.setUint32(28 + 4 + BLOC_DU_DELTA, 3, true);
   assert.throws(() => decoderLeDelta(delta, { disqueOctets: DISQUE }), /croissants/);
 });
 

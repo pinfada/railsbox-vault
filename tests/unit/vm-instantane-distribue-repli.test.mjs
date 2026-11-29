@@ -61,9 +61,7 @@ function distribution({ etat = new Uint8Array([1, 2, 3, 4]), corrompre = null } 
   };
   if (corrompre) corrompre(instantane);
   const recuperer = async (url) =>
-    fichiers.has(url)
-      ? new Response(fichiers.get(url))
-      : new Response("absent", { status: 404 });
+    fichiers.has(url) ? new Response(fichiers.get(url)) : new Response("absent", { status: 404 });
   return { instantane, recuperer };
 }
 
@@ -175,12 +173,18 @@ test("le repli reboote À FROID après un échec marqué, et dit pourquoi", asyn
 });
 
 test("une erreur NON marquée n'est pas absorbée par le repli", async () => {
+  // Le boot à froid RÉUSSIRAIT : c'est ce qui rend l'absorption observable. Une panne que le repli
+  // ne sait pas réparer doit remonter, sans second boot.
+  const appels = [];
   await assert.rejects(
-    demarrerAvecRepli(async () => {
-      throw new Error("autre panne");
+    demarrerAvecRepli(async (distribue) => {
+      appels.push(distribue);
+      if (distribue) throw new Error("autre panne");
+      return { demarree: true };
     }),
     /autre panne/,
   );
+  assert.deepEqual(appels, [true]);
 });
 
 test("sans échec, le repli ne reboote pas", async () => {

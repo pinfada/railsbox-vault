@@ -37,6 +37,8 @@ import { createBootTimeline } from "./decomposition-du-boot.mjs";
 import { creerVeilleurDeSchema } from "./constat-de-schema.mjs";
 import { acquerirRuntime } from "./acquisition-des-artefacts.mjs";
 import { createV86BufferAdapter } from "./v86-buffer-adapter.mjs";
+import { jouerLesCrochets } from "./instantane-distribue/crochets.mjs";
+import { preparerLaRepriseDistribuee } from "./instantane-distribue/reprise-distribuee.mjs";
 import {
   capturerApresPointDeControle,
   ouvrirInstantanePourReprise,
@@ -123,13 +125,16 @@ export function manifesteDuDescripteur(manifest, volumeSize, volume) {
  */
 function booterEtAttendreSante(
   session,
-  { bootTimeoutMs, timeline, observations, etatARestaurer, refusDuGuest },
+  { bootTimeoutMs, timeline, observations, etatARestaurer, refusDuGuest, distribue = null },
 ) {
   return executerSousGarde(
     () => session.ticks(),
     async () => {
-      await session.boot({ etatARestaurer });
+      await session.boot({ etatARestaurer, retenir: distribue !== null });
       timeline.marquer("bootRendu");
+      // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0057) : la barrière
+      // posée par `boot` ne tombe qu'au dernier crochet réussi.
+      if (distribue !== null) Object.assign(distribue, await jouerLesCrochets(session));
       // Un guest qui REFUSE de lancer Rails (#236 T2) le dit sur la série : la santé ne viendra
       // jamais, et l'attendre cinq minutes déguiserait un refus en lenteur.
       return Promise.race([session.awaitHealth({ totalTimeoutMs: bootTimeoutMs }), refusDuGuest]);
@@ -258,6 +263,7 @@ async function deroulerBootEtInvariant({
   etatARestaurer = null,
   capturerApres = null,
   garderLaSessionOuverte = false,
+  distribue = null,
 }) {
   // Guet de MUTATION : il prévient l'appelant dès que le guest a réellement muté le volume ET
   // qu'une barrière a été acquittée. C'est le seul instant où couper prouve quelque chose — couper
@@ -266,7 +272,7 @@ async function deroulerBootEtInvariant({
   const guet = surMutation === null ? null : guetterMutation(montage.journal, surMutation);
   let commun;
   try {
-    commun = await observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer });
+    commun = await observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer, distribue });
   } catch (erreur) {
     // Le chemin d'ÉCHEC ferme TOUJOURS, et sans capturer : un instantané pris sur un boot qui vient
     // d'échouer décrirait un état dont personne n'a constaté qu'il vaut quelque chose.
@@ -315,7 +321,7 @@ async function deroulerBootEtInvariant({
  * — la fermeture appartient à l'appelant, qui doit la tenir aussi bien sur l'échec que sur le
  * succès, et la mêler à l'observation rendait cette garantie difficile à lire.
  */
-async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer }) {
+async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer, distribue }) {
   const { session } = montage;
   const started = performance.now();
   const observations = [];
@@ -325,6 +331,14 @@ async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer
     observations,
     etatARestaurer,
     refusDuGuest: montage.schema.refus,
+    distribue,
+  }).catch((erreur) => {
+    // Restauration, crochets ou santé : sur une mémoire distribuée, TOUT échec mène au boot à froid.
+    if (distribue === null) throw erreur;
+    throw Object.assign(new Error(`reprise distribuée abandonnée : ${erreur.message}`), {
+      repliAFroid: true,
+      cause: erreur,
+    });
   });
   timeline.marquer("santePrete");
   // Rythme de la boucle sur la fenêtre boot → santé de Rails. C'est l'instrument qui rend
@@ -490,6 +504,7 @@ async function monterEtOuvrirLInstantane({
   empreinteImage,
   reprendreParInstantane,
   ouvrirLeVolumeDuGuest,
+  instantaneDistribue = null,
 }) {
   const montage = await ouvrirVolumeEtSession({
     volume,
@@ -501,11 +516,44 @@ async function monterEtOuvrirLInstantane({
   // L'instantané est OUVERT avant le boot, et son état n'est restauré que s'il est utilisable. Un
   // instantané écarté ne fait donc rien d'autre que retarder le boot du temps de sa lecture — et ce
   // temps est publié, comme le motif de son rejet.
-  const instantane = reprendreParInstantane
-    ? await ouvrirInstantanePourReprise({ backend: montage.backend, volume, empreinteImage })
-    : null;
+  const instantane = await ouvrirLUnDesInstantanes({
+    montage,
+    volume,
+    empreinteImage,
+    reprendreParInstantane,
+    instantaneDistribue,
+  });
   timeline.marquer("instantaneOuvert");
   return { montage, instantane };
+}
+
+/**
+ * L'instantané DISTRIBUÉ d'abord, quand le premier démarrage en propose un (#349, ADR 0057) — le
+ * volume vient de naître, il n'a pas d'instantané propre ; sinon celui du VOLUME (ADR 0024).
+ * Un échec APRÈS l'écriture du delta ferme le montage et remonte, marqué `repliAFroid`.
+ */
+async function ouvrirLUnDesInstantanes({
+  montage,
+  volume,
+  empreinteImage,
+  reprendreParInstantane,
+  instantaneDistribue,
+}) {
+  if (instantaneDistribue !== null) {
+    try {
+      return await preparerLaRepriseDistribuee({
+        ...instantaneDistribue,
+        backend: montage.backend,
+        adapter: montage.adapter,
+      });
+    } catch (erreur) {
+      montage.session.stop();
+      await montage.backend.close().catch(() => {});
+      throw erreur;
+    }
+  }
+  if (!reprendreParInstantane) return null;
+  return ouvrirInstantanePourReprise({ backend: montage.backend, volume, empreinteImage });
 }
 
 /**
@@ -602,6 +650,7 @@ export async function bootEtVerifier(options) {
     empreinteImage,
     reprendreParInstantane: options.reprendreParInstantane === true,
     ouvrirLeVolumeDuGuest: options.ouvrirLeVolumeDuGuest ?? ouvrirSousLeManifeste,
+    instantaneDistribue: options.instantaneDistribue ?? null,
   });
 
   const deroule = await deroulerBootEtInvariant({
@@ -612,6 +661,7 @@ export async function bootEtVerifier(options) {
     etatARestaurer: instantane?.utilise ? instantane.etat : null,
     capturerApres: captureDemandee({ options, montage, empreinteImage }),
     garderLaSessionOuverte: options.garderLaSessionOuverte === true,
+    distribue: instantane?.distribue === true && instantane.utilise ? instantane : null,
   });
   // L'état v86 est LÂCHÉ dès que la restauration a eu lieu : il pèse 250 Mio, et le boot qui suit
   // tient déjà la mémoire du guest (512 Mio), le rootfs (385 Mio) et les artefacts du runtime. Le

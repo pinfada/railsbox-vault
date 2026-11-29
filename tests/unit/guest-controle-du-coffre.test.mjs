@@ -24,7 +24,7 @@ function python() {
 const PYTHON = python();
 
 function jouer(script) {
-  const sortie = spawnSync(PYTHON, ["-I", "-c", script, GUEST], { encoding: "utf8" });
+  const sortie = spawnSync(PYTHON, ["-I", "-B", "-c", script, GUEST], { encoding: "utf8" });
   assert.equal(sortie.status, 0, sortie.stderr);
   return JSON.parse(sortie.stdout.trim().split("\n").pop());
 }
@@ -36,8 +36,11 @@ import controle_du_coffre as c
 def b64(o): return base64.b64encode(json.dumps(o).encode()).decode()
 `;
 
-test("une opération inconnue, une charge illisible ou un échec rendent 500, jamais une exception", { skip: PYTHON === null }, () => {
-  const rendu = jouer(`${PREAMBULE}
+test(
+  "une opération inconnue, une charge illisible ou un échec rendent 500, jamais une exception",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
 def casse(_): raise RuntimeError("non")
 r = [c.executer(b64({"op": "inconnue"}))[0],
      c.executer("pas du base64 !")[0],
@@ -45,21 +48,29 @@ r = [c.executer(b64({"op": "inconnue"}))[0],
      c.executer(b64(["op"]))[0]]
 print(json.dumps([r[0], r[1], r[2][0], json.loads(r[2][1])["message"], r[3]]))
 `);
-  assert.deepEqual(rendu, [500, 500, 500, "non", 500]);
-});
+    assert.deepEqual(rendu, [500, 500, 500, "non", 500]);
+  },
+);
 
-test("l'entropie hors bornes et une horloge mal formée sont refusées avant tout ioctl", { skip: PYTHON === null }, () => {
-  const rendu = jouer(`${PREAMBULE}
+test(
+  "l'entropie hors bornes et une horloge mal formée sont refusées avant tout ioctl",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
 court = base64.b64encode(b"x" * 8).decode()
 print(json.dumps([c.executer(b64({"op": "entropie", "octets": court}))[0],
                   c.executer(b64({"op": "horloge", "epochMs": "demain"}))[0],
                   c.executer(b64({"op": "horloge", "epochMs": -1}))[0]]))
 `);
-  assert.deepEqual(rendu, [500, 500, 500]);
-});
+    assert.deepEqual(rendu, [500, 500, 500]);
+  },
+);
 
-test("la barrière se pose à la capture et ne tombe que par « liberer »", { skip: PYTHON === null }, () => {
-  const rendu = jouer(`${PREAMBULE}
+test(
+  "la barrière se pose à la capture et ne tombe que par « liberer »",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
 c.effacer_le_secret = lambda: False
 import os
 os.sync = lambda: None
@@ -70,11 +81,15 @@ c.executer(b64({"op": "liberer"}))
 etats.append(c.requetes_retenues())
 print(json.dumps(etats))
 `);
-  assert.deepEqual(rendu, [false, true, false]);
-});
+    assert.deepEqual(rendu, [false, true, false]);
+  },
+);
 
-test("le pont refuse une requête retenue à sa clôture, après avoir acquitté ses tranches", { skip: PYTHON === null }, () => {
-  const rendu = jouer(`${PREAMBULE}
+test(
+  "le pont refuse une requête retenue à sa clôture, après avoir acquitté ses tranches",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
 import runpy
 pont = runpy.run_path(sys.argv[1] + "/serial-bridge.py", run_name="pont")
 emises = []
@@ -87,7 +102,8 @@ pont["append_body"]("@VLT1 BOD r1 " + base64.b64encode(b"ok").decode())
 pont["finish_request"]("@VLT1 FIN r1")
 print(json.dumps(emises))
 `);
-  assert.equal(rendu.length, 2);
-  assert.match(rendu[0], /^@VLT1 ACK r1$/);
-  assert.match(rendu[1], /^@VLT1 ERR r1 75 requete-avant-reensemencement$/);
-});
+    assert.equal(rendu.length, 2);
+    assert.match(rendu[0], /^@VLT1 ACK r1$/);
+    assert.match(rendu[1], /^@VLT1 ERR r1 75 requete-avant-reensemencement$/);
+  },
+);
