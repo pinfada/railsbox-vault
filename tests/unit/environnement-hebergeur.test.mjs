@@ -1,0 +1,330 @@
+/**
+ * L'ENVIRONNEMENT D'HÉBERGEMENT du coffre (#360, ADR 0057) : `environnement-vault.rb`.
+ *
+ * Le coffre est l'hébergeur. Il dit à l'application ce qu'il fournit — une base, un cache en
+ * mémoire, des jobs dans le processus, un courrier retenu, un cable local, des fichiers sur le
+ * disque de données — par les coutures standard de Rails, sans rien savoir de l'application.
+ *
+ * Les décisions de la couche sont des fonctions PURES : elles sont jouées ici par le `ruby` du poste
+ * (ou de l'exécutant CI), sans Rails. Le fichier se charge sans Rails : il n'arme qu'un TracePoint qui
+ * attend `Rails::Application`. Que Rails les applique vraiment est prouvé par le banc v86
+ * (`tools/vm/banc-environnement-hebergeur.mjs`).
+ */
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const GUEST = join(RACINE, "tools", "build-reference-image", "guest");
+const COUCHE = join(GUEST, "environnement-vault.rb");
+const DOCKERFILE = readFileSync(
+  join(RACINE, "tools", "build-reference-image", "guest.Dockerfile"),
+  "utf8",
+);
+
+const RUBY = spawnSync("ruby", ["-v"], { encoding: "utf8" }).status === 0;
+const SANS_RUBY = RUBY ? false : "ruby absent du poste : la couche n'est pas jouée ici";
+
+/**
+ * Joue `code` après avoir chargé la couche, et rend ce qu'il imprime en JSON.
+ * @param {string} code
+ * @param {Record<string, string>} [environnement]
+ */
+function ruby(code, environnement = {}) {
+  const env = { ...process.env, ...environnement };
+  if (!("VAULT_SONDE" in environnement)) delete env.VAULT_SONDE;
+  const resultat = spawnSync(
+    "ruby",
+    ["-rjson", "-r", COUCHE, "-e", `puts JSON.generate(begin; ${code}; end)`],
+    {
+      encoding: "utf8",
+      env,
+    },
+  );
+  assert.equal(resultat.status, 0, resultat.stderr);
+  return JSON.parse(resultat.stdout.trim().split("\n").at(-1));
+}
+
+const RAILS_8 = `{
+  "production" => {
+    "primary" => { "adapter" => "postgresql", "database" => "app" },
+    "cache" => { "adapter" => "postgresql", "database" => "app", "migrations_paths" => "db/cache_migrate" },
+    "queue" => { "adapter" => "postgresql", "database" => "app", "migrations_paths" => ["db/queue_migrate"] },
+    "cable" => { "adapter" => "postgresql", "database" => "app" }
+  },
+  "development" => { "adapter" => "sqlite3", "database" => "dev.sqlite3" }
+}`;
+
+// --- La base : la primaire seule, les bases d'infrastructure repliées -----------------------------
+
+test(
+  "cache, queue et cable sont élaguées : la production ne garde que sa primaire",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(ruby(`VaultEnvironnement.elaguer(${RAILS_8})`), {
+      production: { primary: { adapter: "postgresql", database: "app" } },
+      development: { adapter: "sqlite3", database: "dev.sqlite3" },
+    });
+  },
+);
+
+test("une configuration à connexion unique est rendue telle quelle", { skip: SANS_RUBY }, () => {
+  const unique = `{ "production" => { "adapter" => "sqlite3", "database" => "var/db/vault.sqlite3" } }`;
+  assert.deepEqual(ruby(`VaultEnvironnement.elaguer(${unique})`), {
+    production: { adapter: "sqlite3", database: "var/db/vault.sqlite3" },
+  });
+});
+
+test(
+  "une base secondaire de DONNÉES n'est pas élaguée : elle échouera bruyamment, jamais repliée",
+  { skip: SANS_RUBY },
+  () => {
+    const avecAnalytics = `{ "production" => {
+    "primary" => { "adapter" => "postgresql" },
+    "analytics" => { "adapter" => "postgresql", "migrations_paths" => "db/analytics_migrate" },
+    "cache" => { "adapter" => "postgresql" }
+  } }`;
+    assert.deepEqual(ruby(`VaultEnvironnement.elaguer(${avecAnalytics})["production"].keys`), [
+      "primary",
+      "analytics",
+    ]);
+  },
+);
+
+test(
+  "une réplique est élaguée ; un nom d'infrastructure aux migrations métier ne l'est pas",
+  { skip: SANS_RUBY },
+  () => {
+    assert.equal(
+      ruby(`VaultEnvironnement.repliable?("primary_replica", { "replica" => true })`),
+      true,
+    );
+    assert.equal(
+      ruby(`VaultEnvironnement.repliable?("cache", { "migrations_paths" => "db/metier" })`),
+      false,
+    );
+    assert.equal(ruby(`VaultEnvironnement.repliable?("cache", {})`), true);
+    assert.equal(ruby(`VaultEnvironnement.repliable?("analytics", {})`), false);
+  },
+);
+
+test(
+  "la primaire est primary, sinon la première base, comme Rails la choisit",
+  { skip: SANS_RUBY },
+  () => {
+    const primaryEnSecond = `{ "production" => {
+    "cache" => { "adapter" => "postgresql" }, "primary" => { "adapter" => "postgresql" } } }`;
+    assert.deepEqual(ruby(`VaultEnvironnement.elaguer(${primaryEnSecond})["production"].keys`), [
+      "primary",
+    ]);
+    const sansPrimary = `{ "production" => {
+    "principale" => { "adapter" => "postgresql" }, "queue" => { "adapter" => "postgresql" } } }`;
+    assert.deepEqual(ruby(`VaultEnvironnement.elaguer(${sansPrimary})["production"].keys`), [
+      "principale",
+    ]);
+  },
+);
+
+test("les bases élaguées sont retenues pour le repli de connects_to", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`VaultEnvironnement.elaguer(${RAILS_8}); VaultEnvironnement.repliees.sort`),
+    ["cable", "cache", "queue"],
+  );
+});
+
+// --- connects_to : une base repliée retombe sur la primaire ---------------------------------------
+
+/** Un faux modèle abstrait : `connects_to` y enregistre ce qu'il reçoit, comme ActiveRecord. */
+const FAUX_MODELE = `
+  modele = Class.new do
+    def self.recu = @recu
+    def self.connects_to(database: {}, shards: {})
+      @recu = { "database" => database, "shards" => shards }
+      [:pool]
+    end
+  end
+  modele.singleton_class.prepend(VaultEnvironnement::ConnexionsRepliees)
+  VaultEnvironnement.elaguer(${RAILS_8})
+`;
+
+test(
+  "connects_to vers une base repliée retombe sur la primaire (Solid Queue)",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`${FAUX_MODELE}; [modele.connects_to(database: { writing: :queue }), modele.recu]`),
+      [[], null],
+    );
+  },
+);
+
+test("connects_to vers une base gardée est transmis intact", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(
+      `${FAUX_MODELE}; [modele.connects_to(database: { writing: :primary, reading: :primary }), modele.recu]`,
+    ),
+    [["pool"], { database: { writing: "primary", reading: "primary" }, shards: {} }],
+  );
+});
+
+test("seuls les rôles repliés sont retirés ; les autres sont transmis", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(
+      `${FAUX_MODELE}; modele.connects_to(database: { writing: :primary, reading: :cache }); modele.recu`,
+    ),
+    { database: { writing: "primary" }, shards: {} },
+  );
+});
+
+test(
+  "une base INCONNUE n'est pas repliée en silence : Rails en dira l'absence",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`${FAUX_MODELE}; modele.connects_to(database: { writing: :analytics }); modele.recu`),
+      { database: { writing: "analytics" }, shards: {} },
+    );
+  },
+);
+
+test("les shards repliés sont retirés, les autres gardés", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(
+      `${FAUX_MODELE}; modele.connects_to(shards: { un: { writing: :cache }, deux: { writing: :primary } }); modele.recu`,
+    ),
+    { database: {}, shards: { deux: { writing: "primary" } } },
+  );
+});
+
+// --- Les coutures d'infrastructure : remplacées si elles demandent ce que le coffre n'a pas --------
+
+test(
+  "le cache Solid, Redis ou Memcache devient :memory_store ; un cache local est gardé",
+  { skip: SANS_RUBY },
+  () => {
+    const memoire = ["memory_store", { size: 33554432 }];
+    assert.deepEqual(ruby("VaultEnvironnement.magasin_de_cache(:solid_cache_store)"), memoire);
+    assert.deepEqual(
+      ruby(`VaultEnvironnement.magasin_de_cache([:redis_cache_store, { url: "redis://x" }])`),
+      memoire,
+    );
+    assert.deepEqual(ruby("VaultEnvironnement.magasin_de_cache(:mem_cache_store)"), memoire);
+    assert.deepEqual(ruby("VaultEnvironnement.magasin_de_cache(:null_store)"), "null_store");
+    assert.deepEqual(ruby(`VaultEnvironnement.magasin_de_cache([:file_store, "tmp/cache"])`), [
+      "file_store",
+      "tmp/cache",
+    ]);
+    assert.deepEqual(ruby("VaultEnvironnement.magasin_de_cache(:memory_store)"), "memory_store");
+  },
+);
+
+test(
+  "les jobs Solid Queue ou Sidekiq passent en :async ; :inline et :async sont gardés",
+  { skip: SANS_RUBY },
+  () => {
+    assert.equal(ruby("VaultEnvironnement.adaptateur_de_jobs(:solid_queue)"), "async");
+    assert.equal(ruby("VaultEnvironnement.adaptateur_de_jobs(:sidekiq)"), "async");
+    assert.equal(ruby("VaultEnvironnement.adaptateur_de_jobs(nil)"), "async");
+    assert.equal(ruby("VaultEnvironnement.adaptateur_de_jobs(:inline)"), "inline");
+    assert.equal(ruby(`VaultEnvironnement.adaptateur_de_jobs("async")`), "async");
+  },
+);
+
+test("le courrier SMTP devient :file ; :file et :test sont gardés", { skip: SANS_RUBY }, () => {
+  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:smtp)"), "file");
+  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(nil)"), "file");
+  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:sendmail)"), "file");
+  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:test)"), "test");
+});
+
+test("le courrier est retenu sur le disque de données", { skip: SANS_RUBY }, () => {
+  assert.equal(ruby("VaultEnvironnement::COURRIER"), "/app/var/courrier");
+});
+
+test(
+  "un stockage distant devient Disk sous /app/var/storage ; un service local est gardé",
+  { skip: SANS_RUBY },
+  () => {
+    const services = `{ "amazon" => { "service" => "S3" }, "local" => { "service" => "Disk", "root" => "x" },
+    "durable" => { "service" => "DurableDisk" }, "miroir" => { "service" => "Mirror" } }`;
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?("amazon", ${services})`), true);
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?("miroir", ${services})`), true);
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?("absent", ${services})`), true);
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?("local", ${services})`), false);
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?("durable", ${services})`), false);
+    assert.equal(ruby(`VaultEnvironnement.stockage_a_remplacer?(nil, ${services})`), false);
+    assert.deepEqual(ruby("VaultEnvironnement::SERVICE_LOCAL"), {
+      service: "Disk",
+      root: "/app/var/storage",
+    });
+  },
+);
+
+// --- La sonde du banc : absente du produit --------------------------------------------------------
+
+test("la sonde du banc n'est chargée que sous VAULT_SONDE=1", { skip: SANS_RUBY }, () => {
+  assert.equal(ruby(`defined?(VaultEnvironnement::Sonde) ? "oui" : "non"`), "non");
+  assert.equal(
+    ruby(`defined?(VaultEnvironnement::Sonde) ? "oui" : "non"`, { VAULT_SONDE: "0" }),
+    "non",
+  );
+  assert.equal(
+    ruby(`defined?(VaultEnvironnement::Sonde) ? "oui" : "non"`, { VAULT_SONDE: "1" }),
+    "oui",
+  );
+});
+
+test("la ligne de commande du noyau publiée ne monte jamais la sonde", () => {
+  const manifeste = JSON.parse(
+    readFileSync(join(RACINE, "tools", "build-reference-image", "manifest.json"), "utf8"),
+  );
+  assert.doesNotMatch(manifeste.boot.cmdline, /VAULT_SONDE/);
+  assert.doesNotMatch(readFileSync(COUCHE, "utf8"), /def self\.constat|perform_later|deliver_now/);
+});
+
+// --- Le chargement : dans le guest ET à la fabrication --------------------------------------------
+
+const RUBYOPT = "-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb";
+
+test("la couche est chargée par RUBYOPT dans tout processus Ruby du guest", () => {
+  assert.ok(
+    DOCKERFILE.includes(`      echo 'export RUBYOPT="${RUBYOPT}"'; \\\n`),
+    "env.sh exporte les deux couches",
+  );
+  assert.match(
+    DOCKERFILE,
+    /COPY tools\/build-reference-image\/guest\/environnement-vault\.rb \/opt\/vault\/environnement-vault\.rb/,
+  );
+  assert.match(
+    DOCKERFILE,
+    /COPY tools\/build-reference-image\/guest\/sonde-environnement\.rb \/opt\/vault\/sonde-environnement\.rb/,
+  );
+});
+
+test("db:prepare ne voit que la base primaire : la couche est chargée dans le même RUN", () => {
+  const prepare = DOCKERFILE.indexOf("    linux32 ruby bin/rails db:prepare; \\\n");
+  const debut = DOCKERFILE.lastIndexOf("RUN set -eu;", prepare);
+  const charge = DOCKERFILE.indexOf(`    export RUBYOPT="${RUBYOPT}"; \\\n`, debut);
+  assert.ok(prepare > 0, "db:prepare est joué");
+  assert.ok(
+    charge > debut && charge < prepare,
+    "la couche est chargée avant db:prepare, dans son RUN",
+  );
+  const copie = DOCKERFILE.lastIndexOf("guest/environnement-vault.rb", debut);
+  assert.ok(
+    copie > DOCKERFILE.lastIndexOf("AS disque-app"),
+    "la couche est copiée dans l'étage du paquet",
+  );
+});
+
+test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () => {
+  assert.ok(
+    DOCKERFILE.includes(
+      `    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" \\\n      linux32 ruby -e 'require "./config/environment"'; \\\n`,
+    ),
+  );
+});

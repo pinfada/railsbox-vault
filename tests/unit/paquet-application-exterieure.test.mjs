@@ -145,7 +145,7 @@ test("`storage/` du paquet est un lien vers le disque de données, posé avant `
 });
 
 test("la durabilité est chargée dans le guest et constatée à la fabrication", () => {
-  assert.match(DOCKERFILE, /echo 'export RUBYOPT=-r\/opt\/vault\/durabilite-rails\.rb'/);
+  assert.match(DOCKERFILE, /echo 'export RUBYOPT="-r\/opt\/vault\/durabilite-rails\.rb /);
   assert.match(DOCKERFILE, /bin\/rails runner \/opt\/vault\/verifier-durabilite\.rb/);
 });
 
