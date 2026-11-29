@@ -90,6 +90,41 @@ export function adaptateursDeProduction(databaseYml) {
   return [...new Set(adaptateurs)];
 }
 
+/** La valeur d'une clé d'une connexion : la sienne, sinon celle qu'elle fusionne ; `null` si absente. */
+function valeurEffective(noeud, cle, ancres, profondeur = 0) {
+  if (profondeur > 8) return null;
+  const propre = noeud.enfants.find((enfant) => enfant.cle === cle);
+  if (propre !== undefined) return propre.valeur;
+  for (const fusion of noeud.enfants.filter((enfant) => enfant.cle === "<<")) {
+    const cible = fusion.alias === null ? undefined : ancres.get(fusion.alias);
+    const heritee =
+      cible === undefined ? null : valeurEffective(cible, cle, ancres, profondeur + 1);
+    if (heritee !== null) return heritee;
+  }
+  return null;
+}
+
+/**
+ * Les bases NOMMÉES de la production (forme à trois niveaux de Rails 6+), dans l'ordre du fichier,
+ * avec ce qui dit leur rôle : `migrations_paths` et `replica`, lus comme l'adaptateur (fusions
+ * comprises). Une production à connexion unique n'en a aucune (#360, ADR 0057).
+ *
+ * @param {string} databaseYml
+ * @returns {{ nom: string, migrationsPaths: string | null, replica: string | null }[]}
+ */
+export function basesNommeesDeProduction(databaseYml) {
+  const { racine, ancres } = arbreDuFichier(databaseYml);
+  const production = racine.find(({ cle }) => cle === "production");
+  if (production === undefined || adaptateurEffectif(production, ancres) !== null) return [];
+  return production.enfants
+    .filter((enfant) => enfant.cle !== "<<" && enfant.valeur === "" && enfant.enfants.length > 0)
+    .map((base) => ({
+      nom: base.cle,
+      migrationsPaths: valeurEffective(base, "migrations_paths", ancres),
+      replica: valeurEffective(base, "replica", ancres),
+    }));
+}
+
 /** Une anomalie au format du rapport de refus (`rapport-de-refus.mjs`). */
 function anomalie(code, quoi, pourquoi, changer) {
   return { code, fichier: FICHIER, quoi, pourquoi, changer };

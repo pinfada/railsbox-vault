@@ -168,6 +168,8 @@ COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
 COPY tools/build-reference-image/guest/secret-du-coffre.sh /opt/vault/secret-du-coffre.sh
 COPY tools/build-reference-image/guest/durabilite-rails.rb /opt/vault/durabilite-rails.rb
+COPY tools/build-reference-image/guest/environnement-vault.rb /opt/vault/environnement-vault.rb
+COPY tools/build-reference-image/guest/sonde-environnement.rb /opt/vault/sonde-environnement.rb
 COPY tools/build-reference-image/guest/mesure-memoire.sh /opt/vault/mesure-memoire.sh
 COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
 COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
@@ -178,7 +180,9 @@ COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql
 # fournit au démarrage, tirée par `secret-du-coffre.sh` au premier boot du coffre
 # et gardée sur son disque de données (#351, ADR 0055). `RUBYOPT` charge
 # `durabilite-rails.rb` dans tout processus Ruby : `synchronous = EXTRA` et
-# ActiveStorage `Disk` synchronisé, sans toucher à l'application.
+# ActiveStorage `Disk` synchronisé, sans toucher à l'application ; puis
+# `environnement-vault.rb` : le coffre est l'hébergeur (#360, ADR 0057), une seule
+# base, et cache, jobs, courrier, cable et fichiers locaux.
 RUN set -eu; \
     chmod +x /opt/vault/guest-init.sh /opt/vault/start-app.sh /opt/vault/schema-du-volume.sh \
       /opt/vault/secret-du-coffre.sh; \
@@ -197,7 +201,7 @@ RUN set -eu; \
       echo 'export TZ=UTC'; \
       echo 'export WEB_CONCURRENCY=0'; \
       echo 'export RAILS_MAX_THREADS=2'; \
-      echo 'export RUBYOPT=-r/opt/vault/durabilite-rails.rb'; \
+      echo 'export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"'; \
       echo '# PostgreSQL (#343, ADR 0056) : le paquet dit sa base ; Rails reçoit la connexion de l outil.'; \
       echo 'if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null)" = postgresql ]; then'; \
       echo '  export DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"'; \
@@ -348,10 +352,10 @@ RUN set -eu; \
 # recette rendait 404 sur /vault/invariant. Constat de la CI de la PR #237.
 #
 # `db:prepare`, et non `db:migrate` (#351) : c'est la convention de Rails pour une base NEUVE, et la
-# graine en est une. Pour chaque base de l'environnement, il crée, charge le schéma (`schema.rb`,
-# `cache_schema.rb`, `queue_schema.rb`, `cable_schema.rb`) ou joue les migrations s'il n'y en a pas,
-# puis joue `db/seeds.rb` — une seule fois, puisque la base vient de naître. Les bases `cache`, `queue`
-# et `cable` de Rails 8 naissaient vides. Au BOOT, une montée de schéma (ADR 0042,
+# graine en est une. Pour la seule base primaire (#360, ADR 0057 : `environnement-vault.rb` retire
+# `cache`, `queue` et `cable`), il crée, charge le schéma (`schema.rb`) ou joue les migrations s'il
+# n'y en a pas, puis joue `db/seeds.rb` — une seule fois, puisque la base vient de naître. Au BOOT,
+# une montée de schéma (ADR 0042,
 # `schema-du-volume.sh`) joue `db:migrate`, et jamais les graines : un coffre existant n'est pas
 # rensemencé.
 #
@@ -378,7 +382,14 @@ RUN set -eu; \
 # `durabilite-rails.rb` (chargé par `RUBYOPT`) pose `synchronous = EXTRA` et synchronise ActiveStorage
 # `Disk` ; `verifier-durabilite.rb` CONSTATE, base par base, que tout vit sous `/app/var` avec
 # `synchronous = 3`, et refuse la fabrication sinon.
-COPY tools/build-reference-image/guest/durabilite-rails.rb tools/build-reference-image/guest/verifier-durabilite.rb /opt/vault/
+#
+# `environnement-vault.rb` (#360, ADR 0057) est chargé de même : le coffre est l'hébergeur.
+# `db:prepare` ne voit que la base PRIMAIRE. Les bases `cache`, `queue` et `cable` de Rails 8 sont
+# retirées, et leurs coutures sont mappées sur des équivalents locaux. La graine porte donc une seule
+# base, celle que `schema-du-volume.sh` migre au boot. Une base secondaire de données a été refusée
+# plus tôt, avant le premier `docker build` (`tools/paquet/bases-secondaires.mjs`).
+COPY tools/build-reference-image/guest/durabilite-rails.rb tools/build-reference-image/guest/verifier-durabilite.rb \
+  tools/build-reference-image/guest/environnement-vault.rb /opt/vault/
 #
 # La BASE vient de ce que l'application déclare (#343, ADR 0056) : `tools/paquet/base-de-donnees.mjs`
 # lit `adapter:` dans la production de `config/database.yml` et la passe ici. Pour `postgresql`, le
@@ -392,7 +403,7 @@ COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgres
 COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 RUN set -eu; \
     export SECRET_KEY_BASE_DUMMY=1; \
-    export RUBYOPT=-r/opt/vault/durabilite-rails.rb; \
+    export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"; \
     case "$BASE_DE_DONNEES" in \
       sqlite3 | postgresql) ;; \
       *) echo "REFUS : base de données inconnue : $BASE_DE_DONNEES" >&2; exit 1 ;; \
@@ -437,7 +448,8 @@ RUN set -eu; \
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
 RUN set -eu; \
-    SECRET_KEY_BASE_DUMMY=1 linux32 ruby -e 'require "./config/environment"'; \
+    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" \
+      linux32 ruby -e 'require "./config/environment"'; \
     rm -f tmp/local_secret.txt; \
     test -d tmp/cache/bootsnap; \
     echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"

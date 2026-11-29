@@ -338,7 +338,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la durabilité SQLite est chargée dans tout processus Ruby du guest",
     garde: "guest.Dockerfile — `RUBYOPT` dans `env.sh`",
     fichier: DOCKERFILE,
-    avant: "      echo 'export RUBYOPT=-r/opt/vault/durabilite-rails.rb'; \\\n",
+    avant:
+      "      echo 'export RUBYOPT=\"-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb\"'; \\\n",
     apres: "",
     epreuves: [EPREUVE_EXTERIEURE],
   },
