@@ -713,6 +713,11 @@ le `.gz` servi, ce que le coffre télécharge :
 | upkeep 1.0.0, après et sans cache Bootsnap |           — |   89,0 Mio |           16,3 Mio |
 | référence 1.1.0, avant (manifeste de main) |           — |  137,0 Mio |           48,5 Mio |
 | référence 1.1.0, après                     |           — |   91,0 Mio |       **22,5 Mio** |
+| `rails new` (fixture de la CI), avant      |           — |  265,0 Mio |           92,5 Mio |
+| `rails new` (fixture de la CI), après      |           — |  121,0 Mio |       **28,3 Mio** |
+
+Les deux lignes `rails new` sont relevées après #360 (le coffre est l'hébergeur, ADR 0057), les deux
+bras construits sur le même `main` ; upkeep, refabriqué après #360, garde 21,5 Mio.
 
 Pour upkeep, l'élagage retire 13,2 Mio d'archives `.gem`, 9,9 Mio de doublons `.so` (20 extensions)
 et 5,8 Mio de sources `ext/` ; `vendor/bundle` passe de 141 à 69 Mio, le reste est celui des groupes
