@@ -8,6 +8,7 @@ import { formeDuDescripteurExperimental } from "../../src/coquille/descripteur-e
 import {
   construireDescripteurExperimental,
   descripteurDuPaquetExperimental,
+  descripteurDuPaquetStandard,
 } from "../../tools/paquet/descripteur-experimental.mjs";
 import { construirePaquet } from "../../tools/paquet/contrat-du-paquet.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
@@ -123,6 +124,13 @@ test("assemble les images et l'inventaire du paquet sans accepter une mise à jo
   assert.equal(formeDuDescripteurExperimental(descripteur).valide, true);
   assert.equal(descripteur.paquet.nom, "app.ext4.gz");
   assert.deepEqual(descripteur.application.schemas, paquet.experimental.declaration.schemas);
+  const standard = { ...paquet };
+  delete standard.experimental;
+  const standardLu = descripteurDuPaquetStandard(runtime, standard);
+  assert.equal(standardLu.descripteurVersion, 3);
+  assert.equal(formeDuDescripteur(standardLu).valide, true);
+  assert.equal(standardLu.paquet.nom, "app.ext4.gz");
+  assert.throws(() => descripteurDuPaquetStandard(runtime, paquet), /standard invalide/);
   assert.throws(
     () => descripteurDuPaquetExperimental({ ...runtime, precedent: {} }, paquet),
     /mises à jour/,

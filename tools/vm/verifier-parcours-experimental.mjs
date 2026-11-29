@@ -16,6 +16,7 @@ import { compresserDeterministe, mesurerEnFlux } from "../paquet/compression.mjs
 import {
   construireDescripteurExperimental,
   descripteurDuPaquetExperimental,
+  descripteurDuPaquetStandard,
 } from "../paquet/descripteur-experimental.mjs";
 import { empreinteInventaire } from "../../src/vm/empreinte-inventaire.mjs";
 import { securityHeaders } from "../serve-headers.mjs";
@@ -88,7 +89,8 @@ let surveillanceRestauree;
 try {
   console.log("Préparation des images et du contrat expérimental…");
   const scenario = process.env.VAULT_BANC_SCENARIO ?? "upkeep";
-  if (!["upkeep", "rails-vierge"].includes(scenario)) throw new Error("Scénario inconnu.");
+  if (!["upkeep", "rails-vierge", "rails-vierge-sqlite"].includes(scenario))
+    throw new Error("Scénario inconnu.");
   const donneeMetier = process.env.VAULT_BANC_DONNEE_METIER === "1";
   if (donneeMetier && (scenario !== "upkeep" || process.env.VAULT_BANC_PREMIER_DEMARRAGE === "1"))
     throw new Error("La vérification métier exige le cycle complet de la fixture Upkeep.");
@@ -100,7 +102,15 @@ try {
     dossierPaquet === null
       ? null
       : JSON.parse(
-          readFileSync(join(dossierPaquet, "paquet-multibases-experimental.json"), "utf8"),
+          readFileSync(
+            join(
+              dossierPaquet,
+              scenario === "rails-vierge-sqlite"
+                ? "paquet.json"
+                : "paquet-multibases-experimental.json",
+            ),
+            "utf8",
+          ),
         );
   const dossierRuntime = process.env.VAULT_BANC_RUNTIME_MULTIBASES
     ? resolve(process.env.VAULT_BANC_RUNTIME_MULTIBASES)
@@ -164,7 +174,10 @@ try {
   base.rootfs = rootfs.declaration;
   let descripteur;
   if (contrat !== null) {
-    descripteur = descripteurDuPaquetExperimental(base, contrat);
+    descripteur =
+      scenario === "rails-vierge-sqlite"
+        ? descripteurDuPaquetStandard(base, contrat)
+        : descripteurDuPaquetExperimental(base, contrat);
     if (
       scenario === "upkeep" &&
       (descripteur.application.id !== "upkeep" ||

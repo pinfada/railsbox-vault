@@ -6,7 +6,10 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGunzip } from "node:zlib";
 import { mesurerEnFlux } from "./compression.mjs";
-import { descripteurDuPaquetExperimental } from "./descripteur-experimental.mjs";
+import {
+  descripteurDuPaquetExperimental,
+  descripteurDuPaquetStandard,
+} from "./descripteur-experimental.mjs";
 
 function nomSimple(nom) {
   if (
@@ -40,16 +43,26 @@ async function mesurerDecompresse(chemin, maximum) {
 }
 
 /** Le dossier de sortie doit être vide ; aucune publication n'est effectuée. */
-export async function assemblerDistributionMultibases({ dossierPaquet, dossierRuntime, sortie }) {
+export async function assemblerDistributionPaquet({
+  dossierPaquet,
+  dossierRuntime,
+  sortie,
+  multibases = false,
+}) {
   const paquet = JSON.parse(
-    await readFile(join(dossierPaquet, "paquet-multibases-experimental.json"), "utf8"),
+    await readFile(
+      join(dossierPaquet, multibases ? "paquet-multibases-experimental.json" : "paquet.json"),
+      "utf8",
+    ),
   );
   const runtime = JSON.parse(
     await readFile(join(dossierRuntime, "runtime-multibases-experimental.json"), "utf8"),
   );
   if (runtime.prefixeDesArtefacts !== "/artifacts/reference-image/")
     throw new Error("Préfixe du runtime incompatible avec la distribution.");
-  const descripteur = descripteurDuPaquetExperimental(runtime, paquet);
+  const descripteur = multibases
+    ? descripteurDuPaquetExperimental(runtime, paquet)
+    : descripteurDuPaquetStandard(runtime, paquet);
   await mkdir(sortie, { recursive: true });
   if ((await readdir(sortie)).length !== 0)
     throw new Error("Le dossier de distribution doit être vide.");
@@ -94,6 +107,10 @@ export async function assemblerDistributionMultibases({ dossierPaquet, dossierRu
     { flag: "wx" },
   );
   return descripteur;
+}
+
+export function assemblerDistributionMultibases(options) {
+  return assemblerDistributionPaquet({ ...options, multibases: true });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,12 +1,13 @@
 // Service de fabrication local : jamais servi par le site statique du coffre.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { creerSuiviDeFabrication } from "./suivi-de-fabrication.mjs";
+import { VERSION_DESCRIPTEUR_MULTIBASES } from "../../src/coquille/declaration-multibases.mjs";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const jeton = randomBytes(32).toString("hex");
@@ -82,7 +83,19 @@ const serveur = createServer(async (requete, reponse) => {
       travail.distribution =
         code === 0 &&
         existsSync(join(travail.sortie, "distribution", "artifacts", "application.json"));
-      if (travail.distribution) travail.cheminDistribution = join(travail.sortie, "distribution");
+      if (travail.distribution) {
+        travail.cheminDistribution = join(travail.sortie, "distribution");
+        try {
+          const descripteur = JSON.parse(
+            readFileSync(join(travail.cheminDistribution, "artifacts", "application.json"), "utf8"),
+          );
+          travail.multibases = descripteur.descripteurVersion === VERSION_DESCRIPTEUR_MULTIBASES;
+        } catch {
+          collecteur.suivi.erreur = "Le descripteur de la distribution est illisible.";
+          collecteur.suivi.etat = "échec";
+          return;
+        }
+      }
       collecteur.suivi.etat = code === 0 ? "terminé" : "échec";
     });
     return repondre(202, travail);

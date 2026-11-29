@@ -429,6 +429,16 @@ Le parcours standard a également fabriqué un paquet SQLite depuis l'interface.
 était redirigée vers un dépôt Rails local par la configuration Git isolée du banc ; le contrat
 `paquet.json` a été vérifié et les fichiers déjà servis sont restés inchangés.
 
+Le parcours SQLite a ensuite été complété pour assembler, lui aussi, une distribution avec le
+runtime et un descripteur standard. L'interface a construit cette distribution depuis la même URL de
+test ; le Rails vierge a démarré dans Chrome et a affiché sa page 404 attendue. Les deux arbres
+locaux de publication ont été construits à partir de cette distribution, puis leurs inventaires et
+empreintes ont été vérifiés. Ces essais n'envoient rien chez un hébergeur.
+
+Après cette généralisation, l'interface a de nouveau fabriqué Upkeep depuis son URL HTTPS réelle. La
+distribution multi-bases ainsi obtenue a démarré dans Chrome : la connexion et le tableau de bord
+ont fonctionné, avec la barre du coffre mesurée à 44 pixels et ses actions accessibles.
+
 Une vérification supplémentaire a porté sur une écriture métier réelle. Le banc a cloné Upkeep à la
 révision `31019d98a731e3fde6642d0451026a07a7729139` et ajouté une tâche uniquement à ses données
 initiales, avec la fixture `tests/fixtures/upkeep-donnees-pour-restauration.patch`. Après

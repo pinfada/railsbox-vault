@@ -142,6 +142,41 @@ test("une page rechargée reprend le suivi d'une fabrication en cours", async ({
   }
 });
 
+test("le résultat distingue la distribution standard de la distribution multi-bases", async ({
+  page,
+}) => {
+  const serveur = spawn(process.execPath, ["tools/paquet/interface-locale.mjs"], {
+    env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
+  });
+  try {
+    const [ligne] = await once(serveur.stdout, "data");
+    const origine = ligne.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    expect(origine).toBeTruthy();
+    let multibases = false;
+    await page.route("**/etat", (route) =>
+      route.fulfill({
+        json: {
+          etat: "terminé",
+          journal: "",
+          distribution: true,
+          cheminDistribution: "C:/paquets/distribution",
+          multibases,
+        },
+      }),
+    );
+    await page.goto(origine);
+    await expect(page.locator("#etat")).toContainText("C:/paquets/distribution");
+    await expect(page.locator("#etat")).not.toContainText("multi-bases");
+    multibases = true;
+    await page.reload();
+    await expect(page.locator("#etat")).toContainText(
+      "mises à jour multi-bases ne sont pas encore prises en charge",
+    );
+  } finally {
+    serveur.kill();
+  }
+});
+
 test("l'interface explique une adresse non prise en charge", async ({ page }) => {
   const serveur = spawn(process.execPath, ["tools/paquet/interface-locale.mjs"], {
     env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
@@ -335,13 +370,16 @@ test("une URL suffit à fabriquer un paquet depuis l'interface", async ({ page }
     await page.goto(origine);
     await page.getByLabel("Adresse du dépôt Git").fill(url);
     await page.getByRole("button", { name: "Vérifier et fabriquer" }).click();
-    await expect(page.locator("#etat")).toHaveText(/Paquet fabriqué|La fabrication a échoué/, {
-      timeout: 1_200_000,
-    });
+    await expect(page.locator("#etat")).toHaveText(
+      /Paquet et fichiers de lancement fabriqués|La fabrication a échoué/,
+      {
+        timeout: 1_200_000,
+      },
+    );
     expect(
       await page.locator("#etat").textContent(),
       await page.locator("#journal").textContent(),
-    ).toContain("Paquet fabriqué");
+    ).toContain("Paquet et fichiers de lancement fabriqués");
     const suivi = await page.evaluate(async () => {
       const { jeton } = await (await fetch("/session")).json();
       return (await fetch("/etat", { headers: { "X-Vault-Session": jeton } })).json();
@@ -357,6 +395,13 @@ test("une URL suffit à fabriquer un paquet depuis l'interface", async ({ page }
       expect(apres).toEqual(avant);
     }
     const paquet = JSON.parse(await readFile(join(sortie, "paquet.json"), "utf8"));
+    const distribution = JSON.parse(
+      await readFile(join(sortie, "distribution", "artifacts", "application.json"), "utf8"),
+    );
+    expect(distribution.descripteurVersion).toBe(3);
+    expect(distribution.application).toEqual(paquet.application);
+    expect(suivi.multibases).toBe(false);
+    await expect(page.locator("#etat")).not.toContainText("multi-bases");
     expect(paquet.application.id).toBe(process.env.VAULT_TEST_ID ?? "rails-vierge");
     expect(paquet.application.version).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
     expect(paquet.application.schema).toMatch(/^\d+$/);

@@ -5,7 +5,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { construirePaquet } from "../../tools/paquet/contrat-du-paquet.mjs";
-import { assemblerDistributionMultibases } from "../../tools/paquet/assembler-distribution-multibases.mjs";
+import {
+  assemblerDistributionMultibases,
+  assemblerDistributionPaquet,
+} from "../../tools/paquet/assembler-distribution-multibases.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
 test("l'assemblage refuse un contenu altéré et ne remplace pas une sortie existante", async () => {
@@ -63,6 +66,17 @@ test("l'assemblage refuse un contenu altéré et ne remplace pas une sortie exis
       /décompressé incohérent/,
     );
     assert.throws(() => readFileSync(join(sortie, "artifacts", "application.json")), {
+      code: "ENOENT",
+    });
+    const standard = { ...paquet };
+    delete standard.experimental;
+    writeFileSync(join(dossierPaquet, "paquet.json"), JSON.stringify(standard));
+    const sortieStandard = join(dossier, "sortie-standard");
+    await assert.rejects(
+      assemblerDistributionPaquet({ dossierPaquet, dossierRuntime, sortie: sortieStandard }),
+      /décompressé incohérent/,
+    );
+    assert.throws(() => readFileSync(join(sortieStandard, "artifacts", "application.json")), {
       code: "ENOENT",
     });
     const occupe = join(dossier, "occupe");

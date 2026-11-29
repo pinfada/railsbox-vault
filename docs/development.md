@@ -511,11 +511,12 @@ dossier dans `artifacts/paquets/`, dont le chemin est affiché à la fin. Le paq
 `artifacts/reference-image/` n'est pas remplacé. Si `VAULT_PAQUET_SORTIE` est définie, ce dossier
 explicite est utilisé à la place et peut contenir un paquet existant.
 
-Pour une application PostgreSQL à plusieurs bases, la fabrication construit aussi un runtime
-compatible et assemble les fichiers dans le sous-dossier `distribution/`. Le dossier de sortie doit
-alors être vide. Cette distribution vise une nouvelle installation avec le lecteur multi-bases de
-cette version de RailsBox Vault ; les mises à jour multi-bases restent indisponibles. Elle n'est pas
-publiée automatiquement et ne remplace pas les fichiers déjà servis.
+La fabrication construit aussi un runtime compatible et assemble les fichiers dans le sous-dossier
+`distribution/`. Les sous-dossiers `runtime/` et `distribution/` ne doivent pas déjà exister dans la
+sortie choisie. Pour PostgreSQL à plusieurs bases, la distribution vise une nouvelle installation
+avec le lecteur multi-bases de cette version de RailsBox Vault ; les mises à jour multi-bases
+restent indisponibles. La distribution n'est pas publiée automatiquement et ne remplace pas les
+fichiers déjà servis.
 
 Pour construire les arbres de publication à partir de cette distribution, le constructeur accepte
 `--avec-image --source-image <dossier-distribution>`. La source doit être distincte de la sortie de

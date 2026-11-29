@@ -1,5 +1,5 @@
 // Exécuté dans un processus séparé par l'interface locale.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +16,7 @@ import {
   variablesSansDefaut,
 } from "./variables-sensibles.mjs";
 import { detecterBasesSecondaires } from "./detection-multibases.mjs";
-import { assemblerDistributionMultibases } from "./assembler-distribution-multibases.mjs";
+import { assemblerDistributionPaquet } from "./assembler-distribution-multibases.mjs";
 
 async function fabriquerRuntime(dossier) {
   const script = fileURLToPath(new URL("../vm/fabriquer-runtime-isole.mjs", import.meta.url));
@@ -144,10 +144,22 @@ export async function importerDepuisGit(
   url,
   { experimentalMultibases = false, assemblerDistribution = false } = {},
 ) {
-  if (assemblerDistribution && (!experimentalMultibases || !process.env.VAULT_PAQUET_SORTIE))
-    throw new Error(
-      "L'assemblage de banc exige le mode expérimental et un dossier de sortie isolé.",
-    );
+  if (assemblerDistribution && !process.env.VAULT_PAQUET_SORTIE)
+    throw new Error("L'assemblage exige un dossier de sortie isolé.");
+  if (assemblerDistribution) {
+    for (const nom of ["runtime", "distribution"]) {
+      const chemin = join(resolve(process.env.VAULT_PAQUET_SORTIE), nom);
+      let present = false;
+      try {
+        lstatSync(chemin);
+        present = true;
+      } catch (erreur) {
+        if (erreur.code !== "ENOENT") throw erreur;
+      }
+      if (present)
+        throw new Error(`Le dossier ${chemin} existe déjà : choisissez une nouvelle sortie.`);
+    }
+  }
   console.log("Clonage du dépôt…");
   const depot = clonerLeDepot(url);
   try {
@@ -215,18 +227,19 @@ export async function importerDepuisGit(
       ["--source", depot.source, "--id", depot.id, "--version", depot.version],
       { experimentalMultibases: experience },
     );
-    if (experience && assemblerDistribution) {
+    if (assemblerDistribution) {
       const sortie = resolve(process.env.VAULT_PAQUET_SORTIE);
       const dossierRuntime = join(sortie, "runtime");
       const distribution = join(sortie, "distribution");
-      console.log("Construction du runtime et assemblage de la distribution expérimentale…");
+      console.log("Construction du runtime et assemblage de la distribution…");
       await fabriquerRuntime(dossierRuntime);
-      await assemblerDistributionMultibases({
+      await assemblerDistributionPaquet({
         dossierPaquet: sortie,
         dossierRuntime,
         sortie: distribution,
+        multibases: experience,
       });
-      console.log(`Distribution expérimentale assemblée : ${distribution}`);
+      console.log(`Distribution assemblée : ${distribution}`);
     }
     return paquet;
   } finally {

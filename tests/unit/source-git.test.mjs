@@ -17,6 +17,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { adresseDuDepot, clonerLeDepot, versionDuDepot } from "../../tools/paquet/source-git.mjs";
 import {
+  importerDepuisGit,
   verifierDocker,
   verifierLesAssets,
   verifierLesConnexionsPostgresql,
@@ -31,6 +32,28 @@ import {
   connexionsDeProduction,
   connexionsPartagentDatabaseUrl,
 } from "../../tools/paquet/base-de-donnees.mjs";
+
+test("une sortie de distribution déjà occupée est refusée avant le clonage", async () => {
+  const dossier = mkdtempSync(join(tmpdir(), "vault-sortie-occupee-"));
+  const precedent = process.env.VAULT_PAQUET_SORTIE;
+  try {
+    mkdirSync(join(dossier, "runtime"));
+    writeFileSync(join(dossier, "runtime", "existant"), "intact");
+    process.env.VAULT_PAQUET_SORTIE = dossier;
+    await assert.rejects(
+      importerDepuisGit("adresse-invalide", {
+        experimentalMultibases: true,
+        assemblerDistribution: true,
+      }),
+      /existe déjà/,
+    );
+    assert.equal(readFileSync(join(dossier, "runtime", "existant"), "utf8"), "intact");
+  } finally {
+    if (precedent === undefined) delete process.env.VAULT_PAQUET_SORTIE;
+    else process.env.VAULT_PAQUET_SORTIE = precedent;
+    rmSync(dossier, { recursive: true, force: true });
+  }
+});
 
 test("l'identité provient du nom du dépôt et du tag atteignable", () => {
   assert.equal(adresseDuDepot("https://github.com/example/My_App.git").id, "my-app");

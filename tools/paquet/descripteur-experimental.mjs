@@ -3,6 +3,10 @@ import {
   VERSION_DESCRIPTEUR_EXPERIMENTAL,
 } from "../../src/coquille/descripteur-experimental.mjs";
 import { validerPaquet } from "./contrat-du-paquet.mjs";
+import {
+  DESCRIPTEUR_VERSION_ATTENDUE,
+  formeDuDescripteur,
+} from "../../src/coquille/descripteur-applicatif.mjs";
 
 /** Construit une déclaration publique d'essai ; aucune valeur de paramètre n'y entre. */
 export function construireDescripteurExperimental(
@@ -27,6 +31,38 @@ export function construireDescripteurExperimental(
   return resultat;
 }
 
+function baseDuPaquet(runtime, paquet) {
+  const partie = (image) => ({
+    nom: image.servi.name,
+    octets: image.byteSize,
+    sha256: image.sha256,
+    ...(image.racine === undefined ? {} : { racine: image.racine }),
+    compression: image.servi.compression,
+    transfertOctets: image.servi.byteSize,
+  });
+  return {
+    ...runtime,
+    application: paquet.application,
+    paquet: partie(paquet.image),
+    graine: { ...partie(paquet.graine), disqueOctets: paquet.graine.disqueOctets },
+  };
+}
+
+/** Assemble le contrat standard avec le même runtime isolé. */
+export function descripteurDuPaquetStandard(runtime, paquet) {
+  if (validerPaquet(paquet).length > 0 || paquet.experimental !== undefined)
+    throw new Error("Contrat de paquet standard invalide.");
+  if (runtime?.precedent !== undefined)
+    throw new Error("Le runtime isolé ne doit pas contenir de paquet précédent.");
+  const resultat = {
+    ...baseDuPaquet(runtime, paquet),
+    descripteurVersion: DESCRIPTEUR_VERSION_ATTENDUE,
+  };
+  const forme = formeDuDescripteur(resultat);
+  if (!forme.valide) throw new Error(`Descripteur standard refusé : ${forme.motif}.`);
+  return resultat;
+}
+
 /** Assemble un paquet expérimental avec un runtime fourni par le banc, sans le publier. */
 export function descripteurDuPaquetExperimental(runtime, paquet) {
   if (validerPaquet(paquet).length > 0 || paquet.experimental?.version !== 1)
@@ -36,21 +72,5 @@ export function descripteurDuPaquetExperimental(runtime, paquet) {
   const declaration = paquet.experimental.declaration;
   if (declaration?.schema !== paquet.application.schema)
     throw new Error("Schéma du paquet expérimental incohérent.");
-  const partie = (image) => ({
-    nom: image.servi.name,
-    octets: image.byteSize,
-    sha256: image.sha256,
-    ...(image.racine === undefined ? {} : { racine: image.racine }),
-    compression: image.servi.compression,
-    transfertOctets: image.servi.byteSize,
-  });
-  return construireDescripteurExperimental(
-    {
-      ...runtime,
-      application: paquet.application,
-      paquet: partie(paquet.image),
-      graine: { ...partie(paquet.graine), disqueOctets: paquet.graine.disqueOctets },
-    },
-    declaration,
-  );
+  return construireDescripteurExperimental(baseDuPaquet(runtime, paquet), declaration);
 }

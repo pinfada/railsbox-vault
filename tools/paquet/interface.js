@@ -26,7 +26,7 @@ async function actualiser() {
         ? travail.modeBanc
           ? `Fabrication expérimentale dans ${travail.sortie}. Ce paquet ne peut pas encore être installé par le parcours normal.`
           : travail.distribution
-            ? `Paquet et fichiers de lancement fabriqués dans ${travail.cheminDistribution}. Pour une nouvelle installation avec cette version de RailsBox Vault ; les mises à jour multi-bases ne sont pas encore prises en charge.`
+            ? `Paquet et fichiers de lancement fabriqués dans ${travail.cheminDistribution}.${travail.multibases ? " Pour une nouvelle installation avec cette version de RailsBox Vault ; les mises à jour multi-bases ne sont pas encore prises en charge." : ""}`
             : `Paquet fabriqué dans ${travail.sortie}.`
         : travail.etat === "échec"
           ? `La fabrication a échoué. ${travail.erreur ?? "Consultez les détails ci-dessous pour comprendre le blocage."}`
