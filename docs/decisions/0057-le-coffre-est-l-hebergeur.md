@@ -1,0 +1,132 @@
+# ADR 0057 — Le coffre est l'hébergeur : les coutures de Rails sont mappées, une seule base
+
+- Statut : proposé
+- Date : 2026-11-29
+- Issue : [#360](https://github.com/pinfada/railsbox-vault/issues/360) · lot
+  `lot:applications-tierces` · liée à #351, #343, #272
+- **S'appuie** sur l'[ADR 0055](0055-une-application-rails-exterieure-demarre-sans-s-adapter.md)
+  (une application extérieure démarre sans s'adapter, durabilité injectée par `RUBYOPT`) et sur
+  l'[ADR 0056](0056-postgresql-durable-dans-le-guest.md) (PostgreSQL durable, une base par coffre).
+- **Remplace** la partie multi-bases de la PR #358 (plusieurs bases préparées dans la graine, et un
+  contrat de distribution qui les décrit). La PR #358 n'est pas modifiée par cet ADR. Ses autres
+  parties (fabrication depuis une URL Git, barre compacte) ne sont pas concernées.
+- Reprend : l'expérience C-K P5 (branche `experience/ck-p5-environnement-vault`, commit `fb34dd2`).
+
+## Contexte
+
+Une application Rails 8 générée par `rails new` déclare, en production, une base primaire **et** une
+base par couture d'infrastructure : `cache` (Solid Cache), `queue` (Solid Queue), `cable` (Solid
+Cable). Upkeep (`sansari/upkeep`, commit `31019d9`) déclare `primary`, `cache` et `queue`, avec
+`config.cache_store = :solid_cache_store` et `config.active_job.queue_adapter = :solid_queue`.
+
+Un coffre n'a qu'**une** base durable par application (ADR 0004 pour SQLite, ADR 0056 pour
+PostgreSQL). Il n'a pas de processus de travail séparé, pas de serveur de courrier, pas de stockage
+distant, pas de Redis.
+
+Constaté sur `main`, dans le banc Node v86 : Upkeep se fabrique, puis échoue au premier accès avec
+`PG::UndefinedTable: relation "solid_cache_entries" does not exist`.
+
+La PR #358 répond par un contrat multi-bases : chaque base déclarée est préparée dans la graine et
+décrite dans la distribution. Ce contrat est expérimental, et la PR le dit : un coffre multi-bases
+**ne peut pas être mis à jour**. Chaque base de plus doit être migrée (ADR 0042), sauvegardée et
+restaurée. Pour `cache`, `queue` et `cable`, ce coût protège des données qui ne sont que du cache ou
+des files d'attente.
+
+## Décision
+
+**Le coffre est l'hébergeur.** Comme un hébergeur Rails, il dit à l'application ce qu'il fournit. Il
+ne reproduit pas l'infrastructure que l'application déclare.
+
+1. **Une couche générique, chargée par `RUBYOPT`.** `guest/environnement-vault.rb` est chargé à côté
+   de `durabilite-rails.rb`, à la fabrication du paquet (`db:prepare`, constat de durabilité, cache
+   Bootsnap) et dans tout processus Ruby du guest (`env.sh`). Elle ne connaît aucune application.
+   Elle déclare un Railtie dès que Rails définit `Rails::Application`. Un processus Ruby qui ne
+   charge pas Rails n'en voit rien.
+
+2. **Une seule base.** Le `database_configuration` de l'application est élagué : dans chaque
+   environnement à bases nommées, la primaire est gardée (`primary`, sinon la première, comme Rails
+   la choisit). Les bases **repliables** sont retirées :
+   - `cache`, `queue` et `cable`, si elles n'ont pas de `migrations_paths` ou si elles gardent le
+     chemin de Rails (`db/<nom>_migrate`) ;
+   - une réplique (`replica: true`), qui lit les données de la primaire.
+
+   `db:prepare`, `db:migrate` et Puma ne voient que la primaire. Un `connects_to` vers une base
+   **retirée** retombe sur la primaire : le rôle est retiré, et le modèle garde la connexion de
+   `ActiveRecord::Base`. C'est la couture que `SolidCache::Record` et `SolidQueue::Record`
+   utilisent. Un `connects_to` vers une base **inconnue** n'est pas replié : Rails en dit l'absence.
+
+3. **Les coutures d'infrastructure sont mappées sur des équivalents locaux.** Ce qui est déjà local
+   dans l'application n'est pas touché. La référence garde ainsi ses jobs `:inline` et son service
+   ActiveStorage durable.
+
+   | Couture                         | Remplacée quand l'application déclare                            | Par                               |
+   | ------------------------------- | ---------------------------------------------------------------- | --------------------------------- |
+   | `cache_store`                   | autre chose que `:memory_store`, `:file_store`, `:null_store`    | `:memory_store`, 32 Mio           |
+   | `active_job.queue_adapter`      | autre chose que `:async`, `:inline`, `:test`                     | `:async`                          |
+   | `action_mailer.delivery_method` | autre chose que `:file`, `:test` (dont `:smtp`, le défaut)       | `:file`, sous `/app/var/courrier` |
+   | `action_cable.cable`            | toujours                                                         | `async`                           |
+   | `active_storage.service`        | `S3`, `GCS`, `AzureStorage`, `Mirror`, ou un service non déclaré | `Disk` sous `/app/var/storage`    |
+
+4. **Une base secondaire qui porte de vraies données est REFUSÉE à la fabrication.** Exemple : une
+   base `analytics` déclarée en production, avec `connects_to database: { writing: :analytics }` et
+   ses migrations dans `db/analytics_migrate`. La replier sur la primaire mélangerait ses tables
+   avec celles de la primaire. L'ignorer perdrait ses données. Les deux se feraient en silence.
+   `tools/paquet/bases-secondaires.mjs` lit la production de `config/database.yml` avant le premier
+   `docker build`. Toute base qui n'est ni la primaire ni repliable (point 2) est refusée avec le
+   code `base-secondaire-de-donnees`. Le rapport dit, en français clair, ce qui bloque, pourquoi et
+   quoi changer : ranger ces données dans la base primaire, ou retirer la base de la production. La
+   couche Ruby applique la même règle : une telle base n'est pas élaguée, donc elle échoue
+   bruyamment si le refus est contourné. Elle n'est jamais repliée.
+
+5. **La sonde du banc est hors du produit.** `guest/sonde-environnement.rb` monte
+   `GET /vault/environnement`. Ce point d'accès constate les adaptateurs, les bases, un aller-retour
+   de cache, un job exécuté et un courrier retenu. Il n'est chargé que si `VAULT_SONDE=1` est sur la
+   ligne de commande du noyau, et seul le banc (`tools/vm/banc-environnement-hebergeur.mjs`) l'y
+   pose. Une épreuve vérifie que la ligne de commande publiée ne la contient pas.
+
+## Ce qui est perdu, et l'atténuation retenue pour l'instant
+
+| Perte                                                   | Pourquoi                                                     | Atténuation retenue                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Jobs récurrents (`config/recurring.yml` de Solid Queue) | `:async` n'a pas de planificateur.                           | Aucune pour l'instant. La perte est écrite ici. Un planificateur dans le processus Puma pourra venir plus tard, avec sa propre issue. |
+| Jobs en file au verrouillage                            | `:async` vit en mémoire. Verrouiller le coffre arrête la VM. | Les jobs d'une application de bureau sont courts. Un job perdu n'est pas rejoué. Pas de mesure de plus pour l'instant.                |
+| Persistance du cache                                    | `:memory_store` est vidé à chaque démarrage.                 | C'est un cache : l'application le recalcule. Taille plafonnée à 32 Mio dans une VM de 512 Mio.                                        |
+| Courrier                                                | Le coffre n'a pas de réseau sortant.                         | Le courrier est retenu dans un fichier sous `/app/var/courrier`, sur le disque de données. Il n'est pas perdu. Il n'est pas envoyé.   |
+| Cable entre processus                                   | `async` ne relie que le processus Puma.                      | Le guest n'a qu'un processus Puma (`WEB_CONCURRENCY=0`).                                                                              |
+
+## Risques
+
+- **Un nom d'infrastructure qui porte des données.** Une base nommée `cache` avec le chemin de
+  migrations de Rails, mais utilisée par l'application pour ses propres tables, serait repliée. Ses
+  tables iraient dans la primaire. Le nom et le chemin sont ceux que Rails génère. Le risque est
+  accepté.
+- **Les tables Solid dans la primaire.** Si une application crée les tables Solid dans sa primaire
+  par migration, elles y restent, inutilisées. Elles sont sans effet.
+- **Une application qui lit l'adaptateur.** Le code qui teste `ActiveJob::Base.queue_adapter_name`
+  ou appelle une API propre à Solid Queue (`SolidQueue::Job...`, comme la commande récurrente
+  d'Upkeep) peut échouer. Le banc en fait le constat. La perte des jobs récurrents couvre le cas
+  d'Upkeep.
+- **Une version de Rails qui change les coutures.** La couche dépend de `database_configuration`, de
+  `connects_to(database:, shards:)` et de l'ordre des initialiseurs (`load_environment_config` avant
+  `initialize_cache`). Le banc v86 est la preuve. Il est rejoué à chaque montée de Rails d'une
+  application de référence.
+- **Un comportement différent de la production de l'application.** Un développeur qui teste son
+  application chez un hébergeur Solid ne voit pas exactement le comportement du coffre. Le tableau
+  de la décision 3 est la liste complète des différences.
+
+## Preuves
+
+- Épreuves unitaires : `tests/unit/environnement-hebergeur.test.mjs` (décisions de la couche, jouées
+  par `ruby`, sans Rails) et `tests/unit/paquet-bases-secondaires.test.mjs` (le refus).
+- Campagne de mutation `environnement-hebergeur` : repli de `connects_to`, élagage, refus.
+- Banc v86 (`tools/vm/banc-environnement-hebergeur.mjs`) : Upkeep `31019d9` et un
+  `rails new -d postgresql` vierge démarrent sur une seule base PostgreSQL. Un job est exécuté. Le
+  cache répond.
+
+## Conséquences
+
+- Une application Rails 8 conventionnelle entre dans un coffre sans base de plus. Sa mise à jour
+  suit le chemin unique de l'ADR 0042 : une base, un `db:migrate`.
+- Le contrat de distribution reste à une base. La partie multi-bases de la PR #358 n'a plus d'objet.
+- Une application qui a besoin d'une seconde base de données reste hors du coffre, et le sait à la
+  fabrication.
