@@ -428,3 +428,12 @@ pixels ; son menu permettait d'accéder aux actions. L'origine était locale et 
 Le parcours standard a également fabriqué un paquet SQLite depuis l'interface. L'URL HTTPS de test
 était redirigée vers un dépôt Rails local par la configuration Git isolée du banc ; le contrat
 `paquet.json` a été vérifié et les fichiers déjà servis sont restés inchangés.
+
+Une vérification supplémentaire a porté sur une écriture métier réelle. Le banc a cloné Upkeep à la
+révision `31019d98a731e3fde6642d0451026a07a7729139` et ajouté une tâche uniquement à ses données
+initiales, avec la fixture `tests/fixtures/upkeep-donnees-pour-restauration.patch`. Après
+fabrication du paquet depuis une URL de test redirigée vers ce clone local, le journal était vide ;
+dans Chrome, la tâche a été marquée comme terminée et le journal l'a affichée. Le coffre a ensuite
+été sauvegardé, restauré dans un second profil, puis rouvert : la même tâche figurait toujours dans
+le journal après reconnexion. Le code applicatif Upkeep n'a pas été modifié et aucun dépôt distant
+n'a été changé.

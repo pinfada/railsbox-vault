@@ -89,6 +89,9 @@ try {
   console.log("Préparation des images et du contrat expérimental…");
   const scenario = process.env.VAULT_BANC_SCENARIO ?? "upkeep";
   if (!["upkeep", "rails-vierge"].includes(scenario)) throw new Error("Scénario inconnu.");
+  const donneeMetier = process.env.VAULT_BANC_DONNEE_METIER === "1";
+  if (donneeMetier && (scenario !== "upkeep" || process.env.VAULT_BANC_PREMIER_DEMARRAGE === "1"))
+    throw new Error("La vérification métier exige le cycle complet de la fixture Upkeep.");
   const image = "railsbox-vault-experience:upkeep-inventaire-graine-test";
   const dossierPaquet = process.env.VAULT_BANC_PAQUET_MULTIBASES
     ? resolve(process.env.VAULT_BANC_PAQUET_MULTIBASES)
@@ -488,6 +491,23 @@ try {
   );
   console.log(`Barre du coffre vérifiée : ${barre.height} px, actions accessibles.`);
   assert.equal(await page.locator("dialog").count(), 0);
+  if (donneeMetier) {
+    const nom = "Verification sauvegarde coffre";
+    await application.getByRole("link", { name: "Log", exact: true }).click();
+    await application.getByText("No maintenance completed yet.").waitFor({ timeout: 120000 });
+    await application.getByRole("link", { name: /Upkeep/ }).click();
+    await application.getByText(nom, { exact: true }).waitFor({ timeout: 120000 });
+    const confirmer = (dialogue) => dialogue.accept();
+    page.on("dialog", confirmer);
+    try {
+      await application.getByRole("button", { name: "Done", exact: true }).click();
+      await application.getByRole("link", { name: "Log", exact: true }).click();
+      await application.getByText(nom, { exact: true }).waitFor({ timeout: 120000 });
+    } finally {
+      page.off("dialog", confirmer);
+    }
+    console.log("Tâche de la fixture marquée comme terminée avant la sauvegarde.");
+  }
   if (process.env.VAULT_BANC_PREMIER_DEMARRAGE === "1") {
     console.log("Premier démarrage et réponse applicative vérifiés.");
   } else {
@@ -599,6 +619,13 @@ try {
       await applicationRestauree
         .getByRole("link", { name: "Areas", exact: true })
         .waitFor({ timeout: 120000 });
+      if (donneeMetier) {
+        await applicationRestauree.getByRole("link", { name: "Log", exact: true }).click();
+        await applicationRestauree
+          .getByText("Verification sauvegarde coffre", { exact: true })
+          .waitFor({ timeout: 120000 });
+        console.log("Modification métier retrouvée dans le journal après restauration.");
+      }
       console.log("Connexion Upkeep vérifiée après restauration dans le second profil.");
     } else {
       await applicationRestauree
