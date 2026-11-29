@@ -1,9 +1,9 @@
-# ADR 0057 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
+# ADR 0059 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
 
 - Statut : **proposé** — ce document répond aux décisions laissées au mainteneur par #347. Il ne
   livre aucun code. Rien de ce qu'il décrit n'est en vigueur.
 - Date : 2026-11-29
-- Numéro : 0057. Le 0053 est porté par la PR #352. Le 0054 n'existe sur aucune branche, mais les ADR
+- Numéro : 0059 (0057 et 0058 sont pris par #363 et #364). Le 0053 est porté par la PR #352. Le 0054 n'existe sur aucune branche, mais les ADR
   0055 et 0056 l'ont sauté : il est laissé libre plutôt que deviné.
 - Issue : [#347](https://github.com/pinfada/railsbox-vault/issues/347) (critique) · invariant
   `SEC-UPDATE-001` · bloque le gate « données sensibles »
