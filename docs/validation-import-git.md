@@ -470,3 +470,8 @@ Un dépôt Rails vierge de test, enrichi d'une vue dont le nom comporte des acce
 paquet et sa distribution. Des tests vérifient aussi la copie exacte du nom et l'exclusion des
 fichiers ignorés par Git ; sous Linux, ils couvrent un nom contenant un saut de ligne. La
 fabrication s'arrête si la liste des fichiers d'un dépôt Git ne peut pas être lue.
+
+Un autre essai complet dans Chrome a utilisé une copie du même dépôt dont le tag `v1.2.3` désigne un
+commit antérieur à la branche par défaut. La fabrication a abouti et l'avertissement indiquant que
+le tag ne correspond pas au commit construit est resté visible à la fin du parcours. La version
+reste celle du tag : il faut créer un nouveau tag pour distinguer une nouvelle version distribuée.
