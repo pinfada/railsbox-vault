@@ -7,6 +7,14 @@ const points = document.querySelector("#points-a-verifier");
 const avertissements = document.querySelector("#avertissements");
 let options;
 
+function signalerDeconnexion() {
+  bouton.disabled = true;
+  options = undefined;
+  etat.textContent =
+    "Connexion à la fabrication interrompue. Vérifiez que la fenêtre de fabrication est toujours ouverte. Si la connexion ne revient pas, relancez le lanceur. Une fabrication déjà lancée peut continuer en arrière-plan. Reconnexion en cours…";
+  setTimeout(actualiser, 2000);
+}
+
 async function actualiser() {
   try {
     if (!options) {
@@ -36,10 +44,7 @@ async function actualiser() {
     bouton.disabled = travail.etat === "en cours";
     if (bouton.disabled) setTimeout(actualiser, 1000);
   } catch {
-    bouton.disabled = true;
-    options = undefined;
-    etat.textContent = "Connexion à la fabrication interrompue. Nouvelle tentative…";
-    setTimeout(actualiser, 2000);
+    signalerDeconnexion();
   }
 }
 
@@ -56,6 +61,10 @@ formulaire.addEventListener("submit", async (evenement) => {
     if (!reponse.ok) throw new Error((await reponse.json()).erreur);
     await actualiser();
   } catch (erreur) {
+    if (erreur instanceof TypeError) {
+      signalerDeconnexion();
+      return;
+    }
     etat.textContent = erreur.message;
     bouton.disabled = false;
   }

@@ -147,6 +147,10 @@ test("une page rechargée reprend le suivi d'une fabrication en cours", async ({
     });
     await page.goto(origine);
     await expect(page.locator("#etat")).toContainText("Connexion à la fabrication interrompue");
+    await expect(page.locator("#etat")).toContainText(
+      "Vérifiez que la fenêtre de fabrication est toujours ouverte",
+    );
+    await expect(page.locator("#etat")).toContainText("relancez le lanceur");
     await expect(page.locator("#etat")).toHaveText("Fabrication en cours…");
     await expect(page.locator("#envoyer")).toBeDisabled();
     await page.reload();
@@ -156,6 +160,96 @@ test("une page rechargée reprend le suivi d'une fabrication en cours", async ({
     await expect(page.locator("#envoyer")).toBeEnabled();
   } finally {
     serveur.kill();
+  }
+});
+
+test("une coupure au lancement explique la reprise puis rétablit le formulaire", async ({
+  page,
+}) => {
+  const serveur = spawn(process.execPath, ["tools/paquet/interface-locale.mjs"], {
+    env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
+  });
+  try {
+    const [ligne] = await once(serveur.stdout, "data");
+    const origine = ligne.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    expect(origine).toBeTruthy();
+    await page.goto(origine);
+    await expect(page.locator("#envoyer")).toBeEnabled();
+    await page.route("**/fabriquer", (route) => route.abort());
+    await page.getByLabel("Adresse du dépôt Git").fill("https://exemple.invalid/application.git");
+    await page.getByRole("button", { name: "Vérifier et fabriquer" }).click();
+    await expect(page.locator("#etat")).toContainText(
+      "Vérifiez que la fenêtre de fabrication est toujours ouverte",
+    );
+    await expect(page.locator("#envoyer")).toBeDisabled();
+    await expect(page.locator("#etat")).toHaveText("En attente d'une adresse.");
+    await expect(page.locator("#envoyer")).toBeEnabled();
+  } finally {
+    serveur.kill();
+  }
+});
+
+test("une réponse perdue après lancement retrouve le résultat sans relancer la fabrication", async ({
+  page,
+}) => {
+  const serveur = spawn(process.execPath, ["tools/paquet/interface-locale.mjs"], {
+    env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
+  });
+  try {
+    const [ligne] = await once(serveur.stdout, "data");
+    const origine = ligne.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    expect(origine).toBeTruthy();
+    let lancements = 0;
+    await page.route("**/fabriquer", async (route) => {
+      lancements += 1;
+      await route.fetch();
+      await route.abort();
+    });
+    await page.goto(origine);
+    await expect(page.locator("#envoyer")).toBeEnabled();
+    await page.getByLabel("Adresse du dépôt Git").fill("file:///adresse-interdite");
+    await page.getByRole("button", { name: "Vérifier et fabriquer" }).click();
+    await expect(page.locator("#etat")).toContainText("Connexion à la fabrication interrompue");
+    await expect(page.locator("#etat")).toContainText("La fabrication a échoué", {
+      timeout: 15000,
+    });
+    await expect(page.locator("#etat")).toContainText("HTTPS ou SSH");
+    expect(lancements).toBe(1);
+  } finally {
+    serveur.kill();
+  }
+});
+
+test("l'arrêt du service indique comment reprendre sans relancer automatiquement", async ({
+  page,
+}) => {
+  const serveur = spawn(process.execPath, ["tools/paquet/interface-locale.mjs"], {
+    env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
+  });
+  try {
+    const [ligne] = await once(serveur.stdout, "data");
+    const origine = ligne.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    expect(origine).toBeTruthy();
+    let premiere = true;
+    await page.route("**/etat", (route) => {
+      if (premiere) {
+        premiere = false;
+        return route.fulfill({ json: { etat: "en cours", journal: "" } });
+      }
+      return route.continue();
+    });
+    await page.goto(origine);
+    await expect(page.locator("#etat")).toHaveText("Fabrication en cours…");
+    const sortie = once(serveur, "exit");
+    serveur.kill();
+    await sortie;
+    await expect(page.locator("#etat")).toContainText(
+      "Si la connexion ne revient pas, relancez le lanceur",
+    );
+    await expect(page.locator("#etat")).toContainText("peut continuer en arrière-plan");
+    await expect(page.locator("#envoyer")).toBeDisabled();
+  } finally {
+    if (serveur.exitCode === null && serveur.signalCode === null) serveur.kill();
   }
 });
 

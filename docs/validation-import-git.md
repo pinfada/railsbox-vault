@@ -458,3 +458,9 @@ fichier de la vue concernée et l'avertissement est resté visible après la fab
 Cette détection est indicative : elle ne couvre pas toutes les adresses produites à l'exécution. Le
 téléchargement des micrologiciels du fabricant est borné à 30 secondes ; une panne ou un délai
 dépassé sont expliqués. Ce délai concerne la fabrication du paquet, pas le démarrage du coffre.
+
+Une coupure de connexion au service local affiche les étapes de reprise tout en poursuivant la
+reconnexion. Des essais Chrome couvrent une coupure avant l'envoi, une réponse perdue après
+lancement et l'arrêt du service : lorsque le service répond encore, le résultat est retrouvé sans
+lancer une seconde fabrication ; lorsqu'il est arrêté, l'interface indique comment le relancer. Ces
+essais ne déterminent pas la cause de l'interruption observée lors d'un précédent banc.
