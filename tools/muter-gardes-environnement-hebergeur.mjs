@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+// CAMPAGNE DE MUTATION de l'environnement d'hébergement du coffre (#360, ADR 0057).
+//
+//     node tools/muter-gardes-environnement-hebergeur.mjs [--json]
+//
+// Le coffre est l'hébergeur : une seule base, et les coutures de Rails mappées sur des équivalents
+// locaux. Trois gardes portent le poids :
+//
+//  - le REPLI de `connects_to` : un modèle qui vise une base retirée (Solid Queue, Solid Cache)
+//    retombe sur la primaire, et SEULEMENT celui-là — une base inconnue n'est pas repliée en silence ;
+//  - l'ÉLAGAGE : la primaire est gardée, les bases d'infrastructure et les répliques sont retirées,
+//    une base de données ne l'est jamais ;
+//  - le REFUS, à la fabrication, d'une base secondaire qui porte de vraies données.
+//
+// Les mutants de la couche Ruby ne rougissent que là où `ruby` est installé : sans lui, l'épreuve
+// les SAUTE, et la campagne les compte survivants. La CI (Ubuntu, Ruby préinstallé) les tue.
+//
+// ## Ce que la campagne ne peut PAS mesurer
+//
+// Que Rails appelle vraiment `database_configuration` et `connects_to` par ces coutures, et dans cet
+// ordre d'initialiseurs : c'est le banc v86 (`tools/vm/banc-environnement-hebergeur.mjs`) qui le dit.
+
+import { fileURLToPath } from "node:url";
+
+import { campagneDeMutation } from "./moteur-de-mutation.mjs";
+
+const COUCHE = "tools/build-reference-image/guest/environnement-vault.rb";
+const BASES = "tools/paquet/bases-secondaires.mjs";
+const FABRIQUE = "tools/paquet/fabriquer-paquet.mjs";
+
+const EPREUVE_COUCHE = "tests/unit/environnement-hebergeur.test.mjs";
+const EPREUVE_BASES = "tests/unit/paquet-bases-secondaires.test.mjs";
+
+const REPLI = [
+  {
+    nom: "un connects_to qui ne vise que des bases retirées retombe sur la primaire",
+    garde: "ConnexionsRepliees — aucun rôle restant, aucun appel à Rails",
+    fichier: COUCHE,
+    avant: "      return [] if gardee.empty? && gardes.empty?\n",
+    apres: "",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "le rôle qui vise une base retirée est retiré",
+    garde: "sans_bases_repliees — le filtre des rôles",
+    fichier: COUCHE,
+    avant: "    roles.reject { |_, nom| repliees.include?(nom.to_s) }\n",
+    apres: "    roles\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "une base INCONNUE n'est pas repliée en silence",
+    garde: "ConnexionsRepliees — seules les bases retirées sont repliées",
+    fichier: COUCHE,
+    avant: "      gardee = VaultEnvironnement.sans_bases_repliees(database, repliees)\n",
+    apres: '      gardee = database.select { |_, nom| nom.to_s == "primary" }\n',
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "un shard sans rôle restant est retiré",
+    garde: "ConnexionsRepliees — les shards vides",
+    fichier: COUCHE,
+    avant: "                     .reject { |_, roles| roles.empty? }\n",
+    apres: "\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "les bases retirées sont retenues pour le repli",
+    garde: "elaguer — retenir",
+    fichier: COUCHE,
+    avant: "      retenir(environnement, retirees.map { |nom, _| nom.to_s })\n",
+    apres: "",
+    epreuves: [EPREUVE_COUCHE],
+  },
+];
+
+const ELAGAGE = [
+  {
+    nom: "une base secondaire de données n'est jamais élaguée",
+    garde: "elaguer — la partition garde ce qui n'est pas repliable",
+    fichier: COUCHE,
+    avant: "        nom.to_s == primaire || !repliable?(nom, reglages)\n",
+    apres: "        nom.to_s == primaire\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "un nom d'infrastructure aux migrations métier n'est pas repliable",
+    garde: "repliable? — le chemin de migrations de Rails",
+    fichier: COUCHE,
+    avant: '    chemins.empty? || chemins == ["db/#{nom}_migrate"]\n',
+    apres: "    true\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "une réplique est repliable",
+    garde: "repliable? — replica: true",
+    fichier: COUCHE,
+    avant: '    return true if valeur(reglages, "replica").to_s == "true"\n',
+    apres: "",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "la primaire est primary, pas la première base venue",
+    garde: "nom_de_la_primaire — primary d'abord",
+    fichier: COUCHE,
+    avant:
+      '    (configuration.keys.find { |nom| nom.to_s == "primary" } || configuration.keys.first).to_s\n',
+    apres: "    configuration.keys.first.to_s\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "database_configuration est rendu élagué",
+    garde: "ConfigurationPrimaire — elaguer(super)",
+    fichier: COUCHE,
+    avant: "      VaultEnvironnement.elaguer(super)\n",
+    apres: "      super\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+];
+
+const REFUS = [
+  {
+    nom: "une base secondaire hors infrastructure est refusée",
+    garde: "repliable — BASES_D_INFRASTRUCTURE",
+    fichier: BASES,
+    avant: "  if (!BASES_D_INFRASTRUCTURE.includes(nom)) return false;\n",
+    apres: "",
+    epreuves: [EPREUVE_BASES],
+  },
+  {
+    nom: "une base d'infrastructure aux migrations métier est refusée",
+    garde: "repliable — le chemin de migrations de Rails",
+    fichier: BASES,
+    avant: "  return migrationsPaths === null || migrationsPaths === `db/${nom}_migrate`;\n",
+    apres: "  return true;\n",
+    epreuves: [EPREUVE_BASES],
+  },
+  {
+    nom: "la primaire est primary, pas la première base venue (fabrication)",
+    garde: "basesSecondaires — primary d'abord",
+    fichier: BASES,
+    avant: '  const primaire = (bases.find(({ nom }) => nom === "primary") ?? bases[0]).nom;\n',
+    apres: "  const primaire = bases[0].nom;\n",
+    epreuves: [EPREUVE_BASES],
+  },
+  {
+    nom: "le refus est branché sur la fabrication, avant le premier docker build",
+    garde: "fabriquerDepuisLaSource — anomaliesDesBasesSecondaires",
+    fichier: FABRIQUE,
+    avant: "  anomalies.push(...anomaliesDesBasesSecondaires({ databaseYml }));\n",
+    apres: "",
+    epreuves: [EPREUVE_BASES],
+  },
+];
+
+const COUTURES = [
+  {
+    nom: "un cache local est gardé",
+    garde: "magasin_de_cache — CACHES_LOCAUX",
+    fichier: COUCHE,
+    avant: "    local ? declare : memoire\n",
+    apres: "    memoire\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "des jobs :inline sont gardés",
+    garde: "adaptateur_de_jobs — JOBS_LOCAUX",
+    fichier: COUCHE,
+    avant: "    JOBS_LOCAUX.include?(nom) ? nom : :async\n",
+    apres: "    :async\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "un stockage distant est remplacé",
+    garde: "stockage_a_remplacer? — STOCKAGES_DISTANTS",
+    fichier: COUCHE,
+    avant: '    reglages.nil? || STOCKAGES_DISTANTS.include?(valeur(reglages, "service").to_s)\n',
+    apres: "    reglages.nil?\n",
+    epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "la sonde du banc n'est chargée que sous VAULT_SONDE=1",
+    garde: "environnement-vault.rb — require_relative gardé",
+    fichier: COUCHE,
+    avant: 'require_relative "sonde-environnement" if ENV["VAULT_SONDE"] == "1"\n',
+    apres: 'require_relative "sonde-environnement"\n',
+    epreuves: [EPREUVE_COUCHE],
+  },
+];
+
+export const MUTATIONS = Object.freeze([...REPLI, ...ELAGAGE, ...REFUS, ...COUTURES]);
+
+function rapporter({ resultats }, json) {
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ resultats }, null, 2)}\n`);
+    return resultats;
+  }
+  for (const resultat of resultats) {
+    const verdict = resultat.tue ? "TUÉ" : resultat.applicable ? "SURVIVANT" : "NON APPLICABLE";
+    process.stdout.write(`[${verdict}] ${resultat.nom}\n        garde : ${resultat.garde}\n`);
+    if (resultat.raison) process.stdout.write(`        ${resultat.raison}\n`);
+  }
+  const tues = resultats.filter(({ tue }) => tue).length;
+  process.stdout.write(`\n${tues}/${resultats.length} mutants tués.\n`);
+  return resultats;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const resultats = rapporter(
+    campagneDeMutation({ mutations: MUTATIONS, etiquette: "environnement-hebergeur" }),
+    process.argv.includes("--json"),
+  );
+  process.exitCode = resultats.every(({ tue }) => tue) ? 0 : 1;
+}
