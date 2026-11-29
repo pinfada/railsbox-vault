@@ -10,7 +10,7 @@ import { createV86BufferAdapter } from "../../src/vm/v86-buffer-adapter.mjs";
 import { jouerLesCrochets } from "../../src/vm/instantane-distribue/crochets.mjs";
 import { MARQUE_DISTRIBUEE } from "../../src/vm/instantane-distribue/liaison.mjs";
 
-// LA BARRIÈRE des requêtes et les CROCHETS après restauration (#349, ADR 0057, décision 3 ;
+// LA BARRIÈRE des requêtes et les CROCHETS après restauration (#349, ADR 0058, décision 3 ;
 // constat d du banc C-K P3) : aucune requête n'atteint Rails avant que le coffre restauré ne soit
 // devenu unique — horloge, entropie, secret neuf. Et la restauration d'une mémoire distribuée
 // n'est admise par l'adaptateur que si le delta du disque a été appliqué À CE volume.

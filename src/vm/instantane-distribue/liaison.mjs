@@ -1,4 +1,4 @@
-// La FORME et la LIAISON d'un instantané distribué (#349, ADR 0057, décision 2).
+// La FORME et la LIAISON d'un instantané distribué (#349, ADR 0058, décision 2).
 //
 // Un instantané distribué est une mémoire de guest prise APRÈS un boot de fabrication, sur la graine
 // et avant tout déverrouillage. Il ne vaut que pour la machine exacte qui l'a produite. Il est donc

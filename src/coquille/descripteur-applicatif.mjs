@@ -176,7 +176,7 @@ export function formeDuDescripteur(descripteur) {
   }
   const empreintes = formeDesEmpreintesDuBoot(descripteur.boot.empreintes);
   if (empreintes !== null) return refus(empreintes);
-  // L'INSTANTANÉ DISTRIBUÉ, facultatif (#349, ADR 0057) : absent, la distribution démarre à froid ;
+  // L'INSTANTANÉ DISTRIBUÉ, facultatif (#349, ADR 0058) : absent, la distribution démarre à froid ;
   // présent, il est contrôlé ici comme tout ce qui traverse la frontière.
   if (descripteur.instantane !== undefined) {
     const instantane = formeDeLInstantane(descripteur.instantane);

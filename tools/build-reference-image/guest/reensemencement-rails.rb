@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Le REENSEMENCEMENT de Rails dans Puma, après la restauration d'un instantané distribué (#349,
-# ADR 0057). Chargé dans tout processus Ruby par `RUBYOPT` (`env.sh`), comme `durabilite-rails.rb`.
+# ADR 0058). Chargé dans tout processus Ruby par `RUBYOPT` (`env.sh`), comme `durabilite-rails.rb`.
 #
 # Il ne fait rien tant que personne ne l'appelle : il pose un piège sur SIGWINCH. Pas SIGPWR, que le
 # banc C-K P3 employait : Puma 8 le prend pour son relevé des fils (`thread_status`), et le piège posé
@@ -22,7 +22,7 @@
 #    connexions PostgreSQL rouvertes : leur processus serveur porte lui aussi un état cloné ;
 #  - `sonde` : un relevé d'aléa et des CONDENSATS tronqués des clés, pour les épreuves d'unicité.
 #
-# ## Les fils de Puma créés AVANT l'instantané (ADR 0057, constat c)
+# ## Les fils de Puma créés AVANT l'instantané (ADR 0058, constat c)
 #
 # Chaque fil tient son propre générateur OpenSSL (DRBG « public » et « privé », locaux au fil),
 # cloné avec la mémoire. `OpenSSL::Random.seed` réensemence le DRBG PRIMAIRE (`RAND_add` →

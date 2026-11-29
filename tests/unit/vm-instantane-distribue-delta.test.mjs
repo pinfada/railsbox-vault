@@ -13,7 +13,7 @@ import {
 import { creerEnregistreurDeDonnees } from "../../tools/instantane-distribue/enregistreur-de-donnees.mjs";
 import { MARQUE_DISTRIBUEE } from "../../src/vm/instantane-distribue/liaison.mjs";
 
-// LE DELTA du disque de données (#349, ADR 0057, décision 1 ; constat a du banc C-K P3).
+// LE DELTA du disque de données (#349, ADR 0058, décision 1 ; constat a du banc C-K P3).
 //
 // Le boot de fabrication écrit sur le disque de DONNÉES : journal ext4, secret, base. Ces blocs sont
 // dans la mémoire de l'instantané — le cache de pages du guest les tient pour écrits. Dans le

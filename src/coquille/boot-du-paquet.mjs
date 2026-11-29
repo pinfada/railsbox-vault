@@ -1,5 +1,5 @@
 // Le BOOT du paquet choisi, dans le Worker de confiance : scindé d'`application-de-reference.mjs`
-// quand #349 (ADR 0057) y a ajouté la reprise par instantané DISTRIBUÉ et son repli à froid (seuil
+// quand #349 (ADR 0058) y a ajouté la reprise par instantané DISTRIBUÉ et son repli à froid (seuil
 // d'alerte de 700 lignes, `taille-des-fichiers`). Le volume, son manifeste attendu et son ouvreur
 // sous l'enveloppe sont INJECTÉS par l'appelant, qui les tient.
 
@@ -38,7 +38,7 @@ export async function booterLePaquet({
   // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
   const { bootEtVerifier } = await import("../vm/boot-de-reference.mjs");
   const runtime = await adressesDuRuntime(descripteur, { horsConnexion });
-  // Le PREMIER démarrage d'un coffre dont la distribution sert un instantané (#349, ADR 0057) : tout
+  // Le PREMIER démarrage d'un coffre dont la distribution sert un instantané (#349, ADR 0058) : tout
   // échec de la reprise distribuée reboote À FROID, jamais un coffre à moitié restauré.
   const distribution = distributionPourCeDemarrage({
     descripteur,

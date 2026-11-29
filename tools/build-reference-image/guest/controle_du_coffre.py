@@ -1,4 +1,4 @@
-# Canal de CONTROLE du guest : les crochets d'un instantane distribue (#349, ADR 0057).
+# Canal de CONTROLE du guest : les crochets d'un instantane distribue (#349, ADR 0058).
 #
 # Le pont serie (`serial-bridge.py`) route ici les trames `@VLT1 CTL <id> <base64 JSON>`.
 # Elles n'arrivent que par ttyS0, que seul l'hote (le Worker de confiance) ecrit : ni

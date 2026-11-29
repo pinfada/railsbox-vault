@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FABRIQUE l'instantané distribué d'une distribution (#349, ADR 0057).
+// FABRIQUE l'instantané distribué d'une distribution (#349, ADR 0058).
 //
 //     node tools/instantane-distribue/fabriquer-l-instantane.mjs \
 //       --descripteur artifacts/application-froid.json --sortie artifacts/application.json

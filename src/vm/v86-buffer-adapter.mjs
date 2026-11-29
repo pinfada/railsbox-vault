@@ -187,7 +187,7 @@ function confronterLiaisonPresentee(etat, liaison) {
 }
 
 /**
- * Confronte la MARQUE d'un instantané DISTRIBUÉ (#349, ADR 0057) : la mémoire de fabrication ne
+ * Confronte la MARQUE d'un instantané DISTRIBUÉ (#349, ADR 0058) : la mémoire de fabrication ne
  * porte aucune liaison de volume, seulement la taille du disque qu'elle a vu. Elle n'est admise que
  * sur un adaptateur ARMÉ — le delta du disque de données a été appliqué à CE volume pour CETTE
  * restauration — et sur un disque de la même taille. Sans le delta, la mémoire décrirait des blocs
@@ -242,7 +242,7 @@ export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = nul
   };
 
   const quiescence = creerQuiescence(fail);
-  /** Armé quand le delta d'un instantané distribué a été appliqué au volume (#349, ADR 0057). */
+  /** Armé quand le delta d'un instantané distribué a été appliqué au volume (#349, ADR 0058). */
   let repriseDistribueeArmee = false;
 
   // Le contrat est RENDU directement : l'adaptateur n'a jamais eu besoin de se nommer lui-même, et

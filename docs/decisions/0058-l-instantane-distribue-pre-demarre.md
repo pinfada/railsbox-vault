@@ -1,4 +1,4 @@
-# ADR 0057 — L'instantané pré-démarré distribué : une mémoire publique, liée à sa machine, rendue unique avant la première requête
+# ADR 0058 — L'instantané pré-démarré distribué : une mémoire publique, liée à sa machine, rendue unique avant la première requête
 
 - Statut : proposé
 - Date : 2026-11-29

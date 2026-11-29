@@ -1,4 +1,4 @@
-// La REPRISE par instantané distribué, côté coquille (#349, ADR 0057, décisions 1, 2 et 4).
+// La REPRISE par instantané distribué, côté coquille (#349, ADR 0058, décisions 1, 2 et 4).
 //
 // Elle ne vaut que pour le PREMIER démarrage d'un coffre, juste après l'installation : le volume
 // porte alors la graine et rien d'autre, exactement ce que la fabrication a booté. L'ordre :

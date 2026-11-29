@@ -9,7 +9,7 @@ import {
   liaisonPresente,
 } from "../../src/vm/instantane-distribue/liaison.mjs";
 
-// LA LIAISON de l'instantané distribué (#349, ADR 0057, décision 2).
+// LA LIAISON de l'instantané distribué (#349, ADR 0058, décision 2).
 //
 // Un instantané distribué est une MÉMOIRE de guest prise après un boot de fabrication. Il ne vaut que
 // pour exactement le système qui l'a produite : le même rootfs, le même paquet, la même graine, le

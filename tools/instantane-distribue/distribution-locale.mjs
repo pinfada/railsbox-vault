@@ -1,4 +1,4 @@
-// Ce que la FABRICATION et l'ÉPREUVE sous Node de l'instantané distribué partagent (#349, ADR 0057) :
+// Ce que la FABRICATION et l'ÉPREUVE sous Node de l'instantané distribué partagent (#349, ADR 0058) :
 // lire une distribution locale — descripteur, artefacts, émulateur — EXACTEMENT comme la coquille
 // la lit, avec les mêmes modules de `src/`. Le disque système est composé par
 // `acquerirLeDisqueSysteme`, la graine décompressée et vérifiée par `acquerirUnMorceau` : si la

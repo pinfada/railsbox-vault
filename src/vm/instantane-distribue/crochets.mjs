@@ -1,4 +1,4 @@
-// Les CROCHETS après la restauration d'un instantané distribué (#349, ADR 0057, décision 3).
+// Les CROCHETS après la restauration d'un instantané distribué (#349, ADR 0058, décision 3).
 //
 // Une mémoire distribuée est la MÊME pour tous les coffres : générateur du noyau, générateurs de
 // Ruby et d'OpenSSL dans Puma, horloge, `secret_key_base` de la fabrication. Ces crochets la rendent

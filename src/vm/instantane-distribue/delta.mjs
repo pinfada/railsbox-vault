@@ -1,4 +1,4 @@
-// Le DELTA du disque de données d'un instantané distribué (#349, ADR 0057, décision 1).
+// Le DELTA du disque de données d'un instantané distribué (#349, ADR 0058, décision 1).
 //
 // Le boot de fabrication écrit sur `hdb` : rejeu du journal ext4, migrations, cluster PostgreSQL,
 // fichiers que Rails crée. Ces blocs sont dans la MÉMOIRE capturée — le cache de pages du guest les

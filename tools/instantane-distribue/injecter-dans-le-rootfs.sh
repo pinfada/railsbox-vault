@@ -1,5 +1,5 @@
 #!/bin/sh
-# BANC LOCAL de l'instantané distribué (#349, ADR 0057) : pose les pièces guest de cette tranche dans
+# BANC LOCAL de l'instantané distribué (#349, ADR 0058) : pose les pièces guest de cette tranche dans
 # une COPIE d'un rootfs déjà construit, sans Docker. La CI, elle, les reçoit de `guest.Dockerfile`.
 #
 #   sh tools/instantane-distribue/injecter-dans-le-rootfs.sh <rootfs.ext4 source> <rootfs.ext4 cible>

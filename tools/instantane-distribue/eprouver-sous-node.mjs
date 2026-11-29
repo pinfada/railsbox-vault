@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ÉPROUVE sous Node l'instantané distribué d'une distribution (#349, ADR 0057) : la restauration par
+// ÉPROUVE sous Node l'instantané distribué d'une distribution (#349, ADR 0058) : la restauration par
 // le CHEMIN DE LA COQUILLE, et l'unicité jusque dans les fils de Puma.
 //
 //     node tools/instantane-distribue/eprouver-sous-node.mjs --descripteur artifacts/application.json \

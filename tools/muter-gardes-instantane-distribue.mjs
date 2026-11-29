@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Campagne de mutation des gardes de l'instantané DISTRIBUÉ (#349, ADR 0057) : la LIAISON, la
+// Campagne de mutation des gardes de l'instantané DISTRIBUÉ (#349, ADR 0058) : la LIAISON, la
 // BARRIÈRE des requêtes et le REPLI au boot à froid.
 //
 //     node tools/muter-gardes-instantane-distribue.mjs [--json]

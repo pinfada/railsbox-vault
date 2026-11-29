@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // MESURE dans Chromium le PREMIER démarrage d'un coffre neuf, à froid ou par instantané distribué
-// (#349, ADR 0057). Banc local, hors intégration continue : il boote un guest Linux par essai.
+// (#349, ADR 0058). Banc local, hors intégration continue : il boote un guest Linux par essai.
 //
 //     node tools/instantane-distribue/mesurer-dans-chromium.mjs --descripteur artifacts/application.json \
 //       [--essais 1] [--etiquette instantane] [--headed]

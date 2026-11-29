@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// LE CANAL DE CONTRÔLE du guest et la BARRIÈRE du pont (#349, ADR 0057), joués par le VRAI Python
+// LE CANAL DE CONTRÔLE du guest et la BARRIÈRE du pont (#349, ADR 0058), joués par le VRAI Python
 // de l'hôte sur les VRAIS fichiers du guest. Les gestes noyau (ioctl, horloge) ne se jouent pas
 // ici — ils exigent un guest —, mais la conduite qui les entoure oui : le refus d'une opération
 // inconnue, le refus sans exception, et la barrière qui refuse une requête sans laisser l'hôte

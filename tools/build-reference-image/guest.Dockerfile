@@ -200,7 +200,7 @@ RUN set -eu; \
       echo 'export WEB_CONCURRENCY=0'; \
       echo 'export RAILS_MAX_THREADS=2'; \
       echo 'export RUBYOPT=-r/opt/vault/durabilite-rails.rb'; \
-      echo '# Instantane distribue (#349, ADR 0057) : le reensemencement de Rails apres restauration.'; \
+      echo '# Instantane distribue (#349, ADR 0058) : le reensemencement de Rails apres restauration.'; \
       echo 'export RUBYOPT="$RUBYOPT -r/opt/vault/reensemencement-rails.rb"'; \
       echo '# PostgreSQL (#343, ADR 0056) : le paquet dit sa base ; Rails reçoit la connexion de l outil.'; \
       echo 'if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null)" = postgresql ]; then'; \

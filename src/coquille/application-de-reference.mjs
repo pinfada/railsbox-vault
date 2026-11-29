@@ -519,7 +519,7 @@ export function compteRenduPublie(rendu) {
     // Un COMPTE, pas la liste : une panne de support absorbée doit se voir ; son contenu appartient
     // au diagnostic du Worker, pas au relevé.
     pannes: rendu.failures.length,
-    // Le motif d'une reprise DISTRIBUÉE abandonnée pour un boot à froid (#349, ADR 0057), ou `null`.
+    // Le motif d'une reprise DISTRIBUÉE abandonnée pour un boot à froid (#349, ADR 0058), ou `null`.
     repliDistribue: rendu.repliDistribue ?? null,
     // Ce que le déphasage a décidé et ce que le guest a fait du schéma (#236 T2), à plat.
     miseAJour: miseAJourPubliee(rendu.miseAJourApplicative, rendu.schema),

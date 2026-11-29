@@ -8,7 +8,7 @@
 // par `ingest(texte)`. Le harnais Node du boot de référence et le Worker de la preuve de reprise
 // (#7) partagent ainsi exactement le même code d'échange, vérifiable sans démarrer de VM.
 //
-// Depuis #349 (ADR 0057), il porte aussi le canal de CONTRÔLE (`@VLT1 CTL`) et la BARRIÈRE : après
+// Depuis #349 (ADR 0058), il porte aussi le canal de CONTRÔLE (`@VLT1 CTL`) et la BARRIÈRE : après
 // la restauration d'un instantané distribué, aucune requête ne part tant que les crochets qui
 // rendent le coffre unique n'ont pas été joués.
 

@@ -317,7 +317,7 @@ export function createReferenceGuestSession({
         mode,
       });
 
-      // La BARRIÈRE d'une reprise distribuée (#349, ADR 0057) : posée avant le premier battement.
+      // La BARRIÈRE d'une reprise distribuée (#349, ADR 0058) : posée avant le premier battement.
       if (retenir === true) client.retenir();
       await restaurerSiDemande(emulator, journal, etatARestaurer);
 
@@ -388,7 +388,7 @@ export function createReferenceGuestSession({
       }
     },
 
-    /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0057) : elle traverse la barrière. */
+    /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
     controle(op, args = {}, reglages = {}) {
       return client.controle(op, args, reglages);
     },

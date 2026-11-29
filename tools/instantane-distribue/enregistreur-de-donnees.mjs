@@ -1,4 +1,4 @@
-// Le DISQUE DE DONNÉES du boot de fabrication (#349, ADR 0057, décision 1).
+// Le DISQUE DE DONNÉES du boot de fabrication (#349, ADR 0058, décision 1).
 //
 // Il tient le contrat de tampon de v86 que l'adaptateur OPFS tient dans le navigateur — `get`, `set`,
 // et la barrière `flush` que le pont de durabilité appelle sur un FLUSH CACHE —, sur la graine en

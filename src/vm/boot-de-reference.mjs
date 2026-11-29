@@ -132,7 +132,7 @@ function booterEtAttendreSante(
     async () => {
       await session.boot({ etatARestaurer, retenir: distribue !== null });
       timeline.marquer("bootRendu");
-      // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0057) : la barrière
+      // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0058) : la barrière
       // posée par `boot` ne tombe qu'au dernier crochet réussi.
       if (distribue !== null) Object.assign(distribue, await jouerLesCrochets(session));
       // Un guest qui REFUSE de lancer Rails (#236 T2) le dit sur la série : la santé ne viendra
@@ -528,7 +528,7 @@ async function monterEtOuvrirLInstantane({
 }
 
 /**
- * L'instantané DISTRIBUÉ d'abord, quand le premier démarrage en propose un (#349, ADR 0057) — le
+ * L'instantané DISTRIBUÉ d'abord, quand le premier démarrage en propose un (#349, ADR 0058) — le
  * volume vient de naître, il n'a pas d'instantané propre ; sinon celui du VOLUME (ADR 0024).
  * Un échec APRÈS l'écriture du delta ferme le montage et remonte, marqué `repliAFroid`.
  */

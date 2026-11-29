@@ -12,7 +12,7 @@ import {
   preparerLaRepriseDistribuee,
 } from "../../src/vm/instantane-distribue/reprise-distribuee.mjs";
 
-// LE REPLI (#349, ADR 0057, décision 4) : TOUT écart ou tout échec mène au boot à froid normal,
+// LE REPLI (#349, ADR 0058, décision 4) : TOUT écart ou tout échec mène au boot à froid normal,
 // jamais à un coffre à moitié restauré.
 //
 //  - un écart CONSTATÉ AVANT d'écrire (forme, liaison, empreinte, taille, delta illisible) rend un

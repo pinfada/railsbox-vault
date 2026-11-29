@@ -109,7 +109,7 @@ def start_request(line):
     except Exception as erreur:  # noqa: BLE001
         emit("%s LOG descripteur illisible: %s" % (MAGIC, type(erreur).__name__))
         return
-    # BARRIERE (#349, ADR 0057) : tant que le guest restaure d'un instantane
+    # BARRIERE (#349, ADR 0058) : tant que le guest restaure d'un instantane
     # distribue n'a pas ete reensemence, aucune requete n'atteint Rails. La
     # requete est enregistree pour que ses tranches soient acquittees, puis
     # refusee a sa cloture : l'hote n'attend jamais un ACK qui ne vient pas.
