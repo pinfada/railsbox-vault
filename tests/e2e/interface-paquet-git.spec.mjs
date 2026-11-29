@@ -48,6 +48,12 @@ for (const application of ["upkeep", "rails-vierge"]) {
         GIT_CONFIG_GLOBAL: configuration,
       },
     });
+    let erreursServeur = "";
+    serveur.stderr.setEncoding("utf8");
+    serveur.stderr.on("data", (texte) => {
+      erreursServeur = (erreursServeur + texte).slice(-8000);
+    });
+    const sortieServeur = once(serveur, "exit");
     try {
       const [ligne] = await once(serveur.stdout, "data");
       const origine = ligne.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
@@ -55,15 +61,26 @@ for (const application of ["upkeep", "rails-vierge"]) {
       await page.goto(origine);
       await page.getByLabel("Adresse du dépôt Git").fill(url);
       await page.getByRole("button", { name: "Vérifier et fabriquer" }).click();
-      await expect(page.locator("#etat")).toContainText(
-        "Paquet et fichiers de lancement fabriqués",
-        {
+      await Promise.race([
+        expect(page.locator("#etat")).toContainText("Paquet et fichiers de lancement fabriqués", {
           timeout: 1_100_000,
-        },
-      );
+        }),
+        sortieServeur.then(([code, signal]) => {
+          throw new Error(`Service de fabrication arrêté (${signal ?? code}) : ${erreursServeur}`);
+        }),
+      ]);
       await expect(page.locator("#etat")).toContainText(
         "mises à jour multi-bases ne sont pas encore prises en charge",
       );
+      if (application === "upkeep") {
+        await expect(page.locator("#avertissements")).toContainText(
+          "app/views/dashboard/index.html.erb",
+        );
+        await expect(page.locator("#avertissements")).toContainText(
+          "ressources chargées depuis une autre adresse",
+        );
+        await expect(page.locator("#avertissements")).not.toContainText("cataas.com");
+      }
       const suivi = await page.evaluate(async () => {
         const { jeton } = await (await fetch("/session")).json();
         return (await fetch("/etat", { headers: { "X-Vault-Session": jeton } })).json();
@@ -98,8 +115,8 @@ for (const application of ["upkeep", "rails-vierge"]) {
         ),
       ).toBe(true);
     } finally {
-      serveur.kill();
-      await once(serveur, "exit");
+      if (serveur.exitCode === null && serveur.signalCode === null) serveur.kill();
+      await sortieServeur;
       rmSync(dossier, { recursive: true, force: true });
     }
   });
@@ -270,6 +287,15 @@ test("Docker arrêté est expliqué dans l'interface avant toute construction", 
     await page.getByRole("button", { name: "Vérifier et fabriquer" }).click();
     await expect(page.locator("#etat")).toContainText("Le moteur Docker ne répond pas");
     await expect(page.locator("#etat")).toContainText("Démarrez Docker Desktop");
+    if (process.env.VAULT_TEST_RESSOURCES_DISTANTES === "1") {
+      await expect(page.locator("#avertissements")).toContainText(
+        "app/views/dashboard/index.html.erb",
+      );
+      await expect(page.locator("#avertissements")).toContainText(
+        "ressources chargées depuis une autre adresse",
+      );
+      await expect(page.locator("#avertissements")).not.toContainText("cataas.com");
+    }
   } finally {
     serveur.kill();
   }

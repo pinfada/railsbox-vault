@@ -17,6 +17,7 @@ import {
 } from "./variables-sensibles.mjs";
 import { detecterBasesSecondaires } from "./detection-multibases.mjs";
 import { assemblerDistributionPaquet } from "./assembler-distribution-multibases.mjs";
+import { fichiersAvecRessourcesDistantes } from "./ressources-distantes.mjs";
 
 async function fabriquerRuntime(dossier) {
   const script = fileURLToPath(new URL("../vm/fabriquer-runtime-isole.mjs", import.meta.url));
@@ -172,6 +173,21 @@ export async function importerDepuisGit(
     console.log("Vérification de Ruby, de la base, des assets et des fichiers…");
     for (const avertissement of verifierLesAssets(depot.source)) console.log(avertissement);
     const identite = examinerLaSource(depot.source, depot);
+    const ressourcesDistantes = fichiersAvecRessourcesDistantes({
+      source: depot.source,
+      fichiers: identite.fichiers,
+    });
+    if (ressourcesDistantes.length > 0) {
+      const liste = ressourcesDistantes
+        .slice(0, 20)
+        .map((fichier) => JSON.stringify(fichier))
+        .join(", ");
+      const suite =
+        ressourcesDistantes.length > 20 ? ` et ${ressourcesDistantes.length - 20} autre(s)` : "";
+      console.log(
+        `Attention : des ressources chargées depuis une autre adresse apparaissent dans ${liste}${suite}. Elles peuvent être bloquées par le coffre ; intégrez-les à l'application si elles sont nécessaires. Cette recherche ne détecte pas toutes les adresses construites dynamiquement.`,
+      );
+    }
     const database = readFileSync(join(depot.source, "config/database.yml"), "utf8");
     const basesSecondaires =
       experimentalMultibases && identite.base === "postgresql"

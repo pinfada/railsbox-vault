@@ -526,6 +526,9 @@ locaux et ne les envoie pas chez un hébergeur.
 
 Le lanceur vérifie la présence de Node.js et sa version ; l'import signale aussi l'absence de Git,
 un moteur Docker indisponible ou le mode conteneurs Windows avant de lancer la construction Docker.
+Si les micrologiciels nécessaires ne sont pas déjà disponibles et conformes, ils sont téléchargés et
+vérifiés. Chaque téléchargement de micrologiciel est interrompu après 30 secondes avec une
+explication en cas de panne ou de délai dépassé.
 
 La source construite est la tête de la branche par défaut. Si le dernier tag ne la désigne pas,
 l'interface le signale : le code peut avoir évolué sans changement de version. Sans tag, la version
@@ -542,6 +545,12 @@ La détection des pipelines se fonde sur leur présence dans `Gemfile.lock`, y c
 gemme n'est déclarée qu'en développement : elle peut donc refuser un projet qui ne l'utilise pas en
 production. Elle ne couvre pas les chaînes d'assets personnalisées qui ne déclarent aucune de ces
 gemmes ; une construction réussie ne prouve pas à elle seule que tous les assets sont présents.
+
+La fabrication signale aussi les références littérales à des images, scripts, feuilles de style ou
+autres ressources distantes dans les vues et assets retenus. La politique du coffre peut les bloquer
+; l'avertissement donne les fichiers à examiner sans recopier les adresses. Cette analyse statique
+ne repère pas toutes les adresses calculées à l'exécution et ne vérifie pas si une ressource est
+utile.
 
 L'import signale également les références littérales à des variables d'environnement dont le nom
 évoque un secret. Pour le parcours multi-bases, certains paramètres détectés peuvent être demandés

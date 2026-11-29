@@ -1,6 +1,6 @@
 // Construit un runtime d'essai sans modifier les images ou manifestes servis par le dépôt.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -13,6 +13,7 @@ import {
 import { join, resolve } from "node:path";
 import { compresserDeterministe, mesurerEnFlux, nomServi } from "../paquet/compression.mjs";
 import { transfererArchive } from "../paquet/transfert-des-images.mjs";
+import { telechargerMicrologiciel } from "../paquet/micrologiciel.mjs";
 import { verifierEpinglage } from "../build-reference-image/verify-pinning.mjs";
 import { RACINE_DEPOT } from "./boot-reference.mjs";
 
@@ -127,14 +128,7 @@ try {
       copyFileSync(local, join(dossier, nomBios));
     } else {
       console.log(`Téléchargement du micrologiciel ${nomBios}…`);
-      const reponse = await fetch(attendu.url);
-      if (!reponse.ok) throw new Error(`Téléchargement du micrologiciel ${role} refusé.`);
-      const contenu = Buffer.from(await reponse.arrayBuffer());
-      if (
-        contenu.byteLength !== attendu.byteSize ||
-        createHash("sha256").update(contenu).digest("hex") !== attendu.sha256
-      )
-        throw new Error(`Micrologiciel ${role} incohérent.`);
+      const contenu = await telechargerMicrologiciel(attendu);
       writeFileSync(join(dossier, nomBios), contenu);
     }
   }

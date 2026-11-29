@@ -451,3 +451,10 @@ dans Chrome, la tâche a été marquée comme terminée et le journal l'a affich
 été sauvegardé, restauré dans un second profil, puis rouvert : la même tâche figurait toujours dans
 le journal après reconnexion. Le code applicatif Upkeep n'a pas été modifié et aucun dépôt distant
 n'a été changé.
+
+La fabrication signale désormais les références littérales à des ressources distantes dans les vues
+et assets retenus, sans recopier leurs adresses. Avec le dépôt Upkeep réel, l'interface a signalé le
+fichier de la vue concernée et l'avertissement est resté visible après la fabrication complète.
+Cette détection est indicative : elle ne couvre pas toutes les adresses produites à l'exécution. Le
+téléchargement des micrologiciels du fabricant est borné à 30 secondes ; une panne ou un délai
+dépassé sont expliqués. Ce délai concerne la fabrication du paquet, pas le démarrage du coffre.
