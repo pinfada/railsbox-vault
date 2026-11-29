@@ -435,6 +435,10 @@ test ; le Rails vierge a démarré dans Chrome et a affiché sa page 404 attendu
 locaux de publication ont été construits à partir de cette distribution, puis leurs inventaires et
 empreintes ont été vérifiés. Ces essais n'envoient rien chez un hébergeur.
 
+Les arbres SQLite ont ensuite été servis seuls dans Chrome, sans substitution du descripteur ni des
+artefacts. Le Rails vierge a démarré et répondu avec sa page 404 attendue ; la barre du coffre
+mesurait 44 pixels et ses actions restaient accessibles.
+
 Après cette généralisation, l'interface a de nouveau fabriqué Upkeep depuis son URL HTTPS réelle. La
 distribution multi-bases ainsi obtenue a démarré dans Chrome : la connexion et le tableau de bord
 ont fonctionné, avec la barre du coffre mesurée à 44 pixels et ses actions accessibles.
