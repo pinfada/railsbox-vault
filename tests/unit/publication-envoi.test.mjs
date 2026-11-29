@@ -104,36 +104,41 @@ test("le profil d'envoi n'est PAS un choix : --profil est refusé, même netlify
 test("DEUX cibles conformes : deux appels d'envoi, l'application d'abord, dans l'ordre donné", async (t) => {
   const a = await arbre(1);
   const c = await arbre(1);
-  const faux = await fauxNpx();
-  t.after(() =>
-    Promise.all([a, c, faux.dossier].map((d) => rm(d, { recursive: true, force: true }))),
+  t.after(() => Promise.all([a, c].map((d) => rm(d, { recursive: true, force: true }))));
+  const appels = [];
+  const executer = (programme, args) => {
+    appels.push([programme, ...args]);
+    return { status: 0 };
+  };
+  const code = await envoi.principal(
+    ["--envoyer", "--cible", `${a}=projet-app`, "--cible", `${c}=projet-coq`],
+    SECRETS,
+    { executer },
   );
-  const r = lancer(["--envoyer", "--cible", `${a}=projet-app`, "--cible", `${c}=projet-coq`], {
-    ...SECRETS,
-    PATH: faux.dossier,
-  });
-  assert.equal(r.status, 0, r.stderr);
-  const appels = await faux.appels();
+  assert.equal(code, 0);
   assert.equal(appels.length, 2);
-  assert.match(appels[0], /--project-name projet-app /);
-  assert.match(appels[1], /--project-name projet-coq /);
+  assert.deepEqual(
+    appels.map((appel) => appel[appel.indexOf("--project-name") + 1]),
+    ["projet-app", "projet-coq"],
+  );
+  assert.ok(appels.every((appel) => appel[0] === "npx"));
 });
 
 test("un envoi qui ÉCHOUE rend 8 et n'envoie pas la cible suivante", async (t) => {
   const a = await arbre(1);
-  const faux = await fauxNpx();
-  await writeFile(
-    join(faux.dossier, "npx"),
-    `#!/bin/sh\necho "$@" >> "${join(faux.dossier, "appels.txt")}"\nexit 1\n`,
-    { mode: 0o755 },
+  t.after(() => rm(a, { recursive: true, force: true }));
+  const appels = [];
+  const executer = (...args) => {
+    appels.push(args);
+    return { status: 1 };
+  };
+  const code = await envoi.principal(
+    ["--envoyer", "--cible", `${a}=projet-app`, "--cible", `${a}=projet-coq`],
+    SECRETS,
+    { executer },
   );
-  t.after(() => Promise.all([a, faux.dossier].map((d) => rm(d, { recursive: true, force: true }))));
-  const r = lancer(["--envoyer", "--cible", `${a}=projet-app`, "--cible", `${a}=projet-coq`], {
-    ...SECRETS,
-    PATH: faux.dossier,
-  });
-  assert.equal(r.status, envoi.CODES_ENVOI.echec);
-  assert.equal((await faux.appels()).length, 1);
+  assert.equal(code, envoi.CODES_ENVOI.echec);
+  assert.equal(appels.length, 1);
 });
 
 test("un dépassement sur la SECONDE cible : code 7 et ZÉRO appel d'envoi, pas même pour la première", async (t) => {

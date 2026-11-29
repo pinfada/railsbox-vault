@@ -95,7 +95,11 @@ test("copierLImage copie le descripteur et ce qu'il nomme à l'adresse annoncée
   const { chemins } = await copie();
   const presents = (await readdir(destination, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
-    .map((e) => join(e.parentPath, e.name).slice(destination.length + 1))
+    .map((e) =>
+      join(e.parentPath, e.name)
+        .slice(destination.length + 1)
+        .replaceAll("\\", "/"),
+    )
     .sort();
   assert.deepEqual(presents, chemins.slice().sort());
   assert.ok(presents.includes("artifacts/application.json"));

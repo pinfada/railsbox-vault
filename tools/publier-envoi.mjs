@@ -115,7 +115,7 @@ export function lesCibles(argv) {
   return cibles;
 }
 
-async function principal(argv, environnement) {
+export async function principal(argv, environnement, { executer = spawnSync } = {}) {
   // Le profil d'envoi n'est PAS un choix : cet outil n'envoie que vers Cloudflare Pages, et un profil
   // `netlify` y contrôlerait des limites pour un envoi qui partirait quand même chez Cloudflare.
   if (argv.includes("--profil")) {
@@ -175,7 +175,7 @@ async function principal(argv, environnement) {
     return CODES_ENVOI.limites;
   }
   for (const { commande } of cibles) {
-    const fils = spawnSync(commande.programme, commande.arguments, {
+    const fils = executer(commande.programme, commande.arguments, {
       stdio: "inherit",
       env: environnement,
     });
