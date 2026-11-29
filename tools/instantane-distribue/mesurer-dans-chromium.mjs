@@ -138,7 +138,12 @@ async function unEssai() {
     const memoire = await arreterLaSonde();
     const rapport = JSON.parse(await page.locator("#coquille-rapport").textContent());
     const cadre = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
-    await cadre.locator("body").waitFor({ state: "visible", timeout: 120_000 });
+    // La page servie est relevée, pas exigée : un démarrage refusé doit encore rendre son rapport.
+    const pageServie = await cadre
+      .locator("body")
+      .innerText({ timeout: 60_000 })
+      .then((texte) => texte.slice(0, 160))
+      .catch((erreur) => `illisible : ${erreur.message.split("\n")[0]}`);
     const csrf = await cadre
       .locator('meta[name="csrf-token"]')
       .getAttribute("content", { timeout: 10_000 })
@@ -149,11 +154,17 @@ async function unEssai() {
       clicJusquaApplicationMs,
       memoire,
       demarree: rapport.application?.demarree ?? null,
+      motif: rapport.application?.motif ?? null,
+      code: rapport.application?.code ?? null,
       instantane: compte.instantane ?? null,
       instantaneUtilise: compte.instantaneUtilise ?? null,
       repliDistribue: compte.repliDistribue ?? null,
       bootMs: compte.bootMs ?? null,
+      decomposition: compte.decomposition ?? null,
+      installation: rapport.application?.installation ?? null,
       csrf,
+      pageServie,
+      etatDuCycle: await page.locator("#cycle-etat").textContent(),
     };
   } finally {
     await contexte.close();
