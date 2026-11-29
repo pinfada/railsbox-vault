@@ -414,3 +414,13 @@ pour des fonctions propres à Unix. Ces cinq épreuves ont été rejouées avec 
 Linux isolé. Le contrôle ESLint ne rapporte aucune erreur ; deux avertissements préexistants restent
 sur des directives `eslint-disable` inutilisées. Les essais d'envoi utilisent un exécuteur simulé :
 ils ne constituent pas une publication et ne vérifient pas un envoi réel depuis Windows.
+
+Le constructeur de publication accepte maintenant une distribution isolée comme source de l'image.
+Un essai local a construit les deux arbres à partir de la distribution Upkeep, puis vérifié leurs
+inventaires et empreintes. L'origine de cet essai est locale et ne constitue pas une mise en ligne.
+La source et la sortie sont contrôlées avant la construction : un recouvrement, même à travers une
+jonction, est refusé avant l'effacement des anciens arbres.
+
+Ces deux arbres locaux ont ensuite été servis seuls, sans substitution du descripteur ni des
+artefacts. Dans Chrome, Upkeep a démarré et la connexion a réussi. La barre du coffre mesurait 44
+pixels ; son menu permettait d'accéder aux actions. L'origine était locale et le profil temporaire.

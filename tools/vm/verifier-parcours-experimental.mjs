@@ -1,4 +1,4 @@
-/* global document */
+/* global document, window */
 // Parcours de produit sur une origine et un profil temporaires ; aucun coffre personnel n'est écrit.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -19,6 +19,7 @@ import {
 } from "../paquet/descripteur-experimental.mjs";
 import { empreinteInventaire } from "../../src/vm/empreinte-inventaire.mjs";
 import { securityHeaders } from "../serve-headers.mjs";
+import { demarrer as servirPublication } from "../publier-servir.mjs";
 
 async function portLibre() {
   const serveur = createServer();
@@ -78,6 +79,7 @@ if (
 )
   throw new Error("Dossier temporaire inattendu.");
 const serveurs = [];
+const serveursPublies = [];
 let navigateur;
 let navigateurRestaure;
 let proxy;
@@ -184,7 +186,17 @@ try {
       empreinteInventaire: await empreinteInventaire(inventaire),
     });
   }
-  const [portCoquille, portApplication] = await portsLocaux();
+  const publication = process.env.VAULT_BANC_PUBLICATION
+    ? resolve(process.env.VAULT_BANC_PUBLICATION)
+    : null;
+  const portPublie = Number(process.env.VAULT_BANC_PORT_PUBLIE);
+  if (
+    publication !== null &&
+    (!Number.isInteger(portPublie) || portPublie < 1024 || portPublie >= 65535)
+  )
+    throw new Error("Port de publication de banc invalide.");
+  const [portCoquille, portApplication] =
+    publication === null ? await portsLocaux() : [portPublie, portPublie + 1];
   let portInterne = await portLibre();
   while (portInterne === portCoquille || portInterne === portApplication)
     portInterne = await portLibre();
@@ -192,38 +204,40 @@ try {
     throw new Error("Ports de test identiques.");
   const origine = `http://127.0.0.1:${portCoquille}`;
   const origineApplication = `http://localhost:${portApplication}`;
-  serveurs.push(
-    spawn(
-      process.execPath,
-      [
-        "tools/serve.mjs",
-        "--role",
-        "shell",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        String(portInterne),
-        "--app-origin",
-        origineApplication,
-      ],
-      { cwd: RACINE_DEPOT, stdio: "ignore", windowsHide: true },
-    ),
-  );
-  serveurs.push(
-    spawn(
-      process.execPath,
-      [
-        "tools/serve.mjs",
-        "--role",
-        "app",
-        "--host",
-        "localhost",
-        "--port",
-        String(portApplication),
-      ],
-      { cwd: RACINE_DEPOT, stdio: "ignore", windowsHide: true },
-    ),
-  );
+  if (publication === null) {
+    serveurs.push(
+      spawn(
+        process.execPath,
+        [
+          "tools/serve.mjs",
+          "--role",
+          "shell",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          String(portInterne),
+          "--app-origin",
+          origineApplication,
+        ],
+        { cwd: RACINE_DEPOT, stdio: "ignore", windowsHide: true },
+      ),
+    );
+    serveurs.push(
+      spawn(
+        process.execPath,
+        [
+          "tools/serve.mjs",
+          "--role",
+          "app",
+          "--host",
+          "localhost",
+          "--port",
+          String(portApplication),
+        ],
+        { cwd: RACINE_DEPOT, stdio: "ignore", windowsHide: true },
+      ),
+    );
+  }
   const remplacements = new Map([
     [rootfs.declaration.nom, rootfs.chemin],
     [paquet.declaration.nom, paquet.chemin],
@@ -260,53 +274,86 @@ try {
     descripteur = declaration;
     console.log("Distribution assemblée vérifiée ; ses fichiers seront servis au navigateur.");
   }
-  proxy = creerServeurHttp((requete, reponse) => {
-    const chemin = new URL(requete.url, origine).pathname;
-    const entetes = securityHeaders({
-      role: "shell",
-      pathname: chemin,
-      appOrigin: origineApplication,
-    });
-    if (chemin === "/artifacts/application.json") {
-      reponse.writeHead(200, { ...entetes, "Content-Type": "application/json; charset=utf-8" });
-      reponse.end(JSON.stringify(descripteur));
-      return;
-    }
-    const fichier = chemin.startsWith("/artifacts/reference-image/")
-      ? remplacements.get(chemin.split("/").at(-1))
-      : null;
-    if (fichier) {
-      reponse.writeHead(200, {
-        ...entetes,
-        "Content-Type": "application/octet-stream",
-        "Content-Length": statSync(fichier).size,
+  if (publication === null) {
+    proxy = creerServeurHttp((requete, reponse) => {
+      const chemin = new URL(requete.url, origine).pathname;
+      const entetes = securityHeaders({
+        role: "shell",
+        pathname: chemin,
+        appOrigin: origineApplication,
       });
-      const flux = createReadStream(fichier);
-      flux.on("error", () => reponse.destroy());
-      reponse.on("close", () => flux.destroy());
-      flux.pipe(reponse);
-      return;
-    }
-    const amont = requeteHttp(
-      {
-        hostname: "127.0.0.1",
-        port: portInterne,
-        method: requete.method,
-        path: requete.url,
-        headers: { ...requete.headers, host: `127.0.0.1:${portInterne}` },
-      },
-      (resultat) => {
-        reponse.writeHead(resultat.statusCode, resultat.headers);
-        resultat.pipe(reponse);
-      },
-    );
-    amont.on("error", () => {
-      if (!reponse.headersSent) reponse.writeHead(502);
-      reponse.end();
+      if (chemin === "/artifacts/application.json") {
+        reponse.writeHead(200, { ...entetes, "Content-Type": "application/json; charset=utf-8" });
+        reponse.end(JSON.stringify(descripteur));
+        return;
+      }
+      const fichier = chemin.startsWith("/artifacts/reference-image/")
+        ? remplacements.get(chemin.split("/").at(-1))
+        : null;
+      if (fichier) {
+        reponse.writeHead(200, {
+          ...entetes,
+          "Content-Type": "application/octet-stream",
+          "Content-Length": statSync(fichier).size,
+        });
+        const flux = createReadStream(fichier);
+        flux.on("error", () => reponse.destroy());
+        reponse.on("close", () => flux.destroy());
+        flux.pipe(reponse);
+        return;
+      }
+      const amont = requeteHttp(
+        {
+          hostname: "127.0.0.1",
+          port: portInterne,
+          method: requete.method,
+          path: requete.url,
+          headers: { ...requete.headers, host: `127.0.0.1:${portInterne}` },
+        },
+        (resultat) => {
+          reponse.writeHead(resultat.statusCode, resultat.headers);
+          resultat.pipe(reponse);
+        },
+      );
+      amont.on("error", () => {
+        if (!reponse.headersSent) reponse.writeHead(502);
+        reponse.end();
+      });
+      requete.pipe(amont);
     });
-    requete.pipe(amont);
-  });
-  await new Promise((resolve) => proxy.listen(portCoquille, "127.0.0.1", resolve));
+    await new Promise((resolve) => proxy.listen(portCoquille, "127.0.0.1", resolve));
+  } else {
+    const racineCoquille = join(publication, "coquille");
+    const declaration = JSON.parse(
+      readFileSync(join(racineCoquille, "artifacts", "application.json"), "utf8"),
+    );
+    assert.deepEqual(declaration, descripteur, "Le descripteur publié diffère du paquet fabriqué.");
+    for (const [nom, original] of remplacements) {
+      const fichier = join(racineCoquille, "artifacts", "reference-image", nom);
+      assert.deepEqual(
+        await mesurerEnFlux(fichier),
+        await mesurerEnFlux(original),
+        `Artefact publié différent : ${nom}.`,
+      );
+    }
+    serveursPublies.push(
+      await servirPublication({
+        arbre: racineCoquille,
+        host: "127.0.0.1",
+        port: portCoquille,
+        retires: [],
+      }),
+    );
+    serveursPublies.push(
+      await servirPublication({
+        arbre: join(publication, "application"),
+        host: "localhost",
+        port: portApplication,
+        retires: [],
+      }),
+    );
+    console.log("Arbres publiés servis directement, sans substitution des fichiers.");
+  }
   for (const url of [`${origine}/index.html`, `${origineApplication}/document-applicatif.html`]) {
     let pret = false;
     for (let essai = 0; essai < 100 && !pret; essai += 1) {
@@ -421,6 +468,25 @@ try {
       "Rails vierge répond avec sa page 404 attendue : aucune route racine n'est définie.",
     );
   }
+  await page.locator('html[data-travail-pret="true"]').waitFor({ timeout: 30000 });
+  const barre = await page.locator(".entete-du-coffre").boundingBox();
+  assert.ok(barre && barre.height <= 48, "La barre du coffre doit rester discrète.");
+  const menu = page.locator("#menu-du-coffre > summary");
+  assert.equal(await menu.isVisible(), true, "Le menu du coffre doit rester accessible.");
+  await page.locator("#document-applicatif").evaluate((element) => {
+    window.cadreDuBanc = element;
+  });
+  await menu.click();
+  assert.equal(await page.locator("#gestes-du-panneau #sauvegarder-le-coffre").isVisible(), true);
+  await menu.click();
+  assert.equal(
+    await page
+      .locator("#document-applicatif")
+      .evaluate((element) => element === window.cadreDuBanc),
+    true,
+    "Ouvrir le menu ne doit pas remplacer le cadre de l'application.",
+  );
+  console.log(`Barre du coffre vérifiée : ${barre.height} px, actions accessibles.`);
   assert.equal(await page.locator("dialog").count(), 0);
   if (process.env.VAULT_BANC_PREMIER_DEMARRAGE === "1") {
     console.log("Premier démarrage et réponse applicative vérifiés.");
@@ -550,6 +616,7 @@ try {
   await navigateurRestaure?.close();
   await navigateur?.close();
   if (proxy) await new Promise((resolve) => proxy.close(resolve));
+  for (const serveur of serveursPublies) await serveur.arreter();
   for (const serveur of serveurs) serveur.kill();
   rmSync(dossier, { recursive: true, force: true });
 }

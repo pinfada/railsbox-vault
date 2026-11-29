@@ -517,6 +517,12 @@ alors être vide. Cette distribution vise une nouvelle installation avec le lect
 cette version de RailsBox Vault ; les mises à jour multi-bases restent indisponibles. Elle n'est pas
 publiée automatiquement et ne remplace pas les fichiers déjà servis.
 
+Pour construire les arbres de publication à partir de cette distribution, le constructeur accepte
+`--avec-image --source-image <dossier-distribution>`. La source doit être distincte de la sortie de
+publication, y compris après résolution des liens ; elle est contrôlée avant tout effacement. Les
+empreintes des fichiers sont vérifiées pendant la copie. Cette construction prépare des fichiers
+locaux et ne les envoie pas chez un hébergeur.
+
 Le lanceur vérifie la présence de Node.js et sa version ; l'import signale aussi l'absence de Git,
 un moteur Docker indisponible ou le mode conteneurs Windows avant de lancer la construction Docker.
 
