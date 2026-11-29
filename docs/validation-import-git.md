@@ -424,3 +424,7 @@ jonction, est refusé avant l'effacement des anciens arbres.
 Ces deux arbres locaux ont ensuite été servis seuls, sans substitution du descripteur ni des
 artefacts. Dans Chrome, Upkeep a démarré et la connexion a réussi. La barre du coffre mesurait 44
 pixels ; son menu permettait d'accéder aux actions. L'origine était locale et le profil temporaire.
+
+Le parcours standard a également fabriqué un paquet SQLite depuis l'interface. L'URL HTTPS de test
+était redirigée vers un dépôt Rails local par la configuration Git isolée du banc ; le contrat
+`paquet.json` a été vérifié et les fichiers déjà servis sont restés inchangés.
