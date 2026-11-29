@@ -90,9 +90,9 @@ test("une copie `.so` de `lib/` n'est retirée que si elle est IDENTIQUE à cell
 
 test("chaque extension élaguée se RÉSOUT encore, et vers sa copie d'`extensions/`", () => {
   assert.match(SCRIPT, /\$LOAD_PATH\.resolve_feature_path\(nom\)/);
-  assert.match(
-    SCRIPT,
-    /type != :so \|\| trouve\.nil\? \|\| File\.realpath\(trouve\) != File\.realpath\(attendu\)/,
+  assert.ok(
+    SCRIPT.includes("if trouve.nil? || File.realpath(trouve) != File.realpath(attendu)"),
+    "une résolution absente, ou vers un autre fichier, refuse",
   );
   assert.match(
     SCRIPT,

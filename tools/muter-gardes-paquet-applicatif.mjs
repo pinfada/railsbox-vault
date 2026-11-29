@@ -74,6 +74,10 @@ const APPLICATION_DE_REFERENCE = "src/coquille/application-de-reference.mjs";
 const EPREUVE_EN_ECHEC = "tests/unit/coquille-application-en-echec.test.mjs";
 const EPREUVE_DEPHASAGE = "tests/unit/coquille-dephasage.test.mjs";
 
+// L'élagage du bundle (#361).
+const ELAGAGE = "tools/build-reference-image/guest/elaguer-le-bundle.rb";
+const EPREUVE_ELAGAGE = "tests/unit/paquet-elagage-du-bundle.test.mjs";
+
 /**
  * Les gardes de #236, et la façon exacte de les retirer.
  *
@@ -484,6 +488,67 @@ export const MUTATIONS = Object.freeze([
       "        : { id: descripteur.application.id, ...versionEtSchema(descripteur.application) };\n",
     apres: "        : versionEtSchema(descripteur.application);\n",
     epreuves: [EPREUVE_DEPHASAGE],
+  },
+  // L'ÉLAGAGE du bundle (#361) : ce que le guest n'exécute jamais ne voyage pas dans le paquet, et
+  // ce qui est retiré est prouvé inutile. Ce qui est réellement absent d'un paquet fabriqué se relit
+  // dans l'image, par `tests/vm/paquet-exclusions.test.mjs`.
+  {
+    nom: "les groupes development et test ne sont pas installés dans le paquet",
+    garde: "guest.Dockerfile — `bundle config set --local without development:test`",
+    fichier: DOCKERFILE,
+    avant: "    linux32 bundle config set --local without development:test; \\\n",
+    apres: "",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "le bundle installé est élagué avant de devenir le paquet",
+    garde: "guest.Dockerfile — `elaguer-le-bundle.rb elaguer`",
+    fichier: DOCKERFILE,
+    avant:
+      '    linux32 ruby /opt/vault/elaguer-le-bundle.rb elaguer "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \\\n',
+    apres: "",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "l'élagage est PROUVÉ sous Bundler avant tout chargement de Rails",
+    garde: "guest.Dockerfile — `bundle exec ruby elaguer-le-bundle.rb verifier`",
+    fichier: DOCKERFILE,
+    avant:
+      '    linux32 bundle exec ruby /opt/vault/elaguer-le-bundle.rb verifier "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \\\n',
+    apres: "",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "une copie `.so` de lib/ n'est retirée que si elle est identique à celle d'extensions/",
+    garde: "elaguer-le-bundle.rb — `FileUtils.compare_file`",
+    fichier: ELAGAGE,
+    avant: "      next unless File.file?(copie) && FileUtils.compare_file(construite, copie)\n",
+    apres: "      next unless File.file?(copie)\n",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "`ext/` reste quand la gemme y charge du code",
+    garde: "elaguer-le-bundle.rb — `ext_charge_du_code?`",
+    fichier: ELAGAGE,
+    avant: "      next unless File.directory?(sources) && !ext_charge_du_code?(spec)\n",
+    apres: "      next unless File.directory?(sources)\n",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "une extension élaguée qui ne se résout plus refuse la fabrication",
+    garde: "elaguer-le-bundle.rb — la résolution vers la copie d'extensions/",
+    fichier: ELAGAGE,
+    avant: "    if trouve.nil? || File.realpath(trouve) != File.realpath(attendu)\n",
+    apres: "    if false\n",
+    epreuves: [EPREUVE_ELAGAGE],
+  },
+  {
+    nom: "une gemme de development/test présente dans le paquet refuse la fabrication",
+    garde: "elaguer-le-bundle.rb — les dépendances des seuls groupes exclus",
+    fichier: ELAGAGE,
+    avant: "    (dependance.groups - GROUPES_EXCLUS).empty?\n",
+    apres: "    false\n",
+    epreuves: [EPREUVE_ELAGAGE],
   },
 ]);
 

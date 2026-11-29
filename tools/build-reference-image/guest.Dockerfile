@@ -289,12 +289,24 @@ COPY --from=application Gemfile Gemfile.lock ./
 # sources, c'est la seule plateforme que Bundler consulte, et la référence tourne sous ce verrou-là.
 # Un verrou qui la porte déjà n'est pas réécrit. Le verrou augmenté est GARDÉ : `COPY . ./` remettra
 # celui de l'application, et le guest exige (`BUNDLE_FROZEN`) celui qui a servi à l'installation.
+#
+# Le paquet ne porte pas ce que le guest n'exécute jamais (#361) : chaque visiteur le télécharge.
+# Les groupes `development` et `test` ne sont pas installés — les noms STANDARD seulement : un groupe
+# de déploiement est propre à chaque application. `--local` écrit le réglage dans `.bundle/config`,
+# qui voyage avec le paquet : le guest le relit, et n'y cherche pas les gemmes absentes. Puis
+# `elaguer-le-bundle.rb` retire les archives `.gem`, les doublons `.so` de `lib/` et les sources C
+# de `ext/`, et prouve sous Bundler que chaque extension élaguée se résout encore.
+COPY tools/build-reference-image/guest/elaguer-le-bundle.rb /opt/vault/elaguer-le-bundle.rb
 RUN set -eu; \
+    linux32 bundle config set --local without development:test; \
     BUNDLE_FROZEN=false linux32 bundle lock --add-platform ruby; \
     mkdir -p /opt/vault-verrou; \
     cp Gemfile.lock /opt/vault-verrou/Gemfile.lock; \
     linux32 bundle install; \
-    linux32 bundle clean --force
+    linux32 bundle clean --force; \
+    linux32 ruby /opt/vault/elaguer-le-bundle.rb elaguer "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \
+    linux32 bundle exec ruby /opt/vault/elaguer-le-bundle.rb verifier "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \
+    rm -f /tmp/vault-elagage.tsv
 
 COPY --from=application . ./
 RUN cp /opt/vault-verrou/Gemfile.lock Gemfile.lock && rm -rf /opt/vault-verrou
