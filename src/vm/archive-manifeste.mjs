@@ -12,13 +12,18 @@
 // l'autre. Les deux gestes ci-dessous ne comptent pas un octet ; ils comparent des DÉCLARATIONS.
 
 import { ARCHIVE_ERROR_CODES, ArchiveError } from "./archive-errors.mjs";
-import { tailleDeFichier } from "./volume-chiffre-format.mjs";
+import { FORMAT_VOLUME_V4, tailleDeFichier } from "./volume-chiffre-format.mjs";
 import {
-  MANIFEST_FORMAT_VERSION,
+  FORMAT_MANIFESTE_MULTIBASES,
   createManifest,
   parseManifest,
   assertReadable,
 } from "./volume-manifest.mjs";
+
+/** Le manifeste expérimental v5 décrit le fichier chiffré v4, dont le format ne change pas. */
+export function formatDuFichierDeManifeste(formatVersion) {
+  return formatVersion === FORMAT_MANIFESTE_MULTIBASES ? FORMAT_VOLUME_V4 : formatVersion;
+}
 
 /** Erreur typée de conteneur méconnaissable. */
 function malformed(message, context) {
@@ -57,7 +62,7 @@ export function accorderManifesteEtSource(manifest, source) {
   // géométrie logique refuserait tout volume chiffré ; ne rien comparer laisserait passer une
   // archive dont le contenu ne correspond à aucun volume descriptible.
   const attendue = tailleDeFichier({
-    formatVersion: base.formatVersion,
+    formatVersion: formatDuFichierDeManifeste(base.formatVersion),
     tailleLogique: base.geometry.volumeSize,
   });
   if (attendue !== source.size) {
@@ -105,10 +110,10 @@ export function accorderManifesteEtContenu(header, { expectations, enforceCompat
   // dérogation nommée — recevrait « archive incohérente » au lieu de « format que je ne sais pas
   // lire ». Sans la dérogation, `assertReadable` a déjà refusé plus haut.
   const attendue =
-    manifest.formatVersion > MANIFEST_FORMAT_VERSION
+    manifest.formatVersion > FORMAT_MANIFESTE_MULTIBASES
       ? contentLength
       : tailleDeFichier({
-          formatVersion: manifest.formatVersion,
+          formatVersion: formatDuFichierDeManifeste(manifest.formatVersion),
           tailleLogique: manifest.geometry.volumeSize,
         });
   if (contentLength !== attendue) {

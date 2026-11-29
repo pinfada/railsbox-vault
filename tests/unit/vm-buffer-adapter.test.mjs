@@ -6,6 +6,7 @@ import { FAULT_KINDS, createFaultPlan } from "../../src/vm/fault-plan.mjs";
 import { SECTOR_SIZE, openMemoryVolume } from "../../src/vm/memory-block-backend.mjs";
 import { STORAGE_ERROR_CODES, isStorageError } from "../../src/vm/storage-errors.mjs";
 import { createV86BufferAdapter } from "../../src/vm/v86-buffer-adapter.mjs";
+import { creerGardeDeMontage } from "../../src/vm/garde-de-montage.mjs";
 
 const TAILLE = 32 * SECTOR_SIZE;
 let compteur = 0;
@@ -21,9 +22,56 @@ function banc(options = {}) {
     flushDelay: options.flushDelay ?? 0,
   });
   const fatales = [];
-  const adapter = createV86BufferAdapter({ backend, onFatal: (erreur) => fatales.push(erreur) });
+  const adapter = createV86BufferAdapter({
+    backend,
+    onFatal: (erreur) => fatales.push(erreur),
+    gardeDeMontage: options.garde ?? null,
+  });
   return { adapter, backend, journal, fatales };
 }
+
+test("un guest non reconnu ne peut ni écrire ni rendre ensuite le disque modifiable", async () => {
+  const garde = creerGardeDeMontage();
+  const { adapter, backend, fatales } = banc({ garde });
+  let acquitte = false;
+  adapter.set(0, new Uint8Array(SECTOR_SIZE).fill(1), () => {
+    acquitte = true;
+  });
+  assert.equal(acquitte, false);
+  assert.equal(fatales.length, 1);
+  assert.ok(backend.snapshot(0, SECTOR_SIZE).every((octet) => octet === 0));
+  assert.throws(() => garde.autoriser(), /refusée/);
+  await backend.close();
+});
+
+test("la reconnaissance autorise les écritures et barrières normales", async () => {
+  const garde = creerGardeDeMontage();
+  const { adapter, backend } = banc({ garde });
+  garde.autoriser();
+  await new Promise((resolve) => adapter.set(0, new Uint8Array(SECTOR_SIZE).fill(7), resolve));
+  await new Promise((resolve) => adapter.flush(resolve));
+  assert.equal(backend.snapshot(0, SECTOR_SIZE)[0], 7);
+  await backend.close();
+});
+
+test("une barrière prématurée est refusée sans acquittement", async () => {
+  const garde = creerGardeDeMontage();
+  const { adapter, backend, fatales } = banc({ garde });
+  let acquitte = false;
+  let erreur;
+  adapter.flush(
+    () => {
+      acquitte = true;
+    },
+    (e) => {
+      erreur = e;
+    },
+  );
+  assert.equal(acquitte, false);
+  assert.equal(erreur, fatales[0]);
+  assert.throws(() => garde.autoriser(), /refusée/);
+  await backend.close();
+});
 
 test("l'adaptateur refuse d'exister sans destinataire d'erreur", () => {
   const backend = openMemoryVolume({ name: "sans-destinataire", size: TAILLE });

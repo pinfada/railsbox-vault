@@ -29,7 +29,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -59,6 +59,13 @@ import { identifiantsChiffresSansCle } from "./identifiants-chiffres.mjs";
 import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
+import { transfererArchive } from "./transfert-des-images.mjs";
+import { detecterBasesSecondaires } from "./detection-multibases.mjs";
+import { detecterParametres } from "./variables-sensibles.mjs";
+import {
+  lireMetadonneesMultibases,
+  verifierMetadonneesMultibases,
+} from "./metadonnees-multibases.mjs";
 import {
   confronterALaRetention,
   courantDevientPrecedent,
@@ -77,18 +84,24 @@ export const GESTES_DE_RETENTION = Object.freeze({
 
 const dossierOutils = dirname(fileURLToPath(import.meta.url));
 export const RACINE_DEPOT = resolve(dossierOutils, "..", "..");
-const DOSSIER_ARTEFACTS = join(RACINE_DEPOT, "artifacts", "reference-image");
+const DOSSIER_ARTEFACTS = process.env.VAULT_PAQUET_SORTIE
+  ? resolve(process.env.VAULT_PAQUET_SORTIE)
+  : join(RACINE_DEPOT, "artifacts", "reference-image");
 const SOURCES = JSON.parse(
   readFileSync(join(RACINE_DEPOT, "tools", "build-reference-image", "sources.json"), "utf8"),
 );
-
-const ETIQUETTE_PAQUET = "railsbox-vault-paquet:local";
+// Le parcours historique expose ces étiquettes ; une fabrication isolée ne les modifie pas.
+const ETIQUETTES_HISTORIQUES = process.env.VAULT_PAQUET_SORTIE
+  ? { fabricant: [], paquet: [] }
+  : {
+      fabricant: ["-t", "railsbox-vault-diskbuilder:local"],
+      paquet: ["-t", "railsbox-vault-paquet:local"],
+    };
 
 /** L'identité de l'application de RÉFÉRENCE, celle que `app:paquet` sans `--source` fabrique. */
 const ID_DE_LA_REFERENCE = JSON.parse(
   readFileSync(join(RACINE_DEPOT, "apps", "reference", "vault-invariant.json"), "utf8"),
 ).application.id;
-const ETIQUETTE_FABRICANT = "railsbox-vault-diskbuilder:local";
 
 /**
  * @param {string[]} arguments_
@@ -275,44 +288,39 @@ function docker(etape, arguments_) {
 }
 
 /** Exporte l'image du paquet et fabrique les deux systèmes de fichiers, en flux. */
-function fabriquerLesImages({ tailleDonnees }) {
-  return new Promise((resoudre, rejeter) => {
-    const creation = spawnSync("docker", ["create", "--platform", "linux/386", ETIQUETTE_PAQUET], {
-      encoding: "utf8",
-    });
-    if (creation.status !== 0) {
-      rejeter(new Error(`docker create a échoué : ${creation.stderr}`));
-      return;
-    }
-    const conteneur = creation.stdout.trim();
-    const exportation = spawn("docker", ["export", conteneur], {
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const fabrication = spawn(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "-i",
-        "-v",
-        `${DOSSIER_ARTEFACTS}:/sortie`,
-        "-e",
-        `BLOC=${SOURCES.disk.blockSize}`,
-        "--entrypoint",
-        "/usr/local/bin/fabriquer-paquet",
-        ETIQUETTE_FABRICANT,
-        String(tailleDonnees),
-      ],
-      { stdio: ["pipe", "inherit", "inherit"] },
-    );
-    exportation.stdout.pipe(fabrication.stdin);
-    fabrication.on("close", (code) => {
-      spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
-      if (code === 0) resoudre();
-      else rejeter(new Error(`fabrication des images du paquet échouée (code ${code})`));
-    });
-    fabrication.on("error", rejeter);
+async function fabriquerLesImages({ tailleDonnees, imageDuPaquet, imageDuFabricant }) {
+  const creation = spawnSync("docker", ["create", "--platform", "linux/386", imageDuPaquet], {
+    encoding: "utf8",
   });
+  if (creation.status !== 0) {
+    throw new Error(`docker create a échoué : ${creation.stderr}`);
+  }
+  const conteneur = creation.stdout.trim();
+  const exportation = spawn("docker", ["export", conteneur], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const fabrication = spawn(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "-i",
+      "-v",
+      `${DOSSIER_ARTEFACTS}:/sortie`,
+      "-e",
+      `BLOC=${SOURCES.disk.blockSize}`,
+      "--entrypoint",
+      "/usr/local/bin/fabriquer-paquet",
+      imageDuFabricant,
+      String(tailleDonnees),
+    ],
+    { stdio: ["pipe", "inherit", "inherit"] },
+  );
+  try {
+    await transfererArchive(exportation, fabrication);
+  } finally {
+    spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
+  }
 }
 
 /** Empreinte et taille d'un fichier. */
@@ -409,15 +417,40 @@ function paquetEnPlace() {
  *
  * @param {string[]} arguments_
  */
-export async function fabriquerLePaquet(arguments_) {
+export async function fabriquerLePaquet(arguments_, { experimentalMultibases = false } = {}) {
   const geste = arguments_.find((argument) => Object.hasOwn(GESTES_DE_RETENTION, argument));
   if (geste !== undefined) {
+    if (experimentalMultibases)
+      throw new Error("Les gestes de rétention ne sont pas disponibles en mode expérimental.");
     if (arguments_.length !== 1) throw new Error(`${geste} ne se combine avec aucune autre option`);
     for (const ligne of GESTES_DE_RETENTION[geste](DOSSIER_ARTEFACTS)) console.log(ligne);
     return null;
   }
   const options = analyserArguments(arguments_);
   const identite = examinerLaSource(options.source, { id: options.id, version: options.version });
+  let experience = null;
+  if (experimentalMultibases) {
+    if (!process.env.VAULT_PAQUET_SORTIE || options.role !== ROLES_DU_CONTRAT.courant)
+      throw new Error(
+        "La fabrication expérimentale exige un dossier de sortie isolé et un paquet courant.",
+      );
+    if (existsSync(DOSSIER_ARTEFACTS) && readdirSync(DOSSIER_ARTEFACTS).length > 0)
+      throw new Error("Le dossier de sortie expérimental doit être vide.");
+    if (identite.base !== "postgresql")
+      throw new Error("PostgreSQL est nécessaire à cette expérience.");
+    const bases = detecterBasesSecondaires(
+      readFileSync(join(options.source, "config/database.yml"), "utf8"),
+    );
+    if (bases.length === 0) throw new Error("Aucune base PostgreSQL secondaire détectée.");
+    const candidats = detecterParametres({
+      source: options.source,
+      fichiers: identite.fichiers,
+      base: identite.base,
+    });
+    if (candidats.some((candidat) => !candidat.prisEnCharge))
+      throw new Error("Des paramètres détectés ne peuvent pas être configurés automatiquement.");
+    experience = { bases, variables: candidats.map((candidat) => candidat.nom) };
+  }
   // Ce que le dossier retient déjà, confronté AVANT toute construction (recette QA de #249, Q5).
   const retention = confronterALaRetention({
     dossier: DOSSIER_ARTEFACTS,
@@ -444,7 +477,7 @@ export async function fabriquerLePaquet(arguments_) {
     console.log(`→ fins de ligne : ${normalises.length} fichiers texte passés de CRLF à LF`);
   }
   try {
-    return await fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention });
+    return await fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention, experience });
   } finally {
     rmSync(arbreDuPaquet, { recursive: true, force: true });
   }
@@ -454,37 +487,82 @@ export async function fabriquerLePaquet(arguments_) {
  * FABRIQUE depuis l'arbre filtré. Séparé de `fabriquerLePaquet` pour que le nettoyage de l'arbre
  * tienne dans un `finally` qui ne peut pas être oublié, quoi qu'il arrive à la construction.
  */
-async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention }) {
-  docker("image du fabricant de systèmes de fichiers", [
-    "build",
-    "-f",
-    "tools/build-reference-image/diskbuilder.Dockerfile",
-    "-t",
-    ETIQUETTE_FABRICANT,
-    ".",
-  ]);
-  docker("construction du paquet applicatif", [
-    "build",
-    "--platform",
-    "linux/386",
-    "-f",
-    "tools/build-reference-image/guest.Dockerfile",
-    "--target",
-    "disque-app",
-    // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
-    "--build-context",
-    `application=${arbreDuPaquet}`,
-    "--build-arg",
-    `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
-    "--build-arg",
-    `BASE_DE_DONNEES=${identite.base}`,
-    "-t",
-    ETIQUETTE_PAQUET,
-    ".",
-  ]);
-
+async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention, experience }) {
+  const suffixe = randomBytes(12).toString("hex");
+  // Les étiquettes propres à cette fabrication gardent les images présentes même si une autre
+  // construction déplace l'étiquette partagée avant le `docker create`.
+  const etiquetteFabricant = `railsbox-vault-diskbuilder:travail-${suffixe}`;
+  const etiquettePaquet = `railsbox-vault-paquet:travail-${suffixe}`;
+  const iidFabricant = join(DOSSIER_ARTEFACTS, `.fabricant-${suffixe}.iid`);
+  const iidPaquet = join(DOSSIER_ARTEFACTS, `.paquet-${suffixe}.iid`);
+  const lireImage = (chemin) => {
+    const identifiant = readFileSync(chemin, "utf8").trim();
+    if (!/^sha256:[a-f0-9]{64}$/.test(identifiant))
+      throw new Error("Identifiant d'image Docker illisible.");
+    return identifiant;
+  };
   const debut = Date.now();
-  await fabriquerLesImages({ tailleDonnees: options.tailleDonnees });
+  let declaration = null;
+  try {
+    docker("image du fabricant de systèmes de fichiers", [
+      "build",
+      "-f",
+      "tools/build-reference-image/diskbuilder.Dockerfile",
+      ...ETIQUETTES_HISTORIQUES.fabricant,
+      "-t",
+      etiquetteFabricant,
+      "--iidfile",
+      iidFabricant,
+      ".",
+    ]);
+    docker("construction du paquet applicatif", [
+      "build",
+      "--platform",
+      "linux/386",
+      "-f",
+      "tools/build-reference-image/guest.Dockerfile",
+      "--target",
+      "disque-app",
+      // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
+      "--build-context",
+      `application=${arbreDuPaquet}`,
+      "--build-arg",
+      `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
+      "--build-arg",
+      `BASE_DE_DONNEES=${identite.base}`,
+      ...(experience === null
+        ? []
+        : [
+            "--build-arg",
+            `VAULT_EXPERIENCE_BASES_SECONDAIRES=${experience.bases.join(",")}`,
+            "--build-arg",
+            `VAULT_EXPERIENCE_VARIABLES=${experience.variables.join(",")}`,
+          ]),
+      ...ETIQUETTES_HISTORIQUES.paquet,
+      "-t",
+      etiquettePaquet,
+      "--iidfile",
+      iidPaquet,
+      ".",
+    ]);
+
+    const imageDuPaquet = lireImage(iidPaquet);
+    if (experience !== null) {
+      declaration = await lireMetadonneesMultibases(imageDuPaquet);
+      verifierMetadonneesMultibases(declaration, { schema: identite.schema, ...experience });
+    }
+    await fabriquerLesImages({
+      tailleDonnees: options.tailleDonnees,
+      imageDuPaquet,
+      imageDuFabricant: lireImage(iidFabricant),
+    });
+  } finally {
+    rmSync(iidFabricant, { force: true });
+    rmSync(iidPaquet, { force: true });
+    for (const etiquette of [etiquetteFabricant, etiquettePaquet]) {
+      spawnSync("docker", ["image", "rm", etiquette], { stdio: "ignore" });
+    }
+  }
   const image = await servirCompresse(
     nommerParEmpreinte("paquet.ext4", { ...identite, suffixe: "" }),
   );
@@ -516,23 +594,26 @@ async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retenti
     options.role === ROLES_DU_CONTRAT.courant
       ? annonceDeRemplacement(paquetEnPlace(), paquet)
       : null;
+  const contrat =
+    experience === null ? paquet : { ...paquet, experimental: { version: 1, declaration } };
+  const nomDuContrat = experience === null ? options.role : "paquet-multibases-experimental.json";
   writeFileSync(
-    join(DOSSIER_ARTEFACTS, options.role),
-    `${JSON.stringify(paquet, null, 2)}\n`,
+    join(DOSSIER_ARTEFACTS, nomDuContrat),
+    `${JSON.stringify(contrat, null, 2)}\n`,
     "utf8",
   );
   const mio = (octets) => (octets / 1024 / 1024).toFixed(1);
   console.log(
     `→ paquet   ${image.name}  ${mio(image.byteSize)} Mio\n` +
       `→ graine   ${graine.name}  ${mio(graine.byteSize)} Mio (disque de données : ${options.tailleDonnees} Mio)\n` +
-      `→ contrat  ${options.role} (fabrication des images : ${((Date.now() - debut) / 1000).toFixed(0)} s)`,
+      `→ contrat  ${nomDuContrat} (fabrication des images : ${((Date.now() - debut) / 1000).toFixed(0)} s)`,
   );
   if (remplacement !== null) console.log(remplacement);
   if (retention.retirerLePrecedent) {
     for (const ligne of retention.lignes) console.log(ligne);
     retirerLePrecedent(DOSSIER_ARTEFACTS, { garder: imagesDuContrat(paquet) });
   }
-  return paquet;
+  return contrat;
 }
 
 const executeDirectement =

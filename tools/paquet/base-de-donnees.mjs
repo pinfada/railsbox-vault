@@ -90,6 +90,75 @@ export function adaptateursDeProduction(databaseYml) {
   return [...new Set(adaptateurs)];
 }
 
+/** Noms des connexions de production, pour identifier les configurations multi-bases. */
+export function connexionsDeProduction(databaseYml) {
+  const { racine, ancres } = arbreDuFichier(databaseYml);
+  const production = racine.find((noeud) => noeud.cle === "production");
+  if (!production || adaptateurEffectif(production, ancres) !== null) return [];
+  return production.enfants
+    .filter((enfant) => enfant.cle !== "<<" && enfant.valeur === "" && enfant.enfants.length > 0)
+    .map((enfant) => enfant.cle);
+}
+
+/** Options effectives des connexions nommées, en suivant les fusions YAML. */
+export function optionsDesConnexionsDeProduction(databaseYml, cles) {
+  const { racine, ancres } = arbreDuFichier(databaseYml);
+  const production = racine.find((noeud) => noeud.cle === "production");
+  if (!production || adaptateurEffectif(production, ancres) !== null) return [];
+  function valeur(noeud, cle, vus = new Set()) {
+    if (vus.has(noeud)) return "";
+    vus.add(noeud);
+    const propre = noeud.enfants.find((enfant) => enfant.cle === cle);
+    if (propre) return propre.valeur;
+    for (const fusion of noeud.enfants.filter((enfant) => enfant.cle === "<<")) {
+      const cible = ancres.get(fusion.alias);
+      if (!cible) return "";
+      const heritee = valeur(cible, cle, vus);
+      if (heritee !== null) return heritee;
+    }
+    return null;
+  }
+  return production.enfants
+    .filter((noeud) => noeud.cle !== "<<" && noeud.valeur === "" && noeud.enfants.length > 0)
+    .map((noeud) => ({
+      nom: noeud.cle,
+      options: Object.fromEntries(cles.map((cle) => [cle, valeur(noeud, cle)])),
+    }));
+}
+
+/** Les connexions nommées partagent explicitement DATABASE_URL, y compris par fusion YAML. */
+export function connexionsPartagentDatabaseUrl(databaseYml) {
+  const prepare = databaseYml.replace(
+    /<%=\s*ENV\[\s*["']DATABASE_URL["']\s*\]\s*%>/g,
+    "VAULT_DATABASE_URL",
+  );
+  const { racine, ancres } = arbreDuFichier(prepare);
+  const production = racine.find((noeud) => noeud.cle === "production");
+  if (!production) return false;
+  function url(noeud, vus = new Set()) {
+    if (vus.has(noeud)) return null;
+    vus.add(noeud);
+    const propre = noeud.enfants.find((enfant) => enfant.cle === "url");
+    if (propre) return propre.valeur;
+    for (const fusion of noeud.enfants.filter((enfant) => enfant.cle === "<<")) {
+      const cible = ancres.get(fusion.alias);
+      if (cible) {
+        const valeur = url(cible, vus);
+        if (valeur !== null) return valeur;
+      }
+    }
+    return null;
+  }
+  const noms = connexionsDeProduction(databaseYml);
+  return (
+    noms.length > 0 &&
+    noms.every(
+      (nom) =>
+        url(production.enfants.find((enfant) => enfant.cle === nom)) === "VAULT_DATABASE_URL",
+    )
+  );
+}
+
 /** Une anomalie au format du rapport de refus (`rapport-de-refus.mjs`). */
 function anomalie(code, quoi, pourquoi, changer) {
   return { code, fichier: FICHIER, quoi, pourquoi, changer };

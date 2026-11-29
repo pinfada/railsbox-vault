@@ -48,6 +48,21 @@ fi
 mkdir -p /app/log /app/tmp
 mountpoint -q /app/log || mount -t tmpfs tmpfs /app/log
 
+# Réservé au banc : reçoit une ancre publique avant toute connexion HTTP ou migration.
+ancre_experience=non
+ancre_refusee=non
+if tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.experience-ancre=1'; then
+  if [ ! -f /app/db/.vault-inventaire.json ] ||
+     ! stty -F /dev/ttyS0 raw -echo || ! python3 /opt/vault/recevoir-ancre-migrations.py; then
+    echo "[schema] REFUS divergent : ancre expérimentale indisponible"
+    ancre_refusee=oui
+    exec sh
+  else
+    ancre_experience=oui
+  fi
+fi
+
+
 # DISQUE DE DONNÉES attaché en hdb par v86 : /dev/sdb, un ext4 AVEC journal
 # (#209, ADR 0004 note du 13/09/2026). Les options par défaut sont celles que la
 # durabilité exige : barrières actives (chaque commit du journal émet un FLUSH
@@ -94,6 +109,22 @@ touch /var/log/puma.log /var/log/bridge-err.log
 SECRET_KEY_BASE="$(sh /opt/vault/secret-du-coffre.sh /app/var 2>> /var/log/puma.log)"
 export SECRET_KEY_BASE
 
+# Paramètres réservés à l'expérience : le Worker doit les transmettre avant Rails, sans écho série.
+parametres_refuses=non
+parametres_experience=non
+if [ -f /app/db/.vault-variables.json ]; then
+  if ! tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.experience-parametres=1' ||
+     tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.migrer=1'; then
+    echo "[schema] REFUS divergent : parametres experimentaux non autorises"
+    parametres_refuses=oui
+  elif ! stty -F /dev/ttyS0 raw -echo || ! python3 /opt/vault/recevoir-parametres.py; then
+    echo "[schema] REFUS divergent : parametres applicatifs indisponibles"
+    parametres_refuses=oui
+  else
+    parametres_experience=oui
+  fi
+fi
+
 # Le SCHÉMA des données est confronté au paquet AVANT Rails (#236 T2, ADR 0042) : une migration
 # n'est jouée que si le paquet le dépasse, et Rails n'est PAS lancé si les données sont plus
 # récentes que le code ou ne disent pas ce que le manifeste attend. Synchrone, et dit sur la série :
@@ -118,13 +149,56 @@ if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null || true)" = postgresql ];
   fi
 fi
 
-if [ "$postgresql_refuse" = oui ]; then
+multibases_refuse=non
+multibases_experience=non
+if [ -f /app/db/.vault-inventaire.json ]; then
+  if ! tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.experience-multibases=1'; then
+    echo "[schema] REFUS divergent : paquet multibases experimental non autorise"
+    multibases_refuse=oui
+  elif [ "$postgresql_refuse" = oui ]; then
+    multibases_refuse=oui
+  elif [ "$ancre_refusee" = oui ]; then
+    multibases_refuse=oui
+  elif tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.migrer=1' ||
+       [ "$(cat /app/db/.vault-schema 2>/dev/null || true)" != "$(cat /app/var/.vault-schema 2>/dev/null || true)" ]; then
+    echo "[schema] REFUS migration-non-autorisee : migration multibases experimentale indisponible"
+    multibases_refuse=oui
+  elif ruby /opt/vault/preparer-bases-experimentales.rb /app/db/.vault-inventaire.json /run /opt/vault/constater-bases-postgresql.rb > /run/vault-constat-experimental; then
+    if [ "$ancre_experience" = oui ]; then
+      noms=$(ruby -rjson -e 'h=JSON.parse(File.read(ARGV[0])).fetch("schemas"); abort unless h.is_a?(Hash) && h.keys.all? { |n| /\A[a-z][a-z0-9_]{0,39}\z/.match?(n) }; puts h.keys.sort.join(" ")' /app/db/.vault-inventaire.json) || noms=''
+      if [ -z "$noms" ] || ! (set -f; ruby /opt/vault/inventorier-bases-postgresql.rb $noms > /run/vault-observe.json) ||
+         ! ruby /opt/vault/planifier-migrations-multiples.rb /app/var/.vault-inventaire.json /run/vault-observe.json /app/db/.vault-inventaire.json - /run/vault-ancre-migrations.json | grep -Fq '"issue":"identique"'; then
+        echo "[schema] REFUS divergent : ancre ou inventaire incohérent"
+        multibases_refuse=oui
+      else
+        echo "[init] ancre expérimentale vérifiée"
+        multibases_experience=oui
+      fi
+    else
+      multibases_experience=oui
+    fi
+  else
+    multibases_refuse=oui
+  fi
+fi
+
+if [ "$parametres_refuses" = oui ]; then
+  echo "[init] application NON lancee : parametres applicatifs refuses"
+elif [ "$postgresql_refuse" = oui ]; then
   echo "[init] application NON lancee : PostgreSQL n'a pas demarre avec des reglages durables"
+elif [ "$ancre_refusee" = oui ] || [ "$multibases_refuse" = oui ]; then
+  echo "[init] application NON lancee : controle multibases refuse"
 elif sh /opt/vault/schema-du-volume.sh; then
+  if [ "$multibases_experience" = oui ]; then cat /run/vault-constat-experimental; fi
   echo "[init] lancement de l'application"
   # Un ARRÊT de l'application est dit dans son journal, que le pont relaie (#351) : la coquille cesse
   # alors d'attendre, et rend la cause au lieu d'expirer cinq minutes plus tard.
-  ( code=0; sh /opt/vault/start-app.sh || code=$?
+  ( code=0
+    if [ "$parametres_experience" = oui ]; then
+      python3 /opt/vault/lancer-avec-parametres.py sh /opt/vault/start-app.sh || code=$?
+    else
+      sh /opt/vault/start-app.sh || code=$?
+    fi
     echo "[vault] application arretee (code $code)" ) >> /var/log/puma.log 2>&1 &
 else
   echo "[init] application NON lancee : le schema des donnees l'interdit"

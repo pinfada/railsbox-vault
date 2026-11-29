@@ -194,7 +194,12 @@ function confronterLiaisonPresentee(etat, liaison) {
  *   — un banc qui ne capture rien n'a pas à la fournir, et un adaptateur qui l'inventerait scellerait
  *   un instantané lié à un état que personne ne tient.
  */
-export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = null }) {
+export function createV86BufferAdapter({
+  backend,
+  onFatal,
+  liaisonDeVolume = null,
+  gardeDeMontage = null,
+}) {
   if (typeof onFatal !== "function") {
     throw new TypeError(
       "L'adaptateur exige un gestionnaire onFatal : une erreur de support ne peut pas rester sans destinataire.",
@@ -270,6 +275,16 @@ export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = nul
      */
     set(start, slice, fn) {
       if (quiescence.refuser("set", { offset: start, length: slice.byteLength })) return;
+      if (gardeDeMontage !== null && !gardeDeMontage.verifier()) {
+        fail(
+          new StorageError(
+            STORAGE_ERROR_CODES.unsupported,
+            "Écriture refusée avant la vérification du guest.",
+          ),
+          { source: "set" },
+        );
+        return;
+      }
       // COPIE OBLIGATOIRE : sur le chemin PIO, `ide.js` passe une vue de son tampon interne
       // (`this.data.subarray(...)`) qu'il réutilise dès l'instruction suivante. Un backend
       // asynchrone qui garderait la vue écrirait des octets déjà remplacés.
@@ -294,6 +309,15 @@ export function createV86BufferAdapter({ backend, onFatal, liaisonDeVolume = nul
      */
     flush(fn, onError) {
       if (quiescence.refuser("flush", {})) return;
+      if (gardeDeMontage !== null && !gardeDeMontage.verifier()) {
+        const erreur = new StorageError(
+          STORAGE_ERROR_CODES.unsupported,
+          "Barrière refusée avant la vérification du guest.",
+        );
+        fail(erreur, { source: "flush" });
+        if (typeof onError === "function") onError(erreur);
+        return;
+      }
       inFlight += 1;
       backend
         .flush()

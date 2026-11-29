@@ -6,7 +6,6 @@ import {
   createReadStream,
   createWriteStream,
   linkSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -160,8 +159,7 @@ try {
         ]),
       ),
     };
-    const sortie = resolve(process.argv[2] ?? "reports/perf/phases-guest-upkeep-node.json");
-    mkdirSync(dirname(sortie), { recursive: true });
+    const sortie = resolve(process.argv[2] ?? "docs/mesures/phases-guest-upkeep-node.json");
     writeFileSync(sortie, `${JSON.stringify(resultat, null, 2)}\n`);
     console.log(`Mesure enregistrée : ${sortie}`);
   }

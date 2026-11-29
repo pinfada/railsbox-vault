@@ -3115,6 +3115,13 @@ distincte du stockage.
 
 ### 10.5 La famille de la COQUILLE, et ce qu'elle refuse au document applicatif
 
+Le canal privilégié porte également le dialogue expérimental des paramètres applicatifs :
+`vault.coquille.parametres-demandes` transmet les noms requis et un identifiant de demande du Worker
+vers la coquille ; `vault.coquille.parametres-soumis` retourne les valeurs ou l'annulation au
+courtier du Worker avec ce même identifiant. Ce dialogue inversé ne constitue pas une réponse au
+mécanisme de corrélation des gestes de la page. Il ne transite pas par le port du document
+applicatif, et les valeurs ne sont pas inscrites dans le descripteur public.
+
 Elle décrit une propriété de **frontière**, et non de support : ces refus ne parlent ni d'octets, ni
 de volume, ni de clé. Ils disent ce que la coquille de produit refuse au document applicatif servi
 par l'origine applicative (#161, [ADR 0028](decisions/0028-coquille-de-produit-et-frontiere.md),

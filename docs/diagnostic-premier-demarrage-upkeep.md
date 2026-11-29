@@ -1,11 +1,5 @@
 # Premier démarrage d'Upkeep : diagnostic mesuré
 
-Les relevés proviennent d'un espace de travail dont la référence Git était
-`850c76da7952a095fbd2ee4f0d9168f937b222b8`. Cette référence ne suffit pas à identifier les
-éventuelles modifications locales de l'espace de travail ; les empreintes des images et les
-conditions de chaque essai sont indiquées ci-dessous. Les chiffres ne constituent pas une mesure du
-navigateur ou de la connexion d'un autre utilisateur.
-
 Relevés du 28 novembre 2026, sans modification du produit. Deux essais exploratoires utilisaient
 `node tools/mesurer-premier-demarrage.mjs` avec un profil Chromium privé. Le banc utilise maintenant
 un profil persistant. Le harnais de référence crée un volume OPFS chiffré à partir de la graine

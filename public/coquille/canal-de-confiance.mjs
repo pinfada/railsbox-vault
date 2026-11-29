@@ -22,6 +22,7 @@ import { CAUSES_DE_MORT } from "/src/coquille/mort-du-worker.mjs";
 import { DELAI_WORKER_MORT_MS } from "/src/coquille/moyens-de-deverrouillage.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { DELAI_RELAIS_COQUILLE_MS } from "/src/coquille/relais-http.mjs";
+import { creerSaisieParametres } from "./saisie-parametres.mjs";
 
 /**
  * Borne d'une requête RELAYÉE : celle de la COQUILLE, entre le pont série (120 s) et le Service
@@ -65,6 +66,11 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     name: "vault-coquille-confiance",
   });
   const privilegie = new MessageChannel();
+  const saisieParametres = creerSaisieParametres({
+    document,
+    envoyer: (corps) =>
+      privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresSoumis, corps)),
+  });
   /**
    * Le CANAL DE RELAIS (#192, ADR 0038), établi dans la MÊME poignée de main que le canal
    * privilégié et jamais confondu avec lui.
@@ -149,6 +155,17 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   function surMessagePrivilegie(donnee) {
     const decode = decoderMessage(donnee);
     if (!decode.ok) return;
+    if (decode.type === TYPES_PRIVILEGIES.parametresDemandes) {
+      if (!saisieParametres.demander(decode.message)) {
+        privilegie.port1.postMessage(
+          enveloppeDeMessage(TYPES_PRIVILEGIES.parametresSoumis, {
+            id: decode.message.id,
+            annule: true,
+          }),
+        );
+      }
+      return;
+    }
     if (decode.type === TYPES_PRIVILEGIES.etatReponse) {
       rapport.etat = decode.message.etat;
       rapport.barrieres = decode.message.barrieres;
@@ -192,6 +209,7 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     const attente = demandesEnVol.get(decode.message.correlation);
     if (attente === undefined) return;
     demandesEnVol.delete(decode.message.correlation);
+    if (attente.nomDuType === "application") saisieParametres.fermer();
     if (decode.type === TYPES_PRIVILEGIES.refus) {
       return attente.refuser(
         Object.assign(new Error(decode.message.message ?? "geste refusé"), {
@@ -235,6 +253,7 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
         geste(valeur);
       };
       demandesEnVol.set(correlation, {
+        nomDuType,
         rendre: clore(rendre),
         refuser: clore(refuser),
         repousser: () => {
@@ -353,6 +372,7 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
      * SILENCE que « un refus typé, jamais un silence » interdit.
      */
     rejeterTout(fabriquerLeRefus) {
+      saisieParametres.fermer();
       for (const [correlation, attente] of demandesEnVol) {
         demandesEnVol.delete(correlation);
         attente.refuser(fabriquerLeRefus());

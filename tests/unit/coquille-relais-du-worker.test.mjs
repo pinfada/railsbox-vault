@@ -88,6 +88,27 @@ const REPONSE_VIDE = Object.freeze({
 /** Laisse le relais finir ce qui est en vol. */
 const apresLesPromesses = () => new Promise((regler) => setTimeout(regler, 20));
 
+test("le protocole sécurisé vers le guest est posé par le relais et non par le cadre", async () => {
+  const port = portDouble();
+  let headers;
+  brancherLeRelaisDuWorker({
+    port,
+    sessionCourante: () => ({
+      async requeteHttp(_methode, _chemin, options) {
+        headers = options.headers;
+        return REPONSE_VIDE;
+      },
+    }),
+  });
+  port.livrer(requete("proto", { entetes: { "X-Forwarded-Proto": "http" } }));
+  await apresLesPromesses();
+  assert.deepEqual(
+    headers.filter(([nom]) => nom.toLowerCase() === "x-forwarded-proto"),
+    [["X-Forwarded-Proto", "https"]],
+  );
+  assert.equal(port.postes[0].type, TYPES_RELAIS.reponse);
+});
+
 test("32 corps FORGÉS admis puis refusés par atob : chacun reçoit SON refus, aucun ne jette", async (t) => {
   const rejets = [];
   const surRejet = (raison) => rejets.push(raison);

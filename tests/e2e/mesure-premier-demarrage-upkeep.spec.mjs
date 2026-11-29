@@ -1,5 +1,5 @@
 // Mesure de la coquille réelle, sur le profil persistant fourni par contexte-persistant.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { expect, test } from "./contexte-persistant.mjs";
 
@@ -193,6 +193,79 @@ test("mesure le premier démarrage Upkeep dans la coquille réelle", async ({ co
   const dureeMs = performance.now() - debut;
   const application = JSON.parse(await page.locator("#coquille-rapport").textContent()).application;
   expect(application.demarree, JSON.stringify(application)).toBe(true);
+  if (process.env.VAULT_VERIFIER_INTERFACE === "1") {
+    const cadre = page.frameLocator("#document-applicatif");
+    const applicationServie = cadre.locator("#application-servie-emplacement iframe");
+    await expect(applicationServie).toBeVisible({ timeout: 120000 });
+    const upkeep = cadre.frameLocator("#application-servie-emplacement iframe");
+    await expect(upkeep.getByRole("link", { name: "Areas", exact: true })).toBeVisible({
+      timeout: 120000,
+    });
+    await upkeep.locator("body").evaluate(() => {
+      window.temoinSessionVault = "session-active";
+    });
+    await expect(cadre.getByLabel("D\u00e9tails du relais applicatif")).toBeVisible();
+    const position = await cadre.locator("#details-du-courtier").evaluate((element) => ({
+      details: element.getBoundingClientRect().top,
+      application: document.querySelector("#application-servie-emplacement").getBoundingClientRect()
+        .bottom,
+    }));
+    expect(position.details).toBeLessThan(position.application);
+    await expect(page.locator("#gestes-du-panneau #sauvegarder-le-coffre")).toBeHidden();
+    await expect(page.locator("#menu-du-coffre .action-du-coffre")).toBeVisible();
+    await expect(page.locator("#gestes-de-la-barre #parcours-continuer")).toHaveCount(0);
+    await page.locator("#cadre-applicatif").evaluate((element) => {
+      window.cadreAvantOuverture = element;
+    });
+    await page.locator("#menu-du-coffre > summary").click();
+    await expect(page.locator("#gestes-du-panneau #sauvegarder-le-coffre")).toBeVisible();
+    await expect(page.locator("#gestes-du-panneau #parcours-continuer")).toBeVisible();
+    await page.locator("#menu-du-coffre > summary").click();
+    expect(
+      await page
+        .locator("#cadre-applicatif")
+        .evaluate((element) => element === window.cadreAvantOuverture),
+    ).toBe(true);
+    expect(await upkeep.locator("body").evaluate(() => window.temoinSessionVault)).toBe(
+      "session-active",
+    );
+    await upkeep.getByRole("link", { name: "Areas", exact: true }).click();
+    await expect(upkeep.getByRole("heading", { name: "Areas", exact: true })).toBeVisible({
+      timeout: 30000,
+    });
+    console.log(
+      "Contenu de la page Areas :",
+      (await upkeep.locator("body").innerText()).slice(0, 1000),
+    );
+    console.log(
+      "Cadre applicatif :",
+      JSON.stringify(
+        await applicationServie.evaluate((element) => ({
+          largeur: element.getBoundingClientRect().width,
+          hauteur: element.getBoundingClientRect().height,
+          affichage: getComputedStyle(element).display,
+          visibilite: getComputedStyle(element).visibility,
+          opacite: getComputedStyle(element).opacity,
+        })),
+      ),
+    );
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: "artifacts/interface-upkeep-areas.png" });
+    await upkeep.locator("body").screenshot({ path: "artifacts/interface-upkeep-interieur.png" });
+    const cuisine = upkeep.getByRole("link", { name: /Kitchen/ });
+    if (await cuisine.count()) {
+      await cuisine.click();
+      await expect(upkeep.getByRole("heading", { name: /Kitchen/ })).toBeVisible();
+    }
+    await upkeep.getByRole("link", { name: "Supplies", exact: true }).click();
+    await expect(upkeep.getByRole("heading", { name: "Supplies", exact: true })).toBeVisible({
+      timeout: 30000,
+    });
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: "artifacts/interface-upkeep-apres.png" });
+    await cadre.getByLabel("D\u00e9tails du relais applicatif").click();
+    await expect(cadre.locator("#document-applicatif-demander")).toBeVisible();
+  }
   const resultat = {
     date: new Date().toISOString(),
     application: descripteur.application,
@@ -230,11 +303,11 @@ test("mesure le premier démarrage Upkeep dans la coquille réelle", async ({ co
   const canal = process.env.VAULT_MESURE_CHANNEL === "chrome" ? "-chrome" : "";
   const existante = process.env.VAULT_MESURE_ORIGINE ? "-origine-existante" : "";
   const cheminParcours = parcours ? "-parcours" : "";
+  const interfaceUx = process.env.VAULT_VERIFIER_INTERFACE === "1" ? "-interface" : "";
   const guest = cheminGuest ? "-guest" : "";
   const reseau = debitMbps > 0 ? `-reseau-${debitMbps}mbps` : "";
-  mkdirSync("reports/perf", { recursive: true });
   writeFileSync(
-    `reports/perf/premier-demarrage-upkeep-coquille${existante}${canal}${cheminParcours}${jalons ? "-jalons" : ""}${guest}${reseau}.json`,
+    `reports/perf/premier-demarrage-upkeep-coquille${existante}${canal}${cheminParcours}${jalons ? "-jalons" : ""}${interfaceUx}${guest}${reseau}.json`,
     `${JSON.stringify(resultat, null, 2)}\n`,
   );
   console.log(`Premier démarrage de la coquille : ${(dureeMs / 1000).toFixed(1)} s`);

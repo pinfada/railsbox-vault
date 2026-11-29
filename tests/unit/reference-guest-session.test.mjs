@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
 import { createReferenceGuestSession } from "../../src/vm/reference-guest-session.mjs";
+import { construireAncreMigrations } from "../../src/vm/ancre-migrations.mjs";
 
 // La session de guest de référence exige que V86, les tampons et l'adaptateur soient INJECTÉS. Ces
 // gardes protègent l'invariant central du module : il ne fabrique jamais lui-même une capacité
@@ -101,4 +102,20 @@ test("une configuration complète construit la session sans démarrer de VM", ()
   // Aucune VM n'a démarré : le transcript est vide et `stop` reste sans effet.
   assert.equal(session.transcript(), "");
   session.stop();
+});
+
+test("arrêter la session annule une ancre qui n'a pas encore été transmise", async () => {
+  const application = {
+    id: "app",
+    schema: "0",
+    schemas: { primary: "0" },
+    empreinteInventaire: "a".repeat(64),
+  };
+  const session = createReferenceGuestSession({
+    ...baseOptions(),
+    ancreDemarrage: construireAncreMigrations({ manifeste: null, application }),
+  });
+  const attente = session.attendreInitialisation();
+  session.stop();
+  await assert.rejects(attente, /refusée/);
 });

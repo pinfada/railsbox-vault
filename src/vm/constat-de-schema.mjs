@@ -24,6 +24,7 @@
 // lancé, ne rendra jamais ; c'est l'appelant qui traduit le motif en code.
 
 import { appliquerLaLigne } from "./phase-du-boot.mjs";
+import { validerSchemasMultiples } from "./schemas-multiples.mjs";
 
 const PREFIXE = "[schema] ";
 
@@ -101,6 +102,21 @@ function migrationDite(libres, paires) {
     : { jouee: false, schema: paires.schema ?? null };
 }
 
+function lireEmpreinteInventaire(courant, ligne) {
+  const empreinte = ligne.slice(`${PREFIXE}inventaire `.length);
+  if (
+    courant.schemas === undefined ||
+    courant.empreinteInventaire !== undefined ||
+    !/^[a-f0-9]{64}$/.test(empreinte)
+  ) {
+    return {
+      constat: { ...courant, refus: MOTIFS_DE_SCHEMA.marqueurInvalide },
+      refus: MOTIFS_DE_SCHEMA.marqueurInvalide,
+    };
+  }
+  return { constat: { ...courant, empreinteInventaire: empreinte }, refus: null };
+}
+
 /**
  * APPLIQUE une ligne au constat, et rend le constat suivant avec le motif de refus éventuel. Pure :
  * le veilleur ne fait que garder l'état et rejeter sa promesse.
@@ -112,6 +128,26 @@ export function lireUneLigne(constat, brute) {
   const ligne = rendreLeCrochet(brute);
   if (!ligne.startsWith(PREFIXE)) return { constat, refus: null };
   const courant = constat ?? constatVierge();
+  if (ligne.startsWith(`${PREFIXE}bases `)) {
+    try {
+      const schemas = JSON.parse(ligne.slice(`${PREFIXE}bases `.length));
+      if (
+        !validerSchemasMultiples(schemas) ||
+        courant.schemas !== undefined ||
+        courant.migration === null
+      )
+        throw new Error();
+      return { constat: { ...courant, schemas }, refus: null };
+    } catch {
+      return {
+        constat: { ...courant, refus: MOTIFS_DE_SCHEMA.marqueurInvalide },
+        refus: MOTIFS_DE_SCHEMA.marqueurInvalide,
+      };
+    }
+  }
+  if (ligne === `${PREFIXE}inventaire` || ligne.startsWith(`${PREFIXE}inventaire `)) {
+    return lireEmpreinteInventaire(courant, ligne);
+  }
   const commise = ligne.match(MIGRATION_COMMISE);
   if (commise !== null) {
     return { constat: { ...courant, commises: [...courant.commises, commise[1]] }, refus: null };

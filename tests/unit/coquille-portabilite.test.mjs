@@ -278,6 +278,11 @@ test("l'en-tête d'une archive dit si elle décrit le volume du COFFRE : son ide
   }
   assert.equal(declareLeVolumeDuCoffre(manifest), true);
   assert.equal(declareLeVolumeDuCoffre(null), false);
+  const multibases = { ...manifest, formatVersion: 5 };
+  assert.equal(declareLeVolumeDuCoffre(multibases), true);
+  assert.equal(enTeteDArchive(teteDArchive({ manifest: multibases, recovery })).duCoffre, true);
+  assert.equal(declareLeVolumeDuCoffre({ ...multibases, formatVersion: 6 }), false);
+  assert.equal(declareLeVolumeDuCoffre({ ...multibases, volume: autreVolume.volume }), false);
 });
 
 test("la cible du coffre pose l'enveloppe là où le Worker la lit, et refuse une archive qui n'en porte pas", async () => {

@@ -1,10 +1,10 @@
 // Mesure exploratoire du parcours réel dans Chromium avec un profil neuf et le harnais OPFS.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, totalmem, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { chromium } from "playwright";
 import { adressesServiesV86 } from "./v86-paths.mjs";
@@ -83,7 +83,6 @@ try {
     statutInvariant: boot.invariantHttpStatus,
   };
   const sortie = process.argv[2] ?? "reports/perf/premier-demarrage-upkeep.json";
-  await mkdir(dirname(sortie), { recursive: true });
   await writeFile(sortie, `${JSON.stringify(resultat, null, 2)}\n`);
   console.log(`Mesure enregistrée : ${sortie}`);
 } finally {

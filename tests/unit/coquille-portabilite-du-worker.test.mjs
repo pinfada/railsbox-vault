@@ -48,12 +48,14 @@ const { construireEnveloppeDeRecuperation } =
 const { ouvrirVolumeBrut } = await import("../../src/vm/opfs-volume-brut.mjs");
 const { createOpfsArchiveSink } = await import("../../src/vm/opfs-archive-sink.mjs");
 const { backendSource, writeArchive } = await import("../../src/vm/volume-export.mjs");
+const { parseManifest, serializeManifest } = await import("../../src/vm/volume-manifest.mjs");
 const A = await import("./support-archive-recuperation.mjs");
 const { suiteDOctets } = await import("./support-enveloppe-double.mjs");
 const {
   KEK,
   MOTIF_DE_RAILS,
   OCTETS_DU_DISQUE,
+  descripteurDEpreuve,
   installerLeDisque,
   magasin,
   poserLEnveloppe,
@@ -240,6 +242,45 @@ test("SAUVEGARDER puis RESTAURER ailleurs : le disque de Rails se relit, ouvert 
     secteur.every((octet) => octet === MOTIF_DE_RAILS),
     "le disque restauré ne relit pas Rails",
   );
+});
+
+test("le Worker restaure un coffre multibases seulement avec un descripteur compatible", async () => {
+  const { banc, code } = await coffreOuvert();
+  const manifeste = parseManifest(banc.lire("application.manifest"));
+  const app = {
+    ...manifeste.app,
+    schemas: { primary: manifeste.app.schema, cache: "2" },
+    empreinteInventaire: "a".repeat(64),
+  };
+  await banc.ecrire(
+    "application.manifest",
+    serializeManifest({ ...manifeste, formatVersion: 5, app }),
+  );
+  const { archive } = await sauvegarde(workerSur(banc));
+
+  const ancien = magasin();
+  const workerAncien = workerSur(ancien, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+  await assert.rejects(
+    workerAncien.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "ancien"),
+    (erreur) => erreur.code === "VAULT_MANIFEST_FORMAT_TOO_NEW",
+  );
+  assert.equal((await ancien.stat("application")).present, false);
+
+  const cible = magasin();
+  const primitives = primitivesDe(cible, { ouvrirLeDisque });
+  const descripteur = descripteurDEpreuve();
+  descripteur.descripteurVersion = 4;
+  descripteur.application = {
+    ...descripteur.application,
+    schemas: app.schemas,
+    empreinteInventaire: app.empreinteInventaire,
+  };
+  primitives.lireLeDescripteur = async () => ({ present: true, descripteur });
+  const destination = workerSur(cible, { etat: ETATS_DU_VOLUME.verrouille, kek: null, primitives });
+  await destination.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "multibases");
+  assert.equal(destination.reponses.at(-1).corps.restauree, true);
+  assert.deepEqual(parseManifest(cible.lire("application.manifest")).app.schemas, app.schemas);
+  assert.ok((await relireParLeCode(cible, code)).every((octet) => octet === MOTIF_DE_RAILS));
 });
 
 test("une archive ALTÉRÉE et une archive TRONQUÉE sont refusées, chacune sous son code, sans rien écrire", async () => {

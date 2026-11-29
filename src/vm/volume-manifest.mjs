@@ -2,9 +2,8 @@
 // `VAULT-COMPAT-001`).
 //
 // Le manifeste est le DOCUMENT qui lie les trois identités indépendantes de `docs/release-policy.md`
-// — la version entière du FORMAT de volume, la version SemVer du RUNTIME, l'identité immuable et la
-// version de l'APPLICATION — à la géométrie immuable du volume (#6). C'est un contrat de format
-// persistant : sa structure v1 est figée par l'ADR 0007, sa structure v2 par l'ADR 0011, et le
+// — versions du volume, du runtime et de l'application, identité — à sa géométrie. Ses structures
+// v1 et v2 sont figées par les ADR 0007 et 0011, et le
 // format ne dépend jamais implicitement de la version npm.
 //
 // Deux formats coexistent donc, et chacun est jugé par SA règle : v2 est le format écrit, v1 reste
@@ -20,6 +19,7 @@
 import { SECTOR_SIZE, V86_BLOCK_SIZE, assertBlockGeometry } from "./block-geometry.mjs";
 import { ALGORITHME } from "./format-chiffre/identite-logique.mjs";
 import { MANIFEST_ERROR_CODES, ManifestError } from "./manifest-errors.mjs";
+import { validerSchemasMultiples } from "./schemas-multiples.mjs";
 
 /** Marqueur figé : distingue un manifeste Vault d'un objet JSON quelconque. Jamais modifié. */
 export const MANIFEST_MAGIC = "railsbox-vault/volume-manifest";
@@ -50,6 +50,9 @@ export const MANIFEST_MAGIC = "railsbox-vault/volume-manifest";
  * qui demandait une migration.
  */
 export const MANIFEST_FORMAT_VERSION = 4;
+
+/** Format expérimental qui lie les schémas multiples à leur historique complet. */
+export const FORMAT_MANIFESTE_MULTIBASES = 5;
 
 /** Plus ancien format que ce runtime sait encore LIRE (donc exporter, restaurer et migrer). */
 export const MIN_READABLE_FORMAT_VERSION = 1;
@@ -163,7 +166,7 @@ export function createManifest({
     throw new TypeError(`Version de format invalide : ${JSON.stringify(formatVersion)}.`);
   }
   const runtimeNorm = normalizeRuntime(runtime, null, formatVersion);
-  const appNorm = normalizeApp(app, TypeError);
+  const appNorm = normalizeApp(app, TypeError, formatVersion);
   const identityNorm = normalizeIdentity(identity, TypeError);
   const volumeNorm = normalizeVolume(volume, null, formatVersion);
   assertBlockGeometry(volumeSize);
@@ -199,7 +202,14 @@ export function manifesteAvecIntention(manifeste, cible, schemaDuCoffre = null) 
     app: {
       ...manifeste.app,
       ...(schemaDuCoffre === null ? {} : { schema: schemaDuCoffre }),
-      migration: { version: cible.version, schema: cible.schema },
+      migration: {
+        version: cible.version,
+        schema: cible.schema,
+        ...(cible.schemas === undefined ? {} : { schemas: cible.schemas }),
+        ...(cible.empreinteInventaire === undefined
+          ? {}
+          : { empreinteInventaire: cible.empreinteInventaire }),
+      },
     },
     volumeSize: manifeste.geometry.volumeSize,
     identity: manifeste.identity,
@@ -219,11 +229,24 @@ export function manifesteAvecIntention(manifeste, cible, schemaDuCoffre = null) 
  * @param {ReturnType<typeof parseManifest>} manifeste
  * @param {{ version: string, schema: string }} app
  */
-export function manifesteAvecApplication(manifeste, { version, schema }) {
+export function manifesteAvecApplication(
+  manifeste,
+  { version, schema, schemas, empreinteInventaire },
+) {
+  if (manifeste.app.schemas !== undefined && schemas === undefined) {
+    throw new TypeError(
+      "Les schémas multiples constatés sont nécessaires pour mettre à jour ce manifeste.",
+    );
+  }
   return createManifest({
     formatVersion: manifeste.formatVersion,
     runtime: manifeste.runtime,
-    app: { id: manifeste.app.id, version, schema },
+    app: {
+      id: manifeste.app.id,
+      version,
+      schema,
+      ...(schemas === undefined ? {} : { schemas, empreinteInventaire }),
+    },
     volumeSize: manifeste.geometry.volumeSize,
     identity: manifeste.identity,
     ...(manifeste.volume === undefined ? {} : { volume: manifeste.volume }),
@@ -258,7 +281,7 @@ export function parseManifest(input) {
     });
   }
   const runtime = normalizeRuntime(raw.runtime, malformedThrower("runtime"), raw.formatVersion);
-  const app = normalizeApp(raw.app, malformedThrower("app"));
+  const app = normalizeApp(raw.app, malformedThrower("app"), raw.formatVersion);
   const identity = normalizeIdentity(raw.identity, malformedThrower("identity"));
   const geometry = normalizeGeometry(raw.geometry);
   const volume = normalizeVolume(raw.volume, malformedThrower("volume"), raw.formatVersion);
@@ -512,7 +535,7 @@ export const SCHEMA_APPLICATIF = /^(0|[1-9][0-9]{0,13})$/;
  * que les données peuvent être à un schéma INTERMÉDIAIRE, et seule la reprise de la mise à jour est
  * admise (ADR 0042) — par une version plus récente que celle du coffre (revue de la PR #249, constat 1).
  */
-function normalizeApp(app, onError) {
+function normalizeApp(app, onError, formatVersion) {
   if (!app || typeof app !== "object") throwWith(onError, "application absente.", TypeError);
   if (typeof app.id !== "string" || app.id === "") {
     throwWith(onError, "identité d'application absente.", TypeError);
@@ -522,21 +545,73 @@ function normalizeApp(app, onError) {
   }
   const normalise = { id: app.id, version: app.version };
   if (app.schema !== undefined) normalise.schema = schemaExige(app.schema, "schema", onError);
-  if (app.migration !== undefined) {
-    const cible = app.migration;
-    if (!cible || typeof cible !== "object" || parseSemVer(cible.version) === null) {
-      throwWith(
-        onError,
-        `« migration » d'application invalide : ${JSON.stringify(cible)}. La cible { version, schema } est exigée.`,
-        TypeError,
-      );
-    }
-    normalise.migration = {
-      version: cible.version,
-      schema: schemaExige(cible.schema, "migration.schema", onError),
-    };
-  }
+  if (app.schemas !== undefined)
+    normalise.schemas = schemasExiges(app.schemas, normalise.schema, formatVersion, onError);
+  if (app.schemas !== undefined || app.empreinteInventaire !== undefined)
+    normalise.empreinteInventaire = empreinteInventaireExigee(
+      app.empreinteInventaire,
+      normalise.schemas,
+      onError,
+    );
+  if (app.migration !== undefined)
+    normalise.migration = normaliserIntention(
+      app.migration,
+      normalise.schemas,
+      formatVersion,
+      onError,
+    );
   return normalise;
+}
+
+function normaliserIntention(cible, schemasDuVolume, formatVersion, onError) {
+  if (!cible || typeof cible !== "object" || parseSemVer(cible.version) === null) {
+    throwWith(
+      onError,
+      `« migration » d'application invalide : ${JSON.stringify(cible)}. La cible { version, schema } est exigée.`,
+      TypeError,
+    );
+  }
+  const migration = {
+    version: cible.version,
+    schema: schemaExige(cible.schema, "migration.schema", onError),
+  };
+  if (cible.schemas !== undefined)
+    migration.schemas = schemasExiges(cible.schemas, migration.schema, formatVersion, onError);
+  if ((schemasDuVolume === undefined) !== (migration.schemas === undefined)) {
+    throwWith(
+      onError,
+      "Les schémas multiples du volume et de la migration doivent être présents ensemble.",
+      TypeError,
+    );
+  }
+  if (cible.schemas !== undefined || cible.empreinteInventaire !== undefined)
+    migration.empreinteInventaire = empreinteInventaireExigee(
+      cible.empreinteInventaire,
+      migration.schemas,
+      onError,
+    );
+  return migration;
+}
+
+function empreinteInventaireExigee(valeur, schemas, onError) {
+  if (schemas === undefined || typeof valeur !== "string" || !/^[a-f0-9]{64}$/.test(valeur))
+    throwWith(onError, "Empreinte de l'inventaire multiple absente ou invalide.", TypeError);
+  return valeur;
+}
+
+function schemasExiges(schemas, schema, formatVersion, onError) {
+  if (
+    formatVersion < FORMAT_MANIFESTE_MULTIBASES ||
+    !validerSchemasMultiples(schemas) ||
+    schemas.primary !== schema
+  ) {
+    throwWith(
+      onError,
+      "Schémas multiples invalides : un format ultérieur et un schéma principal cohérent sont exigés.",
+      TypeError,
+    );
+  }
+  return { ...schemas };
 }
 
 /** Un schéma de la forme `SCHEMA_APPLICATIF`, ou le refus nommé. */

@@ -38,7 +38,7 @@ import {
   manifestSidecarName,
   temoinSequenceName,
 } from "../vm/opfs-sync-access.mjs";
-import { parseManifest } from "../vm/volume-manifest.mjs";
+import { FORMAT_MANIFESTE_MULTIBASES, parseManifest } from "../vm/volume-manifest.mjs";
 
 /** Le voisin qui porte l'enveloppe du coffre. Le Worker de confiance le lit, et nul autre. */
 export const ENVELOPPE_DU_COFFRE = enveloppeSidecarName(VOLUME_DE_LA_COQUILLE);
@@ -155,15 +155,16 @@ const TRACES_DE_SERVICE = Object.freeze([
 
 /**
  * Un manifeste — celui du disque, ou celui qu'une archive emporte — déclare-t-il le volume
- * `application` d'un coffre de la coquille ? Son identifiant ET son format : la coquille n'installe
- * et ne sauvegarde que le format courant, sous l'identité du coffre.
+ * `application` d'un coffre de la coquille ? Son identifiant ET son format doivent être connus.
+ * La reconnaissance de l'expérimental ne rend pas son descripteur accepté par le lecteur actuel.
  *
  * @param {{ formatVersion?: unknown, volume?: { id?: unknown } | null } | null} manifeste
  */
 export function declareLeVolumeDuCoffre(manifeste) {
   return (
     manifeste?.volume?.id === IDENTIFIANT_DU_COFFRE &&
-    manifeste.formatVersion === FORMAT_VOLUME_COURANT
+    (manifeste.formatVersion === FORMAT_VOLUME_COURANT ||
+      manifeste.formatVersion === FORMAT_MANIFESTE_MULTIBASES)
   );
 }
 

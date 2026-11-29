@@ -52,10 +52,13 @@ export const ORIGINE_DU_GUEST = "http://127.0.0.1";
  *
  * Aucun ne vient du cadre. `Origin` et `Referer` en sont délibérément absents — le motif est écrit
  * en tête de `src/coquille/relais-http.mjs`, et il tient à la protection anti-CSRF de Rails.
+ * Le transport vers le guest est local et privé ; le relais y annonce une requête sécurisée pour que
+ * Rails émette ses cookies `Secure`. Le cadre ne peut pas choisir cet en-tête.
  */
 export const ENTETES_POSES_PAR_LE_RELAIS = Object.freeze([
   ["Host", "127.0.0.1"],
   ["User-Agent", "railsbox-vault-relais"],
+  ["X-Forwarded-Proto", "https"],
 ]);
 
 /**

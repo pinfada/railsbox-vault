@@ -1,9 +1,7 @@
 // L'ÉTAPE 3 du cycle de vie, DANS le Worker de confiance : le backend, puis la VM (#163, ADR 0030).
 //
 // Jusqu'ici, faire booter Rails sur un volume OPFS était un BANC — `public/vm/reference-banc.mjs` et
-// ses phases, pilotés par `tests/e2e/`. La table d'avancement de `docs/architecture.md` le disait
-// sans détour : « étape 3 — banc, la VM n'est pas dans la coquille ». Ce module l'y amène, et il
-// n'en réécrit rien : le boot est celui de `src/vm/boot-de-reference.mjs`, déplacé et non recopié.
+// ses phases, pilotés par `tests/e2e/`. Le boot vient de `src/vm/boot-de-reference.mjs`.
 //
 // ## Ce que la coquille APPORTE, et que le banc n'avait pas
 //
@@ -44,6 +42,9 @@ import {
   lireLeDescripteur,
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
+import { optionsBootExperimental } from "./options-boot-experimental.mjs";
+import { descripteurDeManifeste } from "./descripteur-de-manifeste.mjs";
+export { descripteurDeManifeste } from "./descripteur-de-manifeste.mjs";
 import { horsConnexionPublie } from "./hors-connexion.mjs";
 import {
   constaterPourLaPage,
@@ -105,31 +106,6 @@ export const NOM_DU_VOLUME_APPLICATIF = "application";
 /** @param {string} code @param {string} message */
 function refus(code, message) {
   return Object.assign(new Error(message), { code });
-}
-
-/**
- * Le DESCRIPTEUR DE MANIFESTE que le volume applicatif doit déclarer (`SEC-UPDATE-001`).
- *
- * `minWriter` est la version en cours, le choix le plus strict — c'est celui du banc, et deux
- * chemins qui écrivent le même format n'ont pas à en choisir deux.
- *
- * @param {object} descripteur
- */
-export function descripteurDeManifeste(descripteur) {
-  return {
-    runtime: {
-      version: descripteur.runtime.version,
-      artifact: null,
-      minWriter: descripteur.runtime.version,
-    },
-    // Le SCHÉMA de la graine installée (#236 T2, ADR 0042) : un coffre né depuis T2 le dit, et la
-    // décision de déphasage n'a rien à déduire pour lui.
-    app: {
-      id: descripteur.application.id,
-      version: descripteur.application.version,
-      schema: descripteur.application.schema,
-    },
-  };
 }
 
 /**
@@ -255,6 +231,9 @@ async function inscrireLeManifeste({ inscrire, nom, descripteur, octets, identif
   await inscrire(
     nom,
     createManifest({
+      ...(descripteurManifeste.formatVersion === undefined
+        ? {}
+        : { formatVersion: descripteurManifeste.formatVersion }),
       runtime: descripteurManifeste.runtime,
       app: descripteurManifeste.app,
       volumeSize: octets,
@@ -562,6 +541,22 @@ async function installerOuTraduireLeRefus({ descripteur, cleDeVolume }) {
   }
 }
 
+function resultatDuDemarrage({ rendu, installation, prepare, manifesteSuivi, lu }) {
+  const { fermer, requeteHttp, ...compte } = rendu;
+  const miseAJourApplicative = {
+    ...prepare.dephasage,
+    jouee: prepare.miseAJour,
+    manifeste: manifesteSuivi,
+  };
+  return {
+    demarree: true,
+    installation,
+    fermer,
+    requeteHttp,
+    compte: { ...compte, miseAJourApplicative, horsConnexion: horsConnexionPublie(lu) },
+  };
+}
+
 /**
  * DÉMARRE la machine virtuelle sur le volume applicatif, et rend la poignée de fermeture.
  *
@@ -581,12 +576,19 @@ export async function demarrerLaVm({
   reprendreParInstantane = true,
   bootTimeoutMs = DELAI_BOOT_MS,
   miseAJour = false,
+  obtenirParametres = null,
 }) {
   const nom = NOM_DU_VOLUME_APPLICATIF;
   const depart = await lireEtPreparer({ cleDeVolume, nom, miseAJour, delaiMs: bootTimeoutMs });
   if (depart.rendu !== undefined) return depart.rendu;
   const { lu, prepare } = depart;
   const descripteur = prepare.descripteur;
+  const optionsExperimentales = optionsBootExperimental(
+    descripteur,
+    prepare.cmdline,
+    obtenirParametres,
+    { manifeste: prepare.manifeste },
+  );
   const installation = await installerOuTraduireLeRefus({ descripteur, cleDeVolume });
   if (installation.demarree === false) return installation;
   const rendu = await booterLePaquet({
@@ -595,6 +597,7 @@ export async function demarrerLaVm({
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion: lu.horsConnexion ?? null,
+    optionsExperimentales,
   });
   if (rendu.demarree === false) return rendu;
   // Le manifeste SUIT ce que le guest a constaté, après un boot réussi et jamais avant.
@@ -604,22 +607,20 @@ export async function demarrerLaVm({
     application: descripteur.application,
     constat: rendu.schema ?? null,
   });
-  // Des fonctions, retirées par DESTRUCTURATION : le compte rendu franchit le canal privilégié.
-  const { fermer, requeteHttp, ...compte } = rendu;
-  const miseAJourApplicative = {
-    ...prepare.dephasage,
-    jouee: prepare.miseAJour,
-    manifeste: manifesteSuivi,
-  };
-  // Hors connexion, la date de la dernière vérification est dite à la personne (#247, D1g).
-  const horsConnexion = horsConnexionPublie(lu);
-  return {
-    demarree: true,
-    installation,
-    fermer,
-    requeteHttp,
-    compte: { ...compte, miseAJourApplicative, horsConnexion },
-  };
+  if (optionsExperimentales.experimental && !suiviExperimentalValide(manifesteSuivi)) {
+    await rendu.fermer?.();
+    return {
+      demarree: false,
+      code: CODES_REFUS_COQUILLE.schemaDivergent,
+      motif: "Le contrôle de l'inventaire des bases n'a pas pu être confirmé.",
+      ...(installation.installee ? { installee: true } : {}),
+    };
+  }
+  return resultatDuDemarrage({ rendu, installation, prepare, manifesteSuivi, lu });
+}
+
+export function suiviExperimentalValide(suivi) {
+  return suivi?.ecrit === true || (suivi?.ecrit === false && suivi.motif === "déjà à jour");
 }
 
 /**
@@ -641,6 +642,7 @@ async function booterLePaquet({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion = null,
+  optionsExperimentales,
 }) {
   // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
   const { bootEtVerifier } = await import("../vm/boot-de-reference.mjs");
@@ -649,16 +651,18 @@ async function booterLePaquet({
     return await bootEtVerifier({
       phase: "coquille",
       volume: NOM_DU_VOLUME_APPLICATIF,
-      cmdline: prepare.cmdline,
+      cmdline: optionsExperimentales.cmdline,
+      parametresDemarrage: optionsExperimentales.parametresDemarrage,
+      ancreDemarrage: optionsExperimentales.ancreDemarrage ?? null,
       memoryBytes: descripteur.boot.memoireOctets,
       runtime,
       manifest: descripteurDeManifeste(descripteur),
       // Aucune ATTENTE d'invariant : la coquille publie le VERDICT de Rails, `tests/e2e/` l'asserte.
       expected: {},
       bootTimeoutMs: prepare.delaiMs,
-      reprendreParInstantane,
+      reprendreParInstantane: reprendreParInstantane && !optionsExperimentales.experimental,
       // ARME la capture, à la FERMETURE seulement (ADR 0024, décision 6).
-      capturerInstantane: true,
+      capturerInstantane: !optionsExperimentales.experimental,
       garderLaSessionOuverte: true,
       ouvrirLeVolumeDuGuest: ouvreurSousLEnveloppe({ cleDeVolume }),
       avantLeBoot: avantLeBootDuPaquet({

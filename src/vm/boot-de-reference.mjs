@@ -37,6 +37,7 @@ import { createBootTimeline } from "./decomposition-du-boot.mjs";
 import { creerVeilleurDeSchema } from "./constat-de-schema.mjs";
 import { acquerirRuntime } from "./acquisition-des-artefacts.mjs";
 import { createV86BufferAdapter } from "./v86-buffer-adapter.mjs";
+import { creerGardeDeMontage } from "./garde-de-montage.mjs";
 import {
   capturerApresPointDeControle,
   ouvrirInstantanePourReprise,
@@ -130,6 +131,22 @@ function booterEtAttendreSante(
     async () => {
       await session.boot({ etatARestaurer });
       timeline.marquer("bootRendu");
+      // Le récepteur utilise le même port que HTTP : aucune sonde ne doit précéder sa réponse.
+      let minuterie;
+      try {
+        await Promise.race([
+          session.attendreInitialisation(),
+          refusDuGuest,
+          new Promise((_, rejeter) => {
+            minuterie = setTimeout(
+              () => rejeter(new Error("Délai de transmission des paramètres dépassé.")),
+              bootTimeoutMs ?? 600000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(minuterie);
+      }
       // Un guest qui REFUSE de lancer Rails (#236 T2) le dit sur la série : la santé ne viendra
       // jamais, et l'attendre cinq minutes déguiserait un refus en lenteur.
       return Promise.race([session.awaitHealth({ totalTimeoutMs: bootTimeoutMs }), refusDuGuest]);
@@ -200,22 +217,10 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
   });
   // Ce que la RÉCUPÉRATION de #16 a trouvé et fait, lu AVANT le premier octet du guest. C'est la
   // seule occasion de le lire : le point de contrôle qui suivra remettra le magasin à zéro. Une
-  // génération écartée ou rejouée doit arriver jusqu'au compte rendu, sans quoi un boot qui repart
-  // d'un état d'avant serait indistinguable d'un boot qui repart d'un état d'après.
+  // génération écartée ou rejouée doit arriver jusqu'au compte rendu.
   const recuperation = backend.generation?.rapport ?? null;
-  const adapter = createV86BufferAdapter({
-    backend,
-    onFatal: (error) => failures.push(error.toJSON()),
-    // La LIAISON que `get_state` rendra pendant une capture, et que `set_state` confrontera pendant
-    // une restauration (#65, ADR 0024). Elle est lue à CHAQUE appel, jamais capturée à la
-    // construction : la séquence avance à chaque racine écrite, et une liaison figée décrirait un
-    // état que le volume a déjà quitté.
-    liaisonDeVolume: () => ({
-      volume: backend.identifiantVolume,
-      sequence: backend.generation?.sequenceValidee ?? 0,
-      generation: backend.generation?.generationValidee ?? 0,
-    }),
-  });
+  const gardeDeMontage = guest.ancreDemarrage == null ? null : creerGardeDeMontage();
+  const adapter = adaptateurDuGuest(backend, failures, gardeDeMontage);
   const guestLog = [];
   const schema = creerVeilleurDeSchema();
   const session = createReferenceGuestSession({
@@ -225,6 +230,9 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     journal,
     cmdline: guest.cmdline,
     memoryBytes: guest.memoryBytes,
+    parametresDemarrage: guest.parametresDemarrage ?? null,
+    ancreDemarrage: guest.ancreDemarrage ?? null,
+    surAncreAcceptee: () => gardeDeMontage?.autoriser(),
     onJournal: (ligne) => {
       if (guestLog.length < 200) guestLog.push(ligne);
     },
@@ -238,6 +246,20 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     boucle: boucleOrdonnancement,
   });
   return { journal, backend, failures, recuperation, session, guestLog, adapter, schema };
+}
+
+/** La liaison de l'instantané est relue à chaque demande, jamais figée à la construction. */
+function adaptateurDuGuest(backend, failures, gardeDeMontage) {
+  return createV86BufferAdapter({
+    backend,
+    gardeDeMontage,
+    onFatal: (error) => failures.push(error.toJSON()),
+    liaisonDeVolume: () => ({
+      volume: backend.identifiantVolume,
+      sequence: backend.generation?.sequenceValidee ?? 0,
+      generation: backend.generation?.generationValidee ?? 0,
+    }),
+  });
 }
 
 /**
@@ -516,6 +538,7 @@ async function monterEtOuvrirLInstantane({
  * non demandée doit se voir par une absence.
  */
 function captureDemandee({ options, montage, empreinteImage }) {
+  if (options.parametresDemarrage != null || options.ancreDemarrage != null) return null;
   if (options.capturerInstantane !== true) return null;
   return () =>
     capturerApresPointDeControle({
@@ -590,6 +613,17 @@ function ouvrirSousLeManifeste({ name, journal, expectations, cle }) {
  * `deroulerBootEtInvariant`, `assemblerCompteRendu`. Les trois premiers sont des phases, le dernier
  * est de la mise en forme, et les mêler rendait la garantie du `try/finally` difficile à lire.
  */
+function guestDuBoot(options, V86, artifacts) {
+  return {
+    V86,
+    artifacts,
+    cmdline: options.cmdline,
+    memoryBytes: options.memoryBytes,
+    parametresDemarrage: options.parametresDemarrage ?? null,
+    ancreDemarrage: options.ancreDemarrage ?? null,
+  };
+}
+
 export async function bootEtVerifier(options) {
   const { attentes, timeline, V86, artifacts, empreinteImage, ...mesuresDAcquisition } =
     await preparerLeBoot(options);
@@ -598,9 +632,12 @@ export async function bootEtVerifier(options) {
     volume: options.volume,
     attentes,
     timeline,
-    guest: { V86, artifacts, cmdline: options.cmdline, memoryBytes: options.memoryBytes },
+    guest: guestDuBoot(options, V86, artifacts),
     empreinteImage,
-    reprendreParInstantane: options.reprendreParInstantane === true,
+    reprendreParInstantane:
+      options.reprendreParInstantane === true &&
+      options.parametresDemarrage == null &&
+      options.ancreDemarrage == null,
     ouvrirLeVolumeDuGuest: options.ouvrirLeVolumeDuGuest ?? ouvrirSousLeManifeste,
   });
 

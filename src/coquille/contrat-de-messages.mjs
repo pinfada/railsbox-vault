@@ -76,6 +76,9 @@ export const TYPES_PRIVILEGIES = Object.freeze({
    */
   application: "vault.coquille.demarrer-application",
   applicationReponse: "vault.coquille.demarrer-application-reponse",
+  /** Saisie privée pendant un démarrage ; la réponse contourne uniquement la file du geste en attente. */
+  parametresDemandes: "vault.coquille.parametres-demandes",
+  parametresSoumis: "vault.coquille.parametres-soumis",
   /**
    * REPREND une installation interrompue (#173, ADR 0037) : retire le volume applicatif orphelin
    * et ses voisins, puis réinstalle par le chemin ordinaire de `application`.

@@ -496,6 +496,52 @@ se limite aux étapes modifiées et retombe sous les deux minutes.
 
 ### Fabriquer un paquet applicatif
 
+Sous Windows, double-cliquez sur `Fabriquer-un-paquet.cmd`, puis collez l'adresse HTTPS ou SSH du
+dépôt dans la page ouverte. Pour SSH, configurez au préalable l'accès au dépôt, acceptez la clé du
+serveur et déverrouillez la clé dans votre agent SSH : par défaut, la fabrication n'accepte pas de
+demande interactive. Elle utilise `ssh` avec `BatchMode=yes` et un délai de connexion de 20 secondes
+; une variable `GIT_SSH_COMMAND` explicitement définie prend le pas sur ces réglages. Git, Node et
+Docker doivent être installés et Docker démarré. Gardez la fenêtre ouverte jusqu'à la fin. Le nom du
+dépôt fournit l'identifiant ; le dernier tag du dépôt fournit la version, ou le commit lorsqu'il n'y
+a pas de tag. Un tag qui ne respecte pas le format de version du paquet, ou qui est trop long pour
+un nom de fichier, reçoit une version technique qui conserve une partie de son nom et le commit. Les
+contrôles des secrets, de Ruby, de la base et des assets précèdent la fabrication. Le journal
+affiche les refus et la sortie de Docker. Chaque fabrication depuis l'interface crée son propre
+dossier dans `artifacts/paquets/`, dont le chemin est affiché à la fin. Le paquet déjà servi dans
+`artifacts/reference-image/` n'est pas remplacé. Si `VAULT_PAQUET_SORTIE` est définie, ce dossier
+explicite est utilisé à la place et peut contenir un paquet existant.
+
+Pour une application PostgreSQL à plusieurs bases, la fabrication construit aussi un runtime
+compatible et assemble les fichiers dans le sous-dossier `distribution/`. Le dossier de sortie doit
+alors être vide. Cette distribution vise une nouvelle installation avec le lecteur multi-bases de
+cette version de RailsBox Vault ; les mises à jour multi-bases restent indisponibles. Elle n'est pas
+publiée automatiquement et ne remplace pas les fichiers déjà servis.
+
+Le lanceur vérifie la présence de Node.js et sa version ; l'import signale aussi l'absence de Git,
+un moteur Docker indisponible ou le mode conteneurs Windows avant de lancer la construction Docker.
+
+La source construite est la tête de la branche par défaut. Si le dernier tag ne la désigne pas,
+l'interface le signale : le code peut avoir évolué sans changement de version. Sans tag, la version
+technique identifie le commit mais l'ordre de deux empreintes ne reflète pas l'ordre des commits ;
+créez des tags de version croissante pour distribuer des mises à jour de façon fiable.
+
+Les pipelines `jsbundling-rails`, `cssbundling-rails`, `webpacker`, `shakapacker`, `vite_rails` et
+`vite_ruby` sont refusés en clair : le fabricant actuel ne les prépare pas encore. Les
+configurations PostgreSQL multi-bases passent par le parcours décrit ci-dessus ; les configurations
+que le fabricant ne sait pas analyser sont refusées. La construction exécute du code de
+l'application ; utilisez un dépôt de confiance.
+
+La détection des pipelines se fonde sur leur présence dans `Gemfile.lock`, y compris lorsqu'une
+gemme n'est déclarée qu'en développement : elle peut donc refuser un projet qui ne l'utilise pas en
+production. Elle ne couvre pas les chaînes d'assets personnalisées qui ne déclarent aucune de ces
+gemmes ; une construction réussie ne prouve pas à elle seule que tous les assets sont présents.
+
+L'import signale également les références littérales à des variables d'environnement dont le nom
+évoque un secret. Pour le parcours multi-bases, certains paramètres détectés peuvent être demandés
+au premier démarrage ; les autres ne sont pas fournis automatiquement. L'analyse ne détermine pas si
+ces variables sont nécessaires : une application qui en dépend peut démarrer sans être utilisable.
+Ne placez pas ces valeurs dans le paquet, qui est destiné à être publié.
+
 Une application Rails s'installe dans un coffre sous la forme d'un **paquet** : une image du code
 (ext4 sans journal, montée en lecture-écriture éphémère sur `/app`) et une **graine** de données
 (ext4 journalisé, versée dans le volume du coffre et montée sur `/app/var`). Voir l'ADR 0041.

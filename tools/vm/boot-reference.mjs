@@ -94,6 +94,7 @@ export async function demarrerVm({
   autostart = true,
   paquet = null,
   donnees: donneesEnMemoire = null,
+  adaptateurDonnees = null,
   cmdlineEnPlus = "",
 }) {
   const { V86 } = await import("v86");
@@ -112,7 +113,10 @@ export async function demarrerVm({
   // relire après une coupure (#236 T2) : v86 écrit alors dans ce tampon même, et ce qu'il porte à
   // l'arrêt est ce qu'une coupure de courant laisserait.
   const donnees =
-    donneesEnMemoire === null ? disque(manifeste.boot.graine) : { buffer: donneesEnMemoire.buffer };
+    adaptateurDonnees ??
+    (donneesEnMemoire === null
+      ? disque(manifeste.boot.graine)
+      : { buffer: donneesEnMemoire.buffer });
 
   const emulateur = new V86({
     wasm_path: join(RACINE_DEPOT, "node_modules", "v86", "build", "v86.wasm"),
