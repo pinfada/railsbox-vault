@@ -464,3 +464,9 @@ reconnexion. Des essais Chrome couvrent une coupure avant l'envoi, une réponse 
 lancement et l'arrêt du service : lorsque le service répond encore, le résultat est retrouvé sans
 lancer une seconde fabrication ; lorsqu'il est arrêté, l'interface indique comment le relancer. Ces
 essais ne déterminent pas la cause de l'interruption observée lors d'un précédent banc.
+
+Un dépôt Rails vierge de test, enrichi d'une vue dont le nom comporte des accents et un espace, a
+été cloné depuis une URL HTTPS de test redirigée localement. Dans Chrome, l'interface a construit le
+paquet et sa distribution. Des tests vérifient aussi la copie exacte du nom et l'exclusion des
+fichiers ignorés par Git ; sous Linux, ils couvrent un nom contenant un saut de ligne. La
+fabrication s'arrête si la liste des fichiers d'un dépôt Git ne peut pas être lue.

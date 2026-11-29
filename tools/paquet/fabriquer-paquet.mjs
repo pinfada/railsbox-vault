@@ -189,11 +189,19 @@ function fichiersDeLaSource(source) {
  * prend le relais — les motifs d'exclusion s'appliquent dans les deux cas.
  */
 function fichiersSelonGit(source) {
-  const resultat = spawnSync("git", ["-C", source, "ls-files", "-c", "-o", "--exclude-standard"], {
-    encoding: "utf8",
-  });
-  if (resultat.error !== undefined || resultat.status !== 0) return null;
-  return resultat.stdout.split("\n").filter((ligne) => ligne.trim() !== "");
+  const resultat = spawnSync(
+    "git",
+    ["-C", source, "ls-files", "-z", "-c", "-o", "--exclude-standard"],
+    { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+  );
+  if (resultat.error !== undefined || resultat.status !== 0) {
+    if (resultat.error?.code === "ENOBUFS" || existsSync(join(source, ".git")))
+      throw new Error(
+        "Impossible de lire la liste des fichiers reconnus par Git ; fabrication arrêtée.",
+      );
+    return null;
+  }
+  return resultat.stdout.split("\0").filter((fichier) => fichier.length > 0);
 }
 
 /**
