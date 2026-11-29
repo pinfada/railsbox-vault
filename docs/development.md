@@ -541,9 +541,17 @@ l'application, puis — pour la référence seule — de `vault-invariant.json` 
   guest le démarre après le montage du disque de données puis fournit `DATABASE_URL` à Rails :
   l'application n'a rien à changer. La configuration du serveur est celle de l'outil (`fsync`,
   `synchronous_commit` et `full_page_writes` à `on`, refusée sinon par `verify-pinning.mjs`, relue
-  par `SHOW` à chaque boot). Une base nommée (`primary:`, `cache:`…) n'a aujourd'hui que `primary`
-  de raccordé ; MySQL et un mélange de moteurs sont refusés en clair. ActiveStorage vit sous
-  `/app/var/storage` (`VAULT_STORAGE_ROOT`) ;
+  par `SHOW` à chaque boot). MySQL et un mélange de moteurs sont refusés en clair. ActiveStorage vit
+  sous `/app/var/storage` (`VAULT_STORAGE_ROOT`) ;
+- **une seule base : le coffre est l'hébergeur** (#360, ADR 0057). `guest/environnement-vault.rb`,
+  chargé par `RUBYOPT`, garde la base primaire et retire les bases `cache`, `queue` et `cable` de
+  Rails 8 (et les répliques). Il remplace le cache Solid ou Redis par `:memory_store`, les jobs par
+  `:async`, le courrier par `:file` sous `/app/var/courrier`, le cable par `async`, et un stockage
+  distant par `Disk` sous `/app/var/storage`. Ce qui est déjà local dans l'application est gardé.
+  Une base secondaire qui porte de vraies données (`analytics`…) est refusée avant le premier
+  `docker build` (`tools/paquet/bases-secondaires.mjs`). Le banc
+  `node tools/vm/banc-environnement-hebergeur.mjs [--connexion-upkeep] [--redemarrer]` boote le
+  paquet servi sous Node et constate une base, un cache et un job exécuté ;
 - **toute écriture durable sous `/app/var`, et nulle part ailleurs.** Ce qui est écrit dans `/app`
   (y compris `tmp/` et le cache) vit en RAM pour la session et disparaît au boot à froid, **sans
   erreur** : c'est une exigence de compatibilité, pas un défaut (#210, `SECURITY.md`) ;

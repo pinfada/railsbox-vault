@@ -35,8 +35,8 @@ const dossierOutils = dirname(fileURLToPath(import.meta.url));
 const sources = JSON.parse(readFileSync(join(dossierOutils, "sources.json"), "utf8"));
 
 const ETIQUETTES = {
-  rootfs: "railsbox-vault-reference-rootfs:local",
-  fabricant: "railsbox-vault-diskbuilder:local",
+  rootfs: process.env.VAULT_ETIQUETTE_ROOTFS ?? "railsbox-vault-reference-rootfs:local",
+  fabricant: process.env.VAULT_ETIQUETTE_FABRICANT ?? "railsbox-vault-diskbuilder:local",
 };
 
 const options = analyserArguments(process.argv.slice(2));

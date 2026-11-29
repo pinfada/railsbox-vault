@@ -136,6 +136,22 @@ test("les bases élaguées sont retenues pour le repli de connects_to", { skip: 
   );
 });
 
+test(
+  "le database_configuration de l'application est rendu élagué, l'original intact",
+  { skip: SANS_RUBY },
+  () => {
+    const code = `
+    application = Class.new do
+      def initialize(configurations) = @configurations = configurations
+      def database_configuration = @configurations
+    end.new(${RAILS_8})
+    application.extend(VaultEnvironnement::ConfigurationPrimaire)
+    original = application.instance_variable_get(:@configurations)
+    [application.database_configuration["production"].keys, original["production"].keys]`;
+    assert.deepEqual(ruby(code), [["primary"], ["primary", "cache", "queue", "cable"]]);
+  },
+);
+
 // --- connects_to : une base repliée retombe sur la primaire ---------------------------------------
 
 /** Un faux modèle abstrait : `connects_to` y enregistre ce qu'il reçoit, comme ActiveRecord. */
