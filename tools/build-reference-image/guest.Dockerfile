@@ -166,8 +166,10 @@ COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
 COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-volume.sh
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
+COPY tools/build-reference-image/guest/controle_du_coffre.py /opt/vault/controle_du_coffre.py
 COPY tools/build-reference-image/guest/secret-du-coffre.sh /opt/vault/secret-du-coffre.sh
 COPY tools/build-reference-image/guest/durabilite-rails.rb /opt/vault/durabilite-rails.rb
+COPY tools/build-reference-image/guest/reensemencement-rails.rb /opt/vault/reensemencement-rails.rb
 COPY tools/build-reference-image/guest/environnement-vault.rb /opt/vault/environnement-vault.rb
 COPY tools/build-reference-image/guest/sonde-environnement.rb /opt/vault/sonde-environnement.rb
 COPY tools/build-reference-image/guest/mesure-memoire.sh /opt/vault/mesure-memoire.sh
@@ -202,6 +204,8 @@ RUN set -eu; \
       echo 'export WEB_CONCURRENCY=0'; \
       echo 'export RAILS_MAX_THREADS=2'; \
       echo 'export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"'; \
+      echo '# Instantane distribue (#349, ADR 0058) : le reensemencement de Rails apres restauration.'; \
+      echo 'export RUBYOPT="$RUBYOPT -r/opt/vault/reensemencement-rails.rb"'; \
       echo '# PostgreSQL (#343, ADR 0056) : le paquet dit sa base ; Rails reçoit la connexion de l outil.'; \
       echo 'if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null)" = postgresql ]; then'; \
       echo '  export DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"'; \

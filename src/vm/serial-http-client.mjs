@@ -7,8 +7,13 @@
 // Il ne connaît ni v86 ni Node : il reçoit une fonction `send(ligne)` et se nourrit du texte série
 // par `ingest(texte)`. Le harnais Node du boot de référence et le Worker de la preuve de reprise
 // (#7) partagent ainsi exactement le même code d'échange, vérifiable sans démarrer de VM.
+//
+// Depuis #349 (ADR 0058), il porte aussi le canal de CONTRÔLE (`@VLT1 CTL`) et la BARRIÈRE : après
+// la restauration d'un instantané distribué, aucune requête ne part tant que les crochets qui
+// rendent le coffre unique n'ont pas été joués.
 
 import {
+  base64Depuis,
   construireTramesRequete,
   creerAssembleurLignes,
   creerAssembleurReponses,
@@ -17,6 +22,39 @@ import {
 
 /** Délai de garde par défaut d'une requête, en millisecondes. */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
+
+/** Le code d'une requête refusée par la barrière. */
+export const CODE_REQUETE_RETENUE = "VAULT_REQUETE_AVANT_REENSEMENCEMENT";
+
+/** Le refus d'une requête présentée pendant la barrière. Typé : la coquille le reconnaît. */
+function requeteRetenue(methode, chemin) {
+  return Object.assign(
+    new Error(
+      `Requête ${methode} ${chemin} refusée : le coffre restauré n'est pas encore réensemencé, aucune requête n'atteint Rails avant ses crochets.`,
+    ),
+    { code: CODE_REQUETE_RETENUE },
+  );
+}
+
+/** L'attente d'une réponse, bornée par son délai de garde. */
+function attendreDans(enAttente, identifiant, delaiMs, libelle) {
+  return new Promise((resolve, reject) => {
+    const minuterie = setTimeout(() => {
+      enAttente.delete(identifiant);
+      reject(new Error(`aucune réponse à ${libelle} en ${delaiMs} ms`));
+    }, delaiMs);
+    enAttente.set(identifiant, {
+      resolve: (valeur) => {
+        clearTimeout(minuterie);
+        resolve(valeur);
+      },
+      reject: (erreur) => {
+        clearTimeout(minuterie);
+        reject(erreur);
+      },
+    });
+  });
+}
 
 /**
  * @param {{ send: (ligne: string) => void, onLog?: (texte: string) => void }} options
@@ -34,6 +72,8 @@ export function createSerialHttpClient({ send, onLog = () => {} }) {
   /** @type {Map<string, () => void>} */
   const acquittements = new Map();
   let compteur = 0;
+  /** La barrière : tant qu'elle est posée, aucune trame REQ ne part. Les trames CTL passent. */
+  let retenu = false;
 
   const lignes = creerAssembleurLignes((ligne) => {
     const evenement = reponses.traiterLigne(ligne);
@@ -69,6 +109,40 @@ export function createSerialHttpClient({ send, onLog = () => {} }) {
       return enAttente.size;
     },
 
+    /** POSE la barrière : toute requête est refusée, sans qu'une trame ne parte. */
+    retenir() {
+      retenu = true;
+    },
+
+    /** LÈVE la barrière. Seul le dernier crochet après restauration l'appelle. */
+    liberer() {
+      retenu = false;
+    },
+
+    estRetenu() {
+      return retenu;
+    },
+
+    /**
+     * Émet une trame de CONTRÔLE `@VLT1 CTL` et rend le JSON du guest. Un statut autre que 200 est
+     * une erreur qui porte le motif du guest : un crochet refusé ne passe jamais pour un succès.
+     *
+     * @param {string} op @param {Record<string, unknown>} [args]
+     * @param {{ timeoutMs?: number }} [reglages]
+     */
+    async controle(op, args = {}, { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}) {
+      const identifiant = `c${(compteur += 1)}`;
+      const promesse = attendreDans(enAttente, identifiant, timeoutMs, `CTL ${op}`);
+      const charge = base64Depuis(new TextEncoder().encode(JSON.stringify({ op, ...args })));
+      send(`@VLT1 CTL ${identifiant} ${charge}\n`);
+      const reponse = await promesse;
+      const corps = JSON.parse(new TextDecoder().decode(reponse.corps));
+      if (reponse.statut !== 200) {
+        throw new Error(`contrôle « ${op} » refusé par le guest : ${JSON.stringify(corps)}`);
+      }
+      return corps;
+    },
+
     /**
      * Émet une requête HTTP et rend la réponse décodée.
      *
@@ -78,6 +152,7 @@ export function createSerialHttpClient({ send, onLog = () => {} }) {
      * @returns {Promise<{ statut: number, message: string, entetes: Record<string, string>, corps: Uint8Array }>}
      */
     async request(methode, chemin, reglages = {}) {
+      if (retenu) throw requeteRetenue(methode, chemin);
       const identifiant = `r${(compteur += 1)}`;
       const delaiMs = reglages.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
       const trames = construireTramesRequete(identifiant, {
@@ -91,22 +166,7 @@ export function createSerialHttpClient({ send, onLog = () => {} }) {
         body: reglages.body ?? null,
       });
 
-      const promesse = new Promise((resolve, reject) => {
-        const minuterie = setTimeout(() => {
-          enAttente.delete(identifiant);
-          reject(new Error(`aucune réponse à ${methode} ${chemin} en ${delaiMs} ms`));
-        }, delaiMs);
-        enAttente.set(identifiant, {
-          resolve: (valeur) => {
-            clearTimeout(minuterie);
-            resolve(valeur);
-          },
-          reject: (erreur) => {
-            clearTimeout(minuterie);
-            reject(erreur);
-          },
-        });
-      });
+      const promesse = attendreDans(enAttente, identifiant, delaiMs, `${methode} ${chemin}`);
 
       send(`${trames.ouverture}\n`);
       for (const tranche of trames.tranches) {

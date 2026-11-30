@@ -18,6 +18,7 @@
 #                        "headers": [[nom, valeur], ...], "bodyLength": int}
 #     @VLT1 BOD <id> <base64 d'une tranche du corps>   -> acquittee par ACK
 #     @VLT1 FIN <id>
+#     @VLT1 CTL <id> <base64 du JSON {"op": str, ...}>   canal de CONTROLE (#349)
 #
 #   Guest -> hote
 #     @VLT1 ACK <id>                  tranche recue et ecrite
@@ -108,7 +109,12 @@ def start_request(line):
     except Exception as erreur:  # noqa: BLE001
         emit("%s LOG descripteur illisible: %s" % (MAGIC, type(erreur).__name__))
         return
-    inflight[req_id] = {"descriptor": descriptor, "body": bytearray(), "broken": False}
+    # BARRIERE (#349, ADR 0058) : tant que le guest restaure d'un instantane
+    # distribue n'a pas ete reensemence, aucune requete n'atteint Rails. La
+    # requete est enregistree pour que ses tranches soient acquittees, puis
+    # refusee a sa cloture : l'hote n'attend jamais un ACK qui ne vient pas.
+    inflight[req_id] = {"descriptor": descriptor, "body": bytearray(), "broken": False,
+                        "retenue": controle.requetes_retenues()}
 
 
 def append_body(line):
@@ -136,6 +142,9 @@ def finish_request(line):
         return
     entree = inflight.pop(req_id, None)
     if entree is None:
+        return
+    if entree.get("retenue"):
+        emit_error(req_id, 75, "requete-avant-reensemencement")
         return
     attendu = entree["descriptor"].get("bodyLength", 0)
     if entree["broken"] or len(entree["body"]) != attendu:
@@ -177,6 +186,26 @@ def main():
             append_body(line)
         elif line.startswith(MAGIC + " FIN "):
             finish_request(line)
+        elif line.startswith(MAGIC + " CTL "):
+            # Un fil par commande : le crochet Ruby peut prendre une seconde, et le
+            # pont doit continuer de lire la ligne pendant ce temps.
+            threading.Thread(target=traiter_controle, args=(line,), daemon=True).start()
 
 
-main()
+def traiter_controle(line):
+    try:
+        _, _, req_id, encode = line.split(" ", 3)
+    except ValueError:
+        emit("%s LOG controle illisible" % MAGIC)
+        return
+    statut, corps = controle.executer(encode)
+    raison = "OK" if statut == 200 else "Refus"
+    entete = "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\n\r\n" % (statut, raison)
+    emit_response(req_id, entete.encode("ascii") + corps)
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import controle_du_coffre as controle  # noqa: E402
+
+    main()
