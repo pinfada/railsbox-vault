@@ -1,6 +1,13 @@
-// La BARRE DU COFFRE (ADR 0043, R1-bis, amendement du 30/11/2026) : les gestes sont
-// placés dans le panneau, puis rendus à leur place d'origine. Ce sont les mêmes boutons ;
-// le cadre applicatif ne bouge jamais, car le déplacer le rechargerait.
+// La BARRE DU COFFRE du parcours, extraite de `parcours-de-la-page.mjs` (#265).
+
+/**
+ * La BARRE DU COFFRE (ADR 0043, R1-bis, amendement du 30/11/2026) : quand l'application tourne,
+ * « Sauvegarder », « Verrouiller » et « Continuer » sont DÉPLACÉS dans le panneau, puis rendus à
+ * leur place d'origine. Ce sont les mêmes boutons, mêmes identifiants ; seul le cadre de
+ * l'application est intouchable (le déplacer le rechargerait). Un geste dont le bloc d'étape est
+ * caché reste caché dans le panneau (`data-hors-etape`), sauf Sauvegarder et Verrouiller, toujours
+ * offerts tant que l'application tourne.
+ */
 
 /**
  * @param {{ doc: Document, noeud: (id: string) => HTMLElement | null }} hote
