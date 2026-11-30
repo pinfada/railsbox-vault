@@ -1,4 +1,5 @@
 import importlib.util
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shutil
@@ -60,6 +61,28 @@ class StockageParametres(unittest.TestCase):
                     stockage.enregistrer(temporaire, {"CLE": "apres"})
             self.assertEqual(stockage.charger(temporaire), {"CLE": "avant"})
             self.assertEqual([p.name for p in Path(temporaire).iterdir()], [".vault-parametres.json"])
+
+    def test_completer_ajoute_sans_remplacer_une_valeur_ni_reparer_une_corruption(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            stockage.completer(temporaire, {"CLE": "original"})
+            stockage.completer(temporaire, {"JETON": "valeur"})
+            with self.assertRaises(ValueError):
+                stockage.completer(temporaire, {"CLE": "autre"})
+            self.assertEqual(stockage.charger(temporaire), {"CLE": "original", "JETON": "valeur"})
+            fichier = Path(temporaire) / ".vault-parametres.json"
+            fichier.write_text("invalide", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                stockage.completer(temporaire, {"NOUVEAU": "secret"})
+            self.assertEqual(fichier.read_text(encoding="utf-8"), "invalide")
+
+    def test_deux_ajouts_concurrents_ne_perdent_aucune_valeur(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            with ThreadPoolExecutor(max_workers=2) as executants:
+                resultats = [executants.submit(stockage.completer, temporaire, {nom: valeur})
+                             for nom, valeur in (("CLE", "locale"), ("JETON", "externe"))]
+                for resultat in resultats:
+                    resultat.result()
+            self.assertEqual(stockage.charger(temporaire), {"CLE": "locale", "JETON": "externe"})
 
 
 if __name__ == "__main__":

@@ -93,3 +93,23 @@ def enregistrer(dossier, valeurs):
             os.unlink(temporaire)
         except FileNotFoundError:
             pass
+
+
+def completer(dossier, ajouts):
+    """Ajoute seulement des valeurs absentes, sous verrou ; ne régénère jamais un secret connu."""
+    import fcntl  # Le guest est Linux ; aucune substitution de verrou sous un autre système.
+
+    verifier(ajouts)
+    chemin = os.path.join(dossier, ".vault-parametres.lock")
+    verrou = os.open(chemin, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(verrou).st_mode):
+            raise ValueError("stockage invalide")
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        existants = charger(dossier)
+        if any(nom in existants for nom in ajouts):
+            raise ValueError("paramètre déjà présent")
+        if ajouts:
+            enregistrer(dossier, {**existants, **ajouts})
+    finally:
+        os.close(verrou)
