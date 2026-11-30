@@ -24,6 +24,15 @@ test("une adresse locale est refusée avant de lancer une fabrication", async ()
     });
     assert.equal(reponse.status, 400);
     assert.match((await reponse.json()).erreur, /HTTPS ou SSH/);
+    const valide = await fetch(`${origine}/fabriquer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Vault-Session": jeton, Origin: origine },
+      body: JSON.stringify({ url: "https://example.com/app.git" }),
+    });
+    assert.equal(valide.status, 503);
+    assert.match((await valide.json()).erreur, /sortie isol/);
+    const etat = await fetch(`${origine}/etat`, { headers: { "X-Vault-Session": jeton } });
+    assert.equal((await etat.json()).etat, "attente");
   } finally {
     if (serveur.exitCode === null) {
       serveur.kill();
