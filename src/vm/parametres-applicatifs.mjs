@@ -93,6 +93,18 @@ function verifierDeclarations(declarations) {
   return parNom;
 }
 
+/** Contrôle la déclaration publique sans tirer de secret. */
+export function declarationParametresValide(declarations) {
+  if (!Array.isArray(declarations) || declarations.length < 1 || declarations.length > 32)
+    return false;
+  try {
+    verifierDeclarations(declarations);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Planifie sans E/S : aucune valeur n'est durable tant que l'appelant ne l'a pas enregistrée. */
 export function preparerParametres(declarations, existants, saisies, tirer = tirerSecret) {
   if (

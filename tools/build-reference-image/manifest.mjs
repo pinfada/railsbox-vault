@@ -13,6 +13,7 @@ import { ARTEFACTS_ATTENDUS, construireManifeste, validerManifeste } from "./man
 import { validerPaquet } from "../paquet/contrat-du-paquet.mjs";
 import { nomServi } from "../paquet/compression.mjs";
 import { comparerVersions, estUneVersion } from "../../src/coquille/dephasage.mjs";
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 import { racineDeFichier } from "../paquet/racine-des-tranches.mjs";
 
 const dossierOutils = dirname(fileURLToPath(import.meta.url));
@@ -59,7 +60,18 @@ export const DESCRIPTEUR_APPLICATIF_VERSION = 3;
  * @param {Record<string, any>} manifeste
  * @param {string} versionRuntime
  */
-export function descripteurApplicatif(manifeste, versionRuntime) {
+export function descripteurApplicatif(
+  manifeste,
+  versionRuntime,
+  { autoriserParametres = false } = {},
+) {
+  const avecParametres = manifeste.parametres !== undefined;
+  if (
+    avecParametres &&
+    (autoriserParametres !== true || !declarationParametresValide(manifeste.parametres))
+  ) {
+    throw new Error("Déclaration des paramètres indisponible ou refusée.");
+  }
   const trouver = (nom, role) => {
     const trouve = manifeste.artifacts.find((candidat) => candidat.name === nom);
     if (trouve === undefined) {
@@ -95,7 +107,10 @@ export function descripteurApplicatif(manifeste, versionRuntime) {
     empreintes[role] = { sha256: trouve.sha256, octets: trouve.byteSize };
   }
   return {
-    descripteurVersion: DESCRIPTEUR_APPLICATIF_VERSION,
+    descripteurVersion: avecParametres ? 4 : DESCRIPTEUR_APPLICATIF_VERSION,
+    ...(avecParametres
+      ? { parametres: manifeste.parametres.map((parametre) => ({ ...parametre })) }
+      : {}),
     application: {
       id: manifeste.application.id,
       version: manifeste.application.version,
