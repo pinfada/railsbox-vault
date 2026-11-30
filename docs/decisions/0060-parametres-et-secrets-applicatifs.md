@@ -48,6 +48,14 @@ refusent encore ces versions par défaut. La sélection de l'instantané distrib
 même si une déclaration était mal transmise. Cette garde n'active pas le parcours : elle prépare un
 boot à froid lorsque la version et les autres contrats pourront être livrés ensemble.
 
+Le canal à concevoir doit éviter de relire les valeurs persistées vers la page : le guest peut
+annoncer quels noms déclarés sont déjà présents, puis recevoir uniquement les valeurs absentes. Le
+Worker compare cette annonce à la déclaration vérifiée, n'envoie que les nouveaux secrets générés et
+les saisies consenties, et ne relaie aucune de ces trames au journal. Le guest valide à nouveau les
+noms, fusionne avec l'existant, synchronise avant de lancer l'application, et refuse une corruption
+ou un échec d'écriture. Un protocole qui retransmettrait tous les secrets stockés ou accepterait une
+déclaration distincte de celle du descripteur nécessite une autre preuve de sécurité.
+
 ## À démontrer avant adoption
 
 Le format et l'origine de la déclaration, les champs du contrat de message, le dialogue accessible,
