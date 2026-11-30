@@ -2,9 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { adresseDuDepot, clonerLeDepot } from "./source-git.mjs";
-import { examinerLaSource, fabriquerLePaquet } from "./fabriquer-paquet.mjs";
-import { referencesDeSecrets, variablesSansDefaut } from "./variables-sensibles.mjs";
+import { adresseDuDepot } from "./source-git.mjs";
 
 export function verifierDocker(executer = spawnSync) {
   const resultat = executer("docker", ["info", "--format", "{{.OSType}}"], {
@@ -62,40 +60,9 @@ export function verifierLesAssets(source) {
 
 export async function importerDepuisGit(url) {
   adresseDuDepot(url);
-  console.log("Verification de Docker...");
-  verifierDocker();
-  console.log("Clonage du depot...");
-  const depot = clonerLeDepot(url);
-  try {
-    console.log(`Depot : ${depot.id} ; version : ${depot.version} ; commit : ${depot.commit}`);
-    for (const avertissement of verifierLesAssets(depot.source)) console.log(avertissement);
-    const identite = examinerLaSource(depot.source, depot);
-    const references = referencesDeSecrets({ source: depot.source, fichiers: identite.fichiers });
-    if (references.length)
-      console.log(
-        `Attention : variables pouvant contenir des secrets : ${references.map(({ nom }) => nom).join(", ")}. Le coffre ne fournit pas leurs valeurs.`,
-      );
-    const variables = variablesSansDefaut({
-      source: depot.source,
-      fichiers: identite.fichiers,
-      base: identite.base,
-    });
-    if (variables.length)
-      console.log(
-        `Attention : variables lues sans valeur par defaut : ${variables.map(({ nom }) => nom).join(", ")}.`,
-      );
-    console.log("Fabrication du paquet en cours...");
-    return await fabriquerLePaquet([
-      "--source",
-      depot.source,
-      "--id",
-      depot.id,
-      "--version",
-      depot.version,
-    ]);
-  } finally {
-    depot.nettoyer();
-  }
+  throw new Error(
+    "La sortie isolee et la distribution actualisable ne sont pas encore disponibles.",
+  );
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   importerDepuisGit(process.argv[2]).catch((erreur) => {

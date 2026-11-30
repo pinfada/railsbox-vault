@@ -5,12 +5,11 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { creerSuiviDeFabrication } from "./suivi-de-fabrication.mjs";
 import { adresseDuDepot } from "./source-git.mjs";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const jeton = randomBytes(32).toString("hex");
-let travail = null;
+const travail = null;
 let origine;
 const serveur = createServer(async (requete, reponse) => {
   const repondre = (statut, corps, type = "application/json") => {
@@ -64,26 +63,9 @@ const serveur = createServer(async (requete, reponse) => {
     } catch (erreur) {
       return repondre(400, { erreur: erreur.message });
     }
-    const collecteur = creerSuiviDeFabrication();
-    travail = collecteur.suivi;
-    const enfant = spawn(process.execPath, [join(ici, "importer-git.mjs"), url.trim()], {
-      cwd: join(ici, "../.."),
-      windowsHide: true,
+    return repondre(503, {
+      erreur: "La sortie isolee et la distribution actualisable ne sont pas encore disponibles.",
     });
-    enfant.stdout.setEncoding("utf8");
-    enfant.stderr.setEncoding("utf8");
-    enfant.stdout.on("data", (texte) => collecteur.ajouter(texte, true));
-    enfant.stderr.on("data", (texte) => collecteur.ajouter(texte));
-    enfant.on("error", (erreur) => {
-      collecteur.ajouter(erreur.message);
-      collecteur.suivi.erreur = `Impossible de lancer la fabrication : ${erreur.message}`;
-      collecteur.suivi.etat = "échec";
-    });
-    enfant.on("close", (code) => {
-      collecteur.terminer();
-      collecteur.suivi.etat = code === 0 ? "terminé" : "échec";
-    });
-    return repondre(202, travail);
   }
   return repondre(404, { erreur: "Page introuvable." });
 });
