@@ -705,3 +705,23 @@ npm run check
 
 Cette commande est la référence locale et CI. Une nouvelle suite stable doit y être rattachée ou
 documenter explicitement pourquoi elle reste périodique.
+
+### Construire une distribution en CI
+
+Un workflow appelant peut utiliser `.github/workflows/distribuer-application.yml` avec un chemin
+`source` dans son dépôt, ou avec `git_url` et `git_ref` pour une source Git. Il fournit aussi `id`
+(une lettre ou un chiffre, puis au plus 63 lettres, chiffres, points, tirets ou soulignés, sans
+`..`) et `version` (SemVer). Exemple dans ce dépôt :
+
+```yaml
+jobs:
+  distribution:
+    uses: ./.github/workflows/distribuer-application.yml
+    with:
+      source: tests/fixtures/application-rails-new
+      id: demo
+      version: 1.0.0
+```
+
+L’artefact Actions `distribution-demo` contient le descripteur et les fichiers à servir sous
+`/artifacts/demo/`. Il n’est pas publié automatiquement sur un hébergement.
