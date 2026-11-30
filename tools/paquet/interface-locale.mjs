@@ -1,0 +1,108 @@
+// Service de fabrication local : jamais servi par le site statique du coffre.
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { creerSuiviDeFabrication } from "./suivi-de-fabrication.mjs";
+import { adresseDuDepot } from "./source-git.mjs";
+
+const ici = dirname(fileURLToPath(import.meta.url));
+const jeton = randomBytes(32).toString("hex");
+let travail = null;
+let origine;
+const serveur = createServer(async (requete, reponse) => {
+  const repondre = (statut, corps, type = "application/json") => {
+    reponse.writeHead(statut, {
+      "Content-Type": `${type}; charset=utf-8`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy":
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    });
+    reponse.end(typeof corps === "string" ? corps : JSON.stringify(corps));
+  };
+  if (requete.headers.host !== new URL(origine).host)
+    return repondre(421, "Hôte refusé", "text/plain");
+  if (requete.method === "GET" && requete.url === "/")
+    return repondre(200, await readFile(join(ici, "interface.html"), "utf8"), "text/html");
+  if (requete.method === "GET" && requete.url === "/interface.js")
+    return repondre(200, await readFile(join(ici, "interface.js"), "utf8"), "text/javascript");
+  if (requete.method === "GET" && requete.url === "/parcours.css")
+    return repondre(
+      200,
+      await readFile(join(ici, "../../public/coquille/parcours.css"), "utf8"),
+      "text/css",
+    );
+  if (requete.method === "GET" && requete.url === "/session") return repondre(200, { jeton });
+  if (
+    (requete.method === "POST" && requete.headers.origin !== origine) ||
+    requete.headers["x-vault-session"] !== jeton
+  )
+    return repondre(403, { erreur: "Session refusée." });
+  if (requete.method === "GET" && requete.url === "/etat")
+    return repondre(200, travail ?? { etat: "attente", journal: "" });
+  if (requete.method === "POST" && requete.url === "/fabriquer") {
+    if (travail?.etat === "en cours")
+      return repondre(409, { erreur: "Une fabrication est déjà en cours." });
+    let corps = "";
+    for await (const partie of requete) {
+      corps += partie;
+      if (corps.length > 4096) return repondre(413, { erreur: "Adresse trop longue." });
+    }
+    let url;
+    try {
+      url = JSON.parse(corps).url;
+    } catch {
+      return repondre(400, { erreur: "Adresse illisible." });
+    }
+    if (typeof url !== "string" || !url.trim())
+      return repondre(400, { erreur: "Indiquez l'adresse du dépôt." });
+    try {
+      adresseDuDepot(url.trim());
+    } catch (erreur) {
+      return repondre(400, { erreur: erreur.message });
+    }
+    const collecteur = creerSuiviDeFabrication();
+    travail = collecteur.suivi;
+    const enfant = spawn(process.execPath, [join(ici, "importer-git.mjs"), url.trim()], {
+      cwd: join(ici, "../.."),
+      windowsHide: true,
+    });
+    enfant.stdout.setEncoding("utf8");
+    enfant.stderr.setEncoding("utf8");
+    enfant.stdout.on("data", (texte) => collecteur.ajouter(texte, true));
+    enfant.stderr.on("data", (texte) => collecteur.ajouter(texte));
+    enfant.on("error", (erreur) => {
+      collecteur.ajouter(erreur.message);
+      collecteur.suivi.erreur = `Impossible de lancer la fabrication : ${erreur.message}`;
+      collecteur.suivi.etat = "échec";
+    });
+    enfant.on("close", (code) => {
+      collecteur.terminer();
+      collecteur.suivi.etat = code === 0 ? "terminé" : "échec";
+    });
+    return repondre(202, travail);
+  }
+  return repondre(404, { erreur: "Page introuvable." });
+});
+
+serveur.listen(0, "127.0.0.1", () => {
+  origine = `http://127.0.0.1:${serveur.address().port}`;
+  console.log(
+    `Interface de fabrication : ${origine}\nGardez cette fenêtre ouverte pendant la fabrication.`,
+  );
+  if (process.env.VAULT_INTERFACE_SANS_NAVIGATEUR === "1") return;
+  const commande =
+    process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open";
+  const arguments_ =
+    process.platform === "win32" ? ["url.dll,FileProtocolHandler", origine] : [origine];
+  const ouverture = spawn(commande, arguments_, {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  ouverture.on("error", () => console.error(`Ouvrez ${origine} dans votre navigateur.`));
+  ouverture.unref();
+});

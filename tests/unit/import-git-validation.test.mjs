@@ -8,7 +8,12 @@ test("une adresse locale est refusée avant de lancer une fabrication", async ()
     env: { ...process.env, VAULT_INTERFACE_SANS_NAVIGATEUR: "1" },
   });
   try {
-    const [donnees] = await Promise.race([once(serveur.stdout, "data"), once(serveur, "exit").then(() => { throw new Error("Service de fabrication absent"); })]);
+    const [donnees] = await Promise.race([
+      once(serveur.stdout, "data"),
+      once(serveur, "exit").then(() => {
+        throw new Error("Service de fabrication absent");
+      }),
+    ]);
     const origine = donnees.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origine);
     const { jeton } = await (await fetch(`${origine}/session`)).json();
@@ -26,5 +31,3 @@ test("une adresse locale est refusée avant de lancer une fabrication", async ()
     }
   }
 });
-
-
