@@ -281,8 +281,13 @@ function docker(etape, arguments_) {
 }
 
 /** Exporte l'image du paquet et fabrique les deux systèmes de fichiers, en flux. */
-async function fabriquerLesImages({ tailleDonnees, dossierArtefacts }) {
-  const creation = spawnSync("docker", ["create", "--platform", "linux/386", ETIQUETTE_PAQUET], {
+async function fabriquerLesImages({
+  tailleDonnees,
+  dossierArtefacts,
+  etiquettePaquet,
+  etiquetteFabricant,
+}) {
+  const creation = spawnSync("docker", ["create", "--platform", "linux/386", etiquettePaquet], {
     encoding: "utf8",
   });
   if (creation.error || creation.status !== 0)
@@ -305,7 +310,7 @@ async function fabriquerLesImages({ tailleDonnees, dossierArtefacts }) {
         `BLOC=${SOURCES.disk.blockSize}`,
         "--entrypoint",
         "/usr/local/bin/fabriquer-paquet",
-        ETIQUETTE_FABRICANT,
+        etiquetteFabricant,
         String(tailleDonnees),
       ],
       { stdio: ["pipe", "inherit", "inherit"] },
@@ -410,7 +415,14 @@ function paquetEnPlace(dossierArtefacts) {
  *
  * @param {string[]} arguments_
  */
-export async function fabriquerLePaquet(arguments_, { dossierArtefacts = DOSSIER_ARTEFACTS } = {}) {
+export async function fabriquerLePaquet(
+  arguments_,
+  {
+    dossierArtefacts = DOSSIER_ARTEFACTS,
+    etiquettePaquet = ETIQUETTE_PAQUET,
+    etiquetteFabricant = ETIQUETTE_FABRICANT,
+  } = {},
+) {
   dossierArtefacts = resolve(dossierArtefacts);
   const geste = arguments_.find((argument) => Object.hasOwn(GESTES_DE_RETENTION, argument));
   if (geste !== undefined) {
@@ -452,6 +464,8 @@ export async function fabriquerLePaquet(arguments_, { dossierArtefacts = DOSSIER
       arbreDuPaquet,
       retention,
       dossierArtefacts,
+      etiquettePaquet,
+      etiquetteFabricant,
     });
   } finally {
     rmSync(arbreDuPaquet, { recursive: true, force: true });
@@ -468,13 +482,15 @@ async function fabriquerDepuisLArbre({
   arbreDuPaquet,
   retention,
   dossierArtefacts,
+  etiquettePaquet,
+  etiquetteFabricant,
 }) {
   docker("image du fabricant de systèmes de fichiers", [
     "build",
     "-f",
     "tools/build-reference-image/diskbuilder.Dockerfile",
     "-t",
-    ETIQUETTE_FABRICANT,
+    etiquetteFabricant,
     ".",
   ]);
   docker("construction du paquet applicatif", [
@@ -493,12 +509,17 @@ async function fabriquerDepuisLArbre({
     "--build-arg",
     `BASE_DE_DONNEES=${identite.base}`,
     "-t",
-    ETIQUETTE_PAQUET,
+    etiquettePaquet,
     ".",
   ]);
 
   const debut = Date.now();
-  await fabriquerLesImages({ tailleDonnees: options.tailleDonnees, dossierArtefacts });
+  await fabriquerLesImages({
+    tailleDonnees: options.tailleDonnees,
+    dossierArtefacts,
+    etiquettePaquet,
+    etiquetteFabricant,
+  });
   const image = await servirCompresse(
     nommerParEmpreinte("paquet.ext4", { ...identite, suffixe: "" }, dossierArtefacts),
     dossierArtefacts,
