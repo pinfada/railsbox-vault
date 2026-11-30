@@ -26,6 +26,13 @@ Les noms sont bornés et les variables réservées du processus ou du système s
 valeurs fournies ne peuvent pas écraser un secret généré. Les échanges doivent être bornés, sans
 interpolation shell, et leurs erreurs ne doivent jamais contenir les valeurs.
 
+L'instantané distribué de l'ADR 0058 est public et reprend après `guest-init` : aucun secret réel,
+ni fichier de paramètres de fabrication, ne peut entrer dans sa mémoire ou son delta. L'intégration
+doit soit étendre ses crochets derrière la barrière et après le réensemencement, soit imposer un
+boot à froid aux paquets concernés. Elle doit démontrer que la reprise privée et la restauration
+d'une archive conservent les valeurs. Une simple demande au boot ne couvre pas la reprise
+distribuée.
+
 ## À démontrer avant adoption
 
 Le format et l'origine de la déclaration, les champs du contrat de message, le dialogue accessible,
