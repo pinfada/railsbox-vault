@@ -72,6 +72,7 @@ test("la fabrication refuse de perdre silencieusement une déclaration", () => {
 test("la fabrication expérimentale transmet la déclaration dans un descripteur v4", () => {
   const noms = ["root", "app", "graine", "kernel", "initrd", "bios", "vga"];
   const manifeste = {
+    manifestVersion: 2,
     parametres: declarations,
     application: { id: "app", version: "1.0.0", schema: "20260815120000" },
     artifacts: noms.map((name) => ({ name, byteSize: 4096, sha256: "a".repeat(64) })),

@@ -67,8 +67,11 @@ export function descripteurApplicatif(
 ) {
   const avecParametres = manifeste.parametres !== undefined;
   if (
-    avecParametres &&
-    (autoriserParametres !== true || !declarationParametresValide(manifeste.parametres))
+    (avecParametres &&
+      (manifeste.manifestVersion !== 2 ||
+        autoriserParametres !== true ||
+        !declarationParametresValide(manifeste.parametres))) ||
+    (manifeste.manifestVersion === 2 && !avecParametres)
   ) {
     throw new Error("Déclaration des paramètres indisponible ou refusée.");
   }

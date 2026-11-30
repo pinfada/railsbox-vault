@@ -15,6 +15,8 @@
 // rend mesurable sans Docker — un validateur qu'on n'a jamais vu dire « non » ne prouve rien.
 
 /** Version du contrat. Un lecteur d'une autre version refuse plutôt que de deviner. */
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
+
 export const VERSION_CONTRAT_PAQUET = 1;
 
 /** Empreinte SHA-256 en hexadécimal minuscule. */
@@ -59,10 +61,20 @@ export function construirePaquet({
   secretKeyBase,
   licence,
   genereLe,
+  parametres,
+  autoriserParametres = false,
 }) {
+  if (
+    parametres !== undefined &&
+    (autoriserParametres !== true || !declarationParametresValide(parametres))
+  )
+    throw new Error("Déclaration des paramètres indisponible ou refusée.");
   const { id, version } = application;
   return {
-    contractVersion: VERSION_CONTRAT_PAQUET,
+    contractVersion: parametres === undefined ? VERSION_CONTRAT_PAQUET : 2,
+    ...(parametres === undefined
+      ? {}
+      : { parametres: parametres.map((parametre) => ({ ...parametre })) }),
     generatedAt: genereLe,
     application: { id, version, schema: application.schema },
     image: {
@@ -146,7 +158,7 @@ function validerServi(servi, cle, ajouter) {
  * @param {unknown} paquet
  * @returns {Anomalie[]}
  */
-export function validerPaquet(paquet) {
+export function validerPaquet(paquet, { autoriserParametres = false } = {}) {
   /** @type {Anomalie[]} */
   const anomalies = [];
   const ajouter = (code, message) => anomalies.push({ code, message });
@@ -155,12 +167,18 @@ export function validerPaquet(paquet) {
     ajouter("paquet-invalide", "le paquet n'est pas un objet");
     return anomalies;
   }
-  if (paquet.contractVersion !== VERSION_CONTRAT_PAQUET) {
+  const v2 = paquet.contractVersion === 2 && autoriserParametres === true;
+  if (paquet.contractVersion !== VERSION_CONTRAT_PAQUET && !v2) {
     ajouter(
       "contrat-inconnu",
       `contractVersion ${JSON.stringify(paquet.contractVersion)} au lieu de ${VERSION_CONTRAT_PAQUET}`,
     );
   }
+  if (
+    (v2 && !declarationParametresValide(paquet.parametres)) ||
+    (paquet.contractVersion === VERSION_CONTRAT_PAQUET && paquet.parametres !== undefined)
+  )
+    ajouter("parametres-invalides", "déclaration des paramètres refusée");
   if (!/^\d{4}-\d{2}-\d{2}T/.test(paquet.generatedAt ?? "")) {
     ajouter("horodatage-absent", "generatedAt absent ou mal formé");
   }

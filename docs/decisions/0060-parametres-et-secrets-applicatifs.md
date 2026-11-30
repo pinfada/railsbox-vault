@@ -42,11 +42,11 @@ scellement hors ligne couvre déjà le JSON entier, mais le descripteur servi en
 aujourd'hui sur l'origine de confiance : la signature de l'ADR 0059 n'est pas encore livrée. Ce
 projet ne prétend donc pas authentifier une déclaration contre une origine compromise.
 
-Une première tranche éprouve la forme v4 et la copie de la déclaration sous une option interne
-explicitement activée ; les lecteurs et outils de production refusent encore v4 par défaut. La
-sélection de l'instantané distribué refuse toute v4, même si une déclaration était mal transmise.
-Cette garde n'active pas le parcours : elle prépare un boot à froid lorsque la version et les autres
-contrats pourront être livrés ensemble.
+Une première tranche éprouve la propagation en mémoire par les contrats paquet v2, manifeste v2 et
+descripteur v4 sous une option interne explicitement activée ; les lecteurs et outils de production
+refusent encore ces versions par défaut. La sélection de l'instantané distribué refuse toute v4,
+même si une déclaration était mal transmise. Cette garde n'active pas le parcours : elle prépare un
+boot à froid lorsque la version et les autres contrats pourront être livrés ensemble.
 
 ## À démontrer avant adoption
 
