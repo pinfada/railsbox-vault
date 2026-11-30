@@ -36,6 +36,7 @@ test("l'identité provient du nom du dépôt et du tag atteignable", () => {
 test("refuse les adresses locales, les identifiants et les options dans l'URL", () => {
   for (const url of [
     "file:///tmp/a",
+    "file:///tmp/application",
     "https://user:secret@example.com/a",
     "https://example.com/a?x=y",
     "ssh://git:secret@example.com/a",
