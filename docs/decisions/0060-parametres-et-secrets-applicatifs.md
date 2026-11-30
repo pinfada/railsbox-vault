@@ -33,6 +33,15 @@ boot à froid aux paquets concernés. Elle doit démontrer que la reprise privé
 d'une archive conservent les valeurs. Une simple demande au boot ne couvre pas la reprise
 distribuée.
 
+Le descripteur actuel est en version 3. Un ancien lecteur en ignore les champs inconnus : y ajouter
+un champ facultatif ne peut pas lui imposer cette nouvelle règle. Le chemin à étudier est une
+version 4 explicite et strictement validée pour les paquets à paramètres, refusée par les anciens
+lecteurs, avec maintien de la lecture v3 des paquets existants. La fabrication doit transmettre la
+déclaration jusqu'au descripteur et lier le choix de reprise à cette déclaration validée. Le
+scellement hors ligne couvre déjà le JSON entier, mais le descripteur servi en ligne repose
+aujourd'hui sur l'origine de confiance : la signature de l'ADR 0059 n'est pas encore livrée. Ce
+projet ne prétend donc pas authentifier une déclaration contre une origine compromise.
+
 ## À démontrer avant adoption
 
 Le format et l'origine de la déclaration, les champs du contrat de message, le dialogue accessible,
