@@ -59,6 +59,7 @@ import { identifiantsChiffresSansCle } from "./identifiants-chiffres.mjs";
 import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
 import { anomaliesDesBasesSecondaires } from "./bases-secondaires.mjs";
+import { transfererArchive } from "./transfert-des-images.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
 import {
   confronterALaRetention,
@@ -280,16 +281,15 @@ function docker(etape, arguments_) {
 }
 
 /** Exporte l'image du paquet et fabrique les deux systèmes de fichiers, en flux. */
-function fabriquerLesImages({ tailleDonnees, dossierArtefacts }) {
-  return new Promise((resoudre, rejeter) => {
-    const creation = spawnSync("docker", ["create", "--platform", "linux/386", ETIQUETTE_PAQUET], {
-      encoding: "utf8",
-    });
-    if (creation.status !== 0) {
-      rejeter(new Error(`docker create a échoué : ${creation.stderr}`));
-      return;
-    }
-    const conteneur = creation.stdout.trim();
+async function fabriquerLesImages({ tailleDonnees, dossierArtefacts }) {
+  const creation = spawnSync("docker", ["create", "--platform", "linux/386", ETIQUETTE_PAQUET], {
+    encoding: "utf8",
+  });
+  if (creation.error || creation.status !== 0)
+    throw new Error(`docker create a echoue : ${creation.error?.message ?? creation.stderr}`);
+  const conteneur = creation.stdout.trim();
+  if (!/^[a-f0-9]{64}$/.test(conteneur)) throw new Error("Identifiant de conteneur illisible.");
+  try {
     const exportation = spawn("docker", ["export", conteneur], {
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -310,14 +310,10 @@ function fabriquerLesImages({ tailleDonnees, dossierArtefacts }) {
       ],
       { stdio: ["pipe", "inherit", "inherit"] },
     );
-    exportation.stdout.pipe(fabrication.stdin);
-    fabrication.on("close", (code) => {
-      spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
-      if (code === 0) resoudre();
-      else rejeter(new Error(`fabrication des images du paquet échouée (code ${code})`));
-    });
-    fabrication.on("error", rejeter);
-  });
+    await transfererArchive(exportation, fabrication);
+  } finally {
+    spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
+  }
 }
 
 /** Empreinte et taille d'un fichier. */
@@ -415,6 +411,7 @@ function paquetEnPlace(dossierArtefacts) {
  * @param {string[]} arguments_
  */
 export async function fabriquerLePaquet(arguments_, { dossierArtefacts = DOSSIER_ARTEFACTS } = {}) {
+  dossierArtefacts = resolve(dossierArtefacts);
   const geste = arguments_.find((argument) => Object.hasOwn(GESTES_DE_RETENTION, argument));
   if (geste !== undefined) {
     if (arguments_.length !== 1) throw new Error(`${geste} ne se combine avec aucune autre option`);
