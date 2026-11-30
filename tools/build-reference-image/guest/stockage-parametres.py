@@ -1,0 +1,95 @@
+"""Stockage des paramètres dans le système de fichiers de données déjà chiffré.
+
+Ce module ne chiffre rien lui-même : seul l'appelant peut garantir que `dossier` est monté
+sur le volume du coffre. Les valeurs ne doivent jamais être passées sur une ligne de commande.
+"""
+
+import json
+import os
+import re
+import secrets
+import stat
+
+MAX_OCTETS = 262144
+NOM = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
+INTERDITS = frozenset(("PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "RUBYOPT", "RUBYLIB", "GEM_HOME", "GEM_PATH", "DATABASE_URL", "SECRET_KEY_BASE", "PORT", "PYTHONPATH", "PYTHONHOME"))
+PREFIXES = ("VAULT_", "LD_", "DYLD_", "BUNDLE_", "PG", "RUBY_", "RAILS_", "GEM_", "PYTHON", "OPENSSL_")
+
+
+def verifier(valeurs):
+    """Valide tout le contenu sans inclure de valeur dans les erreurs."""
+    if not isinstance(valeurs, dict) or len(valeurs) > 128:
+        raise ValueError("stockage invalide")
+    for nom, valeur in valeurs.items():
+        if not isinstance(nom, str) or not NOM.fullmatch(nom) or nom in INTERDITS or nom.startswith(PREFIXES) or nom.endswith("_DATABASE_URL"):
+            raise ValueError("stockage invalide")
+        try:
+            if not isinstance(valeur, str) or not valeur or "\x00" in valeur or len(valeur.encode("utf-8")) > 4096:
+                raise ValueError("stockage invalide")
+        except UnicodeError as erreur:
+            raise ValueError("stockage invalide") from erreur
+    return valeurs
+
+
+def sans_doublons(paires):
+    objet = {}
+    for nom, valeur in paires:
+        if nom in objet:
+            raise ValueError("stockage invalide")
+        objet[nom] = valeur
+    return objet
+
+
+def charger(dossier):
+    """Une absence initiale est distincte d'un fichier illisible ou corrompu."""
+    chemin = os.path.join(dossier, ".vault-parametres.json")
+    try:
+        descripteur = os.open(chemin, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        return {}
+    try:
+        if not stat.S_ISREG(os.fstat(descripteur).st_mode):
+            raise ValueError("stockage invalide")
+        with os.fdopen(descripteur, "rb") as fichier:
+            descripteur = None
+            brut = fichier.read(MAX_OCTETS + 1)
+    finally:
+        if descripteur is not None:
+            os.close(descripteur)
+    if len(brut) > MAX_OCTETS:
+        raise ValueError("stockage invalide")
+    try:
+        return verifier(json.loads(brut.decode("utf-8"), object_pairs_hook=sans_doublons))
+    except (ValueError, UnicodeError, RecursionError) as erreur:
+        raise ValueError("stockage invalide") from erreur
+
+
+def enregistrer(dossier, valeurs):
+    """Remplace atomiquement le fichier puis synchronise fichier et répertoire."""
+    verifier(valeurs)
+    brut = json.dumps(valeurs, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    if len(brut) > MAX_OCTETS:
+        raise ValueError("stockage invalide")
+    cible = os.path.join(dossier, ".vault-parametres.json")
+    temporaire = os.path.join(dossier, ".vault-parametres-" + secrets.token_hex(16))
+    descripteur = None
+    try:
+        descripteur = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(descripteur, "wb") as fichier:
+            descripteur = None
+            fichier.write(brut)
+            fichier.flush()
+            os.fsync(fichier.fileno())
+        os.replace(temporaire, cible)
+        repertoire = os.open(dossier, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(repertoire)
+        finally:
+            os.close(repertoire)
+    finally:
+        if descripteur is not None:
+            os.close(descripteur)
+        try:
+            os.unlink(temporaire)
+        except FileNotFoundError:
+            pass
