@@ -279,7 +279,7 @@ export function createReferenceGuestSession({
      * Démarre la VM. Le pont de durabilité est posé AVANT `run()` : le noyau lit le paquet IDENTIFY
      * une seule fois au démarrage, et un pont posé après coup n'obtiendrait aucune barrière.
      */
-    async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null } = {}) {
+    async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
       // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
       // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
       const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
@@ -302,11 +302,8 @@ export function createReferenceGuestSession({
         decoder,
         onSerial,
         client,
-        ajouterAuTranscript: (fragment) => {
-          transcript += fragment;
-        },
+        ajouterAuTranscript: (fragment) => (transcript += fragment),
       });
-
       await wait(
         () => Boolean(emulator.v86?.cpu?.devices?.ide),
         ideTimeoutMs,
@@ -320,6 +317,8 @@ export function createReferenceGuestSession({
         mode,
       });
 
+      // La BARRIÈRE d'une reprise distribuée (#349, ADR 0058) : posée avant le premier battement.
+      if (retenir === true) client.retenir();
       await restaurerSiDemande(emulator, journal, etatARestaurer);
 
       journal.record(JOURNAL_OPERATIONS.mark, { label: "boot-start" });
@@ -387,6 +386,16 @@ export function createReferenceGuestSession({
         delai.causeEnClair = erreur.causeEnClair;
         throw delai;
       }
+    },
+
+    /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
+    controle(op, args = {}, reglages = {}) {
+      return client.controle(op, args, reglages);
+    },
+
+    /** LÈVE la barrière des requêtes. Seuls les crochets après restauration l'appellent. */
+    libererLesRequetes() {
+      client.liberer();
     },
 
     /** Émet une requête HTTP vers Rails par le pont série. */

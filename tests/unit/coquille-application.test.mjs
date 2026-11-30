@@ -1119,6 +1119,8 @@ test("le compte rendu publié est une liste FERMÉE : ce que le boot rend en plu
     "pannes",
     "pieceJointeObservee",
     "recuperation",
+    // Le motif d'une reprise distribuée abandonnée pour un boot à froid (#349, ADR 0058).
+    "repliDistribue",
     "rythme",
     "santeMs",
     "volume",

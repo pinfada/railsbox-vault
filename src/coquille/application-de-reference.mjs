@@ -45,13 +45,7 @@ import {
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
 import { horsConnexionPublie } from "./hors-connexion.mjs";
-import {
-  constaterPourLaPage,
-  lireEtPreparer,
-  rangementAvantLIntention,
-  refusDeDemarrage,
-  refusDeLArtefactAbsent,
-} from "./preparation-du-demarrage.mjs";
+import { constaterPourLaPage, lireEtPreparer } from "./preparation-du-demarrage.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
 import { daterLaCreation, openOpfsVolume } from "../vm/opfs-block-backend.mjs";
 import { libererPourLeVolume } from "../vm/magasin-opfs.mjs";
@@ -67,21 +61,14 @@ import {
   writeVolumeManifest,
 } from "../vm/opfs-volume-open.mjs";
 import { verserFluxDansVolume } from "../vm/versement-de-disque.mjs";
-import {
-  codeDuRefusDuGuest,
-  avantLeBootDuPaquet,
-  miseAJourPubliee,
-  suivreLeConstat,
-} from "./mise-a-jour-applicative.mjs";
+import { miseAJourPubliee, suivreLeConstat } from "./mise-a-jour-applicative.mjs";
 import { VOLUME_ALGORITHM, createManifest } from "../vm/volume-manifest.mjs";
 import {
-  applicationEnEchec,
   echecDInstallationReconnu,
-  echecDUnArtefactDuDemarrage,
-  echecDuPremierBoot,
   manifesteEstLisible,
   signatureDInstallationInterrompue,
 } from "./installation-interrompue.mjs";
+import { booterLePaquet } from "./boot-du-paquet.mjs";
 
 /**
  * La LECTURE et la FORME du descripteur vivent dans `descripteur-applicatif.mjs` depuis #236 ; elles
@@ -532,6 +519,8 @@ export function compteRenduPublie(rendu) {
     // Un COMPTE, pas la liste : une panne de support absorbée doit se voir ; son contenu appartient
     // au diagnostic du Worker, pas au relevé.
     pannes: rendu.failures.length,
+    // Le motif d'une reprise DISTRIBUÉE abandonnée pour un boot à froid (#349, ADR 0058), ou `null`.
+    repliDistribue: rendu.repliDistribue ?? null,
     // Ce que le déphasage a décidé et ce que le guest a fait du schéma (#236 T2), à plat.
     miseAJour: miseAJourPubliee(rendu.miseAJourApplicative, rendu.schema),
     // La date de la dernière vérification de la version démarrée hors connexion, ou `null` (#247, D1g).
@@ -590,11 +579,15 @@ export async function demarrerLaVm({
   const installation = await installerOuTraduireLeRefus({ descripteur, cleDeVolume });
   if (installation.demarree === false) return installation;
   const rendu = await booterLePaquet({
+    nom: NOM_DU_VOLUME_APPLICATIF,
+    manifeste: descripteurDeManifeste(descripteur),
+    ouvrirLeVolumeDuGuest: ouvreurSousLEnveloppe({ cleDeVolume }),
     descripteur,
     prepare,
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion: lu.horsConnexion ?? null,
+    installee: installation.installee === true,
   });
   if (rendu.demarree === false) return rendu;
   // Le manifeste SUIT ce que le guest a constaté, après un boot réussi et jamais avant.
@@ -629,68 +622,4 @@ export async function demarrerLaVm({
  */
 export function dephasagePourLaPage(options = {}) {
   return constaterPourLaPage({ nom: NOM_DU_VOLUME_APPLICATIF, ...options });
-}
-
-/**
- * BOOTE le paquet choisi, et traduit le REFUS du guest (#236 T2) en réponse typée plutôt qu'en
- * exception : un guest qui refuse de lancer Rails n'est pas une panne, c'est une décision dite.
- */
-async function booterLePaquet({
-  descripteur,
-  prepare,
-  cleDeVolume,
-  reprendreParInstantane,
-  horsConnexion = null,
-}) {
-  // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
-  const { bootEtVerifier } = await import("../vm/boot-de-reference.mjs");
-  const runtime = await adressesDuRuntime(descripteur, { horsConnexion });
-  try {
-    return await bootEtVerifier({
-      phase: "coquille",
-      volume: NOM_DU_VOLUME_APPLICATIF,
-      cmdline: prepare.cmdline,
-      memoryBytes: descripteur.boot.memoireOctets,
-      runtime,
-      manifest: descripteurDeManifeste(descripteur),
-      // Aucune ATTENTE d'invariant : la coquille publie le VERDICT de Rails, `tests/e2e/` l'asserte.
-      expected: {},
-      bootTimeoutMs: prepare.delaiMs,
-      reprendreParInstantane,
-      // ARME la capture, à la FERMETURE seulement (ADR 0024, décision 6).
-      capturerInstantane: true,
-      garderLaSessionOuverte: true,
-      ouvrirLeVolumeDuGuest: ouvreurSousLEnveloppe({ cleDeVolume }),
-      avantLeBoot: avantLeBootDuPaquet({
-        nom: NOM_DU_VOLUME_APPLICATIF,
-        prepare,
-        avantLIntention: rangementAvantLIntention({
-          horsConnexion,
-          cleDeVolume,
-          descripteur,
-          runtime,
-        }),
-      }),
-    });
-  } catch (erreur) {
-    return traduireLEchecDuBoot(erreur, prepare);
-  }
-}
-
-/** Ce qu'un boot ÉCHOUÉ devient : une réponse typée, ou l'erreur d'origine, relevée telle quelle. */
-async function traduireLEchecDuBoot(erreur, prepare) {
-  const code = codeDuRefusDuGuest(erreur) ?? refusDeLArtefactAbsent(erreur);
-  if (code !== null) return refusDeDemarrage(code, prepare);
-  // La machine a démarré, l'APPLICATION n'a pas répondu : sa cause en clair est dite (#351), et ce
-  // n'est pas une installation inachevée — le versement a abouti, le guest a battu.
-  const enEchec = applicationEnEchec(erreur);
-  if (enEchec !== null) return enEchec;
-  // Un artefact du boot non acquis sur un volume jamais démarré : installation INACHEVÉE (#250).
-  const inachevee = await echecDuPremierBoot(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-  if (inachevee !== null) return inachevee;
-  // Le même échec sur un volume QUI A SERVI : c'est l'adresse qui n'a pas fourni l'application,
-  // et il n'y a rien à reprendre — les données sont là, et rien ne les a touchées (#255).
-  const refuse = await echecDUnArtefactDuDemarrage(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-  if (refuse !== null) return refuse;
-  throw erreur;
 }
