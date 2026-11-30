@@ -1,7 +1,7 @@
 ﻿// Fabrique dans un nouvel arbre local les images et les deux arbres de publication.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { ecrireManifeste } from "../build-reference-image/manifest.mjs";
 import { fabriquerLePaquet, RACINE_DEPOT } from "./fabriquer-paquet.mjs";
@@ -32,30 +32,33 @@ export async function fabriquerDistributionGit({ source, identite, precedent = n
   const artefacts = join(image, "artifacts", "reference-image");
   const sortie = join(racine, "publication");
   mkdirSync(join(image, "artifacts"), { recursive: true });
-  console.log("Construction du runtime...");
-  await fabriquerRuntimeIsole(artefacts);
-  if (precedent !== null)
-    await retenirPaquetPrecedent({
-      source: precedent,
-      destination: artefacts,
-      application: identite,
-    });
-  const suffixe = randomBytes(12).toString("hex");
-  console.log("Construction du paquet...");
-  const etiquettePaquet = `railsbox-vault-import:paquet-${suffixe}`;
-  const etiquetteFabricant = `railsbox-vault-import:fabricant-${suffixe}`;
+  const journal = join(racine, "fabrication.log");
+  const journalDocker = openSync(journal, "wx");
+  console.log(`Journal complet : ${journal}`);
   try {
-    await fabriquerLePaquet(
-      ["--source", source, "--id", identite.id, "--version", identite.version],
-      {
-        dossierArtefacts: artefacts,
-        etiquettePaquet,
-        etiquetteFabricant,
-      },
-    );
+    console.log("Construction du runtime...");
+    await fabriquerRuntimeIsole(artefacts, { journalDocker });
+    if (precedent !== null)
+      await retenirPaquetPrecedent({
+        source: precedent,
+        destination: artefacts,
+        application: identite,
+      });
+    const suffixe = randomBytes(12).toString("hex");
+    console.log("Construction du paquet...");
+    const etiquettePaquet = `railsbox-vault-import:paquet-${suffixe}`;
+    const etiquetteFabricant = `railsbox-vault-import:fabricant-${suffixe}`;
+    try {
+      await fabriquerLePaquet(
+        ["--source", source, "--id", identite.id, "--version", identite.version],
+        { dossierArtefacts: artefacts, etiquettePaquet, etiquetteFabricant, journalDocker },
+      );
+    } finally {
+      for (const etiquette of [etiquettePaquet, etiquetteFabricant])
+        spawnSync("docker", ["image", "rm", etiquette], { stdio: "ignore", windowsHide: true });
+    }
   } finally {
-    for (const etiquette of [etiquettePaquet, etiquetteFabricant])
-      spawnSync("docker", ["image", "rm", etiquette], { stdio: "ignore", windowsHide: true });
+    closeSync(journalDocker);
   }
   console.log("Verification du manifeste...");
   ecrireManifeste({
@@ -65,5 +68,5 @@ export async function fabriquerDistributionGit({ source, identite, precedent = n
   });
   console.log("Assemblage de la publication...");
   await publier(image, sortie);
-  return { racine, image, sortie };
+  return { racine, image, sortie, journal };
 }

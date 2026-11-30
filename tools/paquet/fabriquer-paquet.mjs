@@ -272,8 +272,9 @@ export function examinerLaSource(source, options) {
 }
 
 /** @param {string} etape @param {string[]} arguments_ */
-function docker(etape, arguments_) {
-  const resultat = spawnSync("docker", arguments_, { stdio: "inherit", cwd: RACINE_DEPOT });
+function docker(etape, arguments_, journalDocker) {
+  const stdio = journalDocker === undefined ? "inherit" : ["ignore", journalDocker, journalDocker];
+  const resultat = spawnSync("docker", arguments_, { stdio, cwd: RACINE_DEPOT });
   if (resultat.error)
     throw new Error(`Docker est indisponible (${etape}) : ${resultat.error.message}`);
   if (resultat.status !== 0)
@@ -286,6 +287,7 @@ async function fabriquerLesImages({
   dossierArtefacts,
   etiquettePaquet,
   etiquetteFabricant,
+  journalDocker,
 }) {
   const creation = spawnSync("docker", ["create", "--platform", "linux/386", etiquettePaquet], {
     encoding: "utf8",
@@ -296,7 +298,7 @@ async function fabriquerLesImages({
   if (!/^[a-f0-9]{64}$/.test(conteneur)) throw new Error("Identifiant de conteneur illisible.");
   try {
     const exportation = spawn("docker", ["export", conteneur], {
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", journalDocker ?? "inherit"],
     });
     const fabrication = spawn(
       "docker",
@@ -313,7 +315,7 @@ async function fabriquerLesImages({
         etiquetteFabricant,
         String(tailleDonnees),
       ],
-      { stdio: ["pipe", "inherit", "inherit"] },
+      { stdio: ["pipe", journalDocker ?? "inherit", journalDocker ?? "inherit"] },
     );
     await transfererArchive(exportation, fabrication);
   } finally {
@@ -421,6 +423,7 @@ export async function fabriquerLePaquet(
     dossierArtefacts = DOSSIER_ARTEFACTS,
     etiquettePaquet = ETIQUETTE_PAQUET,
     etiquetteFabricant = ETIQUETTE_FABRICANT,
+    journalDocker,
   } = {},
 ) {
   dossierArtefacts = resolve(dossierArtefacts);
@@ -466,6 +469,7 @@ export async function fabriquerLePaquet(
       dossierArtefacts,
       etiquettePaquet,
       etiquetteFabricant,
+      journalDocker,
     });
   } finally {
     rmSync(arbreDuPaquet, { recursive: true, force: true });
@@ -484,34 +488,43 @@ async function fabriquerDepuisLArbre({
   dossierArtefacts,
   etiquettePaquet,
   etiquetteFabricant,
+  journalDocker,
 }) {
-  docker("image du fabricant de systèmes de fichiers", [
-    "build",
-    "-f",
-    "tools/build-reference-image/diskbuilder.Dockerfile",
-    "-t",
-    etiquetteFabricant,
-    ".",
-  ]);
-  docker("construction du paquet applicatif", [
-    "build",
-    "--platform",
-    "linux/386",
-    "-f",
-    "tools/build-reference-image/guest.Dockerfile",
-    "--target",
-    "disque-app",
-    // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
-    "--build-context",
-    `application=${arbreDuPaquet}`,
-    "--build-arg",
-    `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
-    "--build-arg",
-    `BASE_DE_DONNEES=${identite.base}`,
-    "-t",
-    etiquettePaquet,
-    ".",
-  ]);
+  docker(
+    "image du fabricant de systèmes de fichiers",
+    [
+      "build",
+      "-f",
+      "tools/build-reference-image/diskbuilder.Dockerfile",
+      "-t",
+      etiquetteFabricant,
+      ".",
+    ],
+    journalDocker,
+  );
+  docker(
+    "construction du paquet applicatif",
+    [
+      "build",
+      "--platform",
+      "linux/386",
+      "-f",
+      "tools/build-reference-image/guest.Dockerfile",
+      "--target",
+      "disque-app",
+      // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
+      "--build-context",
+      `application=${arbreDuPaquet}`,
+      "--build-arg",
+      `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
+      "--build-arg",
+      `BASE_DE_DONNEES=${identite.base}`,
+      "-t",
+      etiquettePaquet,
+      ".",
+    ],
+    journalDocker,
+  );
 
   const debut = Date.now();
   await fabriquerLesImages({
@@ -519,6 +532,7 @@ async function fabriquerDepuisLArbre({
     dossierArtefacts,
     etiquettePaquet,
     etiquetteFabricant,
+    journalDocker,
   });
   const image = await servirCompresse(
     nommerParEmpreinte("paquet.ext4", { ...identite, suffixe: "" }, dossierArtefacts),

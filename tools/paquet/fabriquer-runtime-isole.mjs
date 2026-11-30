@@ -9,6 +9,7 @@ import {
   readdirSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { compresserDeterministe, mesurerEnFlux, nomServi } from "./compression.mjs";
@@ -17,7 +18,7 @@ import { telechargerMicrologiciel } from "./micrologiciel.mjs";
 import { verifierEpinglage } from "../build-reference-image/verify-pinning.mjs";
 import { RACINE_DEPOT } from "./fabriquer-paquet.mjs";
 
-export async function fabriquerRuntimeIsole(sortie) {
+export async function fabriquerRuntimeIsole(sortie, { journalDocker } = {}) {
   if (!sortie) throw new Error("Dossier de sortie isole requis.");
   const dossier = resolve(sortie);
   if (existsSync(dossier) && readdirSync(dossier).length > 0)
@@ -37,7 +38,9 @@ export async function fabriquerRuntimeIsole(sortie) {
       cwd: RACINE_DEPOT,
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
+      ...(journalDocker === undefined ? {} : { stdio: ["ignore", "pipe", journalDocker] }),
     });
+    if (journalDocker !== undefined && resultat.stdout) writeSync(journalDocker, resultat.stdout);
     if (resultat.error || resultat.status !== 0)
       throw new Error(`Docker a échoué : ${resultat.error?.message ?? resultat.stderr}`);
     return resultat.stdout.trim();
@@ -81,7 +84,7 @@ export async function fabriquerRuntimeIsole(sortie) {
     conteneur = docker(["create", "--platform", "linux/386", identifiant(iidRootfs)]);
     if (!/^[a-f0-9]{64}$/.test(conteneur)) throw new Error("Identifiant de conteneur illisible.");
     const exportation = spawn("docker", ["export", conteneur], {
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", journalDocker ?? "inherit"],
     });
     const fabrication = spawn(
       "docker",
@@ -102,7 +105,7 @@ export async function fabriquerRuntimeIsole(sortie) {
         sources.disk.rootfsFilesystem,
         ".",
       ],
-      { stdio: ["pipe", "inherit", "inherit"] },
+      { stdio: ["pipe", journalDocker ?? "inherit", journalDocker ?? "inherit"] },
     );
     await transfererArchive(exportation, fabrication);
     const chemin = join(dossier, "reference-rootfs.ext4");
