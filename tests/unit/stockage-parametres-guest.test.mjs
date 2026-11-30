@@ -9,12 +9,16 @@ test(
     skip: process.platform !== "linux" && "le guest est Linux",
   },
   () => {
-    const fichier = fileURLToPath(new URL("../guest/stockage_parametres_test.py", import.meta.url));
-    const resultat = spawnSync("python3", [fichier], {
-      encoding: "utf8",
-      timeout: 30000,
-      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-    });
+    const dossier = fileURLToPath(new URL("../guest/", import.meta.url));
+    const resultat = spawnSync(
+      "python3",
+      ["-m", "unittest", "discover", "-s", dossier, "-p", "*_test.py"],
+      {
+        encoding: "utf8",
+        timeout: 30000,
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+      },
+    );
     assert.equal(resultat.status, 0, resultat.stderr || resultat.error?.message);
   },
 );
