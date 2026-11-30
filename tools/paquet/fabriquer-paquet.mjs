@@ -60,6 +60,7 @@ import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
 import { anomaliesDesBasesSecondaires } from "./bases-secondaires.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 import {
   confronterALaRetention,
   courantDevientPrecedent,
@@ -241,6 +242,13 @@ export function examinerLaSource(source, options) {
     );
   }
   const { vaultApp, invariant } = declarationsDeLaSource(source);
+  const parametres = vaultApp?.parametres;
+  if (
+    parametres !== undefined &&
+    (options.autoriserParametres !== true || !declarationParametresValide(parametres))
+  ) {
+    throw new Error("Source refusée : déclaration des paramètres indisponible ou invalide.");
+  }
   // Les gardes de #342 : liens, Ruby demandé, secrets par contenu — toutes rapportées d'un coup.
   const anomalies = gardesDeLaSource({
     source,
@@ -267,7 +275,16 @@ export function examinerLaSource(source, options) {
     schemaRb: existsSync(cheminSchema) ? readFileSync(cheminSchema, "utf8") : null,
     migrations,
   });
-  return { ...identite, schema, fichiers, exclus, base };
+  return {
+    ...identite,
+    schema,
+    fichiers,
+    exclus,
+    base,
+    ...(parametres === undefined
+      ? {}
+      : { parametres: parametres.map((parametre) => ({ ...parametre })) }),
+  };
 }
 
 /** @param {string} etape @param {string[]} arguments_ */
