@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/parcours.css" />
+    <link rel="stylesheet" href="/interface.css" />
     <title>Fabriquer un paquet RailsBox Vault</title>
   </head>
   <body>
@@ -32,7 +33,10 @@
         <h3>Points à vérifier</h3>
         <pre id="avertissements"></pre>
       </section>
-      <pre id="journal" aria-label="Détails de la fabrication"></pre>
+      <details>
+        <summary>Journal complet</summary>
+        <pre id="journal" aria-label="Journal de la fabrication"></pre>
+      </details>
       <p>Gardez la fenêtre de fabrication ouverte jusqu'à la fin.</p>
     </main>
     <script type="module" src="/interface.js"></script>

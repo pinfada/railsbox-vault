@@ -1,0 +1,60 @@
+﻿main {
+  position: relative;
+  z-index: 1;
+  max-width: 760px;
+  margin: auto;
+  padding: clamp(24px, 5vw, 48px);
+  border: 1px solid var(--trait);
+  border-radius: 12px;
+  background: var(--fond);
+}
+
+form {
+  display: grid;
+  gap: 12px;
+}
+
+input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--trait);
+  border-radius: 6px;
+  color: var(--texte);
+  background: var(--fond-page);
+  font: inherit;
+}
+
+button {
+  justify-self: start;
+  padding: 12px 18px;
+  border: 1px solid var(--bord);
+  border-radius: 6px;
+  color: var(--inverse);
+  background: var(--laiton-clair);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--laiton-clair);
+  outline-offset: 3px;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--lien);
+}
+
+pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

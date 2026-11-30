@@ -34,6 +34,8 @@ const serveur = createServer(async (requete, reponse) => {
       await readFile(join(ici, "../../public/coquille/parcours.css"), "utf8"),
       "text/css",
     );
+  if (requete.method === "GET" && requete.url === "/interface.css")
+    return repondre(200, await readFile(join(ici, "interface.css"), "utf8"), "text/css");
   if (requete.method === "GET" && requete.url === "/session") return repondre(200, { jeton });
   if (
     (requete.method === "POST" && requete.headers.origin !== origine) ||
