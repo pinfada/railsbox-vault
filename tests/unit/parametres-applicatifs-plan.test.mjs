@@ -31,6 +31,11 @@ test("une mise à jour conserve les secrets existants et ajoute les nouveaux san
   });
   assert.deepEqual(resultat, { valeurs: existants, demandes: [] });
   assert.notEqual(resultat.valeurs, existants);
+  const apres = preparerParametres([{ nom: "NOUVELLE_CLE", mode: "genere" }], existants, {}, () =>
+    "b".repeat(64),
+  );
+  assert.deepEqual(apres.valeurs, { ...existants, NOUVELLE_CLE: "b".repeat(64) });
+  assert.deepEqual(existants, { CLE_LOCALE: "ancienne", JETON_EXTERNE: "jeton" });
 });
 
 test("la déclaration ferme les noms réservés, doublons, modes inconnus et libellés techniques", () => {
