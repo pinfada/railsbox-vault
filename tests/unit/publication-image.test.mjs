@@ -5,9 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
@@ -194,4 +195,52 @@ test("même nom et même empreinte mais taille servie différente : contradictoi
   descripteur.paquet.transfertOctets = 10;
   descripteur.precedent = { paquet: { ...descripteur.paquet, transfertOctets: 11 } };
   assert.throws(() => image.fichiersDeLImage(descripteur), /contradictoires/);
+});
+
+test("le publieur accepte une image isolee et conserve le precedent", async (t) => {
+  const source = await racineDEpreuve();
+  const parent = resolve("artifacts");
+  await mkdir(parent, { recursive: true });
+  const sortie = await mkdtemp(join(parent, "test-publication-isolee-"));
+  t.after(() => Promise.all([rm(source, { recursive: true }), rm(sortie, { recursive: true })]));
+  const resultat = spawnSync(
+    process.execPath,
+    [
+      "tools/publier.mjs",
+      "--avec-image",
+      "--tolerer-incomplet",
+      "--racine-image",
+      source,
+      "--sortie",
+      sortie,
+    ],
+    { encoding: "utf8", timeout: 30000 },
+  );
+  assert.equal(resultat.status, 0, resultat.stderr);
+  const descripteur = JSON.parse(
+    await readFile(join(sortie, "coquille", "artifacts", "application.json"), "utf8"),
+  );
+  assert.equal(descripteur.application.version, "1.1.0");
+  assert.equal(descripteur.precedent.application.version, "1.0.0");
+  assert.ok(
+    (await readFile(join(sortie, "coquille", "artifacts", "reference-image", "precedent.ext4.gz")))
+      .length > 0,
+  );
+});
+
+test("la publication refuse une sortie qui contient sa source avant suppression", async (t) => {
+  const parent = resolve("artifacts");
+  await mkdir(parent, { recursive: true });
+  const sortie = await mkdtemp(join(parent, "test-publication-chevauchement-"));
+  const source = join(sortie, "coquille");
+  await mkdir(source);
+  await writeFile(join(source, "temoin"), "intact");
+  t.after(() => rm(sortie, { recursive: true }));
+  const resultat = spawnSync(
+    process.execPath,
+    ["tools/publier.mjs", "--avec-image", "--racine-image", source, "--sortie", sortie],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(resultat.status, 0);
+  assert.equal(await readFile(join(source, "temoin"), "utf8"), "intact");
 });
