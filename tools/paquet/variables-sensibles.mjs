@@ -2,7 +2,6 @@
 // Une lecture statique ne permet pas de dire si la variable est obligatoire en production.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { nomDeParametreAdmis } from "../../src/vm/parametres-applicatifs.mjs";
 
 const REFERENCE = /\bENV\s*(?:\[\s*|\.fetch\s*\(\s*)["']([A-Z][A-Z0-9_]*)["']/g;
 const SENSIBLE = /(?:PASSWORD|PASSWD|SECRET|TOKEN|(?:^|_)KEY(?:_|$))/;
@@ -62,50 +61,4 @@ export function variablesSansDefaut({ source, fichiers, base }) {
     }
   }
   return [...references].map(([nom, chemins]) => ({ nom, fichiers: [...chemins].sort() }));
-}
-
-function motDePassePostgresqlRemplace(source, chemin, nom, base) {
-  if (base !== "postgresql" || chemin.replaceAll("\\", "/") !== "config/database.yml") return false;
-  const lignes = readFileSync(join(source, chemin), "utf8")
-    .split(/\r?\n/)
-    .filter(
-      (ligne) =>
-        !/^\s*#/.test(ligne) && [...ligne.matchAll(REFERENCE)].some((match) => match[1] === nom),
-    );
-  const motDePasse = new RegExp(
-    `^\\s*password:\\s*<%=\\s*ENV\\[\\s*["']${nom}["']\\s*\\]\\s*%>\\s*$`,
-  );
-  return lignes.length > 0 && lignes.every((ligne) => motDePasse.test(ligne));
-}
-
-/** Candidats statiques : une référence ne prouve ni son usage en production ni son caractère obligatoire. */
-export function detecterParametres({ source, fichiers, base }) {
-  const production = fichiers.filter(
-    (fichier) => !/^(?:test|spec)\//.test(fichier.replaceAll("\\", "/")),
-  );
-  const candidats = new Map();
-  for (const [type, references] of [
-    ["sensible", referencesDeSecrets({ source, fichiers: production })],
-    ["sans-defaut", variablesSansDefaut({ source, fichiers: production, base })],
-  ]) {
-    for (const { nom, fichiers: tousLesChemins } of references) {
-      // PostgreSQL reçoit son URL locale ; le mot de passe conventionnel du database.yml n'est pas utilisé.
-      const chemins = tousLesChemins.filter(
-        (chemin) => !motDePassePostgresqlRemplace(source, chemin, nom, base),
-      );
-      if (chemins.length === 0) continue;
-      if (!candidats.has(nom)) candidats.set(nom, { nom, types: new Set(), fichiers: new Set() });
-      const candidat = candidats.get(nom);
-      candidat.types.add(type);
-      for (const chemin of chemins) candidat.fichiers.add(chemin);
-    }
-  }
-  return [...candidats.values()]
-    .map(({ nom, types, fichiers: chemins }) => ({
-      nom,
-      types: [...types].sort(),
-      fichiers: [...chemins].sort(),
-      prisEnCharge: nomDeParametreAdmis(nom),
-    }))
-    .sort((a, b) => a.nom.localeCompare(b.nom));
 }
