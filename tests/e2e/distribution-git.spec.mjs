@@ -81,9 +81,13 @@ test("la distribution Git publiee demarre une application Rails", async ({ conte
       })
       .toBe("ouvert");
     await page.click("#demarrer-application");
-    await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree", {
-      timeout: 600_000,
-    });
+    await expect(page.locator("#cycle-etat")).toHaveText(
+      /^cycle:(application-demarree|demarrage-refuse)/,
+      {
+        timeout: 600_000,
+      },
+    );
+    expect(await page.locator("#cycle-etat").textContent()).toBe("cycle:application-demarree");
     await expect(
       page.frameLocator("#document-applicatif").frameLocator("#application-servie").locator("body"),
     ).toHaveAttribute("data-application-de-reference", "rendue", { timeout: 300_000 });
