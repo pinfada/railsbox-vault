@@ -25,7 +25,7 @@
   --ombre: #000000;
   --danger: #f4a097;
   --danger-sur-papier: #a8322a;
-  --barre: 52px;
+  --barre: 44px;
   --crans: 0;
 }
 * {
@@ -671,6 +671,35 @@ html[data-travail-pret="true"] .entete-du-coffre {
   background: var(--fond);
   border-bottom: 1px solid var(--laiton);
 }
+html[data-travail-pret="true"] .entete-du-coffre > svg,
+html[data-travail-pret="true"] .entete-du-coffre > h1,
+html[data-travail-pret="true"] .entete-du-coffre > .barre-etat {
+  display: none;
+}
+html[data-travail-pret="true"] #menu-du-coffre {
+  margin-left: auto;
+}
+.action-du-coffre {
+  display: none;
+}
+html[data-travail-pret="true"]:has(
+    #gestes-du-panneau > #parcours-continuer:not([data-hors-etape]):not([hidden])
+  )
+  .action-du-coffre {
+  display: inline-block;
+  margin-left: 0.4em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--laiton-clair);
+  color: var(--inverse);
+  font-size: 11px;
+}
+.lien-vers-le-panneau {
+  display: none;
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]) .lien-vers-le-panneau {
+  display: block;
+}
 /* Le titre de la barre est le nom du coffre, pas celui de l'étape (R1-bis, point 2). */
 html[data-travail-pret="true"] .entete-du-coffre h1 {
   margin: 0 12px 0 8px;
@@ -726,21 +755,6 @@ html[data-travail-pret="true"] #menu-du-coffre {
 #menu-du-coffre[open] > summary {
   background: var(--laiton-clair);
   color: var(--inverse);
-}
-#menu-du-coffre > p {
-  position: absolute;
-  right: 0;
-  top: 48px;
-  margin: 0;
-  padding: 8px 12px;
-  white-space: nowrap;
-  background: var(--fond);
-  border: 1px solid var(--trait);
-  border-radius: 10px;
-  font-size: 13px;
-}
-#menu-du-coffre a {
-  color: var(--texte);
 }
 html[data-travail-pret="true"] [data-bloc="espace-de-travail"] {
   position: fixed;
