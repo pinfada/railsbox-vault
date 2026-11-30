@@ -19,5 +19,6 @@ declarations = [
     {"nom": "CLE_LOCALE", "mode": "genere"},
     {"nom": "JETON", "mode": "fourni", "libelle": "Jeton du service"},
 ]
-resultat = canal.recevoir(sys.argv[1], declarations, sys.stdin.buffer, sys.stdout.buffer, stockage)
+resultat = canal.recevoir(sys.argv[1], declarations, sys.stdin.buffer, sys.stdout.buffer, stockage,
+                         verifier_volume=lambda _: None)
 sys.exit(0 if resultat else 1)

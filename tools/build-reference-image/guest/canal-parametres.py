@@ -8,10 +8,21 @@ préconditions et n'est pas encore appelée par le guest de production.
 import base64
 import binascii
 import json
+import os
 import re
+import stat
 
 PREFIXE = b"@VLP2 "
 MAX_LIGNE = 16384
+
+
+def exiger_volume_du_guest(dossier):
+    """Exige le point /app/var monté sur le disque invité /dev/sdb, sans prouver le backend hôte."""
+    if os.path.realpath(dossier) != "/app/var" or not os.path.ismount(dossier):
+        raise ValueError("volume indisponible")
+    peripherique = os.stat("/dev/sdb")
+    if not stat.S_ISBLK(peripherique.st_mode) or os.stat(dossier).st_dev != peripherique.st_rdev:
+        raise ValueError("volume indisponible")
 
 
 def valider_declarations(declarations, stockage):
@@ -32,14 +43,15 @@ def valider_declarations(declarations, stockage):
             raise ValueError("déclaration invalide")
         if mode == "fourni":
             libelle = entree.get("libelle")
-            if set(entree) != {"nom", "mode", "libelle"} or not isinstance(libelle, str) or not 3 <= len(libelle.strip()) <= 120 or libelle == nom or any(ord(c) < 32 or ord(c) == 127 for c in libelle):
+            if set(entree) != {"nom", "mode", "libelle"} or not isinstance(libelle, str) or len(libelle.strip()) < 3 or len(libelle) > 120 or libelle == nom or any(ord(c) < 32 or ord(c) == 127 for c in libelle):
                 raise ValueError("déclaration invalide")
     return declarations
 
 
-def recevoir(dossier, declarations, entree, sortie, stockage):
+def recevoir(dossier, declarations, entree, sortie, stockage, verifier_volume=exiger_volume_du_guest):
     """N'annonce que les noms manquants ; ne renvoie jamais de valeur ou erreur détaillée."""
     try:
+        verifier_volume(dossier)
         valider_declarations(declarations, stockage)
         existants = stockage.charger(dossier)
         manquants = [declaration for declaration in declarations if declaration["nom"] not in existants]
