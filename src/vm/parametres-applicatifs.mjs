@@ -62,16 +62,7 @@ function tirerSecret() {
   ).join("");
 }
 
-/** Planifie sans E/S : aucune valeur n'est durable tant que l'appelant ne l'a pas enregistrée. */
-export function preparerParametres(declarations, existants, saisies, tirer = tirerSecret) {
-  if (
-    !Array.isArray(declarations) ||
-    declarations.length > 32 ||
-    !objetSimple(existants) ||
-    !objetSimple(saisies) ||
-    typeof tirer !== "function"
-  )
-    throw new TypeError("Paramètres invalides.");
+function verifierDeclarations(declarations) {
   const parNom = new Map();
   for (const declaration of declarations) {
     if (
@@ -99,6 +90,20 @@ export function preparerParametres(declarations, existants, saisies, tirer = tir
     }
     parNom.set(declaration.nom, declaration);
   }
+  return parNom;
+}
+
+/** Planifie sans E/S : aucune valeur n'est durable tant que l'appelant ne l'a pas enregistrée. */
+export function preparerParametres(declarations, existants, saisies, tirer = tirerSecret) {
+  if (
+    !Array.isArray(declarations) ||
+    declarations.length > 32 ||
+    !objetSimple(existants) ||
+    !objetSimple(saisies) ||
+    typeof tirer !== "function"
+  )
+    throw new TypeError("Paramètres invalides.");
+  const parNom = verifierDeclarations(declarations);
   if (
     Object.keys(existants).length > 128 ||
     Object.entries(existants).some(
