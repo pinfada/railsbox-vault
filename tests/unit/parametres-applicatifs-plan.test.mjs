@@ -54,3 +54,11 @@ test("aucune saisie ne peut écraser un secret généré ou injecter une variabl
     preparerParametres(declarations, {}, { LD_PRELOAD: "attaque" }, () => "a".repeat(64)),
   );
 });
+
+test("la génération par défaut tire un secret distinct pour chaque coffre", () => {
+  const declaration = [{ nom: "CLE_LOCALE", mode: "genere" }];
+  const premier = preparerParametres(declaration, {}, {}).valeurs.CLE_LOCALE;
+  const second = preparerParametres(declaration, {}, {}).valeurs.CLE_LOCALE;
+  assert.match(premier, /^[0-9a-f]{64}$/);
+  assert.notEqual(premier, second);
+});
