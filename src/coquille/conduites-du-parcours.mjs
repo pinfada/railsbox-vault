@@ -286,14 +286,14 @@ const TABLE = Object.freeze({
     "Ce coffre ne peut pas prouver que son contenu est intact. Ne l'utilisez pas. " +
       RESTAURER_AILLEURS,
   ],
-  // #239 : le refus DIT la sortie qui existe ; retirer une seule feuille reste à #218.
+  // #218 : le refus renvoie d'abord vers le retrait des autres codes, sans toucher phrase ni passkey.
   [E.pleine]: [
     K.autre,
     "Ce coffre a déjà huit moyens de l'ouvrir, le maximum : aucun nouveau code n'a été ajouté. " +
       RIEN_PERDU +
-      " Pour faire de la place, cliquez sur « Révoquer tous les autres moyens d'ouvrir ce coffre » " +
-      "(c'est le geste de l'étape 9) : tous les autres codes seront retirés, et seul le moyen avec " +
-      "lequel vous venez d'ouvrir le coffre restera. Vous pourrez ensuite afficher un nouveau code.",
+      " Pour faire de la place sans toucher votre phrase ni votre passkey, utilisez « Retirer les " +
+      "autres codes de récupération » à l'accueil (en saisissant la feuille que vous gardez), ou " +
+      "la révocation d'urgence si une feuille a pu être vue. Vous pourrez ensuite afficher un nouveau code.",
   ],
   // #240 : une règle de saisie, pas une panne : rien à recharger, personne à qui demander.
   [CODE_PHRASE_FAIBLE]: [

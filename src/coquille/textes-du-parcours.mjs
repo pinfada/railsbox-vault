@@ -84,6 +84,10 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
     "« Fichier de sauvegarde » (champ)",
     "« Restaurer ma sauvegarde sur cet appareil »",
   ],
+  "retirer-codes": [
+    "« Code de récupération que vous gardez » (champ)",
+    "« Retirer les autres codes de récupération » (visible dès deux feuilles)",
+  ],
   // Les blocs de la VUE (#265) : leur texte est écrit dans le conteneur d'affichage, à partir de l'état.
   impose: [
     "ce que l'état du coffre impose : lecture, modification, révocation en cours ou à vérifier",
@@ -320,7 +324,14 @@ export const ECRANS = Object.freeze({
       "Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche, puis utilisez-la. Quand " +
       "vous avez fini, cliquez sur « Verrouiller mon coffre ».",
     attente: DEMARRAGE_SUIVANT,
-    blocs: ["application", "verrouiller", "espace-de-travail", "sauvegarde", "revocation"],
+    blocs: [
+      "application",
+      "verrouiller",
+      "espace-de-travail",
+      "sauvegarde",
+      "retirer-codes",
+      "revocation",
+    ],
   }),
   "travailler-sans-application": ecran(4, {
     titre: "Travailler dans l'application",
@@ -582,6 +593,10 @@ export const MESSAGES = Object.freeze({
     `${nombre} moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   revoqueSansRien:
     "Aucun autre moyen n'ouvrait ce coffre : rien n'a été retiré, et votre feuille reste juste.",
+  codesRetires: (nombre, version) =>
+    `${nombre} autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes. Nouveau numéro de feuille à noter sur la feuille que vous gardez : ${version}.`,
+  codesRetiresSansRien: (version) =>
+    `Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   codeMasque: "(code masqué)",
   // --- La mise à jour de l'application (#236 T2, ADR 0042) : un bloc de l'accueil -------------
   miseAJourProposee: (versionDuCoffre, versionServie, migration) =>

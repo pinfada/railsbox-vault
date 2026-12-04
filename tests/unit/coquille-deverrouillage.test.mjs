@@ -597,6 +597,8 @@ test("TOUTE réponse du canal privilégié est appariable : aucune ne peut reste
       TYPES_PRIVILEGIES.sauvegarderReponse,
       TYPES_PRIVILEGIES.restaurerReponse,
       TYPES_PRIVILEGIES.revoquerEnUrgenceReponse,
+      // Retirer les autres codes de récupération (#218, ADR 0061).
+      TYPES_PRIVILEGIES.retirerAutresCodesReponse,
     ].sort(),
   );
 
@@ -617,6 +619,7 @@ test("TOUTE réponse du canal privilégié est appariable : aucune ne peut reste
     TYPES_PRIVILEGIES.sauvegarder,
     TYPES_PRIVILEGIES.restaurer,
     TYPES_PRIVILEGIES.revoquerEnUrgence,
+    TYPES_PRIVILEGIES.retirerAutresCodes,
     // Le BATTEMENT n'est la réponse de personne : c'est une poussée, comme l'annonce de barrière.
     // Il porte la corrélation du geste en cours, non pour l'apparier mais pour dire QUELLE attente
     // il prolonge — et la coquille l'ignore si cette corrélation n'est pas en vol.

@@ -126,6 +126,9 @@ const interne = {
   backend: null,
   /** La KEK de la session, retenue pour les gestes qui exigent un volume ouvert. Voir l'en-tête. */
   kek: null,
+  /** L'emplacement qui a ouvert cette séance, et son type (#218, HIGH-1). Jamais postés. */
+  identifiantEmplacement: null,
+  typeEmplacement: null,
   /** La version d'enveloppe observée à la dernière ouverture ou au dernier ajout. */
   version: null,
   /**
@@ -633,6 +636,8 @@ async function relacherTout(capturer) {
     // ouvert — c'est un défaut de support, que le refus typé remonte — mais elle ne doit jamais
     // laisser derrière elle de quoi l'ouvrir.
     interne.kek = null;
+    interne.identifiantEmplacement = null;
+    interne.typeEmplacement = null;
     oublierLeMoyenRetenu();
     interne.revocation = null;
     interne.etat = capaciteDuWorker.etatPublie();
@@ -650,7 +655,16 @@ brancherLeDeverrouillage({
 
 /** Les trois gestes, branchés sur ce Worker. Voir `portabilite-du-worker.mjs`. */
 const portabilite = brancherLaPortabilite({
-  ...{ interne, support, cleDeVolume, enBattant, repondre, exigerUnVolumeAtteignable },
+  ...{
+    interne,
+    support,
+    cleDeVolume,
+    enBattant,
+    repondre,
+    repondreRefus,
+    annoncerLaBarriere,
+    exigerUnVolumeAtteignable,
+  },
   // L'archive est un `File` : elle passe par la seule dérogation écrite du contrat.
   repondreAvecArchive: (type, correlation, corps) =>
     portPrivilegie.postMessage(enveloppePrivilegiee(type, { ...corps, ...correlee(correlation) })),

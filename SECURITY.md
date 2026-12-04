@@ -698,6 +698,16 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   première ouverture d'une page v1 y ajoute sa migration et sa relecture (mesuré : 11 decrypt au
   succès, 6 au refus, une seule migration quel que soit le rang).
 
+  **Retirer les autres feuilles sans détruire la phrase ni la passkey** (#218, 4 décembre 2026,
+  [ADR 0061](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)). L'opération
+  `revoquerCodesSauf` conserve tous les emplacements non-type-4 (phrase, passkey…) et l'unique code
+  de récupération prouvé par la saisie, en une version, une barrière et l'effacement entier de la
+  page libérée (quatre gestes, matrice de coupures dans
+  `tests/unit/vm-enveloppe-coupures.test.mjs`). Une séance ouverte par un code de récupération ne
+  peut garder que ce même code (aucune autorité nouvelle sur un onglet ouvert) ; une copie
+  résiduelle `coquille-sauvegarde` et un lien `blob:` ouvert sur la page sont retirés ; une copie
+  d'archive prise avant le retrait reste ouvrable par les codes qu'elle emportait (ADR 0026 d.3).
+
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
   autres moyens, n'existe pas encore (#218). L'API générique `ouvrirVolumeParDerivateur`, qu'aucun

@@ -436,6 +436,26 @@ input[aria-invalid="true"] {
   min-height: 3.2em;
   margin: 0 0 16px;
 }
+#retirer-codes-decoupe,
+#retirer-codes-verdict {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--secondaire);
+}
+#retirer-codes-decoupe:empty,
+#retirer-codes-verdict:empty {
+  margin: 0;
+}
+#retrait-codes-confirmation {
+  margin-top: 16px;
+  padding: 16px;
+  border: 2px solid var(--danger);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 6%, var(--fond));
+}
+#retrait-codes-confirmation[hidden] {
+  display: none;
+}
 /* Un code faux se lit comme une faute de champ (#266 B2-2) : même bord que le refus. */
 #parcours-code-lu[data-faute] {
   border-left: 4px solid var(--danger);

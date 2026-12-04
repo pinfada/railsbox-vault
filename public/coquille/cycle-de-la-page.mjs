@@ -9,6 +9,7 @@
 import { ISSUES_DETAPE, journalDuCycle } from "/src/coquille/cycle-de-vie.mjs";
 import { brancherLeCycleSurLaRevocation } from "/src/coquille/cycle-sur-la-revocation.mjs";
 import { brancherLesGestesDePortabilite } from "/src/coquille/gestes-de-portabilite.mjs";
+import { monterLeRetraitDesCodes } from "/src/coquille/retrait-des-codes-page.mjs";
 import { brancherLeGesteDeMiseAJour } from "/src/coquille/geste-de-mise-a-jour.mjs";
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
 import { mesurerLesCapacites } from "/src/coquille/capacites-de-la-coquille.mjs";
@@ -276,6 +277,16 @@ export function creerCycle({
       lirePublic: pont.revocation.lirePublic,
       relireLInventaire: pont.revocation.relireLInventaire,
       causeDeLEchec: pont.revocation.causeDeLEchec,
+    });
+    // Retirer les autres codes de récupération (#218) : confirmation en deux temps, passe par
+    // `modifier` (C2-3), ferme le lien `blob:` de sauvegarde (MEDIUM-1).
+    monterLeRetraitDesCodes({
+      racine: document,
+      demander: pont.canal.demanderAuWorker,
+      portes: pont.revocation,
+      retirerLeLien: () => pont.portabilite?.retirerLeLien(),
+      rapport,
+      publier,
     });
 
     inscrire("backendPuisVm", ISSUES_DETAPE.differee, "volume-verrouille");

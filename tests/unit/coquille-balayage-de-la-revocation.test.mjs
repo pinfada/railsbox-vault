@@ -85,15 +85,14 @@ test("[C2-1′ c] le parcours ne lit pas le texte de `#deverrouillage-moyens` ni
 });
 
 test("[C2-3] chaque écriture d'enveloppe passe par `modifierEtAttendre` ou `modifier`", () => {
-  const ecritures = /demander(?:AuWorker)?\(\s*"(creerRecuperation|restaurer)"/;
-  assert.deepEqual(fichiersQuiContiennent(ecritures), [
+  const ecritures = /demander(?:AuWorker)?\(\s*"(creerRecuperation|restaurer|retirerAutresCodes)"/;
+  const attendus = [
     "src/coquille/gestes-de-portabilite.mjs",
     "src/coquille/interface-de-deverrouillage.mjs",
-  ]);
-  for (const chemin of [
-    "src/coquille/gestes-de-portabilite.mjs",
-    "src/coquille/interface-de-deverrouillage.mjs",
-  ]) {
+    "src/coquille/retrait-des-codes-page.mjs",
+  ];
+  assert.deepEqual(fichiersQuiContiennent(ecritures), attendus);
+  for (const chemin of attendus) {
     const texte = codeSeul(lire(chemin));
     const position = texte.search(ecritures);
     const avant = texte.slice(Math.max(0, position - 400), position);

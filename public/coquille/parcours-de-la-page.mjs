@@ -68,6 +68,7 @@ const SECTIONS = ["deverrouillage", "feuille", "cycle", "portabilite"];
 const ENTREE_VAUT = Object.freeze({
   "saisie-phrase": ["ouvrir-par-phrase"],
   "saisie-code": ["ouvrir-par-code"],
+  "saisie-code-garde": ["demander-retrait-codes"],
   "ancre-version": ["ouvrir-par-code", "ouvrir-par-phrase"],
 });
 
@@ -239,6 +240,7 @@ export function creerParcoursDeLaPage({
       if (ecranId === "code-annonce" && (bloc === "feuille-revenir" || bloc === "revocation")) {
         return (observation.nombreDeCodes ?? 0) > 0;
       }
+      if (bloc === "retirer-codes") return (observation.nombreDeCodes ?? 0) >= 2;
       if (bloc === "passkey") {
         return ecranId === "choisir" ? passkeyConnue : moyens.includes("webauthn-prf");
       }
