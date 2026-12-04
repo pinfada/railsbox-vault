@@ -344,6 +344,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0057 — le coffre est l'hébergeur : les coutures de Rails sont mappées sur des équivalents locaux, une seule base, une base secondaire de données refusée](docs/decisions/0057-le-coffre-est-l-hebergeur.md)
 - [ADR 0058 — l'instantané pré-démarré distribué : une mémoire publique, liée à sa machine, rendue unique avant la première requête](docs/decisions/0058-l-instantane-distribue-pre-demarre.md)
 - [ADR 0059 — la distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé (proposé, #347)](docs/decisions/0059-la-distribution-signee-sans-cle-par-l-editeur.md)
+- [ADR 0060 — paramètres et secrets applicatifs du coffre (proposé, #372)](docs/decisions/0060-parametres-et-secrets-applicatifs.md)
 
 </details>
 

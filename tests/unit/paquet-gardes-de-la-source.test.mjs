@@ -53,6 +53,22 @@ const APPLICATION_PROPRE = Object.freeze({
   "db/seeds.rb": 'User.create!(email: "demo@example.com")\n',
 });
 
+test("une déclaration de paramètres n'est jamais ignorée par une fabrication non activée", () => {
+  const parametres = [{ nom: "CLE_LOCALE", mode: "genere" }];
+  const source = application({ "vault-app.json": JSON.stringify({ parametres }) });
+  assert.throws(() => examinerLaSource(source, IDENTITE), /paramètres/);
+  const examen = examinerLaSource(source, { ...IDENTITE, autoriserParametres: true });
+  assert.deepEqual(examen.parametres, parametres);
+  assert.notEqual(examen.parametres, parametres);
+  const invalide = application({
+    "vault-app.json": JSON.stringify({ parametres: [{ nom: "PATH", mode: "genere" }] }),
+  });
+  assert.throws(
+    () => examinerLaSource(invalide, { ...IDENTITE, autoriserParametres: true }),
+    /paramètres/,
+  );
+});
+
 /** Pose une application dans un dossier temporaire, la propre modifiée par `pieges`. */
 function application(pieges = {}) {
   const racine = mkdtempSync(join(tmpdir(), "vault-342-"));

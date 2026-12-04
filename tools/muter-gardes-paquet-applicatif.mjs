@@ -178,7 +178,7 @@ export const MUTATIONS = Object.freeze([
     garde: "validerPaquet — le contrôle de `contractVersion`",
     fichier: CONTRAT,
     avant:
-      "  if (paquet.contractVersion !== VERSION_CONTRAT_PAQUET) {\n" +
+      "  if (paquet.contractVersion !== VERSION_CONTRAT_PAQUET && !v2) {\n" +
       "    ajouter(\n" +
       '      "contrat-inconnu",\n' +
       "      `contractVersion ${JSON.stringify(paquet.contractVersion)} au lieu de ${VERSION_CONTRAT_PAQUET}`,\n" +

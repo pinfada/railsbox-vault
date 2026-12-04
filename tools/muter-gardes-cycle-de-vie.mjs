@@ -230,7 +230,14 @@ export const MUTATIONS = Object.freeze([
     fichier: DESCRIPTEUR,
     avant:
       "  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {\n" +
-      "    return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);\n" +
+      "    if (descripteur.descripteurVersion !== 4 || autoriserParametres !== true) {\n" +
+      "      return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);\n" +
+      "    }\n" +
+      "    if (!declarationParametresValide(descripteur.parametres)) {\n" +
+      '      return refus("déclaration des paramètres refusée");\n' +
+      "    }\n" +
+      "  } else if (descripteur.parametres !== undefined) {\n" +
+      '    return refus("les paramètres exigent un descripteur de version 4");\n' +
       "  }\n",
     apres: "",
     epreuves: [EPREUVE_APPLICATION],

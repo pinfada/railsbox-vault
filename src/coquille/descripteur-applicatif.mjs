@@ -18,6 +18,7 @@ import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
 import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
+import { declarationParametresValide } from "../vm/parametres-applicatifs.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
@@ -143,12 +144,19 @@ function entierBorne(valeur, plafond) {
  * @param {unknown} descripteur
  * @returns {{ valide: boolean, motif: string | null }}
  */
-export function formeDuDescripteur(descripteur) {
+export function formeDuDescripteur(descripteur, { autoriserParametres = false } = {}) {
   const refus = (motif) => ({ valide: false, motif });
   if (typeof descripteur !== "object" || descripteur === null)
     return refus("descripteur illisible");
   if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
-    return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
+    if (descripteur.descripteurVersion !== 4 || autoriserParametres !== true) {
+      return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
+    }
+    if (!declarationParametresValide(descripteur.parametres)) {
+      return refus("déclaration des paramètres refusée");
+    }
+  } else if (descripteur.parametres !== undefined) {
+    return refus("les paramètres exigent un descripteur de version 4");
   }
   if (typeof descripteur.application?.id !== "string" || descripteur.application.id.length === 0) {
     return refus("identité d'application absente");

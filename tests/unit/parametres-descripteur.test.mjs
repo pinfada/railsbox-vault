@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { formeDuDescripteur } from "../../src/coquille/descripteur-applicatif.mjs";
+import { sceller, ouvrirLeDescripteurScelle } from "../../src/coquille/descripteur-scelle.mjs";
+import { deriverCleDeScellementDuDescripteur } from "../../src/vm/derivation/cle-du-descripteur-scelle.mjs";
+import { distributionPourCeDemarrage } from "../../src/vm/instantane-distribue/reprise-distribuee.mjs";
+import { descripteurApplicatif } from "../../tools/build-reference-image/manifest.mjs";
+import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
+
+const declarations = [{ nom: "CLE_LOCALE", mode: "genere" }];
+const v4 = () => ({ ...descripteurDEpreuve(), descripteurVersion: 4, parametres: declarations });
+
+test("le lecteur courant garde v3 et refuse les paramètres v4 tant que le parcours est fermé", () => {
+  assert.equal(formeDuDescripteur(descripteurDEpreuve()).valide, true);
+  assert.equal(
+    formeDuDescripteur({ ...descripteurDEpreuve(), parametres: declarations }).valide,
+    false,
+  );
+  assert.equal(formeDuDescripteur(v4()).valide, false);
+  assert.equal(formeDuDescripteur(v4(), { autoriserParametres: true }).valide, true);
+});
+
+test("le lecteur v4 expérimental refuse les déclarations absentes, vides ou invalides", () => {
+  for (const parametres of [
+    undefined,
+    [],
+    [{ nom: "PATH", mode: "genere" }],
+    [{ nom: "TOKEN", mode: "fourni", libelle: "TOKEN" }],
+  ]) {
+    const verdict = formeDuDescripteur({ ...v4(), parametres }, { autoriserParametres: true });
+    assert.equal(verdict.valide, false);
+  }
+});
+
+test("un descripteur v4 ne sélectionne jamais l'instantané distribué", () => {
+  assert.equal(
+    distributionPourCeDemarrage({
+      descripteur: { ...v4(), instantane: {} },
+      cmdline: "",
+      manifesteV86: {},
+      installee: true,
+    }),
+    null,
+  );
+});
+
+test("un descripteur v4 scellé intact ou altéré reste refusé tant que le parcours est fermé", async () => {
+  const cle = await deriverCleDeScellementDuDescripteur({
+    cleMaitresse: new Uint8Array(32).fill(1),
+    identifiantVolume: "21282f363d444b525960676e757c838a",
+  });
+  const octets = await sceller({
+    descripteur: v4(),
+    manifesteV86: { artifacts: [{ name: "v86.wasm", bytes: 10, sha256: "8".repeat(64) }] },
+    rangeLe: 5,
+    cle,
+  });
+  // Le lecteur de production est fermé : même une copie intacte ne doit pas activer v4.
+  await assert.rejects(ouvrirLeDescripteurScelle({ octets, cle }));
+  octets[octets.length - 1] ^= 1;
+  await assert.rejects(ouvrirLeDescripteurScelle({ octets, cle }));
+});
+
+test("la fabrication refuse de perdre silencieusement une déclaration", () => {
+  assert.throws(() => descripteurApplicatif({ parametres: declarations }, "1.0.0"), /paramètres/);
+  assert.throws(
+    () => descripteurApplicatif({ parametres: [] }, "1.0.0", { autoriserParametres: true }),
+    /paramètres/,
+  );
+});
+
+test("la fabrication expérimentale transmet la déclaration dans un descripteur v4", () => {
+  const noms = ["root", "app", "graine", "kernel", "initrd", "bios", "vga"];
+  const manifeste = {
+    manifestVersion: 2,
+    parametres: declarations,
+    application: { id: "app", version: "1.0.0", schema: "20260815120000" },
+    artifacts: noms.map((name) => ({ name, byteSize: 4096, sha256: "a".repeat(64) })),
+    boot: {
+      rootfs: "root",
+      paquet: "app",
+      graine: "graine",
+      kernel: "kernel",
+      initrd: "initrd",
+      bios: "bios",
+      vgaBios: "vga",
+      cmdline: "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh",
+      memoryMiB: 32,
+    },
+    donnees: { disqueOctets: 4096 },
+  };
+  const resultat = descripteurApplicatif(manifeste, "1.0.0", { autoriserParametres: true });
+  assert.equal(resultat.descripteurVersion, 4);
+  assert.deepEqual(resultat.parametres, declarations);
+  assert.notEqual(resultat.parametres, declarations);
+  assert.equal(formeDuDescripteur(resultat, { autoriserParametres: true }).valide, true);
+});
