@@ -92,6 +92,8 @@ const PORTABILITE_DU_WORKER = "public/portabilite-du-worker.mjs";
 const EPREUVE_SOUS_LE_HANDLE = "tests/unit/vm-ouverture-sous-le-handle.test.mjs";
 const LIMITES_DE_LA_VERSION = "src/coquille/limites-de-cette-version.mjs";
 const EPREUVE_LIMITES = "tests/unit/coquille-limites-affichage.test.mjs";
+const AJOUT_DE_MOYEN = "src/coquille/ajout-de-moyen.mjs";
+const EPREUVE_AJOUT_DE_MOYEN = "tests/unit/coquille-ajout-de-moyen.test.mjs";
 
 /**
  * Les gardes de #161, et la façon exacte de les retirer.
@@ -2226,6 +2228,66 @@ export const MUTATIONS = Object.freeze([
     avant: "  return ECRANS_DES_LIMITES.includes(ecranId);\n",
     apres: "  return true;\n",
     epreuves: [EPREUVE_LIMITES],
+  },
+  // Redonner une phrase ou une passkey après révocation (#245) : six gardes de sécurité et d'usage.
+  {
+    nom: "ajouterMoyen refuse un moyen qui n'est pas dérivé par la page (récupération exclue, #245)",
+    garde: "exigerRequeteDAjout — refus de tout type hors phrase/passkey",
+    fichier: AJOUT_DE_MOYEN,
+    avant: '  if (moyen === null || moyen.derivePar !== "page") {',
+    apres: "  if (moyen === null) {",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterMoyen contrôle le plancher RFC 9106 des paramètres de phrase avant d'écrire (#245)",
+    garde: "exigerRequeteDAjout — appel à parametresDePhrase",
+    fichier: AJOUT_DE_MOYEN,
+    avant: "  if (moyen.typeKek === TYPES_KEK.phrase) parametresDePhrase(valeurs);\n",
+    apres: "",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterMoyen refuse un doublon d'un moyen quotidien déjà présent (#245)",
+    garde: "exigerMoyenAbsent — refus avant écriture",
+    fichier: AJOUT_DE_MOYEN,
+    avant: "  if (dejaLa) {",
+    apres: "  if (false && dejaLa) {",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterUnMoyen exige un coffre ouvert et sa KEK de session (#245)",
+    garde: "ajouterUnMoyen — garde volumeVerrouille",
+    fichier: DEVERROUILLAGE,
+    avant:
+      "export async function ajouterUnMoyen(message, correlation) {\n" +
+      "  exigerUnVolumeAtteignable();\n" +
+      "  if (interne.etat !== ETATS_DU_VOLUME.ouvert || interne.kek === null) {\n" +
+      "    return repondreCode(CODES_REFUS_COQUILLE.volumeVerrouille, correlation);\n" +
+      "  }\n",
+    apres:
+      "export async function ajouterUnMoyen(message, correlation) {\n" +
+      "  exigerUnVolumeAtteignable();\n",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "la nouvelle phrase obéit à la même politique de création (#245, #225, #240)",
+    garde: "ajouterLaPhrase — refus d'une phrase trop faible avant dérivation",
+    fichier: AJOUT_DE_MOYEN,
+    avant:
+      "  const verdict = relireNouvellePhrase(contexte);\n" +
+      "  if (!verdict.admise) {\n" +
+      "    return dire(noeuds.refus, conduiteDeRefus(CODE_PHRASE_FAIBLE, verdict.message));\n" +
+      "  }\n",
+    apres: "  relireNouvellePhrase(contexte);\n",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "le champ de nouvelle phrase est vidé AVANT la dérivation (#245, ADR 0029 limite 1)",
+    garde: "ajouterLaPhrase — vidage immédiat du champ",
+    fichier: AJOUT_DE_MOYEN,
+    avant: '  noeuds.phrase.value = "";\n',
+    apres: "",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
   },
 ]);
 
