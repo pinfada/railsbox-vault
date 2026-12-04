@@ -356,6 +356,40 @@
             </button>
           </p>
         </div>
+        <div data-bloc="retirer-codes" hidden>
+          <p>
+            <label for="saisie-code-garde">Code de récupération que vous gardez</label>
+            <input
+              id="saisie-code-garde"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+            />
+          </p>
+          <p id="retirer-codes-decoupe" role="status"></p>
+          <p id="retirer-codes-verdict" role="status"></p>
+          <p>
+            <button id="demander-retrait-codes" type="button" data-danger="">
+              Retirer les autres codes de récupération
+            </button>
+          </p>
+          <div
+            id="retrait-codes-confirmation"
+            role="group"
+            aria-labelledby="retrait-codes-confirmation-titre"
+            hidden
+          >
+            <h3 id="retrait-codes-confirmation-titre">Confirmer le retrait des autres codes</h3>
+            <p id="retrait-codes-confirmation-texte"></p>
+            <p>
+              <button id="retrait-codes-annuler" type="button">Annuler</button>
+              <button id="retrait-codes-oui" type="button" data-danger="">
+                Oui, retirer les autres codes
+              </button>
+            </p>
+          </div>
+        </div>
       </section>
 
       <!--
@@ -453,6 +487,8 @@
         <p id="ajout-moyen-etat" role="status">ajout:au-repos</p>
         <p id="portabilite-avertissement" role="status"></p>
         <p id="portabilite-refus"></p>
+        <p id="retrait-codes-etat" role="status">retrait-codes:au-repos</p>
+        <p id="retrait-codes-refus"></p>
         <!--
           Le relevé de la coquille : ce qu'elle a refusé, et dans quel ordre elle a agi. Il ne porte
           aucune donnée du volume — ni nom, ni taille, ni clé.

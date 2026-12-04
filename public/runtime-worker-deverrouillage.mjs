@@ -191,6 +191,8 @@ export async function deverrouiller(message, correlation) {
   const constat = await constaterALOuverture(interne.backend, ouverte.identifiantEprouve);
   interne.eprouves = constat.identifiants;
   interne.kek = ouverte.kek;
+  interne.identifiantEmplacement = ouverte.identifiantEmplacement ?? null;
+  interne.typeEmplacement = moyen.typeKek;
   interne.version = ouverte.version;
   interne.etat = ETATS_DU_VOLUME.ouvert;
   await ecrireEtAcquitter();

@@ -122,6 +122,12 @@ export const TYPES_PRIVILEGIES = Object.freeze({
   revoquerEnUrgence: "vault.coquille.revoquer-en-urgence",
   revoquerEnUrgenceReponse: "vault.coquille.revoquer-en-urgence-reponse",
   /**
+   * RETIRER LES AUTRES CODES DE RÉCUPÉRATION (#218, ADR 0020 & 0026) : retire tous les emplacements
+   * de type 4 sauf celui que le code saisi ouvre, en laissant phrase et passkey intactes.
+   */
+  retirerAutresCodes: "vault.coquille.retirer-les-autres-codes",
+  retirerAutresCodesReponse: "vault.coquille.retirer-les-autres-codes-reponse",
+  /**
    * FERMETURE PROPRE (étape 7) : arrêter la VM, capturer l'instantané, `close()` le volume.
    *
    * Le `terminate()` du Worker vient APRÈS, et il est le fait de la page : `close()` attend les E/S

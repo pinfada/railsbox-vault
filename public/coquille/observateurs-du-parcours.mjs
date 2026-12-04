@@ -185,6 +185,22 @@ export function brancherLesObservateurs({
     }
   }
 
+  function surLigneDeRetraitDesCodes() {
+    const ligne = lireLigneDEtat(noeud("retrait-codes-etat").textContent);
+    if (ligne === null || ligne.evenement === "au-repos" || ligne.evenement === "en-cours") return;
+    if (ligne.evenement === "refuse") return refuser(ligne.code);
+    if (ligne.evenement === "fait") {
+      const acquit = lireJson("coquille-rapport").portabilite?.retraitDesCodes ?? {};
+      const retires = acquit.nombreRetires ?? 0;
+      const version = acquit.versionEnveloppe ?? "?";
+      return reussir(
+        retires === 0
+          ? MESSAGES.codesRetiresSansRien(version)
+          : MESSAGES.codesRetires(retires, version),
+      );
+    }
+  }
+
   function surLigneDAjoutDeMoyen() {
     const ligne = lireLigneDEtat(noeud("ajout-moyen-etat")?.textContent);
     if (ligne === null || ligne.evenement !== "ajoute") return;
@@ -351,6 +367,7 @@ export function brancherLesObservateurs({
   observer("portabilite-etat", surLigneDePortabilite);
   observer("ajout-moyen-etat", surLigneDAjoutDeMoyen);
   observer("portabilite-refus", surRefusDePortabiliteSansCode);
+  observer("retrait-codes-etat", surLigneDeRetraitDesCodes);
   observer("coquille-etat", surEtatDeLaCoquille);
   observer("coquille-rapport", surRapport);
 }

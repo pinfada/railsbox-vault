@@ -84,6 +84,10 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
     "« Fichier de sauvegarde » (champ)",
     "« Restaurer ma sauvegarde sur cet appareil »",
   ],
+  "retirer-codes": [
+    "« Code de récupération que vous gardez » (champ)",
+    "« Retirer les autres codes de récupération » (visible dès deux feuilles)",
+  ],
   "ajouter-phrase": ["« Nouvelle phrase » (champ)", "« Choisir une nouvelle phrase »"],
   "ajouter-passkey": ["« Ajouter une passkey »"],
   // Les blocs de la VUE (#265) : leur texte est écrit dans le conteneur d'affichage, à partir de l'état.
@@ -327,6 +331,7 @@ export const ECRANS = Object.freeze({
       "verrouiller",
       "espace-de-travail",
       "sauvegarde",
+      "retirer-codes",
       "ajouter-phrase",
       "ajouter-passkey",
       "revocation",
@@ -601,6 +606,10 @@ export const MESSAGES = Object.freeze({
     `${nombre} moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   revoqueSansRien:
     "Aucun autre moyen n'ouvrait ce coffre : rien n'a été retiré, et votre feuille reste juste.",
+  codesRetires: (nombre, version) =>
+    `${nombre} autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes. Nouveau numéro de feuille à noter sur la feuille que vous gardez : ${version}.`,
+  codesRetiresSansRien: (version) =>
+    `Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   codeMasque: "(code masqué)",
   // --- La mise à jour de l'application (#236 T2, ADR 0042) : un bloc de l'accueil -------------
   miseAJourProposee: (versionDuCoffre, versionServie, migration) =>

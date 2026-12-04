@@ -78,6 +78,9 @@ const SONDE_DU_STOCKAGE = "src/vm/sonde-du-stockage.mjs";
 const CAPACITE = "src/coquille/capacite-du-stockage.mjs";
 const CAPACITE_DU_WORKER = "public/capacite-du-worker.mjs";
 const EPREUVE_CAPACITE = "tests/unit/coquille-capacite-du-stockage.test.mjs";
+const RETRAIT_DES_CODES = "src/coquille/retrait-des-codes.mjs";
+const RETRAIT_DES_CODES_PAGE = "src/coquille/retrait-des-codes-page.mjs";
+const EPREUVE_RETRAIT_DES_CODES = "tests/unit/coquille-retrait-des-codes.test.mjs";
 const EPREUVE_SONDE = "tests/unit/vm-sonde-du-stockage.test.mjs";
 const RACINE_OPFS = "public/spike/origin/racine-opfs.mjs";
 const TEMOINS_OPFS = "tests/support/temoins-opfs.mjs";
@@ -939,8 +942,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la révocation d'urgence retire une copie de sauvegarde résiduelle",
     garde: "revoquer — le retrait du résidu avant l'acquittement (revue #208, constat 4)",
     fichier: "public/portabilite-du-worker.mjs",
-    avant: "  if (copieDeSauvegardeRetiree) await prim.retirer(FICHIER_DE_SAUVEGARDE);\n",
-    apres: "",
+    avant: "  const copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);\n",
+    apres: "  const copieDeSauvegardeRetiree = false;\n",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
@@ -2228,6 +2231,59 @@ export const MUTATIONS = Object.freeze([
     avant: "  return ECRANS_DES_LIMITES.includes(ecranId);\n",
     apres: "  return true;\n",
     epreuves: [EPREUVE_LIMITES],
+  },
+  // --- #218 (ADR 0061) : retrait des autres codes de récupération ---
+  {
+    nom: "#218 [HIGH-1] : une séance ouverte par un code ne peut pas retirer son propre emplacement",
+    garde: "exigerCompatibiliteDeSession — refus si un autre code est présenté",
+    fichier: RETRAIT_DES_CODES,
+    avant: "  exigerCompatibiliteDeSession(interne, ouverte.identifiantEmplacement);",
+    apres: "  /* garde retirée */",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : la preuve du code gardé est inscrite au secteur 1 après le retrait",
+    garde: "inscrirePreuveApresRetrait — appel à `inscrireLaPreuve`",
+    fichier: RETRAIT_DES_CODES,
+    avant:
+      "    const suite = await inscrireLaPreuve(interne.backend, interne.eprouves ?? [], identifiantGarde);",
+    apres: "    const suite = interne.eprouves ?? [];",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : la copie résiduelle coquille-sauvegarde est retirée après le retrait",
+    garde: "retirerCopieApresRetrait — appel à `retirerCopieResiduelle`",
+    fichier: RETRAIT_DES_CODES,
+    avant: "    copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);",
+    apres: "    copieDeSauvegardeRetiree = false;",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : moyenRetenu est oublié après le retrait des autres codes",
+    garde: "executerRetraitDesCodes — `contexte.oublierLeMoyenRetenu()`",
+    fichier: RETRAIT_DES_CODES,
+    avant:
+      "  // À partir d'ici, la nouvelle version est DURABLE sur le support : aucune suite ne doit la cacher.\n" +
+      "  contexte.oublierLeMoyenRetenu();",
+    apres:
+      "  // À partir d'ici, la nouvelle version est DURABLE sur le support : aucune suite ne doit la cacher.",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 [MEDIUM-1] : le lien blob: de sauvegarde de la page est fermé après retrait",
+    garde: "appliquerSucces — appel à `liaison.retirerLeLien()`",
+    fichier: RETRAIT_DES_CODES_PAGE,
+    avant: "  liaison.retirerLeLien();",
+    apres: "  /* lien laissé ouvert */",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : le clic sur « Retirer les autres codes » ouvre la confirmation sans envoyer",
+    garde: "monterLeRetraitDesCodes — confirmation en deux temps",
+    fichier: RETRAIT_DES_CODES_PAGE,
+    avant: '  boutonDemander.addEventListener("click", () => ouvrirLaConfirmation());',
+    apres: '  boutonDemander.addEventListener("click", () => void executer());',
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
   },
   // Redonner une phrase ou une passkey après révocation (#245) : six gardes de sécurité et d'usage.
   {

@@ -257,6 +257,7 @@ export const GESTES_DE_PORTABILITE = Object.freeze(
     TYPES_PRIVILEGIES.sauvegarder,
     TYPES_PRIVILEGIES.restaurer,
     TYPES_PRIVILEGIES.revoquerEnUrgence,
+    TYPES_PRIVILEGIES.retirerAutresCodes,
     TYPES_PRIVILEGIES.ajouterMoyen,
   ]),
 );

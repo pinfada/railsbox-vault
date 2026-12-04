@@ -133,6 +133,9 @@ const DEVERROUILLAGE_COQUILLE = [
   // La RÉVOCATION D'URGENCE câblée sur la coquille réelle (#265, C2) : la confirmation en deux temps, le
   // pré-vol, la vue autoritaire, sur le vrai Worker de confiance.
   "**/coquille-revocation-page.spec.mjs",
+  // RETIRER LES AUTRES CODES DE RÉCUPÉRATION (#218, ADR 0061) : confirmation en deux temps, phrase
+  // conservée, lien `blob:` fermé et restauration sur deux origines réelles.
+  "**/coquille-retrait-des-codes.spec.mjs",
 ];
 
 /**
