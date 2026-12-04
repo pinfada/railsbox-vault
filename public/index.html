@@ -18,10 +18,10 @@
     >
     <main>
       <!--
-        L'EN-TÊTE devient la BARRE DE COFFRE quand l'application tourne (ADR 0043) : le nom, l'état qui
-        rappelle la promesse, « Sauvegarder » et « Verrouiller » (posés là par la mise en forme, sans
-        quitter leur section), et le menu « Coffre », qui ouvre le panneau du parcours à côté de
-        l'application. Un `details` : il se pilote au clavier sans aucun script de menu.
+        L'EN-TÊTE devient la BARRE DU COFFRE compacte quand l'application tourne (ADR 0043, #370) :
+        le nom, l'état qui rappelle la promesse, et le menu « Coffre », qui ouvre le panneau du
+        parcours et ses gestes à côté de l'application. Un `details` : il se pilote au clavier sans
+        aucun script de menu.
       -->
       <header class="entete-du-coffre" aria-label="Barre du coffre">
         <svg
@@ -37,11 +37,9 @@
         <h1>RailsBox Vault</h1>
         <p id="parcours-rang"></p>
         <p class="barre-etat">Sur cet appareil · chiffré</p>
-        <!-- Les gestes de la barre, dans l'ordre visuel : le script y déplace les boutons (R1-bis). -->
-        <div id="gestes-de-la-barre"></div>
         <details id="menu-du-coffre">
           <summary>Coffre</summary>
-          <p><a href="#parcours-titre">Aller au panneau du coffre</a></p>
+          <p><a href="#parcours-titre" tabindex="0">Aller au panneau du coffre</a></p>
         </details>
       </header>
 
@@ -81,9 +79,8 @@
       <section id="parcours" aria-labelledby="parcours-titre">
         <h2 id="parcours-titre" tabindex="-1">Préparation</h2>
         <!--
-          Les GESTES DU PANNEAU : sur un écran trop étroit pour la barre, Sauvegarder, Verrouiller et
-          Continuer viennent ici, en tête du panneau du coffre, plutôt que de retourner dans un bloc
-          que l'étape courante masque (ADR 0043).
+          Les GESTES DU PANNEAU : application démarrée, Sauvegarder, Verrouiller et Continuer sont
+          réunis ici, en tête du panneau du coffre, à toutes les largeurs (ADR 0043, #370).
         -->
         <div id="gestes-du-panneau"></div>
         <!--

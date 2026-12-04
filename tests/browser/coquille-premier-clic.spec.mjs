@@ -90,6 +90,7 @@ for (const variante of ["après un geste DANS le cadre", "juste après l'afficha
     if (variante.startsWith("après")) {
       await page.frameLocator("#document-applicatif").locator("body").click();
     }
+    await page.locator("#menu-du-coffre > summary").click();
     const recharge = page.waitForEvent("load", { timeout: 20_000 });
     await bouton(page, "Verrouiller mon coffre").click();
     await recharge;
@@ -106,6 +107,7 @@ test("#251 : un bouton fermé puis rouvert PENDANT qu'il est pressé ne perd pas
   test.setTimeout(240_000);
   await jusquALAccueil(page, browserName);
   await afficherLApplication(page, browserName);
+  await page.locator("#menu-du-coffre > summary").click();
   const cible = bouton(page, "Verrouiller mon coffre");
   const boite = await cible.boundingBox();
   await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
@@ -133,6 +135,7 @@ test("#251 : « Verrouiller mon coffre » REÇU se voit en moins d'une seconde �
   test.setTimeout(240_000);
   await jusquALAccueil(page, browserName);
   await afficherLApplication(page, browserName);
+  await page.locator("#menu-du-coffre > summary").click();
   // Le relevé de l'épreuve : l'instant du clic, puis celui où le bouton se dit occupé ET où la ligne
   // d'état, lue par les lecteurs d'écran, dit le verrouillage. Gardé dans `sessionStorage`, car le
   // verrouillage RECHARGE la page.
@@ -301,7 +304,8 @@ test("#251 : entre l'affichage de l'application et dix secondes plus tard, aucun
   }, GESTES);
   expect(subis, `la zone des gestes a subi un décalage : ${JSON.stringify(subis)}`).toEqual([]);
 
-  // Et le geste part au PREMIER clic, visé là où le bouton se trouve alors.
+  // Et le geste part au PREMIER clic, visé là où le bouton se trouve alors (dans le panneau, #370).
+  await page.locator("#menu-du-coffre > summary").click();
   const cible = bouton(page, "Verrouiller mon coffre");
   await cible.scrollIntoViewIfNeeded();
   const boite = await cible.boundingBox();
