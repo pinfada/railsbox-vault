@@ -12,7 +12,10 @@ import {
   conduiteDUnRefusSansCodeConnu,
   conduiteHumaine,
 } from "/src/coquille/conduites-du-parcours.mjs";
-import { conduiteDuDemarrageEchoue } from "/src/coquille/cause-du-demarrage.mjs";
+import {
+  conduiteApplicationEtrangere,
+  conduiteDuDemarrageEchoue,
+} from "/src/coquille/cause-du-demarrage.mjs";
 import {
   COFFRE,
   ECRANS_DE_L_APPLICATION,
@@ -58,11 +61,19 @@ export function brancherLesObservateurs({
   rendre,
   revocation,
 }) {
-  function refuser(code) {
+  function conduiteDuRefus(code, rapport) {
+    if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
+      const id = rapport?.dephasage?.coffre?.id ?? rapport?.application?.dephasage?.coffre?.id;
+      return conduiteApplicationEtrangere(id);
+    }
+    return conduiteHumaine(code);
+  }
+
+  function refuser(code, rapport = null) {
     // Le CODE seul, jamais la valeur refusée : la console aide qui cherche, elle ne garde rien (#266 m11).
     console.warn(`[RailsBox Vault] refus : ${code ?? "sans code"}`);
     dire("parcours-reussite", "");
-    dire("parcours-refus", conduiteHumaine(code));
+    dire("parcours-refus", conduiteDuRefus(code, rapport));
   }
 
   function refuserSansCode(texte) {
@@ -112,9 +123,10 @@ export function brancherLesObservateurs({
     // (#250). « Aucune application » n'est lu que d'une origine qui n'en sert aucune.
     if (DEMARRAGES_REFUSES.includes(ligne.evenement)) {
       dire("parcours-attente", "");
-      const application = lireJson("coquille-rapport").application;
+      const rapport = lireJson("coquille-rapport");
+      const application = rapport.application;
       const code = accueil.codeDuDemarrageRefuse(application, ligne.code ?? null);
-      refuser(code);
+      refuser(code, rapport);
       // Une application qui n'a pas répondu dit sa CAUSE, en clair, après la conduite (#351).
       if (code === CODES_REFUS_COQUILLE.applicationEnEchec) {
         dire("parcours-refus", conduiteDuDemarrageEchoue(application?.motif));
@@ -129,7 +141,7 @@ export function brancherLesObservateurs({
     }
     if (ligne.evenement.endsWith("-refuse") || ligne.evenement.endsWith("-refusee")) {
       dire("parcours-attente", "");
-      return refuser(ligne.code ?? CODES_REFUS_COQUILLE.gesteRompu);
+      return refuser(ligne.code ?? CODES_REFUS_COQUILLE.gesteRompu, lireJson("coquille-rapport"));
     }
   }
 
@@ -152,8 +164,9 @@ export function brancherLesObservateurs({
       const ecrite = lireJson("coquille-rapport").portabilite?.sauvegarde?.taille ?? null;
       reussir(accueil.texteDeSauvegardePrete(etat.etaitDemarree === true, ecrite));
       // Un refus qui TIENT reste affiché après la sauvegarde (Q7) : elle ne l'a pas levé.
-      const tient = accueil.refusQuiTient(lireJson("coquille-rapport"));
-      return tient === null ? undefined : dire("parcours-refus", conduiteHumaine(tient));
+      const rapport = lireJson("coquille-rapport");
+      const tient = accueil.refusQuiTient(rapport);
+      return tient === null ? undefined : dire("parcours-refus", conduiteDuRefus(tient, rapport));
     }
     if (ligne.evenement === "restauree") {
       pas("restauree");

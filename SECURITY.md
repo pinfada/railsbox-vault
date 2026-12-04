@@ -1906,6 +1906,31 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
   démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé par l'E2E sur
   l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
 
+## Le catalogue d'applications sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille lit par défaut `/artifacts/application.json`. Pour ouvrir une application précise du
+catalogue servi par **la même origine**, le fragment `#ouvrir=<id>` sélectionne
+`/artifacts/<id>/application.json` (`adresseDuDescripteur`,
+`src/coquille/descripteur-applicatif.mjs`).
+
+- **Identifiant clos** : `<id>` suit la règle exacte du segment de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`). Aucune URL complète, aucune autre origine,
+  aucune barre oblique, aucun encodage pourcent et aucune remontée de chemin ne sont admis ; tout
+  fragment absent, autre ou hors règle retombe sur `/artifacts/application.json`.
+- **Liaison stricte du préfixe** : un descripteur chargé par `#ouvrir=<id>` est **refusé** par
+  `formeDuDescripteur` (et sur le repli hors connexion) si son `prefixeDesArtefacts` n'est pas
+  exactement `/artifacts/<id>/`. Un descripteur servi sous `<id>` ne peut donc pas faire charger des
+  artefacts d'un autre sous-répertoire.
+- **Un coffre n'est jamais basculé d'application** : ouvrir un coffre contenant l'application `A`
+  avec `#ouvrir=B` déclenche le refus existant `VAULT_COQUILLE_APPLICATION_ETRANGERE` avant toute
+  installation, migration ou écriture sur le volume ; la conduite indique comment rouvrir `A`
+  (`#ouvrir=A`) uniquement si l'identifiant du coffre passe la règle du catalogue.
+- **Fragment conservé, jamais en query string** : la page transmet `location.hash` au Worker sur le
+  canal privilégié à son établissement ; le Worker le parse lui-même. Le fragment survit aux
+  rechargements (`location.reload()`) et aux réécritures d'étape (`history.replaceState`) et n'est
+  jamais déplacé dans une query string. La CSP (`connect-src 'self'`) et l'absence de fetch
+  inter-origine ne changent pas.
+
 ## Le modèle d'état de la révocation d'urgence : ce qu'il garantit, ce qu'il ne garantit pas (#310, ADR 0049)
 
 La révocation d'urgence (« retirer tout sauf l'emplacement qui vient d'ouvrir », ADR 0026) est

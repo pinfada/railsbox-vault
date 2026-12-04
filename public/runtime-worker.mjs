@@ -142,6 +142,8 @@ const interne = {
   revocation: null,
   /** Les emplacements dont le CODE a ouvert ce coffre, lus au secteur 1 de `coquille` (#239). */
   eprouves: [],
+  /** Le fragment `location.hash` reçu de la page à l'établissement du canal (#368). */
+  fragment: "",
 };
 
 /**
@@ -184,6 +186,7 @@ self.addEventListener("message", (event) => {
   // rendre, et c'est le même raisonnement que l'ordre « canal avant cadre » de l'ADR 0028.
   const [port, portRelais] = event.ports;
   if (!port || !portRelais) return refuserSurLeGlobal(CODES_REFUS_COQUILLE.messageMalforme);
+  interne.fragment = typeof decode.message.fragment === "string" ? decode.message.fragment : "";
   portPrivilegie = port;
   relais = brancherLeRelaisDuWorker({
     port: portRelais,
@@ -503,6 +506,7 @@ async function demarrerLApplication(message, correlation) {
       cleDeVolume,
       reprendreParInstantane: message?.reprendreParInstantane !== false,
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
+      fragment: interne.fragment,
     }),
   );
   if (!demarrage.demarree) {
@@ -534,7 +538,7 @@ async function constaterLeDephasage(correlation) {
   return repondre(
     TYPES_PRIVILEGIES.dephasageReponse,
     correlation,
-    await dephasagePourLaPage({ cleDeVolume }),
+    await dephasagePourLaPage({ cleDeVolume, fragment: interne.fragment }),
   );
 }
 
@@ -553,7 +557,7 @@ async function reprendreLInstallationGeste(correlation) {
     erreur.code = CODES_REFUS_COQUILLE.etapeHorsOrdre;
     throw erreur;
   }
-  const lu = await lireLeDescripteur();
+  const lu = await lireLeDescripteur({ fragment: interne.fragment });
   if (!lu.present) {
     return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, {
       reprise: false,
