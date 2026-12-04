@@ -940,8 +940,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la révocation d'urgence retire une copie de sauvegarde résiduelle",
     garde: "revoquer — le retrait du résidu avant l'acquittement (revue #208, constat 4)",
     fichier: "public/portabilite-du-worker.mjs",
-    avant: "  if (copieDeSauvegardeRetiree) await prim.retirer(FICHIER_DE_SAUVEGARDE);\n",
-    apres: "",
+    avant: "  const copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);\n",
+    apres: "  const copieDeSauvegardeRetiree = false;\n",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
