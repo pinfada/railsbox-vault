@@ -369,6 +369,26 @@ test("[doute] un doute est consigné dans le relevé : l'événement et le code,
   assert.deepEqual(p.rapport.revocation, { evenement: "refus-type", code: "VAULT_TEST" });
 });
 
+test("[#319] refus `VAULT_COQUILLE_GESTE_EN_COURS` dans le câblage : relecture SL → P, sans écran de doute", async () => {
+  const p = monterLeCablage();
+  await p.jusquAP();
+  p.clic("revoquer-en-urgence");
+  await tourner();
+  p.clic("revocation-oui");
+  const lecturesAvant = p.attentes.inventaire.length;
+  p.attentes.revoquerEnUrgence[0].rejeter(
+    Object.assign(new Error("geste long en cours"), { code: "VAULT_COQUILLE_GESTE_EN_COURS" }),
+  );
+  await tourner();
+  assert.equal(p.cablage.etat().phase, "SL");
+  assert.equal(p.attentes.inventaire.length, lecturesAvant + 1, "une relecture doit être lancée");
+  assert.equal(p.rapport.revocation, undefined, "aucun doute consigné au relevé");
+  assert.equal(p.cablage.projection().region, null, "la région de doute ne doit pas rester");
+  await p.repondreALInventaire();
+  assert.equal(p.cablage.etat().phase, "P");
+  assert.equal(p.cablage.revocation.accepte("demander-la-revocation"), true);
+});
+
 test("[e1] `coffreOuvert` dit l'ouverture au magasin : relecture, moyen de la séance dans la vue", async () => {
   const p = monterLeCablage();
   p.cablage.demarrer();

@@ -1,5 +1,5 @@
 // Le MODÈLE D'ÉTAT de la révocation d'urgence (#310, ADR 0049) : une machine d'état EXPLICITE, pure,
-// sans DOM et sans texte final. Seize phases, vingt-deux événements, 384 cellules (la table de
+// sans DOM et sans texte final. Seize phases, vingt-trois événements, 400 cellules (la table de
 // l'ADR 0049, lue mot à mot par l'épreuve exhaustive).
 //
 // `transiter(etat, evenement)` est une fonction PURE : elle rend `{ accepte, etat, effets, annonce }`
@@ -126,6 +126,9 @@ const TABLE = Object.freeze({
     C: aller("SE", "oublier"),
     K: aller("RE"),
   }),
+  // Refus typé d'avant-effet (`VAULT_COQUILLE_GESTE_EN_COURS`, #319) : le Worker a refusé à
+  // l'arrivée, hors de la file ; on relit l'inventaire (SL) plutôt que de ranger dans le doute (I).
+  "refus-avant-effet": Object.freeze({ V: aller("SL", "relire") }),
 });
 
 export const EVENEMENTS = Object.freeze(Object.keys(TABLE));
