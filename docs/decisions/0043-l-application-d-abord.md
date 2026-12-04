@@ -75,3 +75,12 @@ L'**ordre** des étapes de l'ADR 0040, les identifiants des boutons et les geste
   Avant le démarrage, l'iframe est `inert` : plus d'arrêt de focus invisible.
 - **Document applicatif** : `html`, `body` à 100 % et l'iframe Rails en flex ; une seule barre de
   défilement, celle de l'application. La frontière (en-têtes, CSP, port) ne change pas.
+
+### Amendement du 30/11/2026 — barre compacte
+
+Quand l'application tourne, la barre haute de 44 px présente le menu « Coffre » ; les gestes «
+Sauvegarder », « Verrouiller » et « Continuer » restent dans le panneau à toutes les largeurs,
+accessibles après ouverture du menu. Un repère « À faire » indique une action de parcours
+disponible. Le lien vers le titre du panneau est dans son flux : il ne couvre pas son contenu. Les
+mêmes boutons sont déplacés puis rendus à leur place d'origine ; le cadre applicatif ne bouge pas.
+Cette décision remplace les placements des gestes et la hauteur décrits au point 2 et en R1-bis.
