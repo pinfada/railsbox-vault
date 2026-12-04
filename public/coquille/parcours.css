@@ -220,6 +220,20 @@ details#parcours-aide > summary {
   font-size: 14px;
   font-weight: 600;
 }
+#revocation-securite {
+  margin-top: 16px;
+  border-top: 1px solid var(--separateur);
+  padding-top: 12px;
+}
+#revocation-securite > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondaire);
+}
+#revocation-securite[open] > summary {
+  margin-bottom: 12px;
+}
 html[data-travail-pret="true"] #parcours {
   margin-top: 20px;
 }

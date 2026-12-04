@@ -604,3 +604,71 @@ test("[#231] « Réessayer » : une relecture demandée au MAGASIN (e19 puis e20
   assert.equal((await p.cablage.reessayerLaLecture()).accepte, false);
   assert.equal(p.attentes.inventaire.length, lectures);
 });
+
+test("[#317] definirRepliSecurite range la révocation dans le repli fermé sur l'accueil sans changer data-occurrence", async () => {
+  const p = monterLeCablage();
+  await p.jusquAP();
+  assert.equal(p.doc.getElementById("revocation-securite"), null, "pas de repli hors accueil");
+  const occurrence = String(p.cablage.etat().occurrence);
+
+  p.cablage.definirRepliSecurite(true);
+  assert.equal(p.cablage.rendeur.diagnostic().enVol, true, "le rendeur autorise la republication");
+  await tourner();
+  const repli = p.doc.getElementById("revocation-securite");
+  assert.notEqual(repli, null, "le repli est publié dans #affichage");
+  assert.equal(p.conteneur.contains(repli), true);
+  assert.equal(repli.hasAttribute("open"), false, "fermé par défaut");
+  assert.equal(repli.querySelector("summary").textContent, "Sécurité");
+  assert.equal(p.conteneur.getAttribute("data-occurrence"), occurrence);
+
+  p.clic("revoquer-en-urgence");
+  await tourner();
+  assert.equal(p.cablage.etat().phase, "C");
+  assert.equal(p.doc.getElementById("revocation-securite").hasAttribute("open"), true);
+  assert.notEqual(p.doc.getElementById("revocation-confirmation"), null);
+
+  p.clic("revocation-annuler");
+  await tourner();
+  assert.equal(p.cablage.etat().phase, "P");
+  assert.equal(p.doc.getElementById("revocation-securite").hasAttribute("open"), true);
+
+  p.cablage.definirRepliSecurite(false);
+  await tourner();
+  assert.equal(p.doc.getElementById("revocation-securite"), null, "retiré hors accueil");
+  assert.notEqual(p.doc.getElementById("revoquer-en-urgence"), null);
+
+  p.cablage.definirRepliSecurite(true);
+  await tourner();
+  assert.equal(
+    p.doc.getElementById("revocation-securite").hasAttribute("open"),
+    false,
+    "fermé par défaut au retour sur l'accueil",
+  );
+});
+
+test("[#317] definirRepliSecurite appelé pendant un rendu en vol synchronise le repli dès la clôture du rendu", async () => {
+  const p = monterLeCablage();
+  p.cablage.demarrer();
+  await p.repondreALInventaire({ feuilleEprouvee: true });
+  p.cablage.coffreOuvert("phrase");
+  await tourner();
+  const publications = [];
+  const remplacer = p.conteneur.replaceChildren.bind(p.conteneur);
+  p.conteneur.replaceChildren = (fragment) => {
+    publications.push(fragment.querySelector("#revocation-securite") !== null);
+    remplacer(fragment);
+  };
+  p.attentes.inventaire.at(-1).resoudre(reponseDInventaire({ feuilleEprouvee: true }));
+  for (let tour = 0; tour < 10 && !p.cablage.rendeur.diagnostic().enVol; tour += 1) {
+    await Promise.resolve();
+  }
+  assert.equal(p.cablage.etat().phase, "P");
+  assert.equal(p.cablage.rendeur.diagnostic().enVol, true);
+  // Le fragment de P a été construit sans repli ; seul le rendu suivant doit être publié.
+  p.cablage.definirRepliSecurite(true);
+  await tourner();
+  const repli = p.doc.getElementById("revocation-securite");
+  assert.deepEqual(publications, [true], "seule la variante courante est publiée");
+  assert.notEqual(repli, null, "le repli est synchronisé après la clôture du rendu en vol");
+  assert.equal(repli.hasAttribute("open"), false);
+});

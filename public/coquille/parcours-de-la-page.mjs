@@ -412,6 +412,7 @@ export function creerParcoursDeLaPage({
     }
     const precedent = etat.ecran;
     etat.ecran = ecranId;
+    revocation.definirRepliSecurite?.(ecranId === "accueil" && !vueComplete);
     // Une réussite ne reste pas affichée hors contexte (#266 m6) : elle accompagne l'écran où son
     // geste mène, puis s'efface au changement d'écran suivant.
     // Les écrans que l'ÉTAT impose (lecture, modification, révocation en vol) sont des passages, pas des
