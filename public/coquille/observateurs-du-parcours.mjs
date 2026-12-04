@@ -172,6 +172,17 @@ export function brancherLesObservateurs({
     }
   }
 
+  function surLigneDAjoutDeMoyen() {
+    const ligne = lireLigneDEtat(noeud("ajout-moyen-etat")?.textContent);
+    if (ligne === null || ligne.evenement !== "ajoute") return;
+    const [moyen, version] = String(ligne.detail ?? "").split(":");
+    reussir(
+      moyen === "webauthn-prf"
+        ? MESSAGES.passkeyAjoutee(version ?? "?")
+        : MESSAGES.phraseAjoutee(version ?? "?"),
+    );
+  }
+
   function surRefusDeDeverrouillage() {
     const texte = noeud("deverrouillage-refus").textContent.trim();
     if (texte === "") return;
@@ -325,6 +336,7 @@ export function brancherLesObservateurs({
   observer("feuille-code", surFeuille);
   observer("cycle-etat", surLigneDuCycle);
   observer("portabilite-etat", surLigneDePortabilite);
+  observer("ajout-moyen-etat", surLigneDAjoutDeMoyen);
   observer("portabilite-refus", surRefusDePortabiliteSansCode);
   observer("coquille-etat", surEtatDeLaCoquille);
   observer("coquille-rapport", surRapport);

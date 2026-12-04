@@ -92,7 +92,7 @@ export const kekDeLaPage = (octets = KEK) => importerCleDeDeverrouillage(octets)
  * @param {{ banc?: object, emplacement?: string }} options
  */
 export async function workerDeverrouillage({ banc = magasin() } = {}) {
-  const { brancherLeDeverrouillage, deverrouiller } = await chargerLeModule();
+  const { ajouterUnMoyen, brancherLeDeverrouillage, deverrouiller } = await chargerLeModule();
   const reponses = [];
   const refus = [];
   const ouvertures = [];
@@ -150,6 +150,7 @@ export async function workerDeverrouillage({ banc = magasin() } = {}) {
     refus,
     ouvertures,
     deverrouiller: (message, correlation = "c") => deverrouiller(message, correlation),
+    ajouterUnMoyen: (message, correlation = "c") => ajouterUnMoyen(message, correlation),
     /** Retient la PROCHAINE prise de handle de ce nom (`"*"` : la première), jusqu'à `relacher()`. */
     retenir(nom) {
       let relacher;
