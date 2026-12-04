@@ -147,6 +147,11 @@ export const MESSAGES_PAR_ECRAN = Object.freeze({
     "sauvegardePrete",
     "sauvegardeEnregistree",
     "redemarrerApresSauvegarde",
+    "codesRetires",
+    "codesRetiresSansRien",
+    "passkeyALAjout",
+    "phraseAjoutee",
+    "passkeyAjoutee",
     "revoque",
   ],
   verrouiller: ["verrouillageEnCours"],
@@ -295,6 +300,8 @@ function texteDuMessage(nom) {
   }
   // Le pluriel, puis le SINGULIER : un seul moyen retiré se lit autrement (#246).
   if (nom === "revoque") return `${message(N, "V")} — ou, pour un seul moyen — ${message(1, "V")}`;
+  if (nom === "codesRetires") return message(N, "V");
+  if (nom === "codesRetiresSansRien") return message("V");
   if (nom === "miseAJourEnCoursDepuis" || nom === "plusTardEnCoursDepuis") {
     return message(N, MESSAGES.phaseDemarrage);
   }
