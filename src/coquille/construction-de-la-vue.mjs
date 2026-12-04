@@ -13,8 +13,10 @@
 
 import { MESSAGES } from "./textes-du-parcours.mjs";
 import {
+  LIBELLES_CONFIRMATION,
   avertissementDeRevocation,
   confirmationDeRevocation,
+  detailDeRevocation,
   texteDe,
 } from "./textes-de-la-revocation.mjs";
 
@@ -97,8 +99,42 @@ function ecritLeCompte(doc, vue) {
   );
 }
 
+function ecritLaListeDeConfirmation(doc, detail) {
+  if (detail.conserve === null) return null;
+  const liste = noeud(doc, "div", { id: "revocation-confirmation-liste" });
+  liste.append(
+    noeud(doc, "p", {
+      id: "revocation-confirmation-conserve",
+      texte: `${LIBELLES_CONFIRMATION.conserve} ${detail.conserve}.`,
+    }),
+  );
+  if (detail.retires.length === 0) {
+    liste.append(
+      noeud(doc, "p", {
+        id: "revocation-confirmation-retires-titre",
+        texte: `${LIBELLES_CONFIRMATION.retires} ${LIBELLES_CONFIRMATION.aucunRetrait}`,
+      }),
+    );
+    return liste;
+  }
+  liste.append(
+    noeud(doc, "p", {
+      id: "revocation-confirmation-retires-titre",
+      texte: LIBELLES_CONFIRMATION.retires,
+    }),
+  );
+  const ul = noeud(doc, "ul", { id: "revocation-confirmation-retires" });
+  for (const libelle of detail.retires) ul.append(noeud(doc, "li", { texte: libelle }));
+  liste.append(ul);
+  return liste;
+}
+
 function ecritLaConfirmation(doc, vue, projection) {
-  const options = { codes: vue.nombreDeCodes };
+  const options = {
+    codes: vue.nombreDeCodes,
+    typesInconnus: vue.typesInconnus,
+    comptesDesMoyens: vue.comptesDesMoyens,
+  };
   const panneau = noeud(doc, "div", {
     id: "revocation-confirmation",
     attributs: { role: "group", "aria-labelledby": "revocation-confirmation-titre" },
@@ -110,6 +146,11 @@ function ecritLaConfirmation(doc, vue, projection) {
       texte: confirmationDeRevocation(vue.moyenDOuverture, vue.moyens, options),
     }),
   );
+  const detail = ecritLaListeDeConfirmation(
+    doc,
+    detailDeRevocation(vue.moyenDOuverture, vue.moyens, options),
+  );
+  if (detail !== null) panneau.append(detail);
   const gestes = noeud(doc, "p");
   gestes.append(
     bouton(doc, {
@@ -152,6 +193,8 @@ function ecritLesGestes(doc, vue, projection) {
       id: "parcours-avertissement-revocation",
       texte: avertissementDeRevocation(vue.moyenDOuverture, vue.moyens, {
         codes: vue.nombreDeCodes,
+        typesInconnus: vue.typesInconnus,
+        comptesDesMoyens: vue.comptesDesMoyens,
       }),
     }),
   );

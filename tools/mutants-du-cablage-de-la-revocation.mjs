@@ -24,6 +24,8 @@ const VUE = `${SRC}construction-de-la-vue.mjs`;
 const ECRAN = `${SRC}ecran-de-la-revocation.mjs`;
 const MODIF = `${SRC}modification-d-enveloppe.mjs`;
 const TEXTES = `${SRC}textes-de-la-revocation.mjs`;
+const MOYENS_NOMMES = `${SRC}moyens-nommes.mjs`;
+const VUE_MODELE = `${SRC}vue-de-la-revocation.mjs`;
 const INTERFACE = `${SRC}interface-de-deverrouillage.mjs`;
 const LIAISON_DU_CYCLE = `${SRC}cycle-sur-la-revocation.mjs`;
 const GESTES_DU_CYCLE = `${SRC}gestes-du-cycle.mjs`;
@@ -38,6 +40,7 @@ const EPREUVE_VUE = `${T}construction-de-la-vue.test.mjs`;
 const EPREUVE_ECRAN = `${T}ecran-de-la-revocation.test.mjs`;
 const EPREUVE_MODIF = `${T}modification-d-enveloppe.test.mjs`;
 const EPREUVE_TEXTES = `${T}textes-de-la-revocation.test.mjs`;
+const EPREUVE_LISTE_EXACTE = `${T}revocation-liste-exacte.test.mjs`;
 const EPREUVE_LIAISON_DU_CYCLE = `${T}cycle-sur-la-revocation.test.mjs`;
 const EPREUVE_ACQUIT = `${T}acquit-de-la-revocation.test.mjs`;
 const EPREUVE_SAUVEGARDE_ET_PORTE = `${T}sauvegarde-et-porte.test.mjs`;
@@ -1188,6 +1191,50 @@ const TEXTES_MUTANTS = [
   ),
 ];
 
+/** Liste exacte des moyens dans la confirmation (#318, ADR 0062). */
+const LISTE_EXACTE_MUTANTS = [
+  m(
+    MOYENS_NOMMES,
+    '  const codesRetires = moyen === "recuperation" ? Math.max(0, totalCodes - 1) : totalCodes;',
+    "  const codesRetires = totalCodes;",
+    "#318 `detailDeRevocation` compte aussi la feuille de la séance parmi les retirées",
+    "detailDeRevocation — soustraction de la feuille de séance",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    MOYENS_NOMMES,
+    "  if (inconnus.length > 0) {",
+    "  if (false && inconnus.length > 0) {",
+    "#318 `detailDeRevocation` ignore les types inconnus dans la liste des retirés",
+    "detailDeRevocation — types inconnus",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    MOYENS_NOMMES,
+    "    const nombre = comptesDesMoyens?.[type] ?? Number(moyens.includes(type));",
+    "    const nombre = Number(moyens.includes(type));",
+    "#318 `detailDeRevocation` traite plusieurs passkeys comme un seul emplacement",
+    "detailDeRevocation — comptage des emplacements de type phrase et passkey",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    VUE_MODELE,
+    "    typesInconnus: connue ? donnees.public.typesInconnus : null,",
+    "    typesInconnus: null,",
+    "#318 `vueDe` n'expose pas `typesInconnus` quand l'inventaire est connu",
+    "vueDe — exposition de `typesInconnus`",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    VUE,
+    "  if (detail !== null) panneau.append(detail);",
+    "  if (detail !== null) panneau.append();",
+    "#318 `ecritLaConfirmation` n'ajoute pas `#revocation-confirmation-liste` au panneau",
+    "ecritLaConfirmation — rendu de la liste exacte",
+    EPREUVE_LISTE_EXACTE,
+  ),
+];
+
 export const MUTATIONS_DU_CABLAGE = Object.freeze([
   ...RENDEUR_MUTANTS,
   ...AFFICHAGE_MUTANTS,
@@ -1198,4 +1245,5 @@ export const MUTATIONS_DU_CABLAGE = Object.freeze([
   ...LIAISON_MUTANTS,
   ...MODIF_MUTANTS,
   ...TEXTES_MUTANTS,
+  ...LISTE_EXACTE_MUTANTS,
 ]);

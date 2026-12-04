@@ -396,3 +396,49 @@ test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui
   await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
   await expect(page.locator("#parcours-sans-revoquer")).toBeHidden();
 });
+
+test("[#318] la confirmation liste exactement le moyen conservé et les moyens retirés, cohérents avec le bilan après acquit", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await coffreOuvert(page);
+  // Un rechargement crée un Worker neuf qui accepte un second code de récupération (#214).
+  await page.reload();
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLaPhrase(page);
+  const feuille2 = await creerLaFeuille(page);
+  await expect(page.locator("#parcours-codes")).toContainText("2", { timeout: DELAI });
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+
+  await page.click("#revoquer-en-urgence");
+  await expect(page.locator("#revocation-confirmation-conserve")).toHaveText(
+    "Sera conservé : votre phrase secrète.",
+  );
+  await expect(page.locator("#revocation-confirmation-retires li")).toHaveText([
+    "2 feuilles de récupération",
+  ]);
+  await page.click("#revocation-annuler");
+
+  // Recharge et rouvre par une feuille : la phrase et l'AUTRE feuille doivent apparaître en retirés.
+  await page.reload();
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLeCode(page, feuille2);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await page.click("#revoquer-en-urgence");
+  await expect(page.locator("#revocation-confirmation-conserve")).toHaveText(
+    "Sera conservé : la feuille avec laquelle vous venez d'ouvrir.",
+  );
+  await expect(page.locator("#revocation-confirmation-retires li")).toHaveText([
+    "votre phrase secrète",
+    "1 autre feuille de récupération",
+  ]);
+  await page.click("#revocation-oui");
+  await expect(page.locator("#affichage")).toContainText("La révocation a été faite", {
+    timeout: DELAI,
+  });
+  const rapport = await releve(page);
+  expect(rapport.portabilite.revocation.retires).toEqual({ phrase: 1, recuperation: 1 });
+  expect(rapport.portabilite.revocation.restants).toEqual({ recuperation: 1 });
+  expect(rapport.portabilite.revocation.nombreRetires).toBe(2);
+  expect(rapport.portabilite.revocation.nombreRestants).toBe(1);
+});
