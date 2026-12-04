@@ -27,11 +27,12 @@ export const ETATS_DE_FRAICHEUR = Object.freeze({
   REVOCATION_CONNUE: Object.freeze({
     id: "revocation-connue",
     rang: 1,
+    // ADR 0059 § 5 (#347) : le plancher ou le retrait annoncé par un Worker EN ATTENTE n'est pas
+    // authentifié. Il devient une annonce d'information, jamais un refus ni un levier d'adoption.
     texte:
-      "Une version en attente annonce que celle-ci est retirée. Cette annonce n'est pas vérifiée. " +
-      "Cette fenêtre reste ouverte, mais le coffre ne s'ouvrira plus avec cette version. La version " +
-      `en attente n'est pas vérifiée non plus ; elle ${S_APPLIQUERA}`,
-    effet: "refuse",
+      "Une autre version de la coquille annonce que celle-ci est retirée. Cette annonce n'est pas " +
+      `vérifiée. Elle ${S_APPLIQUERA}`,
+    effet: "autorise",
   }),
   ATTENTE_MUETTE: Object.freeze({
     id: "attente-muette",

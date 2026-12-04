@@ -375,10 +375,21 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   /** Le contrôleur, le Worker de confiance ou `libv86` ne sont pas de la version que la page porte. */
   reserveDivergente: "VAULT_COQUILLE_RESERVE_DIVERGENTE",
   /**
-   * Révocation CONNUE (plancher ou retrait) : cette version est ANNONCÉE retirée, par un Service Worker
-   * que l'hébergeur sert et que rien n'authentifie (#347). Le message ne l'attribue pas à l'éditeur.
+   * Révocation établie (contrôleur actif au plancher supérieur ou script de retrait) : cette
+   * version ne s'ouvre plus (ADR 0048 § 9, amendé par ADR 0059 § 5).
    */
   reservePerimee: "VAULT_COQUILLE_RESERVE_PERIMEE",
+
+  // --- La DISTRIBUTION SIGNÉE sans clé par l'éditeur (#347, ADR 0059 § 3) ----------------------
+  //
+  // Refusés AVANT l'installation ou la mise à jour d'un coffre dont l'éditeur est épinglé. Aucun
+  // n'efface quoi que ce soit ni n'arrête la version déjà installée.
+  /** Aucun bundle, bundle illisible, ou signature invalide. */
+  distributionNonSignee: "VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE",
+  /** Identité du signataire différente de l'épinglage, version ≠ étiquette, ou épinglage refusé. */
+  editeurInattendu: "VAULT_COQUILLE_EDITEUR_INATTENDU",
+  /** La racine de confiance embarquée ne connaît pas l'AC ou le journal du bundle, ou est dépassée. */
+  racineDeConfianceDepassee: "VAULT_COQUILLE_RACINE_DE_CONFIANCE_DEPASSEE",
 });
 
 /** Les messages en français, un par code. Ils décrivent le REFUS, jamais l'état de l'appareil. */
@@ -506,6 +517,12 @@ const MESSAGES = Object.freeze({
     "La coquille a changé pendant l'ouverture. Rechargez la page.",
   [CODES_REFUS_COQUILLE.reservePerimee]:
     "Cette version de la coquille est annoncée comme retirée, et cette annonce n'est pas vérifiée : le coffre ne s'ouvre pas avec elle. Une autre version, non vérifiée elle aussi, s'appliquera à la prochaine ouverture du coffre, une fois toutes ses fenêtres fermées.",
+  [CODES_REFUS_COQUILLE.distributionNonSignee]:
+    "Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
+  [CODES_REFUS_COQUILLE.editeurInattendu]:
+    "Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
+  [CODES_REFUS_COQUILLE.racineDeConfianceDepassee]:
+    "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle continue de fonctionner.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */
