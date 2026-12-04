@@ -60,6 +60,7 @@ import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
 import {
+  ajouterUnMoyen,
   brancherLeDeverrouillage,
   cleDeVolume,
   deverrouiller,
@@ -279,6 +280,9 @@ async function surMessagePrivilegie(event) {
   }
   if (decode.type === TYPES_PRIVILEGIES.creerRecuperation) {
     return rendreUnMoyenDeRecuperation(correlation);
+  }
+  if (decode.type === TYPES_PRIVILEGIES.ajouterMoyen) {
+    return ajouterUnMoyen(decode.message, correlation);
   }
   if (decode.type === TYPES_PRIVILEGIES.application) {
     return demarrerLApplication(decode.message, correlation);

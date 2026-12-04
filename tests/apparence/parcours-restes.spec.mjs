@@ -12,6 +12,7 @@ import {
   simulerLigneDuCycle,
   test,
   titre,
+  verifier,
   verrouillerEtRecharger,
 } from "./outils-d-apparence.mjs";
 import { exigerAucuneAlerteAvecTexte } from "../support/alertes.mjs";
@@ -229,4 +230,132 @@ test("#302 : le contrôle « aucune alerte » exige la région #parcours-refus, 
     await page.evaluate(mutant);
     await expect(exigerAucuneAlerteAvecTexte(page), nom).rejects.toThrow();
   }
+});
+
+// --- #370 : barre du coffre compacte, gestes réunis dans le panneau, lien sans recouvrement ------
+
+test("#370 : barre compacte, gestes accessibles au clavier dans le panneau aux différentes largeurs sans recharger l'application, et lien sans recouvrement", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await jusquAuTravail(page);
+  await simulerLigneDuCycle(page, "cycle:application-demarree");
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+
+  // Repère sur le cadre applicatif : il ne doit jamais être déplacé ni rechargé.
+  await page.evaluate(() => {
+    const iframe = document.querySelector("#cadre-applicatif iframe");
+    globalThis.__cadreOrigine = iframe;
+    globalThis.__rechargementsCadre = 0;
+    iframe?.addEventListener("load", () => {
+      globalThis.__rechargementsCadre += 1;
+    });
+  });
+
+  const gestes = [
+    page.locator("#sauvegarder-le-coffre"),
+    page.locator("#verrouiller-le-coffre"),
+    page.locator("#parcours-continuer"),
+  ];
+  const menu = page.locator("#menu-du-coffre > summary");
+  const lienPanneau = page.getByRole("link", { name: "Aller au panneau du coffre", exact: true });
+
+  for (const largeur of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 900 });
+    await page.evaluate(() => document.activeElement?.blur?.());
+
+    // Barre compacte : aucun des gestes n'est dans l'en-tête.
+    await expect(
+      page
+        .locator("header.entete-du-coffre")
+        .locator("#sauvegarder-le-coffre, #verrouiller-le-coffre, #parcours-continuer"),
+      `aucun geste dans la barre à ${largeur} px`,
+    ).toHaveCount(0);
+
+    // Menu fermé : les gestes sont cachés.
+    for (const geste of gestes) {
+      await expect(geste, `geste caché menu fermé à ${largeur} px`).toBeHidden();
+    }
+
+    // Ouverture au clavier par le menu « Coffre ».
+    expect(await atteintAuClavier(page, menu), `menu atteint au clavier à ${largeur} px`).toBe(
+      true,
+    );
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+
+    // Les gestes sont réunis dans #gestes-du-panneau, visibles et atteignables au clavier.
+    await expect(
+      page.locator("#gestes-du-panneau > button"),
+      `trois gestes dans le panneau à ${largeur} px`,
+    ).toHaveCount(3);
+    for (const geste of gestes) {
+      await expect(geste, `geste visible dans le panneau à ${largeur} px`).toBeVisible();
+    }
+
+    // Le lien « Aller au panneau du coffre » est visible et ne recouvre pas le panneau.
+    await expect(lienPanneau, `lien visible à ${largeur} px`).toBeVisible();
+    const boites = await page.evaluate(() => {
+      const lire = (selecteur) => {
+        const rect = document.querySelector(selecteur).getBoundingClientRect();
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          bottom: rect.bottom,
+        };
+      };
+      return {
+        conteneurLien: lire("#menu-du-coffre > p"),
+        lien: lire("#menu-du-coffre a"),
+        parcours: lire("#parcours"),
+        titre: lire("#parcours-titre"),
+        panneau: lire("#gestes-du-panneau"),
+      };
+    });
+    expect(
+      boites.conteneurLien.bottom,
+      `le conteneur du lien ne recouvre pas #parcours à ${largeur} px`,
+    ).toBeLessThanOrEqual(boites.parcours.y + 0.5);
+    expect(
+      boites.lien.bottom,
+      `le lien ne recouvre pas le titre du panneau à ${largeur} px`,
+    ).toBeLessThanOrEqual(boites.titre.y + 0.5);
+    expect(
+      boites.conteneurLien.bottom,
+      `le conteneur du lien ne recouvre pas #gestes-du-panneau à ${largeur} px`,
+    ).toBeLessThanOrEqual(boites.panneau.y + 0.5);
+
+    // Atteignabilité clavier du lien puis des gestes dans le panneau.
+    expect(
+      await atteintAuClavier(page, lienPanneau),
+      `lien atteint au clavier à ${largeur} px`,
+    ).toBe(true);
+    for (const geste of gestes) {
+      expect(await atteintAuClavier(page, geste), `geste atteint au clavier à ${largeur} px`).toBe(
+        true,
+      );
+    }
+
+    if (largeur === 320 || largeur === 1024) {
+      await verifier(page, testInfo, `barre-compacte-panneau-ouvert-${largeur}`);
+    }
+
+    // Le lien reste utilisable : il mène au titre du panneau.
+    await lienPanneau.click();
+    await expect(page.locator("#parcours-titre")).toBeFocused();
+
+    // Refermeture du menu avant la largeur suivante.
+    await menu.click();
+    await expect(page.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
+  }
+
+  // L'application ne s'est jamais rechargée.
+  const etatCadre = await page.evaluate(() => ({
+    memeNoeud: document.querySelector("#cadre-applicatif iframe") === globalThis.__cadreOrigine,
+    rechargements: globalThis.__rechargementsCadre,
+  }));
+  expect(etatCadre.memeNoeud, "le cadre applicatif n'a pas été déplacé ni remplacé").toBe(true);
+  expect(etatCadre.rechargements, "l'application ne s'est pas rechargée").toBe(0);
 });
