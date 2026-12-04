@@ -268,6 +268,15 @@ test("#218 : en mode parcours (accueil), le bloc retirer-codes n'apparaît qu'à
   await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
   await expect(page.locator("#saisie-phrase")).toBeVisible({ timeout: DELAI });
   await ouvrirParLaPhrase(page);
+  if (moteurDe(page) === "firefox") {
+    // Sous Firefox, l'étape 4 affiche « Travailler dans l'application » (LIMITE_DE_FIREFOX, ADR 0038).
+    await expect(page.locator("#parcours-titre")).toHaveText("Travailler dans l'application", {
+      timeout: DELAI,
+    });
+    await expect(page.locator('[data-bloc="retirer-codes"]')).toBeHidden();
+    await contexte.close();
+    return;
+  }
   await expect(page.locator("#parcours-titre")).toHaveText("Votre application", { timeout: DELAI });
   await expect(page.locator('[data-bloc="retirer-codes"]')).toBeHidden();
 
