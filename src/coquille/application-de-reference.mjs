@@ -40,8 +40,12 @@ import { PLAFOND_DU_DEMARRAGE_EN_SECONDES } from "./durees-annoncees.mjs";
 import {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
+  adresseDuDescripteur,
+  estIdentifiantDuCatalogue,
   formeDuDescripteur,
+  identifiantDuCatalogue,
   lireLeDescripteur,
+  prefixeDuCatalogue,
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
 import { horsConnexionPublie } from "./hors-connexion.mjs";
@@ -78,9 +82,13 @@ import { booterLePaquet } from "./boot-du-paquet.mjs";
 export {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
+  adresseDuDescripteur,
   adressesDuRuntime,
+  estIdentifiantDuCatalogue,
   formeDuDescripteur,
+  identifiantDuCatalogue,
   lireLeDescripteur,
+  prefixeDuCatalogue,
 };
 
 /** La signature (#173) et la lecture du manifeste vivent dans `installation-interrompue.mjs` (#250). */
@@ -570,9 +578,16 @@ export async function demarrerLaVm({
   reprendreParInstantane = true,
   bootTimeoutMs = DELAI_BOOT_MS,
   miseAJour = false,
+  fragment = "",
 }) {
   const nom = NOM_DU_VOLUME_APPLICATIF;
-  const depart = await lireEtPreparer({ cleDeVolume, nom, miseAJour, delaiMs: bootTimeoutMs });
+  const depart = await lireEtPreparer({
+    cleDeVolume,
+    nom,
+    miseAJour,
+    delaiMs: bootTimeoutMs,
+    fragment,
+  });
   if (depart.rendu !== undefined) return depart.rendu;
   const { lu, prepare } = depart;
   const descripteur = prepare.descripteur;
@@ -590,9 +605,14 @@ export async function demarrerLaVm({
     installee: installation.installee === true,
   });
   if (rendu.demarree === false) return rendu;
+  return conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu });
+}
+
+/** Suit le constat du guest et assemble le résultat d'un démarrage réussi. */
+async function conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu }) {
   // Le manifeste SUIT ce que le guest a constaté, après un boot réussi et jamais avant.
   const manifesteSuivi = await suivreLeConstat({
-    nom: NOM_DU_VOLUME_APPLICATIF,
+    nom,
     manifeste: prepare.manifeste,
     application: descripteur.application,
     constat: rendu.schema ?? null,

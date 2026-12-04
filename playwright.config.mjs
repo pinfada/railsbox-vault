@@ -155,6 +155,8 @@ const CYCLE_DE_VIE = [
   "**/coquille-installation-interrompue.spec.mjs",
   // Le premier clic dans la coquille après l’application (#251).
   "**/coquille-premier-clic.spec.mjs",
+  // Le catalogue `#ouvrir=<id>` sur l'origine du coffre (#368).
+  "**/coquille-catalogue-ouvrir.spec.mjs",
 ];
 
 /**
