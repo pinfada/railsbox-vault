@@ -434,8 +434,9 @@ jour » à la place de « Mettre à jour l'application » (seulement quand une m
 commencée et n'est pas terminée), « Verrouiller mon coffre », la version de l'application, en une
 ligne discrète, l'application elle-même, une fois démarrée, « Sauvegarder mon coffre », «
 Enregistrer la sauvegarde » (lien), « Code de récupération que vous gardez » (champ), « Retirer les
-autres codes de récupération » (visible dès deux feuilles), « Révoquer tous les autres moyens
-d'ouvrir ce coffre ».
+autres codes de récupération » (visible dès deux feuilles), « Nouvelle phrase » (champ), « Choisir
+une nouvelle phrase », « Ajouter une passkey », « Révoquer tous les autres moyens d'ouvrir ce coffre
+».
 
 Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
 (un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
@@ -518,6 +519,12 @@ Messages qui peuvent s'afficher sur cet écran :
   Nouveau numéro de feuille à noter sur la feuille que vous gardez : V.
 - Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre
   feuille : V.
+- Vous pouvez ajouter une passkey (empreinte, visage, code de l'appareil ou clé de sécurité) pour
+  ouvrir ce coffre au quotidien.
+- Nouvelle phrase enregistrée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à
+  noter sur votre feuille : N.
+- Passkey ajoutée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à noter sur
+  votre feuille : N.
 - N moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V. — ou, pour un seul
   moyen — 1 moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V.
 

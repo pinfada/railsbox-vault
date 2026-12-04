@@ -18,10 +18,10 @@
     >
     <main>
       <!--
-        L'EN-TÊTE devient la BARRE DE COFFRE quand l'application tourne (ADR 0043) : le nom, l'état qui
-        rappelle la promesse, « Sauvegarder » et « Verrouiller » (posés là par la mise en forme, sans
-        quitter leur section), et le menu « Coffre », qui ouvre le panneau du parcours à côté de
-        l'application. Un `details` : il se pilote au clavier sans aucun script de menu.
+        L'EN-TÊTE devient la BARRE DU COFFRE compacte quand l'application tourne (ADR 0043, #370) :
+        le nom, l'état qui rappelle la promesse, et le menu « Coffre », qui ouvre le panneau du
+        parcours et ses gestes à côté de l'application. Un `details` : il se pilote au clavier sans
+        aucun script de menu.
       -->
       <header class="entete-du-coffre" aria-label="Barre du coffre">
         <svg
@@ -37,11 +37,9 @@
         <h1>RailsBox Vault</h1>
         <p id="parcours-rang"></p>
         <p class="barre-etat">Sur cet appareil · chiffré</p>
-        <!-- Les gestes de la barre, dans l'ordre visuel : le script y déplace les boutons (R1-bis). -->
-        <div id="gestes-de-la-barre"></div>
         <details id="menu-du-coffre">
           <summary>Coffre</summary>
-          <p><a href="#parcours-titre">Aller au panneau du coffre</a></p>
+          <p><a href="#parcours-titre" tabindex="0">Aller au panneau du coffre</a></p>
         </details>
       </header>
 
@@ -81,9 +79,8 @@
       <section id="parcours" aria-labelledby="parcours-titre">
         <h2 id="parcours-titre" tabindex="-1">Préparation</h2>
         <!--
-          Les GESTES DU PANNEAU : sur un écran trop étroit pour la barre, Sauvegarder, Verrouiller et
-          Continuer viennent ici, en tête du panneau du coffre, plutôt que de retourner dans un bloc
-          que l'étape courante masque (ADR 0043).
+          Les GESTES DU PANNEAU : application démarrée, Sauvegarder, Verrouiller et Continuer sont
+          réunis ici, en tête du panneau du coffre, à toutes les largeurs (ADR 0043, #370).
         -->
         <div id="gestes-du-panneau"></div>
         <!--
@@ -396,6 +393,39 @@
       </section>
 
       <!--
+        REDONNER UNE PHRASE OU UNE PASSKEY (#245, ADR 0020 et 0028) : après une révocation d'urgence
+        ou une restauration, un coffre ouvert par son code de récupération retrouve un moyen quotidien.
+      -->
+      <section id="moyens-d-ouverture" aria-label="Moyens d'ouverture">
+        <div data-bloc="ajouter-phrase" hidden>
+          <p>
+            <label for="saisie-nouvelle-phrase">Nouvelle phrase</label>
+            <input
+              id="saisie-nouvelle-phrase"
+              type="password"
+              required
+              minlength="12"
+              aria-describedby="nouvelle-phrase-conseil nouvelle-phrase-aide"
+              autocomplete="new-password"
+              spellcheck="false"
+            />
+          </p>
+          <p id="nouvelle-phrase-conseil" role="status" aria-live="polite"></p>
+          <p id="nouvelle-phrase-aide"></p>
+          <p>
+            <button id="ajouter-phrase" type="button">Choisir une nouvelle phrase</button>
+          </p>
+          <div class="refus-du-champ" id="refus-saisie-nouvelle-phrase"></div>
+        </div>
+        <div data-bloc="ajouter-passkey" hidden>
+          <p id="parcours-ajouter-passkey"></p>
+          <p>
+            <button id="ajouter-passkey" type="button">Ajouter une passkey</button>
+          </p>
+        </div>
+      </section>
+
+      <!--
         L'AFFICHAGE du coffre (#265, ADR 0049 § C2) : tout ce que la page AFFIRME du coffre et de la
         révocation — moyens, nombre de codes, constat de la feuille, confirmation, écrans imposés par
         l'état, région d'annonce — est écrit ICI, et ici seulement, par un rendeur unique, à partir d'une
@@ -454,6 +484,7 @@
         <p id="version-a-noter" role="status"></p>
         <p id="cycle-etat" role="status">cycle:au-repos</p>
         <p id="portabilite-etat" role="status">portabilite:au-repos</p>
+        <p id="ajout-moyen-etat" role="status">ajout:au-repos</p>
         <p id="portabilite-avertissement" role="status"></p>
         <p id="portabilite-refus"></p>
         <p id="retrait-codes-etat" role="status">retrait-codes:au-repos</p>

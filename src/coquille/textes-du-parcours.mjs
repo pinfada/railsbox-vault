@@ -88,6 +88,8 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
     "« Code de récupération que vous gardez » (champ)",
     "« Retirer les autres codes de récupération » (visible dès deux feuilles)",
   ],
+  "ajouter-phrase": ["« Nouvelle phrase » (champ)", "« Choisir une nouvelle phrase »"],
+  "ajouter-passkey": ["« Ajouter une passkey »"],
   // Les blocs de la VUE (#265) : leur texte est écrit dans le conteneur d'affichage, à partir de l'état.
   impose: [
     "ce que l'état du coffre impose : lecture, modification, révocation en cours ou à vérifier",
@@ -330,6 +332,8 @@ export const ECRANS = Object.freeze({
       "espace-de-travail",
       "sauvegarde",
       "retirer-codes",
+      "ajouter-phrase",
+      "ajouter-passkey",
       "revocation",
     ],
   }),
@@ -521,6 +525,15 @@ export const MESSAGES = Object.freeze({
     "sécurité). Toutes ne savent pas protéger un coffre : si la vôtre ne le sait pas, RailsBox " +
     "Vault vous le dira, et vous pourrez utiliser une phrase.",
   passkeyALOuverture: "Ce coffre s'ouvre aussi avec votre passkey.",
+  passkeyALAjout:
+    "Vous pouvez ajouter une passkey (empreinte, visage, code de l'appareil ou clé de sécurité) " +
+    "pour ouvrir ce coffre au quotidien.",
+  phraseAjoutee: (version) =>
+    "Nouvelle phrase enregistrée : votre coffre s'ouvrira aussi avec elle. " +
+    `Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
+  passkeyAjoutee: (version) =>
+    "Passkey ajoutée : votre coffre s'ouvrira aussi avec elle. " +
+    `Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   consigneDeLaFeuille: (version) =>
     `Numéro de feuille à noter à côté du code : ${version}. Recopiez les 7 groupes de 4 symboles ` +
     `exactement. Ce code ne sera plus jamais affiché.`,

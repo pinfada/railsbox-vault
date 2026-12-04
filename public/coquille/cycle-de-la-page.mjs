@@ -14,6 +14,7 @@ import { brancherLeGesteDeMiseAJour } from "/src/coquille/geste-de-mise-a-jour.m
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
 import { mesurerLesCapacites } from "/src/coquille/capacites-de-la-coquille.mjs";
 import { conduiteApresLaMort } from "/src/coquille/mort-du-worker.mjs";
+import { monterLAjoutDeMoyen } from "/src/coquille/ajout-de-moyen.mjs";
 import { monterLInterface } from "/src/coquille/interface-de-deverrouillage.mjs";
 import { cadreApplicatif } from "/src/coquille/origines-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
@@ -243,6 +244,14 @@ export function creerCycle({
       },
     });
     pont.interface = interfaceDeDeverrouillage;
+    monterLAjoutDeMoyen({
+      racine: document,
+      demander: pont.canal.demanderAuWorker,
+      deriverNouvellePhrase: (appel) => siVivant(() => derivations.deriverNouvellePhrase(appel)),
+      deriverNouvellePasskey: () => siVivant(() => derivations.deriverNouvellePasskey()),
+      portes: pont.revocation,
+      agent: navigator.userAgent,
+    });
     // La première lecture de l'inventaire est celle du MAGASIN : rien n'est publié avant qu'il l'ait acceptée.
     pont.revocation.demarrer();
     await pont.revocation.attendre((etat) => etat.phase !== "F0" && etat.phase !== "FL");

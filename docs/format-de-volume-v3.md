@@ -3378,6 +3378,8 @@ chacun figure ici : un type ne naît pas dans le contrat sans qu'un relecteur en
 | privilégié                         | `vault.coquille.preparer-emplacement-reponse`     | réponse                                                          | 0029             |
 | privilégié                         | `vault.coquille.creer-recuperation`               | demande                                                          | 0029             |
 | privilégié                         | `vault.coquille.recuperation-rendue`              | réponse, rendue une fois                                         | 0025, 0029       |
+| privilégié                         | `vault.coquille.ajouter-moyen`                    | demande, porte une KEK non extractible (phrase ou passkey, #245) | 0020, 0028       |
+| privilégié                         | `vault.coquille.ajouter-moyen-reponse`            | réponse : moyen ajouté et nouvelle version d'enveloppe           | 0020, 0028       |
 | privilégié                         | `vault.coquille.etat-prive`                       | demande, hors file                                               | 0029             |
 | privilégié                         | `vault.coquille.etat-prive-reponse`               | réponse (porte `revocation`)                                     | 0029, 0039       |
 | privilégié                         | `vault.coquille.demarrer-application`             | demande, geste long                                              | 0030             |

@@ -15,6 +15,7 @@ import {
 import { TYPES_PRIVILEGIES } from "/src/coquille/contrat-de-messages.mjs";
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
 import { refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
+import { exigerMoyenAbsent, exigerRequeteDAjout } from "/src/coquille/ajout-de-moyen.mjs";
 import {
   ancreDeVersion,
   exigerKekDeLaPage,
@@ -35,6 +36,7 @@ import {
 import { derivateurRecuperation } from "/src/vm/derivation/derivateur-recuperation.mjs";
 import { catalogueDeDerivateurs } from "/src/vm/derivation/derivateurs.mjs";
 import {
+  ajouterEmplacement,
   creerEnveloppe,
   inventorierEnveloppe,
   ouvrirEnveloppe,
@@ -402,6 +404,44 @@ export async function rendreUnMoyenDeRecuperation(correlation) {
     code,
     versionEnveloppe: moyenRetenu.version,
     typeKek: moyenRetenu.typeKek,
+  });
+}
+
+/**
+ * AJOUTE un moyen d'ouverture (phrase ou passkey) à un coffre déjà ouvert (#245, ADR 0020 et 0028).
+ *
+ * Exige un coffre ouvert (le handle exclusif du volume est tenu), une KEK non extractible et des
+ * paramètres publics contrôlés (plancher RFC 9106 pour `phrase`). Refuse tout doublon d'un moyen
+ * quotidien déjà présent dans l'enveloppe, avant d'écrire quoi que ce soit.
+ */
+export async function ajouterUnMoyen(message, correlation) {
+  exigerUnVolumeAtteignable();
+  if (interne.etat !== ETATS_DU_VOLUME.ouvert || interne.kek === null) {
+    return repondreCode(CODES_REFUS_COQUILLE.volumeVerrouille, correlation);
+  }
+  const { moyen, kekNouvelle, identifiantEmplacement, parametres } = exigerRequeteDAjout(message);
+  const supportActuel = support();
+  const inventaire = await inventorierEnveloppe({
+    support: supportActuel,
+    identifiantVolume: IDENTIFIANT_VOLUME,
+  });
+  exigerMoyenAbsent(inventaire, moyen.typeKek);
+  const ajout = await ajouterEmplacement({
+    support: supportActuel,
+    identifiantVolume: IDENTIFIANT_VOLUME,
+    kek: interne.kek,
+    kekNouvelle,
+    typeKek: moyen.typeKek,
+    parametres,
+    identifiantEmplacement,
+  });
+  interne.version = ajout.version;
+  return repondre(TYPES_PRIVILEGIES.ajouterMoyenReponse, correlation, {
+    moyen: moyen.nom,
+    versionEnveloppe: ajout.version,
+    nombreEmplacements: ajout.nombreEmplacements,
+    etat: interne.etat,
+    barrieres: interne.barrieres,
   });
 }
 

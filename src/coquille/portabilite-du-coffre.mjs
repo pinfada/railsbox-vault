@@ -251,13 +251,14 @@ export function decisionDeRestauration(etat) {
   return { code: CODES_REFUS_COQUILLE.emplacementOccupe, reparer: false };
 }
 
-/** Les gestes de portabilité et de retrait de clés. Aucun n'est admis hors canal privilégié. */
+/** Les gestes qui mutent ou exportent le coffre : aucun n'est admis ailleurs que sur le canal privilégié. */
 export const GESTES_DE_PORTABILITE = Object.freeze(
   new Set([
     TYPES_PRIVILEGIES.sauvegarder,
     TYPES_PRIVILEGIES.restaurer,
     TYPES_PRIVILEGIES.revoquerEnUrgence,
     TYPES_PRIVILEGIES.retirerAutresCodes,
+    TYPES_PRIVILEGIES.ajouterMoyen,
   ]),
 );
 

@@ -62,11 +62,12 @@ import { etatDeLaSaisie } from "/src/coquille/saisie-du-code.mjs";
 import { ecranImposeDeLEtat, observationDeLEtat } from "/src/coquille/ecran-de-la-revocation.mjs";
 
 /** Les sections qui regroupent des blocs : cachées quand aucun de leurs blocs n'est montré. */
-const SECTIONS = ["deverrouillage", "feuille", "cycle", "portabilite"];
+const SECTIONS = ["deverrouillage", "feuille", "cycle", "portabilite", "moyens-d-ouverture"];
 
 /** Entrée dans un champ vaut le clic sur le bouton qu'il sert (revue de la PR #213, constat 12). */
 const ENTREE_VAUT = Object.freeze({
   "saisie-phrase": ["ouvrir-par-phrase"],
+  "saisie-nouvelle-phrase": ["ajouter-phrase"],
   "saisie-code": ["ouvrir-par-code"],
   "saisie-code-garde": ["demander-retrait-codes"],
   "ancre-version": ["ouvrir-par-code", "ouvrir-par-phrase"],
@@ -244,6 +245,8 @@ export function creerParcoursDeLaPage({
       if (bloc === "passkey") {
         return ecranId === "choisir" ? passkeyConnue : moyens.includes("webauthn-prf");
       }
+      if (bloc === "ajouter-phrase") return !moyens.includes("phrase");
+      if (bloc === "ajouter-passkey") return passkeyConnue && !moyens.includes("webauthn-prf");
       return true;
     });
   }
@@ -273,6 +276,7 @@ export function creerParcoursDeLaPage({
       creation ? "Créer mon coffre avec une passkey" : "Ouvrir mon coffre avec ma passkey",
     );
     dire("parcours-passkey", creation ? MESSAGES.passkeyALaCreation : MESSAGES.passkeyALOuverture);
+    dire("parcours-ajouter-passkey", MESSAGES.passkeyALAjout);
     dire("parcours-continuer", MESSAGES.continuer(etapeAContinuer(ecranId)?.titre ?? null));
   }
 
