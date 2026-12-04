@@ -48,7 +48,9 @@ const INSTALLATION = "src/coquille/installation-interrompue.mjs";
 const ACQUISITION = "src/vm/acquisition-des-artefacts.mjs";
 const REPRISE = "src/coquille/reprise-installation.mjs";
 const ACCUEIL = "src/coquille/accueil-de-la-mise-a-jour.mjs";
+const CAUSE = "src/coquille/cause-du-demarrage.mjs";
 const EPREUVE_INSTALLATION = "tests/unit/coquille-installation-interrompue.test.mjs";
+const EPREUVE_CATALOGUE = "tests/unit/coquille-catalogue-ouvrir.test.mjs";
 
 /**
  * Les gardes de #163, et la façon exacte de les retirer.
@@ -489,6 +491,64 @@ export const MUTATIONS = Object.freeze([
     avant: "  if (application?.installationInterrompue === true) return C.installationInachevee;\n",
     apres: "",
     epreuves: [EPREUVE_INSTALLATION],
+  },
+  // --- #368 : le catalogue `#ouvrir=<id>` et la liaison de son préfixe -----------------------------
+  {
+    nom: "un identifiant `#ouvrir=<id>` contenant `..` est refusé (#368)",
+    garde: "estIdentifiantDuCatalogue — le refus de la remontée `..`",
+    fichier: DESCRIPTEUR,
+    avant:
+      '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur) && !valeur.includes("..");',
+    apres: '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur);',
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "un identifiant `#ouvrir=<id>` hors de l'alphabet clos ou de la borne est refusé (#368)",
+    garde: "estIdentifiantDuCatalogue — la règle `NOM_DARTEFACT`",
+    fichier: DESCRIPTEUR,
+    avant:
+      '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur) && !valeur.includes("..");\n}',
+    apres: '  return typeof valeur === "string" && valeur.length > 0 && !valeur.includes("..");\n}',
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "un descripteur chargé par `#ouvrir=<id>` exige `prefixeDesArtefacts === /artifacts/<id>/` (#368)",
+    garde: "formeDuDescripteur — la liaison du préfixe au catalogue",
+    fichier: DESCRIPTEUR,
+    avant:
+      "  if (prefixeAttendu !== null && descripteur.prefixeDesArtefacts !== prefixeAttendu) {\n" +
+      "    return refus(\n" +
+      "      `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,\n" +
+      "    );\n" +
+      "  }\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "le repli hors connexion sous `#ouvrir=<id>` refuse un descripteur scellé d'un autre préfixe (#368)",
+    garde: "lireLeDescripteur — la liaison du préfixe sur le repli hors connexion",
+    fichier: DESCRIPTEUR,
+    avant:
+      "      if (\n" +
+      "        repli.present === true &&\n" +
+      "        prefixeAttendu !== null &&\n" +
+      "        repli.descripteur?.prefixeDesArtefacts !== prefixeAttendu\n" +
+      "      ) {\n" +
+      "        return {\n" +
+      "          present: false,\n" +
+      "          motif: `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${repli.descripteur?.prefixeDesArtefacts} »`,\n" +
+      "        };\n" +
+      "      }\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "la conduite « application étrangère » n'affiche `#ouvrir=` que pour un identifiant valide (#368)",
+    garde: "conduiteApplicationEtrangere — le filtrage de l'identifiant du coffre",
+    fichier: CAUSE,
+    avant: "  if (!estIdentifiantDuCatalogue(idDuCoffre)) return conduite;\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
   },
 ]);
 

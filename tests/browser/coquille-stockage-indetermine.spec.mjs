@@ -17,6 +17,7 @@
 // seule conduite de l'écran (ni création ni moyen, « Réessayer » qui ne peut pas aboutir) — PAS la reprise
 // d'un coffre existant, qu'un contexte WebKit persistant permettrait et que ce dépôt ne mesure pas.
 
+import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 import { poserLeRejetDansLeWorker } from "../support/rejet-opfs-worker.mjs";
 
@@ -119,6 +120,8 @@ test("Chromium et Firefox : la même reprise rend l'écran de RÉOUVERTURE par l
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  // Le formulaire après rechargement dépend de l'indice écrit après l'affichage.
+  await expect.poll(async () => (await lireLaProgression(page)).feuilleEprouvee).toBe(true);
   await page.reload({ waitUntil: "commit" });
   await expect(ecran(page, "Rouvrir votre coffre")).toBeVisible({ timeout: DELAI });
 
