@@ -21,6 +21,7 @@
 // enregistreur posé par l'ÉPREUVE (`addInitScript`) et tenu dans `sessionStorage` pour survivre aux
 // rechargements : le produit n'en tient aucun.
 
+import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
@@ -230,15 +231,6 @@ test("« je n'ai plus cette feuille » affiche un SECOND code, et les DEUX ouvre
   }
 });
 
-/** Relit `parcours.json` dans l'OPFS de l'origine de confiance, comme la page l'y écrit. */
-async function lireLaProgression(page) {
-  return page.evaluate(async () => {
-    const racine = await navigator.storage.getDirectory();
-    const fichier = await (await racine.getFileHandle("parcours.json")).getFile();
-    return JSON.parse(await fichier.text());
-  });
-}
-
 /**
  * ROUVRE le coffre par le code présenté — le chemin de l'étape 8.
  *
@@ -377,6 +369,9 @@ test("#239 : un coffre d'avant la correction demande son code UNE fois, puis la 
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+
+  // L'écran précède l'écriture de l'indice qui choisit le formulaire au prochain chargement.
+  await expect.poll(async () => (await lireLaProgression(page)).feuilleEprouvee).toBe(true);
 
   // Puis plus : verrouillé, le coffre se rouvre par la phrase, et la preuve tient.
   await ouvrirLaCoquille(page);
