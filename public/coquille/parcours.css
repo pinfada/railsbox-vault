@@ -449,15 +449,22 @@ input[aria-invalid="true"] {
   min-height: 7.5em;
   margin: 0 0 16px;
 }
+#refus-saisie-nouvelle-phrase:empty {
+  min-height: 0;
+  margin: 0;
+}
 .refus-du-champ > #parcours-refus {
   margin: 0;
 }
 #phrase-conseil,
-#phrase-conseil:empty {
+#phrase-conseil:empty,
+#nouvelle-phrase-conseil,
+#nouvelle-phrase-conseil:empty {
   min-height: 3.2em;
   margin: 0 0 8px;
 }
-#phrase-aide {
+#phrase-aide,
+#nouvelle-phrase-aide {
   margin: 0 0 16px;
   font-size: 14px;
   color: var(--secondaire);
@@ -475,7 +482,9 @@ input[aria-invalid="true"] {
   #parcours-code-lu,
   #parcours-code-lu:empty,
   #phrase-conseil,
-  #phrase-conseil:empty {
+  #phrase-conseil:empty,
+  #nouvelle-phrase-conseil,
+  #nouvelle-phrase-conseil:empty {
     min-height: 4.8em;
   }
 }
@@ -893,9 +902,9 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]) [data-bloc="espace-de-
     overflow: hidden;
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 520px);
-    /* 1 : l'en-tête. 2 : le haut de la plaque. 3 à 16 : un enfant de <main> par rangée, dans l'ordre
-       du document. 17 : le bas de la plaque. 18 : élastique. */
-    grid-template-rows: auto 64px repeat(14, auto) 28px 1fr;
+    /* 1 : l'en-tête. 2 : le haut de la plaque. 3 à 17 : un enfant de <main> par rangée, dans l'ordre
+       du document. 18 : le bas de la plaque. 19 : élastique. */
+    grid-template-rows: auto 64px repeat(15, auto) 28px 1fr;
     column-gap: 72px;
     align-content: start;
     border: 0;
@@ -940,7 +949,7 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]) [data-bloc="espace-de-
   html:not([data-travail-pret="true"]) main::before {
     content: "";
     grid-column: 2;
-    grid-row: 2 / 18;
+    grid-row: 2 / 19;
     /* Au-dessus du cadran, sous ce que la plaque porte (même rang, plus loin dans le document). */
     z-index: 1;
     margin-top: 36px;
@@ -1000,6 +1009,9 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]) [data-bloc="espace-de-
   }
   html:not([data-travail-pret="true"]) main > :nth-child(16) {
     grid-row: 16;
+  }
+  html:not([data-travail-pret="true"]) main > :nth-child(17) {
+    grid-row: 17;
   }
   html:not([data-travail-pret="true"]) main > header {
     grid-column: 1 / -1;
@@ -1283,7 +1295,7 @@ html:not([data-travail-pret="true"])
     main:has(#promesse:not([hidden])):has([data-bloc="perdu"]:not([hidden]))
     > #promesse {
     grid-column: 1;
-    grid-row: 18;
+    grid-row: 19;
     align-self: end;
     margin: 40px 0 0;
     padding: 0;
