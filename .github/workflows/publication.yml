@@ -7,9 +7,8 @@ name: Publication
 # les deux arborescences comme artefacts GitHub. Son dernier maillon, l'ENVOI (`deployer`), est écrit
 # mais INERTE : il ne part que sur `envoyer: true`, derrière l'environnement `production` (approbation
 # manuelle, créé par le mainteneur), et seulement si les secrets existent. Sans eux, ou sans la demande,
-# c'est la RÉPÉTITION À BLANC : elle affiche exactement ce qui serait envoyé et n'envoie rien. L'hébergeur
-# n'est pas choisi par ce dépôt : `docs/release-policy.md` § « Envoi chez l'hébergeur » liste ce que le
-# mainteneur doit créer.
+# c'est la RÉPÉTITION À BLANC : elle affiche les vérifications R2 et les envois Pages qui seraient faits.
+# Pour la bêta, `docs/release-policy.md` liste les réglages de compte Pages et R2.
 #
 # `workflow_dispatch` SEULEMENT, et c'est délibéré. Une chaîne de publication qui se déclenche sur
 # `push` publie sans que personne l'ait décidé. `docs/release-policy.md` fait de la publication un
@@ -81,6 +80,10 @@ on:
       projet-pages-application:
         description:
           "Nom du projet Cloudflare Pages de l'APPLICATION (utilisé seulement pour l'envoi)"
+        required: false
+        type: string
+      bucket-r2:
+        description: "Nom du bucket privé lié à VAULT_ARTEFACTS sur la coquille"
         required: false
         type: string
 
@@ -296,6 +299,19 @@ jobs:
           node tools/publier.mjs --verifier artifacts/publication/coquille
           node tools/publier.mjs --verifier artifacts/publication/application
 
+      - name: Préparation des objets R2 du run
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
+
+      - name: Objets à transférer dans le bucket R2 avant approbation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-objets-r2
+          path: |
+            artifacts/pages-r2/r2.json
+            artifacts/pages-r2/r2/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Arborescence de l'origine de confiance
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -362,18 +378,14 @@ jobs:
           name: publication-application
           path: artifacts/publication/application
 
-      # Ce qui a traversé le dépôt d'artefacts est ce qui a été construit : l'inventaire est recalculé.
-      - name: Vérification de l'inventaire des arbres téléchargés
-        run: |
-          node tools/publier.mjs --verifier artifacts/publication/coquille
-          node tools/publier.mjs --verifier artifacts/publication/application
+      - name: Vérification des arbres téléchargés et préparation Pages + R2
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
 
       - name: Répétition à blanc
         run: |
           mkdir -p reports
-          node tools/publier-envoi.mjs --repetition \
-            --cible "artifacts/publication/application=$VAULT_PROJET_APPLICATION" \
-            --cible "artifacts/publication/coquille=$VAULT_PROJET_COQUILLE" \
+          node tools/publier-envoi-pages-r2.mjs --repetition artifacts/pages-r2 \
+            "$VAULT_PROJET_APPLICATION" "$VAULT_PROJET_COQUILLE" \
             | tee reports/repetition.txt
           {
             echo '### Répétition à blanc de l'"'"'envoi'
@@ -389,16 +401,13 @@ jobs:
           path: reports/repetition.txt
           retention-days: 90
 
-  # L'ENVOI. Inerte tant que `envoyer` n'est pas vrai ; derrière l'environnement `production` (approbation
-  # manuelle — à créer par le mainteneur, avec ses secrets). Sans les secrets, il s'arrête en répétition à
-  # blanc ET LE DIT ; avec eux, il REFUSE un dépassement de limite (code 7) avant d'appeler wrangler.
-  # Les secrets ne sont lus que par l'étape d'envoi, par `env:` — jamais dans un `run:` — et l'outil n'imprime
-  # que leur présence.
   deployer:
+    # L'envoi attend l'approbation de production. Il contrôle les projets, la liaison et R2 avant
+    # tout envoi. Seule l'étape d'envoi reçoit les secrets.
     name: Envoyer chez l'hébergeur
     needs: publier
     if: ${{ inputs.envoyer }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # AWS CLI v2 fournie par l'image pour relire les objets R2.
     timeout-minutes: 30
     environment: production
     steps:
@@ -422,10 +431,8 @@ jobs:
           name: publication-application
           path: artifacts/publication/application
 
-      - name: Vérification de l'inventaire des arbres téléchargés
-        run: |
-          node tools/publier.mjs --verifier artifacts/publication/coquille
-          node tools/publier.mjs --verifier artifacts/publication/application
+      - name: Vérification des arbres téléchargés et préparation Pages + R2
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
 
       # La GARDE de l'environnement, AVANT l'étape qui reçoit les secrets : `environment: production` ne
       # protège rien en soi (GitHub crée un environnement absent, sans règle). Elle exige (1) un relecteur
@@ -443,17 +450,15 @@ jobs:
           gh api "repos/$VAULT_DEPOT/actions/runs/$VAULT_RUN/approvals" > approbations.json || echo '[]' > approbations.json
           node tools/publier-garde-environnement.mjs environnement.json approbations.json
 
-      # UN seul appel pour les DEUX arbres : tous deux et leurs projets sont contrôlés AVANT le premier
-      # envoi, et un échec sur l'un donne zéro appel. L'application d'abord : la coquille la cadre, et une
-      # coquille servie avant son territoire applicatif pointerait vers rien. Le profil d'envoi est
-      # cloudflare-pages, seul envoi qui existe : `VAULT_PROFIL` ne le choisit pas.
-      - name: Envoi (ou répétition à blanc si les secrets manquent)
+      - name: Vérification de R2 et envoi Pages (répétition à blanc si les secrets manquent)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           VAULT_PROJET_COQUILLE: ${{ inputs.projet-pages-coquille }}
           VAULT_PROJET_APPLICATION: ${{ inputs.projet-pages-application }}
+          VAULT_BUCKET_R2: ${{ inputs.bucket-r2 }}
         run: |
-          node tools/publier-envoi.mjs --envoyer \
-            --cible "artifacts/publication/application=$VAULT_PROJET_APPLICATION" \
-            --cible "artifacts/publication/coquille=$VAULT_PROJET_COQUILLE"
+          node tools/publier-envoi-pages-r2.mjs --envoyer artifacts/pages-r2 \
+            "$VAULT_PROJET_APPLICATION" "$VAULT_PROJET_COQUILLE" "$VAULT_BUCKET_R2"
