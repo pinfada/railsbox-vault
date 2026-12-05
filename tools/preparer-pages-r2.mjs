@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formeDuDescripteur } from "../src/coquille/descripteur-applicatif.mjs";
+import { CHEMIN_DU_COURTIER } from "../src/coquille/relais-http.mjs";
 import {
   analyserHeaders,
   enTetesPour,
@@ -18,6 +19,9 @@ import { mesurerLesLimites, profilNomme } from "./publier-limites-hebergeur.mjs"
 
 const PROFIL = profilNomme("cloudflare-pages");
 const FICHIER_ROUTES = "_routes.json";
+const FICHIER_REDIRECTIONS = "_redirects";
+// Une réécriture interne évite le 308 de Pages : le Worker repère le courtier sous son URL .html.
+const REDIRECTIONS_APPLICATION = `${CHEMIN_DU_COURTIER} ${CHEMIN_DU_COURTIER.replace(/\.html$/u, "")} 200\n`;
 const MAX_ROUTES = 100;
 const MAX_CARACTERES_PAR_ROUTE = 100;
 const ARTEFACT = /^artifacts\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -31,8 +35,11 @@ async function lireArbre(racine, nom) {
   if (inventaire.arbre !== nom || inventaire.complet !== true || inventaire.banc !== false) {
     throw new Error(`L'arbre ${nom} doit être une publication complète hors banc.`);
   }
-  if (inventaire.fichiers.some(({ chemin }) => chemin === FICHIER_ROUTES)) {
-    throw new Error(`L'arbre ${nom} porte déjà ${FICHIER_ROUTES}.`);
+  const configurationPages = inventaire.fichiers.find(
+    ({ chemin }) => chemin === FICHIER_ROUTES || chemin === FICHIER_REDIRECTIONS,
+  );
+  if (configurationPages) {
+    throw new Error(`L'arbre ${nom} porte déjà ${configurationPages.chemin}.`);
   }
   return inventaire;
 }
@@ -85,10 +92,11 @@ async function copierArbre(source, destination, inventaire, objets = {}) {
   await copierFichier(join(source, FICHIER_INVENTAIRE), join(destination, FICHIER_INVENTAIRE));
 }
 
-async function ecrireLaDistribution(source, sortie, inventaires, objets) {
+export async function ecrireLaDistribution(source, sortie, inventaires, objets) {
   const [coquille, application] = inventaires;
   await copierArbre(join(source, "coquille"), join(sortie, "coquille"), coquille, objets);
   await copierArbre(join(source, "application"), join(sortie, "application"), application);
+  await writeFile(join(sortie, "application", FICHIER_REDIRECTIONS), REDIRECTIONS_APPLICATION);
 
   const routes = Object.keys(objets);
   for (const [url, { cle }] of Object.entries(objets)) {
@@ -138,8 +146,15 @@ async function verifierLaDistribution(sortie, inventaires, objets, entetesCoquil
     if (depassements.length > 0) {
       throw new Error(`Limites Cloudflare Pages : ${JSON.stringify(depassements)}`);
     }
+    if (inventaire.arbre === "application") {
+      const redirections = await readFile(join(dossier, FICHIER_REDIRECTIONS), "utf8");
+      if (redirections !== REDIRECTIONS_APPLICATION) {
+        throw new Error("La réécriture du courtier Pages diffère de la règle attendue.");
+      }
+    }
     const serves = fichiers
       .filter(({ chemin }) => chemin !== FICHIER_INVENTAIRE && chemin !== FICHIER_ROUTES)
+      .filter(({ chemin }) => inventaire.arbre !== "application" || chemin !== FICHIER_REDIRECTIONS)
       .map((fichier) => {
         if (inventaire.arbre !== "coquille" || fichier.chemin !== FICHIER_HEADERS) return fichier;
         if (fichier.sha256 !== empreinte(entetesCoquille.pages)) {
@@ -206,12 +221,14 @@ async function preparer(source, destination) {
   );
 }
 
-try {
-  const arguments_ = process.argv.slice(2);
-  if (arguments_.length !== 2)
-    throw new Error("Usage : node tools/preparer-pages-r2.mjs <publication> <dossier-neuf>");
-  await preparer(...arguments_);
-} catch (erreur) {
-  process.stderr.write(`${erreur.message}\n`);
-  process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const arguments_ = process.argv.slice(2);
+    if (arguments_.length !== 2)
+      throw new Error("Usage : node tools/preparer-pages-r2.mjs <publication> <dossier-neuf>");
+    await preparer(...arguments_);
+  } catch (erreur) {
+    process.stderr.write(`${erreur.message}\n`);
+    process.exitCode = 1;
+  }
 }

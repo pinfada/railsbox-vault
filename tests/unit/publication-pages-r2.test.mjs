@@ -1,14 +1,45 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { adresseDe, PREFIXE_ADRESSES_V86 } from "../../src/v86-adresses.mjs";
 import { routeDesArtefactsR2 } from "../../tools/pages-r2-route.mjs";
+import { ecrireLaDistribution } from "../../tools/preparer-pages-r2.mjs";
 import {
   analyserHeaders,
   enTetesPour,
   rendreFichierHeaders,
   rendreHeadersPourPages,
 } from "../../tools/publier-en-tetes.mjs";
+
+test("la distribution Pages maintient l’URL du courtier par une réécriture interne de l’application", async (t) => {
+  const racine = await mkdtemp(join(tmpdir(), "vault-pages-courtier-"));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  const source = join(racine, "source");
+  const sortie = join(racine, "sortie");
+  const inventaires = [
+    { arbre: "coquille", fichiers: [{ chemin: "index.html" }] },
+    { arbre: "application", fichiers: [{ chemin: "document-applicatif.html" }] },
+  ];
+  for (const { arbre, fichiers } of inventaires) {
+    const dossier = join(source, arbre);
+    await mkdir(dossier, { recursive: true });
+    await writeFile(join(dossier, fichiers[0].chemin), `<html>${arbre}</html>`);
+    await writeFile(join(dossier, "inventaire.json"), "{}");
+  }
+  await ecrireLaDistribution(source, sortie, inventaires, {});
+  assert.equal(
+    await readFile(join(sortie, "application", "_redirects"), "utf8"),
+    "/document-applicatif.html /document-applicatif 200\n",
+  );
+  assert.equal(
+    await readFile(join(sortie, "application", "document-applicatif.html"), "utf8"),
+    "<html>application</html>",
+  );
+  await assert.rejects(readFile(join(sortie, "coquille", "_redirects")), { code: "ENOENT" });
+});
 
 test("Pages reçoit une seule valeur de cache et hérite des en-têtes communs pour v86", () => {
   const source = rendreFichierHeaders("coquille");
