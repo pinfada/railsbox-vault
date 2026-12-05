@@ -425,19 +425,20 @@ le code **7**. Profils (valeurs du 26/11/2026, à revérifier le jour du choix) 
 **L'envoi est écrit et inerte.** `publication.yml` (déclenchement `workflow_dispatch` seul) a deux
 jobs après `publier` :
 
-- `repetition` (si `envoyer` est faux, le défaut) : aucun secret, aucun environnement. Elle relit
-  l'inventaire des arbres, mesure les limites et affiche, pour chaque origine, le projet, la
-  commande exacte `npx --yes wrangler@<version épinglée> pages deploy …` et les dépassements. Elle
-  n'envoie rien (`RIEN N'A ÉTÉ ENVOYÉ.`). Un dépassement y est **rapporté**, pas masqué.
+- `repetition` (si `envoyer` est faux, le défaut) relit les inventaires, prépare la distribution
+  Pages et R2, puis affiche les objets à vérifier et les deux commandes Pages. Elle s'exécute sans
+  secret ni environnement et affiche `RIEN N'A ÉTÉ ENVOYÉ.`.
 - `deployer` (si `envoyer` est vrai) : `environment: production`, puis une **garde** exécutée avant
   l'étape qui reçoit les secrets (`tools/publier-garde-environnement.mjs`, jeton du workflow,
   `contents: read` suffit : mesuré le 26/11/2026). Elle exige (a) un **relecteur requis** dans la
   configuration de l'environnement et (b) une approbation `approved` pour `production` **de ce run**
   (`GET /actions/runs/{run_id}/approvals`) : une règle ajoutée après le démarrage du job satisfait
   (a) sans que ce run ait attendu quiconque, seul (b) le voit. Elle échoue fermée. Puis **un seul
-  appel** d'envoi pour les deux arbres : noms de projet et limites des DEUX sont contrôlés avant le
-  premier envoi (un échec sur l'un donne zéro appel), puis l'application part avant la coquille.
-  Sans les secrets, l'étape d'envoi s'arrête en répétition à blanc et le dit.
+  appel** contrôle les deux projets et la liaison de production de la coquille, puis relit les
+  objets de R2 et vérifie leur taille et leur SHA-256. Une divergence bloque les deux envois.
+  L'application part avant la coquille. La validation des objets utilise AWS CLI v2, fourni par
+  l'image GitHub Actions Ubuntu 24.04, en lecture seule. Sans les secrets, l'étape d'envoi s'arrête
+  en répétition à blanc et le dit.
 
 **`environment: production` ne protège rien par lui-même.** GitHub **crée** un environnement absent,
 sans aucune règle : le job partirait sans approbation. La protection humaine tient à la
@@ -463,25 +464,25 @@ environnement protégé réel (la sonde n'a rendu que `[]` ; elle lit la forme d
    les branches de déploiement à `main`. **À vérifier avant toute activation** : (a) la page de
    l'environnement affiche les relecteurs requis ; (b) un lancement de `Publication` avec `envoyer`
    et **sans secrets** demande bien l'approbation, puis s'arrête en répétition à blanc.
-4. **Deux secrets, au niveau de l'environnement `production`** (pas du dépôt), et **aucun secret de
-   dépôt ni d'organisation du même nom** (Settings → Secrets : à vérifier, la garde ne le voit pas)
-   :
+4. **Les secrets de l'environnement `production`** (pas du dépôt), et **aucun secret de dépôt ni
+   d'organisation du même nom** (Settings → Secrets : à vérifier, la garde ne le voit pas) :
    - `CLOUDFLARE_API_TOKEN` : un jeton d'API **à permission unique** « Account → Cloudflare Pages →
      Edit », restreint à ce compte. Aucune autre permission (ni Workers, ni DNS, ni Zone) ;
-   - `CLOUDFLARE_ACCOUNT_ID` : l'identifiant de compte (un identifiant, pas un secret fort, mais
-     rangé avec le jeton).
+   - `CLOUDFLARE_ACCOUNT_ID` pour identifier ce compte.
+   - `R2_ACCESS_KEY_ID` et `R2_SECRET_ACCESS_KEY`, les identifiants S3 d'un jeton R2 **Object Read
+     only**, limité au seul bucket de la bêta. Ce jeton sert à la vérification des objets.
 5. **HSTS et le relevé des en-têtes réels** restent des obligations d'exploitant à la mise en
    service (ci-dessus, #124, #125).
 
-Lancer ensuite `Publication` avec `envoyer` coché. Rien d'autre à configurer. Le jeton n'est lu que
-par l'étape d'envoi, par `env:`, jamais dans un `run:` ; l'outil n'imprime que sa **présence**.
+Les secrets sont fournis par `env:` à l'étape protégée qui en a besoin. Leur valeur n'apparaît pas
+dans les commandes affichées.
 
 **Limites écrites.** `wrangler` est épinglé par version, pas par empreinte (`npx` récupère le paquet
 npm de cette version). Le dépôt n'a pas éprouvé un envoi réel : la répétition à blanc ne prouve ni
 les droits du jeton, ni l'existence des projets. L'image publiée est celle du run qui la construit
 (fabrication non reproductible au bit près, `reprise.yml`) : l'épreuve de retour arrière reste faite
-**sans** `--avec-image`. `/artifacts/` suit la politique de cache `no-cache` de la coquille
-(ADR 0023) ; une politique propre aux grosses images est une décision ultérieure.
+**sans** `--avec-image`. Les fichiers statiques de `/artifacts/` suivent la politique de cache
+`no-cache` de la coquille (ADR 0023).
 
 #### Préparer la bêta sur Pages et R2
 
@@ -512,17 +513,19 @@ leurs règles `_headers`. Le parcours actuel télécharge chaque fichier entier.
 Le mainteneur crée les deux projets Pages et choisit leurs origines HTTPS comme indiqué plus haut.
 Dans R2, il crée un bucket privé en laissant l'accès public désactivé. Dans les réglages de la
 coquille, il ajoute une liaison de type R2 nommée `VAULT_ARTEFACTS` vers ce bucket pour la
-production et, si elle est utilisée, pour la prévisualisation. Aucun domaine R2 ni règle CORS n'est
-nécessaire. Les noms des deux projets, leurs origines et le nom du bucket suffisent pour préparer la
-suite. Les accès d'automatisation se configurent directement dans un environnement protégé. L'accès
-Pages décrit plus haut couvre Pages. Un accès S3 automatisé à R2 peut utiliser un jeton distinct
-limité à la lecture et à l'écriture sur ce bucket.
+production et, si elle est utilisée, pour la prévisualisation. La coquille accède à R2 par cette
+liaison interne, sans domaine public R2 ni règle CORS.
 
-Cette commande prépare et vérifie les fichiers localement. Le flux protégé `publication.yml`
-ci-dessus est celui de l'envoi direct. L'étape suivante doit lui ajouter la vérification des objets
-avant la publication de la coquille, en conservant la garde et la validation humaine. Sur les
-origines réelles, vérifier les octets et les en-têtes, puis démarrer l'application jusqu'au premier
-formulaire Rails.
+Pour une publication autorisée, lancer `Publication` sur `main` avec `envoyer`, les deux origines et
+projets Pages et `bucket-r2`. Lorsque le job attend l'approbation, télécharger l'artefact
+`publication-objets-r2` **de ce run**. Transférer chaque fichier entier dans le bucket à la clé
+`sha256/…` de `r2.json`. Le dossier `r2/` est local et ne fait pas partie des clés. Conserver les
+objets des versions encore servies. Effectuer le transfert depuis le tableau de bord R2 ou avec un
+accès opérateur distinct qui autorise l'écriture sur ce bucket.
+
+Une fois le transfert effectué, approuver le job de ce run. Il recalcule les tailles et empreintes
+depuis R2 avant d'envoyer les deux sites. Sur les origines réelles, vérifier ensuite les octets et
+les en-têtes, puis démarrer l'application jusqu'au premier formulaire Rails.
 
 ### Ce que la chaîne ne fait pas encore
 

@@ -27,26 +27,25 @@ test("deployer : environnement production, envoi demandé, après la publication
   assert.match(bloc, /^ {4}environment: production$/mu);
   assert.match(bloc, /^ {4}if: \$\{\{ inputs\.envoyer \}\}$/mu);
   assert.match(bloc, /^ {4}needs: publier$/mu);
-  assert.match(bloc, /publier-envoi\.mjs --envoyer/u);
+  assert.match(bloc, /publier-envoi-pages-r2\.mjs --envoyer/u);
 });
 
 test("deployer : UN seul appel d'envoi pour les DEUX arbres, précédé de la garde de l'environnement", () => {
   const bloc = job("deployer");
   assert.equal(
-    (bloc.match(/publier-envoi\.mjs/gu) ?? []).length,
+    (bloc.match(/publier-envoi-pages-r2\.mjs/gu) ?? []).length,
     1,
     "un appel : les deux cibles sont contrôlées avant tout envoi",
   );
-  assert.equal((bloc.match(/--cible /gu) ?? []).length, 2);
+  assert.match(bloc, /preparer-pages-r2\.mjs artifacts\/publication artifacts\/pages-r2/u);
   assert.ok(bloc.indexOf("publier-garde-environnement.mjs") !== -1, "la garde existe");
   assert.ok(
-    bloc.indexOf("publier-garde-environnement.mjs") < bloc.indexOf("publier-envoi.mjs"),
+    bloc.indexOf("publier-garde-environnement.mjs") < bloc.indexOf("publier-envoi-pages-r2.mjs"),
     "la garde précède l'envoi",
   );
-  assert.ok(
-    bloc.indexOf("artifacts/publication/application=") <
-      bloc.indexOf("artifacts/publication/coquille="),
-    "l'application d'abord",
+  assert.match(
+    bloc,
+    /publier-envoi-pages-r2\.mjs --envoyer artifacts\/pages-r2 \\\n\s+"\$VAULT_PROJET_APPLICATION" "\$VAULT_PROJET_COQUILLE" "\$VAULT_BUCKET_R2"/u,
   );
   // La garde ne reçoit AUCUN secret : son étape n'a que le jeton du workflow.
   const debut = bloc.indexOf("- name: Garde de l'environnement");
@@ -78,20 +77,23 @@ test("la répétition à blanc ne référence ni secret ni environnement, et n'e
   assert.ok(bloc, "le job repetition existe");
   assert.doesNotMatch(bloc, /secrets\./u);
   assert.doesNotMatch(bloc, /^ {4}environment:/mu);
-  assert.match(bloc, /publier-envoi\.mjs --repetition/u);
-  assert.equal((bloc.match(/--cible /gu) ?? []).length, 2);
-  assert.doesNotMatch(bloc, /publier-envoi\.mjs --envoyer/u);
+  assert.match(bloc, /preparer-pages-r2\.mjs artifacts\/publication artifacts\/pages-r2/u);
+  assert.match(bloc, /publier-envoi-pages-r2\.mjs --repetition/u);
+  assert.doesNotMatch(bloc, /publier-envoi-pages-r2\.mjs --envoyer/u);
   assert.match(bloc, /^ {4}if: \$\{\{ !inputs\.envoyer \}\}$/mu);
 });
 
 test("les secrets ne sont lus que par l'env: de l'étape d'envoi de deployer", () => {
-  const references = publication.match(/secrets\.[A-Z_]+/gu) ?? [];
+  const references = publication.match(/secrets\.[A-Z_0-9]+/gu) ?? [];
   assert.deepEqual([...new Set(references)].sort(), [
     "secrets.CLOUDFLARE_ACCOUNT_ID",
     "secrets.CLOUDFLARE_API_TOKEN",
+    "secrets.R2_ACCESS_KEY_ID",
+    "secrets.R2_SECRET_ACCESS_KEY",
   ]);
   const deployer = job("deployer");
-  for (const reference of references) assert.ok(deployer.includes(reference));
+  const garde = deployer.indexOf("publier-garde-environnement.mjs");
+  for (const reference of references) assert.ok(deployer.indexOf(reference) > garde);
   // Jamais dans un `run:` ni imprimés.
   assert.doesNotMatch(publication, /echo[^\n]*(?:TOKEN|ACCOUNT_ID)/u);
 });
@@ -107,4 +109,7 @@ test("la chaîne publie avec l'image, mesure les limites et prouve le démarrage
   assert.match(bloc, /tests\/e2e\/publie-seul\.spec\.mjs/u);
   assert.match(bloc, /VAULT_ARBRE_PUBLIE: artifacts\/publication\/coquille/u);
   assert.match(bloc, /VAULT_E2E_EXIGER: "1"/u);
+  assert.match(bloc, /name: publication-objets-r2/u);
+  assert.match(bloc, /artifacts\/pages-r2\/r2\.json/u);
+  assert.match(bloc, /artifacts\/pages-r2\/r2\//u);
 });
