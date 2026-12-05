@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { adresseDe, PREFIXE_ADRESSES_V86 } from "../../src/v86-adresses.mjs";
 import { routeDesArtefactsR2 } from "../../tools/pages-r2-route.mjs";
 import {
   analyserHeaders,
@@ -12,12 +13,16 @@ import {
 test("Pages reçoit une seule valeur de cache et hérite des en-têtes communs pour v86", () => {
   const source = rendreFichierHeaders("coquille");
   const pages = rendreHeadersPourPages(source);
-  const [, blocV86] = pages.split("/vendor/v86/artefacts/*\n");
+  const [, blocV86] = pages.split(`${PREFIXE_ADRESSES_V86}*\n`);
   assert.equal(
     blocV86,
     "  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n",
   );
-  const chemins = ["/index.html", "/artifacts/application.json", "/vendor/v86/artefacts/v86.wasm"];
+  const chemins = [
+    "/index.html",
+    "/artifacts/application.json",
+    adresseDe("v86.wasm", "a".repeat(64)),
+  ];
   for (const chemin of chemins) {
     assert.deepEqual(
       enTetesPour(analyserHeaders(pages), chemin),
