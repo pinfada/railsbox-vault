@@ -16,6 +16,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -31,6 +32,9 @@ import test from "node:test";
 import { fabriquerLePaquet, RACINE_DEPOT } from "../../tools/paquet/fabriquer-paquet.mjs";
 
 const DOSSIER_ARTEFACTS = join(RACINE_DEPOT, "artifacts", "reference-image");
+
+/** Pure Ruby, absente du verrou de la référence : sa présence ne peut venir que du groupe exclu. */
+const GEMME_DE_DEVELOPPEMENT = "rainbow";
 
 /** Décrit ce qui manque pour fabriquer, ou `null`. Même contrat que les autres suites VM. */
 function raisonDIndisponibilite() {
@@ -79,6 +83,12 @@ function sourcePiegee() {
   writeFileSync(
     join(source, "vault-app.json"),
     `${JSON.stringify({ application: { id: "source-piegee", version: "1.0.0" } }, null, 2)}\n`,
+  );
+  // Une gemme des groupes `development` et `test` (#361) : le verrou ne la connaît pas encore, la
+  // fabrication la résout (`bundle lock`), et le paquet ne doit pas la porter.
+  appendFileSync(
+    join(source, "Gemfile"),
+    `\ngroup :development, :test do\n  gem "${GEMME_DE_DEVELOPPEMENT}", "3.1.1"\nend\n`,
   );
   return source;
 }
@@ -165,6 +175,12 @@ test(
         /(^|\/)node_modules(\/|$)/,
         /(^|\/)log\/production\.log$/,
         /secret-ignore-par-git\.txt$/,
+        // Ce que le guest n'exécute jamais (#361) : les archives des gemmes, leurs sources C une
+        // fois compilées, et les gemmes des groupes `development` et `test`.
+        /^vendor\/bundle\/ruby\/[^/]+\/cache\/[^/]+\.gem$/,
+        /^vendor\/bundle\/ruby\/[^/]+\/gems\/(puma|sqlite3|bootsnap)-[^/]+\/ext(\/|$)/,
+        /^vendor\/bundle\/ruby\/[^/]+\/gems\/(puma|sqlite3|bootsnap)-[^/]+\/lib\/.+\.so$/,
+        new RegExp(`^vendor/bundle/ruby/[^/]+/gems/${GEMME_DE_DEVELOPPEMENT}-`),
       ]) {
         const trouve = chemins.filter((chemin) => interdit.test(chemin));
         assert.deepEqual(trouve, [], `${interdit} est entré dans le paquet ${paquet.image.name}`);
@@ -177,10 +193,26 @@ test(
       );
       // Le CODE, lui, est bien là : une exclusion qui viderait l'image passerait aussi les gardes
       // ci-dessus, et l'épreuve serait verte par vacuité.
-      for (const present of ["Gemfile", "config/application.rb", "app", "db/migrate"]) {
+      // `.bundle/config` porte l'exclusion des groupes jusqu'au guest ; les extensions natives
+      // restent, dans `extensions/` : l'élagage n'a retiré que leurs doublons.
+      for (const present of [
+        "Gemfile",
+        "config/application.rb",
+        "app",
+        "db/migrate",
+        ".bundle/config",
+      ]) {
         assert.ok(
           chemins.some((chemin) => chemin === present || chemin.startsWith(`${present}/`)),
           `« ${present} » manque au paquet`,
+        );
+      }
+      for (const extension of ["puma_http11.so", "sqlite3_native.so", "bootsnap.so"]) {
+        assert.ok(
+          chemins.some((chemin) =>
+            new RegExp(`^vendor/bundle/ruby/[^/]+/extensions/.+/${extension}$`).test(chemin),
+          ),
+          `l'extension ${extension} manque à extensions/`,
         );
       }
 

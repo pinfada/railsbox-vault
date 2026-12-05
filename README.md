@@ -339,11 +339,14 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0050 — l'image dans l'arbre publié et l'envoi inerte](docs/decisions/0050-l-image-dans-l-arbre-publie-et-l-envoi-inerte.md)
 - [ADR 0051 — la scène : une direction sombre, pétrole et laiton, et le thème clair retiré](docs/decisions/0051-la-scene-sombre-petrole-et-laiton.md)
 - [ADR 0052 — le cadre ne peut rien envoyer hors de son origine : une CSP injectée par le Service Worker du cadre, une autre portée par le courtier, sans liste blanche](docs/decisions/0052-le-cadre-ne-peut-rien-envoyer-hors-de-son-origine.md)
+- [ADR 0053 — le téléchargement anticipé du premier démarrage : les étapes 1 à 3 remplissent le magasin, un verrou évite le travail double](docs/decisions/0053-le-telechargement-anticipe-du-premier-demarrage.md)
 - [ADR 0055 — une application Rails extérieure démarre sans s'adapter à l'outil : prêt = Rails répond, `secret_key_base` fourni par le coffre, verrou, fins de ligne et credentials pris en charge à la construction](docs/decisions/0055-une-application-rails-exterieure-demarre-sans-s-adapter.md)
 - [ADR 0056 — PostgreSQL dans le guest : une configuration durable, posée par l'outil](docs/decisions/0056-postgresql-durable-dans-le-guest.md)
 - [ADR 0057 — le coffre est l'hébergeur : les coutures de Rails sont mappées sur des équivalents locaux, une seule base, une base secondaire de données refusée](docs/decisions/0057-le-coffre-est-l-hebergeur.md)
 - [ADR 0058 — l'instantané pré-démarré distribué : une mémoire publique, liée à sa machine, rendue unique avant la première requête](docs/decisions/0058-l-instantane-distribue-pre-demarre.md)
 - [ADR 0059 — la distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé (proposé, #347)](docs/decisions/0059-la-distribution-signee-sans-cle-par-l-editeur.md)
+- [ADR 0061 — retirer les codes de récupération que l'on n'a plus sans détruire la phrase ni la passkey (#218)](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)
+- [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
 
 </details>
 

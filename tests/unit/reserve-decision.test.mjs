@@ -80,13 +80,12 @@ test("entrées manquantes : RESERVE_INCOMPLETE avec le détail ; altérées : RE
   );
 });
 
-test("une révocation CONNUE (état de fraîcheur) : RESERVE_PERIMEE avec sa cause ; sans cause fournie, `plancher`", () => {
+test("une annonce de retrait du Worker en attente (`REVOCATION_CONNUE`) n'est plus un refus (#347, ADR 0059 § 5)", () => {
   const retrait = refus({ fraicheur: E.REVOCATION_CONNUE, causeDeRevocation: "retrait" });
-  assert.deepEqual([retrait.code, retrait.cause], [C.reservePerimee, "retrait"]);
+  assert.deepEqual(retrait, { autorise: true, code: null, cause: null });
   const plancher = refus({ fraicheur: E.REVOCATION_CONNUE, causeDeRevocation: null });
-  assert.deepEqual([plancher.code, plancher.cause], [C.reservePerimee, "plancher"]);
-  // Les autres états n'empêchent rien : « jamais plus que ce qui a été observé ».
-  for (const etat of Object.values(E).filter((e) => e !== E.REVOCATION_CONNUE)) {
+  assert.deepEqual(plancher, { autorise: true, code: null, cause: null });
+  for (const etat of Object.values(E)) {
     assert.equal(refus({ fraicheur: etat }).autorise, true, etat.id);
   }
 });

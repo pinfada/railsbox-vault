@@ -694,6 +694,57 @@ sur l'image réelle (`tests/vm/migration-coupee.test.mjs`, 19/09/2026, poste de 
 avant que Rails ne soit relancé pour servir. Un boot qui migre charge donc Rails deux fois ; son
 délai est doublé (`FACTEUR_DU_DELAI_DE_MIGRATION`).
 
+### Ce que le paquet ne porte plus, et pourquoi Bootsnap reste (#361)
+
+L'expérience C-K P1 a mesuré le paquet d'upkeep 1.0.0 : la moitié ne s'exécute jamais dans le guest.
+L'étage `disque-app` n'installe plus les groupes `development` et `test` (noms standard seulement ;
+le réglage voyage dans `.bundle/config`), et `elaguer-le-bundle.rb` retire les archives
+`cache/*.gem`, les copies `.so` de `lib/` identiques à celles d'`extensions/`, et les sources `ext/`
+des gemmes compilées. Il prouve sous `bundle exec` que chaque extension élaguée se résout encore
+vers `extensions/`, et refuse la fabrication sinon.
+
+**Tailles**, relevées le 29/11/2026 (`npm run app:paquet`, poste de développement). Le transfert est
+le `.gz` servi, ce que le coffre télécharge :
+
+| Paquet                                     | Code (`du`) | Image ext4 | **Transfert gzip** |
+| ------------------------------------------ | ----------: | ---------: | -----------------: |
+| upkeep 1.0.0, avant                        |     155 Mio |  178,0 Mio |       **51,6 Mio** |
+| upkeep 1.0.0, après                        |      84 Mio |  104,0 Mio |       **21,5 Mio** |
+| upkeep 1.0.0, après et sans cache Bootsnap |           — |   89,0 Mio |           16,3 Mio |
+| référence 1.1.0, avant (manifeste de main) |           — |  137,0 Mio |           48,5 Mio |
+| référence 1.1.0, après                     |           — |   91,0 Mio |       **22,5 Mio** |
+| `rails new` (fixture de la CI), avant      |           — |  265,0 Mio |           92,5 Mio |
+| `rails new` (fixture de la CI), après      |           — |  121,0 Mio |       **28,3 Mio** |
+
+Les deux lignes `rails new` sont relevées après #360 (le coffre est l'hébergeur, ADR 0057), les deux
+bras construits sur le même `main` ; upkeep, refabriqué après #360, garde 21,5 Mio.
+
+Pour upkeep, l'élagage retire 13,2 Mio d'archives `.gem`, 9,9 Mio de doublons `.so` (20 extensions)
+et 5,8 Mio de sources `ext/` ; `vendor/bundle` passe de 141 à 69 Mio, le reste est celui des groupes
+exclus (brakeman, rubocop, parser, debug, web-console…). Kamal et net-ssh RESTENT : le `Gemfile` de
+`rails new` les range dans le groupe par défaut, et un groupe propre au déploiement ne se devine
+pas.
+
+**Bootsnap : le cache reste.** Il coûte 5,2 Mio de transfert (21,5 contre 16,3). Son gain a été
+mesuré par `tools/vm/mesurer-premiere-reponse.mjs` : boot à froid sous Node v86 jusqu'à la première
+réponse HTTP d'upkeep (un 302 vers la connexion), sept tours entrelacés avant / après / après sans
+cache, le 29/11/2026, sur un poste partagé avec d'autres constructions Docker. Le tour 1 est écarté,
+car le témoin (noyau, montages, PostgreSQL, que nul paquet ne touche) y valait 51 à 96 s, contre 32
+à 43 s ensuite. Tours 2 à 7, six boots par bras :
+
+| Bras                 | Total p50 | Min – max       | Chargement de Rails p50 (Puma → `Listening`) |
+| -------------------- | --------: | --------------- | -------------------------------------------: |
+| avant (non élagué)   |   137,1 s | 130,2 – 178,1 s |                       65 s (5 relevés sur 6) |
+| après (élagué)       |   128,1 s | 114,8 – 168,1 s |                                         60 s |
+| après, sans Bootsnap |   183,0 s | 179,8 – 206,2 s |                                        116 s |
+
+Sans cache, le boot est plus lent dans les **six tours sur six**, de 29 à 72 s (médiane appariée ≈
++52 s) : tout l'écart est dans le chargement de Rails, la phase que Bootsnap couvre. Cinquante
+secondes de boot à chaque démarrage à froid valent plus que 5,2 Mio téléchargés une fois (≈ 1 s à 50
+Mbit/s, calcul et non mesure). Sans cache, Bootsnap l'écrirait en outre au boot dans la marge du
+paquet (+5 % et 16 Mio), donc dans le delta en RAM. L'élagage lui-même ne ralentit pas le boot :
+après contre avant, quatre tours sur six en gain, médiane appariée ≈ −7 s, dans le bruit.
+
 ## Le budget de récupération est mesuré, et le plafond de charge en découle (#91)
 
 Le budget « dernière génération valide trouvée en ≤ 60 s hors temps de boot VM » existait depuis le

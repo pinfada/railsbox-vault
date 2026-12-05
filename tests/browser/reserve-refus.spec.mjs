@@ -9,6 +9,7 @@ import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.
 import {
   Origine,
   attendreLaCoquille,
+  attendreLeTelechargementAnticipe,
   fabriquerGeneration,
   jusqua,
   lireLeReleve,
@@ -52,6 +53,11 @@ async function installer(nomDuMoteur, options) {
   const page = await navigateur.page();
   const releve = await visiter(page, origine);
   expect(releve.rapport.reserve.refus).toBeNull();
+  // Le TÉLÉCHARGEMENT ANTICIPÉ de cette visite réussie (#348) lit le descripteur : ses requêtes
+  // appartiennent à l'installation, pas au refus que l'épreuve mesure ensuite. Il est attendu jusqu'à
+  // son bilan, puis le journal de l'origine repart de zéro.
+  await attendreLeTelechargementAnticipe(page);
+  origine.vider();
   return page;
 }
 
@@ -151,27 +157,46 @@ test("SW MUET (il ne répond plus aux messages) : RESERVE_ABSENTE (silence-du-sw
   await exigerLeRefus(dernier, C.reserveAbsente, "silence-du-sw");
 });
 
-test("VERSION PÉRIMÉE : une version en attente au plancher supérieur → RESERVE_PERIMEE (plancher), aucun Worker", async ({
+async function exigerUneAnnonceSansRefus(page) {
+  const releve = await attendreLaCoquille(page);
+  expect(releve.coquille).toBe("prete");
+  expect(releve.bandeau).toBe("revocation-connue");
+  expect(releve.rapport.reserve.refus).toBeNull();
+  expect(releve.rapport.reserve.revocation).toBeNull();
+  expect(releve.workers).toBeGreaterThanOrEqual(1);
+  await expect(page.locator("#reserve-etat")).toContainText("n'est pas vérifiée");
+}
+
+test("PLANCHER EN ATTENTE : une version annonce un plancher supérieur sans refuser un onglet neuf (#347)", async ({
   browserName,
 }) => {
-  const page = await installer(browserName);
-  void page;
+  await installer(browserName);
   origine.publier(
     fabriquerGeneration({ sequence: 2, plancher: 2, surcharges: { "/main.mjs": null } }),
   );
   const neuve = await navigateur.page();
   await neuve.goto(`${origine.origine}/index.html`);
-  await exigerLeRefus(neuve, C.reservePerimee, "plancher");
+  await exigerUneAnnonceSansRefus(neuve);
 });
 
-test("RETRAIT : un script de retrait en attente → RESERVE_PERIMEE (retrait), aucun Worker", async ({
+test("RETRAIT EN ATTENTE : une annonce de retrait laisse ouvrir un onglet neuf (#347)", async ({
   browserName,
 }) => {
   await installer(browserName);
   origine.publier(fabriquerGeneration({ sequence: 1, retrait: true }));
   const neuve = await navigateur.page();
   await neuve.goto(`${origine.origine}/index.html`);
-  await exigerLeRefus(neuve, C.reservePerimee, "retrait");
+  await exigerUneAnnonceSansRefus(neuve);
+});
+
+test("PLANCHER DU CONTRÔLEUR ACTIF : une page périmée est refusée avant la création du Worker de confiance", async ({
+  browserName,
+}) => {
+  origine.publier(fabriquerGeneration({ sequence: 1, plancher: 2 }));
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  await exigerLeRefus(page, C.reservePerimee, "plancher");
 });
 
 test("CHANGEMENT DE CONTRÔLEUR pendant la session (un SW qui se serait donné `skipWaiting` et `claim`) : anomalie dite, session non interrompue", async ({

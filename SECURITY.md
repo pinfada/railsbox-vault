@@ -698,6 +698,16 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   première ouverture d'une page v1 y ajoute sa migration et sa relecture (mesuré : 11 decrypt au
   succès, 6 au refus, une seule migration quel que soit le rang).
 
+  **Retirer les autres feuilles sans détruire la phrase ni la passkey** (#218, 4 décembre 2026,
+  [ADR 0061](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)). L'opération
+  `revoquerCodesSauf` conserve tous les emplacements non-type-4 (phrase, passkey…) et l'unique code
+  de récupération prouvé par la saisie, en une version, une barrière et l'effacement entier de la
+  page libérée (quatre gestes, matrice de coupures dans
+  `tests/unit/vm-enveloppe-coupures.test.mjs`). Une séance ouverte par un code de récupération ne
+  peut garder que ce même code (aucune autorité nouvelle sur un onglet ouvert) ; une copie
+  résiduelle `coquille-sauvegarde` et un lien `blob:` ouvert sur la page sont retirés ; une copie
+  d'archive prise avant le retrait reste ouvrable par les codes qu'elle emportait (ADR 0026 d.3).
+
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
   autres moyens, n'existe pas encore (#218). L'API générique `ouvrirVolumeParDerivateur`, qu'aucun
@@ -1254,17 +1264,17 @@ relu **dans le même tour**, sans `await`, juste avant la création du Worker de
 révocation observée pendant une vérification suspendue n'est pas contournée. Une révocation **non
 encore observée** reste hors de portée.
 
-**Le Worker en attente n'est pas vérifié, et le bandeau le dit (#347).** Révocation connue, attente
-muette, mise à jour prête et version différente viennent de ce que DÉCLARE le Worker en attente : sa
-séquence, son plancher, son retrait. L'hébergeur le sert, et rien ne l'authentifie. Le bandeau et le
-refus `RESERVE_PERIMEE` n'invitent donc pas à l'adopter et ne l'attribuent pas à l'éditeur : ils
-disent que la version n'est pas vérifiée, et qu'elle s'appliquera à la prochaine ouverture du
-coffre, une fois toutes ses fenêtres fermées. **Constat, non tranché** : un Worker en attente qui
-annonce un plancher supérieur, même sans séquence plus récente, fait afficher « révocation connue »
-à la page légitime et refuser le déverrouillage, pour toute la vie de la page
-(`tests/unit/reserve-portail.test.mjs`, « CONSTAT #347 »). Une origine hostile l'obtient à volonté.
-C'est un déni, et une pression vers la version en attente ; le texte ne pousse plus à l'adopter,
-mais la logique de révocation ne change pas : c'est une décision du mainteneur (#347).
+**Le Worker en attente n'est pas vérifié, et il ne révoque plus (#347, ADR 0059 § 5, tranche 1 du
+04/12/2026).** Révocation connue, attente muette, mise à jour prête et version différente viennent
+de ce que DÉCLARE le Worker en attente : sa séquence, son plancher, son retrait. L'hébergeur le
+sert, et rien ne l'authentifie. Le bandeau dit que l'annonce n'est pas vérifiée, n'invite pas à
+adopter la version en attente, et **ne refuse plus le déverrouillage** ni n'écrit l'état monotone
+partagé (`tests/unit/reserve-portail.test.mjs`, « CORRECTIF #347 »). Seul un **contrôleur actif**
+qui est un script de retrait ou qui porte lui-même un plancher supérieur refuse encore
+(`VAULT_COQUILLE_RESERVE_PERIMEE`). La tranche 1 de l'ADR 0059 livre également le noyau pur de
+politique d'identité stricte et de plancher signé (`src/coquille/identite-editeur.mjs`) ainsi que
+l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`) ; le vérificateur
+Sigstore vendu relève de la tranche 2, et la coquille elle-même reste non authentifiée.
 
 **Le refus sans Service Worker est un coût d'accès, assumé.** Sans l'API, sans contrôleur ou sans
 réserve installable (navigation privée de certains navigateurs, modes ou politiques qui désactivent
@@ -1895,6 +1905,31 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
   `libv86` garde la confiance de l'origine, comme tout le code de la coquille. **En production, le
   démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé par l'E2E sur
   l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
+
+## Le catalogue d'applications sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille lit par défaut `/artifacts/application.json`. Pour ouvrir une application précise du
+catalogue servi par **la même origine**, le fragment `#ouvrir=<id>` sélectionne
+`/artifacts/<id>/application.json` (`adresseDuDescripteur`,
+`src/coquille/descripteur-applicatif.mjs`).
+
+- **Identifiant clos** : `<id>` suit la règle exacte du segment de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`). Aucune URL complète, aucune autre origine,
+  aucune barre oblique, aucun encodage pourcent et aucune remontée de chemin ne sont admis ; tout
+  fragment absent, autre ou hors règle retombe sur `/artifacts/application.json`.
+- **Liaison stricte du préfixe** : un descripteur chargé par `#ouvrir=<id>` est **refusé** par
+  `formeDuDescripteur` (et sur le repli hors connexion) si son `prefixeDesArtefacts` n'est pas
+  exactement `/artifacts/<id>/`. Un descripteur servi sous `<id>` ne peut donc pas faire charger des
+  artefacts d'un autre sous-répertoire.
+- **Un coffre n'est jamais basculé d'application** : ouvrir un coffre contenant l'application `A`
+  avec `#ouvrir=B` déclenche le refus existant `VAULT_COQUILLE_APPLICATION_ETRANGERE` avant toute
+  installation, migration ou écriture sur le volume ; la conduite indique comment rouvrir `A`
+  (`#ouvrir=A`) uniquement si l'identifiant du coffre passe la règle du catalogue.
+- **Fragment conservé, jamais en query string** : la page transmet `location.hash` au Worker sur le
+  canal privilégié à son établissement ; le Worker le parse lui-même. Le fragment survit aux
+  rechargements (`location.reload()`) et aux réécritures d'étape (`history.replaceState`) et n'est
+  jamais déplacé dans une query string. La CSP (`connect-src 'self'`) et l'absence de fetch
+  inter-origine ne changent pas.
 
 ## Le modèle d'état de la révocation d'urgence : ce qu'il garantit, ce qu'il ne garantit pas (#310, ADR 0049)
 

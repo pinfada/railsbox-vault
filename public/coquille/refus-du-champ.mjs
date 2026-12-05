@@ -8,6 +8,7 @@
 
 const CHAMP_DU_GESTE = Object.freeze({
   "ouvrir-par-phrase": "saisie-phrase",
+  "ajouter-phrase": "saisie-nouvelle-phrase",
   "ouvrir-par-code": "saisie-code",
 });
 const CHAMPS_JUGES = Object.freeze([...new Set(Object.values(CHAMP_DU_GESTE))]);
