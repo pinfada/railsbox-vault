@@ -90,6 +90,8 @@ jobs:
           cache: npm
       - name: Installer les dépendances
         run: npm ci
+      - name: Vérifier et récupérer les artefacts v86
+        run: npm run vm:fetch
       - name: Construire le runtime
         run: npm run image:build
       - name: Construire le paquet
