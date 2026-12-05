@@ -1033,18 +1033,31 @@ _Ce message n'affirme rien du coffre._
   rien, créez-en une nouvelle ensuite. Vos sauvegardes déjà faites ne changent pas : elles restent
   ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas cliqué sur « Oui,
   révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre phrase secrète.
+  - Sera retiré : 2 feuilles de récupération.
 - Ouvert par la passkey : Révoquer est irréversible : ce qui est retiré ne pourra pas être rendu.
   Seul le moyen avec lequel vous venez d'ouvrir ce coffre — votre passkey — continuera de l'ouvrir.
   Votre phrase et vos codes de récupération ne fonctionneront plus : votre feuille de récupération
   ne servira plus à rien, créez-en une nouvelle ensuite. Vos sauvegardes déjà faites ne changent pas
   : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas
   cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre passkey.
+  - Sera retiré : votre phrase secrète, 1 feuille de récupération.
 - Ouvert par le code : Révoquer est irréversible : ce qui est retiré ne pourra pas être rendu. Seul
   le moyen avec lequel vous venez d'ouvrir ce coffre — le code de votre feuille — continuera de
-  l'ouvrir. Votre phrase ne fonctionnera plus sur ce coffre : seul le code de votre feuille
-  l'ouvrira. Vos sauvegardes déjà faites ne changent pas : elles restent ouvrables par les anciens
-  moyens. Rien n'est retiré tant que vous n'avez pas cliqué sur « Oui, révoquer les autres moyens »
-  ; « Annuler » ne change rien.
+  l'ouvrir. Votre phrase et vos autres codes de récupération ne fonctionneront plus sur ce coffre :
+  seul le code avec lequel vous venez de l'ouvrir l'ouvrira. Vos sauvegardes déjà faites ne changent
+  pas : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas
+  cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : la feuille avec laquelle vous venez d'ouvrir.
+  - Sera retiré : votre phrase secrète, 1 autre feuille de récupération.
+- Ouvert par la phrase seule : Révoquer est irréversible : ce qui est retiré ne pourra pas être
+  rendu. Seul le moyen avec lequel vous venez d'ouvrir ce coffre — votre phrase — continuera de
+  l'ouvrir. Aucun autre moyen n'ouvre ce coffre : rien ne sera retiré. Vos sauvegardes déjà faites
+  ne changent pas : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous
+  n'avez pas cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre phrase secrète.
+  - Sera retiré : aucun autre moyen.
 
 ## Messages quand quelque chose ne va pas
 

@@ -9,6 +9,7 @@
 // de l'état, jamais un miroir (I5′, I6).
 
 import { exigerUnEtat, phaseApresSucces, phaseConnue } from "./phases-de-la-revocation.mjs";
+import { MOYENS_SERVIS } from "./moyens-de-deverrouillage.mjs";
 
 /** Les écrans que l'ÉTAT impose : aucune donnée n'en choisit un (§ R3). */
 const ECRANS_IMPOSES = Object.freeze({
@@ -38,6 +39,15 @@ const avecConstat = (phase) => AVEC_CONSTAT.includes(phase);
 const SANS_ENVOI = Object.freeze(["F0", "FL", "FC", "FE", "FM", "SL", "SE", "SM", "P", "C"]);
 const sansEnvoi = (phase) => SANS_ENVOI.includes(phase);
 
+function compterLesMoyens(parametres) {
+  const comptes = {};
+  for (const { typeKek } of parametres) {
+    const nom = MOYENS_SERVIS[typeKek]?.nom;
+    if (nom !== undefined) comptes[nom] = (comptes[nom] ?? 0) + 1;
+  }
+  return Object.freeze(comptes);
+}
+
 /** La vue : un objet gelé, tous champs présents, `null` quand l'état ne sait pas. */
 export function vueDe(etat) {
   exigerUnEtat(etat);
@@ -47,6 +57,8 @@ export function vueDe(etat) {
   return Object.freeze({
     moyens: connue ? donnees.public.moyens : null,
     nombreDeCodes: connue ? donnees.public.nombreDeCodes : null,
+    typesInconnus: connue ? donnees.public.typesInconnus : null,
+    comptesDesMoyens: constat ? compterLesMoyens(donnees.public.parametres ?? []) : null,
     feuilleEprouvee: constat ? donnees.constat.feuilleEprouvee : null,
     moyenDOuverture: constat ? session.moyen : null,
     confirmation: phase === "C" ? Object.freeze({ ouverte: true }) : null,
