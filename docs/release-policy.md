@@ -479,10 +479,30 @@ dans les commandes affichées.
 
 **Limites écrites.** `wrangler` est épinglé par version, pas par empreinte (`npx` récupère le paquet
 npm de cette version). Le dépôt n'a pas éprouvé un envoi réel : la répétition à blanc ne prouve ni
-les droits du jeton, ni l'existence des projets. L'image publiée est celle du run qui la construit
-(fabrication non reproductible au bit près, `reprise.yml`) : l'épreuve de retour arrière reste faite
-**sans** `--avec-image`. Les fichiers statiques de `/artifacts/` suivent la politique de cache
-`no-cache` de la coquille (ADR 0023).
+les droits du jeton, ni l'existence des projets. La fabrication n'est pas reproductible au bit près,
+et l'épreuve de retour arrière reste faite **sans** `--avec-image`. Les fichiers statiques de
+`/artifacts/` suivent la politique de cache `no-cache` de la coquille (ADR 0023).
+
+#### Réemploi de l'image de référence publiée (#403)
+
+Le job image compare l'empreinte Git des entrées de fabrication du commit demandé à celle du commit
+indiqué par l'inventaire de l'origine de confiance. Il reprend l'image si les entrées sont
+identiques et si cet inventaire concorde avec l'inventaire archivé séparément d'un run `Publication`
+réussi sur `main`, dont l'envoi a réussi. Le job vérifie ensuite chaque fichier de la coquille
+archivée avant de reprendre le descripteur et uniquement les artefacts qu'il nomme. Le numéro du run
+source figure dans le résumé GitHub et la publication vérifie de nouveau le descripteur et ses
+artefacts.
+
+Les octets servis restent identiques. Les objets déjà présents sous les mêmes clés dans le bucket de
+production peuvent rester en place. Avant d'approuver, examiner `publication-objets-r2` et déposer
+uniquement les fichiers dont la clé est absente. Le job d'envoi vérifie toujours taille et SHA-256
+de chaque objet avec le jeton R2 en lecture seule.
+
+La fabrication reprend si les entrées changent, si l'origine ne fournit pas d'inventaire concordant
+ou si les archives nécessaires sont indisponibles ou expirées (rétention de 90 jours). Une archive
+identifiée dont les octets divergent fait échouer le run. Pour rafraîchir le guest (par exemple pour
+un correctif Debian), mettre à jour ses entrées dans `tools/build-reference-image/` avant la
+publication. Les paquets Debian suivent toujours le miroir courant lors d'une fabrication.
 
 #### Préparer la bêta sur Pages et R2
 

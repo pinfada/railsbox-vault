@@ -103,11 +103,15 @@ jobs:
   # L'image de référence : le descripteur ET les artefacts qu'il nomme (rootfs, paquet, noyau, initrd,
   # BIOS). Même recette que `reprise.yml` (ubuntu-24.04 : voir le cliquet
   # `tests/unit/workflows-image-sur-ubuntu-24-04.test.mjs`). La fabrication n'est pas reproductible au bit
-  # près : l'image publiée est CELLE de ce run, et l'inventaire en porte l'empreinte.
+  # près. À entrées égales, reprendre les octets déjà publiés préserve les clés R2. L'inventaire
+  # final couvre l'image, qu'elle soit fabriquée ou reprise.
   image:
-    name: Construire l'image de référence
+    name: Préparer l'image de référence
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,16 +125,26 @@ jobs:
           node-version-file: .node-version
           cache: npm
 
+      - name: Recherche et vérification de l'image déjà publiée
+        id: reemploi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAULT_ORIGINE_COQUILLE: ${{ inputs.origine-coquille }}
+        run: node tools/reemployer-image-publiee.mjs
+
       - name: Installation des dépendances
+        if: steps.reemploi.outputs.run_id == ''
         run: npm ci
 
       - name: Épinglage de la chaîne de construction
+        if: steps.reemploi.outputs.run_id == ''
         run: node tools/build-reference-image/verify-pinning.mjs
 
       - name: Construction de l'image de référence
+        if: steps.reemploi.outputs.run_id == ''
         run: npm run image:build
 
-      - name: Partage de l'image construite
+      - name: Partage de l'image préparée
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-de-reference
@@ -180,7 +194,7 @@ jobs:
         run: npm run vm:fetch
 
       # `path: artifacts` : l'artefact porte `reference-image/` ET `application.json`, un SIBLING.
-      - name: Récupération de l'image construite
+      - name: Récupération de l'image préparée
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-de-reference
@@ -302,7 +316,7 @@ jobs:
       - name: Préparation des objets R2 du run
         run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
 
-      - name: Objets à transférer dans le bucket R2 avant approbation
+      - name: Objets attendus dans le bucket R2 avant approbation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publication-objets-r2
