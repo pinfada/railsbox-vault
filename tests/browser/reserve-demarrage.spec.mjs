@@ -53,6 +53,18 @@ test("PREMIÈRE VISITE : « préparation hors connexion », une installation, un
   expect(page.erreurs).toEqual([]);
 });
 
+test("PAGES : la réserve s'installe quand /index.html redirige vers l'accueil", async ({
+  browserName,
+}) => {
+  origine.regler("/index.html", { redirection: "/" });
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  const releve = await visiter(page, origine, "/");
+  expect(releve.rapport.reserve.refus).toBeNull();
+  expect(releve.rapport.reserve.fraicheur).toBe("version-verifiee");
+  expect(origine.requetes((requete) => requete.chemin === "/index.html")).toEqual([]);
+});
+
 test("GARDE FERMÉE : sous contrôle, tout ce qui n'est pas listé est refusé par le SW et n'atteint JAMAIS l'origine (critère 6)", async ({
   browserName,
 }) => {
