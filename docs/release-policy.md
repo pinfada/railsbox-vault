@@ -415,11 +415,9 @@ le code **7**. Profils (valeurs du 26/11/2026, à revérifier le jour du choix) 
 | `cloudflare-pages` | 25 Mio                                            | 20 000   | 100 (lignes ≤ 2000 c) |
 | `netlify`          | aucune limite publiée ; avertit au-delà de 10 Mio | —        | —                     |
 
-> **État au 26/11/2026 : l'image réelle dépasse 25 Mio, pour TROIS fichiers** : le rootfs `.gz`
-> (128,5 Mio), le paquet courant (49,1 Mio) et le paquet **précédent** (48,5 Mio, rétention 1). Sous
-> `cloudflare-pages`, la mesure rend 7 et nomme ces trois fichiers. Les découper change le format du
-> descripteur (ADR 0046) : c'est une décision du mainteneur, **non prise** (#334). Tant qu'elle ne
-> l'est pas, l'envoi vers Cloudflare Pages est refusé par construction.
+> Une image complète peut dépasser 25 Mio par fichier. Le profil `cloudflare-pages` rend 7 et nomme
+> les fichiers concernés. L'envoi direct de cet arbre à Pages est refusé. Pour la bêta, le
+> mainteneur a retenu Pages + R2 (#334) et les gros fichiers restent entiers.
 >
 > Le profil `netlify` ne vaut que pour `--verifier`, à titre **informatif** : aucun envoi Netlify
 > n'existe. L'outil d'envoi n'accepte aucun profil (`cloudflare-pages` seul).
@@ -484,6 +482,47 @@ les droits du jeton, ni l'existence des projets. L'image publiée est celle du r
 (fabrication non reproductible au bit près, `reprise.yml`) : l'épreuve de retour arrière reste faite
 **sans** `--avec-image`. `/artifacts/` suit la politique de cache `no-cache` de la coquille
 (ADR 0023) ; une politique propre aux grosses images est une décision ultérieure.
+
+#### Préparer la bêta sur Pages et R2
+
+Construire une publication complète avec `publier --avec-image` pour les deux origines retenues,
+puis répartir son contenu dans un dossier neuf.
+
+```sh
+node tools/preparer-pages-r2.mjs artifacts/publication artifacts/beta-pages-r2
+```
+
+- `coquille/` et `application/` contiennent les fichiers statiques pour les deux projets Pages.
+- `r2/` contient les artefacts déclarés qui dépassent 25 Mio, entiers et nommés par le SHA-256 du
+  fichier servi. `r2.json` associe chaque URL à sa clé, à sa taille et à son empreinte.
+- `functions/` accompagne `coquille/` pour un envoi par Wrangler lancé à la racine du dossier
+  préparé. `coquille/_routes.json` réserve la fonction aux URL exactes de `r2.json`.
+
+Les inventaires décrivent toujours les deux origines logiques. La préparation les vérifie avant la
+copie, puis contrôle les limites Pages et recompose l'inventaire de chaque origine à partir des
+fichiers statiques et des objets R2. Pour un retour arrière, conserver la distribution complète et
+les objets de la version précédente.
+
+La coquille lit les gros fichiers sur ses URL habituelles. La fonction utilise la liaison
+`VAULT_ARTEFACTS` vers un bucket privé et applique les en-têtes de sécurité prévus par `_headers`
+pour ces URL. Elle sert les octets gzip tels quels en `application/octet-stream`, sans
+`Content-Encoding`, avec `Cache-Control: no-store, no-transform`. Les fichiers statiques conservent
+leurs règles `_headers`. Le parcours actuel télécharge chaque fichier entier.
+
+Le mainteneur crée les deux projets Pages et choisit leurs origines HTTPS comme indiqué plus haut.
+Dans R2, il crée un bucket privé en laissant l'accès public désactivé. Dans les réglages de la
+coquille, il ajoute une liaison de type R2 nommée `VAULT_ARTEFACTS` vers ce bucket pour la
+production et, si elle est utilisée, pour la prévisualisation. Aucun domaine R2 ni règle CORS n'est
+nécessaire. Les noms des deux projets, leurs origines et le nom du bucket suffisent pour préparer la
+suite. Les accès d'automatisation se configurent directement dans un environnement protégé. L'accès
+Pages décrit plus haut couvre Pages. Un accès S3 automatisé à R2 peut utiliser un jeton distinct
+limité à la lecture et à l'écriture sur ce bucket.
+
+Cette commande prépare et vérifie les fichiers localement. Le flux protégé `publication.yml`
+ci-dessus est celui de l'envoi direct. L'étape suivante doit lui ajouter la vérification des objets
+avant la publication de la coquille, en conservant la garde et la validation humaine. Sur les
+origines réelles, vérifier les octets et les en-têtes, puis démarrer l'application jusqu'au premier
+formulaire Rails.
 
 ### Ce que la chaîne ne fait pas encore
 
