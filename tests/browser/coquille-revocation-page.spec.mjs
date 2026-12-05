@@ -442,3 +442,74 @@ test("[#318] la confirmation liste exactement le moyen conservé et les moyens r
   expect(rapport.portabilite.revocation.nombreRetires).toBe(2);
   expect(rapport.portabilite.revocation.nombreRestants).toBe(1);
 });
+
+test("[#317] sur l'accueil, la révocation vit dans un repli « Sécurité » fermé par défaut, pilotable au clavier ; l'étape 9 reste inchangée", async ({
+  page,
+}) => {
+  test.skip(
+    moteurDe(page) !== "chromium",
+    "Cette visite atteint l’accueil de l’application sous Chromium.",
+  );
+  test.setTimeout(120_000);
+  const feuille = await coffreOuvert(page);
+  // Rouvrir par le code depuis l’étape 8 conduit à l’étape 9.
+  await page.evaluate(async () => {
+    const { PROGRESSION_INITIALE, ecrireProgression, progressionApres } =
+      await import("/src/coquille/parcours.mjs");
+    let progression = progressionApres(PROGRESSION_INITIALE, "feuille", true);
+    progression = progressionApres(progression, "etape", 8);
+    const racine = await navigator.storage.getDirectory();
+    const flux = await (
+      await racine.getFileHandle("parcours.json", { create: true })
+    ).createWritable();
+    await flux.write(ecrireProgression(progression));
+    await flux.close();
+  });
+  await page.goto(new URL("/index.html?etape=8", SHELL_ORIGIN).toString());
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLeCode(page, feuille);
+  await expect(page.getByRole("heading", { level: 2, name: "Révoquer en urgence" })).toBeVisible({
+    timeout: DELAI,
+  });
+  await expect(page.locator("#revocation-securite")).toHaveCount(0);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible();
+  await page.click("#parcours-sans-revoquer");
+  await page.getByRole("button", { name: "Revenir à mon application" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Votre application" })).toBeVisible({
+    timeout: DELAI,
+  });
+  const repli = page.locator("#affichage #revocation-securite");
+  await expect(repli).toBeVisible({ timeout: DELAI });
+  await expect(repli).not.toHaveAttribute("open", "");
+  await expect(repli.locator("> summary")).toHaveText("Sécurité");
+  await expect(page.locator("#parcours-avertissement-revocation")).toBeHidden();
+  await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
+
+  // Pilotage clavier natif : Entrée sur <summary> ouvre le repli et révèle l'avertissement et le geste.
+  const resume = repli.locator("> summary");
+  for (
+    let appuis = 0;
+    appuis < 40 && !(await resume.evaluate((n) => n === document.activeElement));
+    appuis += 1
+  ) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(resume).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#parcours-avertissement-revocation")).toBeVisible();
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible();
+
+  // Confirmation en deux temps et retour du focus sur Échap : le repli reste ouvert.
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#revoquer-en-urgence")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#revocation-confirmation")).toBeVisible();
+  await expect(page.locator("#revocation-annuler")).toBeFocused();
+  expect(await envois(page, TYPES_PRIVILEGIES.revoquerEnUrgence)).toHaveLength(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#revocation-confirmation")).toHaveCount(0);
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#revoquer-en-urgence")).toBeFocused();
+});

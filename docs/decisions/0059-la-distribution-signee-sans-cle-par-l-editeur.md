@@ -1,7 +1,11 @@
 # ADR 0059 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
 
-- Statut : **proposé** — ce document répond aux décisions laissées au mainteneur par #347. Il ne
-  livre aucun code. Rien de ce qu'il décrit n'est en vigueur.
+- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04** (sans nouvelle dépendance
+  npm : correctif § 5 sur le Worker en attente, noyau pur d'identité stricte et plancher signé
+  `src/coquille/identite-editeur.mjs`, épinglage scellé `src/coquille/epinglage-editeur.mjs`, trois
+  codes de refus et conduites ; **tranche 2 à venir** : intégration du vérificateur Sigstore vendu
+  `@sigstore/verify` / `@noble/*` et de la racine embarquée `trusted_root.json` après validation de
+  dépendance).
 - Date : 2026-11-29
 - Numéro : 0059 (0057 et 0058 sont pris par #363 et #364). Le 0053 est porté par la PR #352. Le 0054
   n'existe sur aucune branche, mais les ADR 0055 et 0056 l'ont sauté : il est laissé libre plutôt

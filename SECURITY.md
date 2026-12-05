@@ -1264,17 +1264,17 @@ relu **dans le même tour**, sans `await`, juste avant la création du Worker de
 révocation observée pendant une vérification suspendue n'est pas contournée. Une révocation **non
 encore observée** reste hors de portée.
 
-**Le Worker en attente n'est pas vérifié, et le bandeau le dit (#347).** Révocation connue, attente
-muette, mise à jour prête et version différente viennent de ce que DÉCLARE le Worker en attente : sa
-séquence, son plancher, son retrait. L'hébergeur le sert, et rien ne l'authentifie. Le bandeau et le
-refus `RESERVE_PERIMEE` n'invitent donc pas à l'adopter et ne l'attribuent pas à l'éditeur : ils
-disent que la version n'est pas vérifiée, et qu'elle s'appliquera à la prochaine ouverture du
-coffre, une fois toutes ses fenêtres fermées. **Constat, non tranché** : un Worker en attente qui
-annonce un plancher supérieur, même sans séquence plus récente, fait afficher « révocation connue »
-à la page légitime et refuser le déverrouillage, pour toute la vie de la page
-(`tests/unit/reserve-portail.test.mjs`, « CONSTAT #347 »). Une origine hostile l'obtient à volonté.
-C'est un déni, et une pression vers la version en attente ; le texte ne pousse plus à l'adopter,
-mais la logique de révocation ne change pas : c'est une décision du mainteneur (#347).
+**Le Worker en attente n'est pas vérifié, et il ne révoque plus (#347, ADR 0059 § 5, tranche 1 du
+04/12/2026).** Révocation connue, attente muette, mise à jour prête et version différente viennent
+de ce que DÉCLARE le Worker en attente : sa séquence, son plancher, son retrait. L'hébergeur le
+sert, et rien ne l'authentifie. Le bandeau dit que l'annonce n'est pas vérifiée, n'invite pas à
+adopter la version en attente, et **ne refuse plus le déverrouillage** ni n'écrit l'état monotone
+partagé (`tests/unit/reserve-portail.test.mjs`, « CORRECTIF #347 »). Seul un **contrôleur actif**
+qui est un script de retrait ou qui porte lui-même un plancher supérieur refuse encore
+(`VAULT_COQUILLE_RESERVE_PERIMEE`). La tranche 1 de l'ADR 0059 livre également le noyau pur de
+politique d'identité stricte et de plancher signé (`src/coquille/identite-editeur.mjs`) ainsi que
+l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`) ; le vérificateur
+Sigstore vendu relève de la tranche 2, et la coquille elle-même reste non authentifiée.
 
 **Le refus sans Service Worker est un coût d'accès, assumé.** Sans l'API, sans contrôleur ou sans
 réserve installable (navigation privée de certains navigateurs, modes ou politiques qui désactivent

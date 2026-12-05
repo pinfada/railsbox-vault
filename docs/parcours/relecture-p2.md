@@ -1194,6 +1194,12 @@ faire.
   ouverture demande une connexion. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
 - Cette adresse ne répond pas, et il manque à cet appareil un fichier nécessaire au démarrage : la
   réserve a été vidée en partie. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
+- Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. Elle
+  n'est pas installée. Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous
+  pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
+- Cette version de RailsBox Vault est trop ancienne pour vérifier la nouvelle version de
+  l'application. Elle n'est pas installée. Rien n'a été perdu. Mettez à jour RailsBox Vault, puis
+  recommencez. Vous pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
 - Une opération longue est déjà en cours (démarrage, sauvegarde ou restauration). Attendez qu'elle
   se termine, puis recommencez.
 - Cette adresse n'a pas pu fournir l'application (téléchargement refusé, interrompu ou altéré). Vos
@@ -1303,6 +1309,9 @@ faire.
 - L'application n'a pas été lancée : elle aurait dû transformer vos données alors que vous ne l'avez
   pas demandé. Rien n'a été perdu. Si « Mettre à jour l'application » vous est proposé, utilisez-le
   ; sinon, signalez le problème à qui publie cette application.
+- Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée.
+  Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous pouvez aussi en faire une
+  sauvegarde : elle se fait sans démarrer l'application.
 - Votre coffre contient déjà un disque d'application dont l'état ne peut pas être vérifié ici. Rien
   n'a été effacé ni modifié. N'effacez rien : verrouillez votre coffre, puis demandez de l'aide.
 - La page demandée à l'application est trop volumineuse pour être affichée ici.
