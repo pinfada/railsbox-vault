@@ -150,10 +150,12 @@ export function lireLeDescripteurDuDemarrage({
   cleDeVolume,
   recuperer = globalThis.fetch,
   magasin = ouvrirLeMagasinOpfs(),
+  fragment = "",
 }) {
   return lireLeDescripteur({
     recuperer,
     repliHorsConnexion: repliHorsConnexion({ magasin, cleDeVolume }),
+    fragment,
   });
 }
 

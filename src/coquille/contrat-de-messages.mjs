@@ -64,6 +64,12 @@ export const TYPES_PRIVILEGIES = Object.freeze({
   /** Création du moyen de récupération. Le code repart UNE fois, par la réponse ci-dessous. */
   creerRecuperation: "vault.coquille.creer-recuperation",
   recuperationRendue: "vault.coquille.recuperation-rendue",
+  /**
+   * Ajout d'un moyen d'ouverture (phrase ou passkey) à un coffre déjà ouvert (#245, ADR 0020 et
+   * 0028). La KEK arrive dérivée par la page (`CHAMP_DE_LA_KEK`, non extractible).
+   */
+  ajouterMoyen: "vault.coquille.ajouter-moyen",
+  ajouterMoyenReponse: "vault.coquille.ajouter-moyen-reponse",
   /** Demande d'état : même question que sur le port restreint, sur l'autre canal et sous un autre nom. */
   etat: "vault.coquille.etat-prive",
   etatReponse: "vault.coquille.etat-prive-reponse",
@@ -115,6 +121,12 @@ export const TYPES_PRIVILEGIES = Object.freeze({
    */
   revoquerEnUrgence: "vault.coquille.revoquer-en-urgence",
   revoquerEnUrgenceReponse: "vault.coquille.revoquer-en-urgence-reponse",
+  /**
+   * RETIRER LES AUTRES CODES DE RÉCUPÉRATION (#218, ADR 0020 & 0026) : retire tous les emplacements
+   * de type 4 sauf celui que le code saisi ouvre, en laissant phrase et passkey intactes.
+   */
+  retirerAutresCodes: "vault.coquille.retirer-les-autres-codes",
+  retirerAutresCodesReponse: "vault.coquille.retirer-les-autres-codes-reponse",
   /**
    * FERMETURE PROPRE (étape 7) : arrêter la VM, capturer l'instantané, `close()` le volume.
    *

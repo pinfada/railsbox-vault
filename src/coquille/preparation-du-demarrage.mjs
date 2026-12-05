@@ -44,9 +44,10 @@ export async function lireEtPreparer({
   delaiMs,
   lire = lireLeDescripteurDuDemarrage,
   lireManifeste,
+  fragment = "",
 }) {
   // L'origine d'abord ; le descripteur rangé et scellé seulement si elle est INJOIGNABLE (#247, D1g).
-  const lu = await lire({ cleDeVolume });
+  const lu = await lire({ cleDeVolume, ...(fragment === "" ? {} : { fragment }) });
   if (lu.horsConnexion === true && lu.present === false) {
     return { rendu: refusDeDemarrage(lu.code, {}) };
   }
@@ -84,14 +85,22 @@ function refusPublieHorsConnexion(code) {
  *
  * Sans clé du coffre, pas de repli : le descripteur rangé est scellé sous elle.
  */
-export async function constaterPourLaPage({ nom, cleDeVolume, recuperer, magasin, lireManifeste }) {
+export async function constaterPourLaPage({
+  nom,
+  cleDeVolume,
+  recuperer,
+  magasin,
+  lireManifeste,
+  fragment = "",
+}) {
   const lu =
     cleDeVolume === undefined
-      ? await lireLeDescripteur({ recuperer })
+      ? await lireLeDescripteur({ recuperer, fragment })
       : await lireLeDescripteurDuDemarrage({
           cleDeVolume,
           ...(recuperer === undefined ? {} : { recuperer }),
           ...(magasin === undefined ? {} : { magasin }),
+          fragment,
         });
   const { decision, manifeste } = await constaterLeDephasage({
     lu,

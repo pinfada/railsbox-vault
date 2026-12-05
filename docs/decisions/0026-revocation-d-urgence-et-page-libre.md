@@ -322,3 +322,10 @@ Cette décision est révisée par un nouvel ADR si l'un de ces faits est établi
    limite et « révoquer » peut enfin promettre quelque chose sur les copies déjà prises ;
 4. un moteur de la matrice #2 offre une primitive d'effacement sûr (`truncate` + réallocation
    garantie sans réutilisation de blocs), auquel cas la limite 2 peut être resserrée sur ce moteur.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+`revoquerCodesSauf` applique exactement la même doctrine (quatre gestes : publication, barrière,
+effacement entier de la page libérée, barrière ; mêmes limites sous coupure et sur les sauvegardes
+déjà prises) aux seuls emplacements de récupération. Voir
+l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

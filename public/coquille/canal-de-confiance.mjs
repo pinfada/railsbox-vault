@@ -107,7 +107,12 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   privilegie.port1.start();
   relais.port1.addEventListener("message", (event) => surMessageDeRelais(event.data));
   relais.port1.start();
-  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal), [privilegie.port2, relais.port2]);
+  // Le fragment de la page (`location.hash`, #368) est transmis une fois au Worker : c'est lui qui
+  // le parse (`adresseDuDescripteur`), jamais la page, et il n'est jamais déplacé en query string.
+  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal, { fragment: location.hash }), [
+    privilegie.port2,
+    relais.port2,
+  ]);
 
   /**
    * RELÈVE un battement : son rang, le retard de sa lecture, et les rangs manqués.

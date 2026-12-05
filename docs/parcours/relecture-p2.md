@@ -433,7 +433,10 @@ tard » (seulement quand une nouvelle version de l'application est proposée), �
 jour » à la place de « Mettre à jour l'application » (seulement quand une mise à jour a été
 commencée et n'est pas terminée), « Verrouiller mon coffre », la version de l'application, en une
 ligne discrète, l'application elle-même, une fois démarrée, « Sauvegarder mon coffre », «
-Enregistrer la sauvegarde » (lien), « Révoquer tous les autres moyens d'ouvrir ce coffre ».
+Enregistrer la sauvegarde » (lien), « Code de récupération que vous gardez » (champ), « Retirer les
+autres codes de récupération » (visible dès deux feuilles), « Nouvelle phrase » (champ), « Choisir
+une nouvelle phrase », « Ajouter une passkey », « Révoquer tous les autres moyens d'ouvrir ce coffre
+».
 
 Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
 (un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
@@ -512,6 +515,16 @@ Messages qui peuvent s'afficher sur cet écran :
   par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
   sauvegarde ».
 - Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.
+- N autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes.
+  Nouveau numéro de feuille à noter sur la feuille que vous gardez : V.
+- Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre
+  feuille : V.
+- Vous pouvez ajouter une passkey (empreinte, visage, code de l'appareil ou clé de sécurité) pour
+  ouvrir ce coffre au quotidien.
+- Nouvelle phrase enregistrée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à
+  noter sur votre feuille : N.
+- Passkey ajoutée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à noter sur
+  votre feuille : N.
 - N moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V. — ou, pour un seul
   moyen — 1 moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V.
 
@@ -1168,6 +1181,12 @@ faire.
   ouverture demande une connexion. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
 - Cette adresse ne répond pas, et il manque à cet appareil un fichier nécessaire au démarrage : la
   réserve a été vidée en partie. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
+- Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. Elle
+  n'est pas installée. Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous
+  pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
+- Cette version de RailsBox Vault est trop ancienne pour vérifier la nouvelle version de
+  l'application. Elle n'est pas installée. Rien n'a été perdu. Mettez à jour RailsBox Vault, puis
+  recommencez. Vous pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
 - Une opération longue est déjà en cours (démarrage, sauvegarde ou restauration). Attendez qu'elle
   se termine, puis recommencez.
 - Cette adresse n'a pas pu fournir l'application (téléchargement refusé, interrompu ou altéré). Vos
@@ -1222,9 +1241,9 @@ faire.
 - Il n'y a pas de coffre sur cet appareil. Si vous en avez créé un ailleurs, restaurez sa sauvegarde
   ici.
 - Ce coffre a déjà huit moyens de l'ouvrir, le maximum : aucun nouveau code n'a été ajouté. Rien n'a
-  été perdu. Pour faire de la place, cliquez sur « Révoquer tous les autres moyens d'ouvrir ce
-  coffre » (c'est le geste de l'étape 9) : tous les autres codes seront retirés, et seul le moyen
-  avec lequel vous venez d'ouvrir le coffre restera. Vous pourrez ensuite afficher un nouveau code.
+  été perdu. Pour faire de la place sans toucher votre phrase ni votre passkey, utilisez « Retirer
+  les autres codes de récupération » à l'accueil (en saisissant la feuille que vous gardez), ou la
+  révocation d'urgence si une feuille a pu être vue. Vous pourrez ensuite afficher un nouveau code.
 - Ce coffre a été fermé par une version plus récente de RailsBox Vault. Mettez l'application à jour,
   puis réessayez. Rien n'a été perdu.
 - Les réglages enregistrés pour ouvrir ce coffre ne sont pas acceptables : ce coffre a peut-être été
@@ -1277,6 +1296,9 @@ faire.
 - L'application n'a pas été lancée : elle aurait dû transformer vos données alors que vous ne l'avez
   pas demandé. Rien n'a été perdu. Si « Mettre à jour l'application » vous est proposé, utilisez-le
   ; sinon, signalez le problème à qui publie cette application.
+- Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée.
+  Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous pouvez aussi en faire une
+  sauvegarde : elle se fait sans démarrer l'application.
 - Votre coffre contient déjà un disque d'application dont l'état ne peut pas être vérifié ici. Rien
   n'a été effacé ni modifié. N'effacez rien : verrouillez votre coffre, puis demandez de l'aide.
 - La page demandée à l'application est trop volumineuse pour être affichée ici.

@@ -42,6 +42,7 @@ import { tirerNonce } from "./format-chiffre/identite-logique.mjs";
 import { tirerSelDeDomaine } from "./derivation/cle-de-domaine.mjs";
 import {
   ENVELOPPE_ERROR_CODES,
+  cleRefusee,
   dernierEmplacement,
   emplacementInconnu,
   enveloppeIllisible,
@@ -456,10 +457,18 @@ export async function creerEnveloppe({
  * retire aucune — créer, ajouter — ne l'efface pas ; elle paierait une écriture et une barrière pour
  * rien, et retirerait au geste SUIVANT le point de reprise que l'alternance lui offre.
  */
-async function muter({ support, identifiantVolume, kek, aleas, transformer, retire = false }) {
+async function muter({
+  support,
+  identifiantVolume,
+  kek,
+  versionMinimale = null,
+  aleas,
+  transformer,
+  retire = false,
+}) {
   const sources = exigerAleasAdmis(aleas);
   const cleKek = await importerCleDeDeverrouillage(kek);
-  const etat = await lireEtat({ support, identifiantVolume, kek: cleKek });
+  const etat = await lireEtat({ support, identifiantVolume, kek: cleKek, versionMinimale });
   // `pageLibre` peut porter la page valide d'un AUTRE volume sur un fichier mêlé (#188, HIGH-4).
   if (etat.pageLibreEtrangere !== null)
     throw identiteDeclareeIncoherente({ volume: identifiantVolume });
@@ -638,6 +647,42 @@ export async function revoquerToutSauf({ support, identifiantVolume, kek, aleas 
       etat.page.emplacements.filter(
         (existant) => existant.identifiantEmplacement === etat.identifiantEmplacement,
       ),
+  });
+}
+
+/**
+ * RETRAIT DES AUTRES CODES DE RÉCUPÉRATION (#218, ADR 0020 & 0026) : retire tous les emplacements de
+ * type 4 SAUF celui que la KEK présentée ouvre, en conservant intacts tous les autres types (phrase,
+ * passkey…). Une version, une barrière, la page libérée effacée. Refuse une KEK qui n'ouvre pas un
+ * emplacement de récupération (`VAULT_ENVELOPPE_CLE_REFUSEE`) pour ne jamais vider les codes.
+ */
+export async function revoquerCodesSauf({
+  support,
+  identifiantVolume,
+  kek,
+  versionMinimale = null,
+  aleas,
+}) {
+  return muter({
+    support,
+    identifiantVolume,
+    kek,
+    versionMinimale,
+    aleas,
+    retire: true,
+    transformer: async (etat) => {
+      const ouvert = etat.page.emplacements.find(
+        (existant) => existant.identifiantEmplacement === etat.identifiantEmplacement,
+      );
+      if (ouvert?.typeKek !== TYPES_KEK.recuperation) {
+        throw cleRefusee({ volume: identifiantVolume });
+      }
+      return etat.page.emplacements.filter(
+        (existant) =>
+          existant.typeKek !== TYPES_KEK.recuperation ||
+          existant.identifiantEmplacement === etat.identifiantEmplacement,
+      );
+    },
   });
 }
 
