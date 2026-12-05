@@ -2,17 +2,21 @@
 // production, trois moteurs : première visite, garde fermée, origine hostile, fermeture et réouverture du
 // navigateur sans origine. Critères 1, 2, 6 et 13 (a, b : sans le boot Rails — il est dans `tests/e2e/`).
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { demarrer } from "../../tools/publier-servir.mjs";
 import {
   MAUVAIS,
   Origine,
+  RACINE,
   portDe,
   attendreLaCoquille,
+  estWebkit,
   fabriquerGeneration,
   jusqua,
   lireLeReleve,
@@ -63,6 +67,58 @@ test("PAGES : la réserve s'installe quand /index.html redirige vers l'accueil",
   expect(releve.rapport.reserve.refus).toBeNull();
   expect(releve.rapport.reserve.fraicheur).toBe("version-verifiee");
   expect(origine.requetes((requete) => requete.chemin === "/index.html")).toEqual([]);
+});
+
+test("PUBLICATION : le courtier reçoit le port sur l’origine applicative déclarée", async ({
+  browserName,
+}) => {
+  test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
+  const artefacts = join(RACINE, "artifacts");
+  mkdirSync(artefacts, { recursive: true });
+  const sortie = mkdtempSync(join(artefacts, "publication-origines-"));
+  const hoteCoquille = "127.0.0.1";
+  const hoteApplication = "localhost";
+  const portCoquille = portDe(browserName, 14);
+  const portApplication = portCoquille + 7;
+  const origineCoquille = `http://${hoteCoquille}:${portCoquille}`;
+  const origineApplication = `http://${hoteApplication}:${portApplication}`;
+  const serveurs = [];
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        "tools/publier.mjs",
+        "--sortie",
+        sortie,
+        "--tolerer-incomplet",
+        "--origine-coquille",
+        origineCoquille,
+        "--origine-application",
+        origineApplication,
+      ],
+      { cwd: RACINE },
+    );
+    for (const [arbre, host, port] of [
+      ["coquille", hoteCoquille, portCoquille],
+      ["application", hoteApplication, portApplication],
+    ]) {
+      serveurs.push(await demarrer({ arbre: join(sortie, arbre), host, port, retires: [] }));
+    }
+    navigateur = await ouvrirUnNavigateur(browserName);
+    const page = await navigateur.page();
+    const releve = await visiter(page, { origine: origineCoquille }, "/?vue=complete");
+    expect(releve.rapport.origineApplicative).toBe(origineApplication);
+    const cadre = page.locator("#document-applicatif");
+    await expect(cadre).toHaveAttribute("src", `${origineApplication}/document-applicatif.html`);
+    await expect(cadre.contentFrame().locator("html")).toHaveAttribute(
+      "data-document-applicatif",
+      "servi",
+    );
+    await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
+  } finally {
+    await Promise.all(serveurs.map((serveur) => serveur.arreter()));
+    rmSync(sortie, { recursive: true, force: true });
+  }
 });
 
 test("GARDE FERMÉE : sous contrôle, tout ce qui n'est pas listé est refusé par le SW et n'atteint JAMAIS l'origine (critère 6)", async ({

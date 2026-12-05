@@ -333,6 +333,26 @@ test("L2 — une sortie absente, vide, ou d'une publication précédente est acc
   }
 });
 
+test("la commande refuse un couple d'origines invalide avant d'écrire l'arbre", async (t) => {
+  const artefacts = join(RACINE_DEPOT, "artifacts");
+  await mkdir(artefacts, { recursive: true });
+  const sortie = await mkdtemp(join(artefacts, "epreuve-origines-"));
+  t.after(() => rm(sortie, { recursive: true, force: true }));
+  for (const origineApplication of ["https://coffre.exemple", "https://app.exemple/chemin"]) {
+    const verdict = await lancerPublier([
+      "--sortie",
+      sortie,
+      "--origine-coquille",
+      "https://coffre.exemple",
+      "--origine-application",
+      origineApplication,
+    ]);
+    assert.equal(verdict.code, 3, verdict.stderr);
+    assert.match(verdict.stderr, /origines HTTP\(S\) canoniques et distinctes/);
+    assert.equal(await existe(join(sortie, "coquille")), false);
+  }
+});
+
 test("L2 — la commande refuse une sortie hors du dépôt en code 3, sans rien créer", async () => {
   const dehors = join(tmpdir(), `vault-106-hors-depot-${process.pid}`);
   try {

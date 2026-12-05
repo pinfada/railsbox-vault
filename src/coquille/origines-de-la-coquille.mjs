@@ -5,11 +5,11 @@
 // l'annonce reçue, ce qui est une frontière. La seconde interdit qu'elle soit devinable ou
 // fournie par le message lui-même — une origine annoncée par celui qu'on vérifie ne vérifie rien.
 //
-// Elle n'est donc ni lue d'un message, ni lue d'un stockage, ni prise dans l'URL : elle est
-// DÉRIVÉE de l'origine de la coquille par une règle écrite ici, la même dans la page, dans le
-// serveur de test et dans la suite unitaire.
+// Dans une publication, le couple d'origines vient du module de page épinglé par la réserve
+// (ADR 0063). Une publication servie sur une autre origine n'établit aucun cadre. Sans couple
+// déclaré, la page emploie la règle ci-dessous, comme le serveur de test.
 //
-// ## La règle, et son exception locale
+// ## La règle sans déclaration publiée, et son exception locale
 //
 // **Règle générale** : l'origine applicative est celle de la coquille, hôte préfixé de `app.`.
 // C'est le schéma de l'ADR 0002 (`https://vault.exemple` / `https://app.vault.exemple`) et celui
@@ -33,13 +33,35 @@ export const HOTE_LOCAL_APPLICATION = "localhost";
 /** Préfixe d'hôte de l'origine applicative, sur un domaine propre (ADR 0002, ADR 0018). */
 export const PREFIXE_APPLICATIF = "app.";
 
+/** Deux origines sérialisées et distinctes, sans chemin, identifiants, requête ni fragment. */
+export function originesPublieesValides({ origineCoquille, origineApplication }) {
+  return (
+    origineCoquille !== origineApplication &&
+    [origineCoquille, origineApplication].every((origine) => {
+      try {
+        const url = new URL(origine);
+        return (url.protocol === "https:" || url.protocol === "http:") && url.origin === origine;
+      } catch {
+        return false;
+      }
+    })
+  );
+}
+
 /**
- * Dérive l'origine applicative de l'origine de la coquille.
+ * Détermine l'origine applicative, à partir de la publication lorsqu'elle en déclare une.
  *
  * @param {string} origineCoquille origine sérialisée, telle que `location.origin` la rend
+ * @param {{ origineCoquille: string, origineApplication: string } | null} [originesPubliees]
  * @returns {string | null} l'origine applicative, ou `null` si la règle ne sait pas conclure
  */
-export function origineApplicativeDe(origineCoquille) {
+export function origineApplicativeDe(origineCoquille, originesPubliees = null) {
+  if (originesPubliees !== null) {
+    return origineCoquille === originesPubliees.origineCoquille &&
+      originesPublieesValides(originesPubliees)
+      ? originesPubliees.origineApplication
+      : null;
+  }
   let url;
   try {
     url = new URL(origineCoquille);
@@ -144,10 +166,11 @@ export function cheminSansDetour(valeur) {
  *
  * @param {string} origineCoquille
  * @param {unknown} [cheminDemande]
+ * @param {{ origineCoquille: string, origineApplication: string } | null} [originesPubliees]
  * @returns {{ origineApplicative: string, url: string } | null}
  */
-export function cadreApplicatif(origineCoquille, cheminDemande = null) {
-  const origineApplicative = origineApplicativeDe(origineCoquille);
+export function cadreApplicatif(origineCoquille, cheminDemande = null, originesPubliees = null) {
+  const origineApplicative = origineApplicativeDe(origineCoquille, originesPubliees);
   if (origineApplicative === null) return null;
   const chemin = cheminApplicatifAdmis(cheminDemande) ?? CHEMIN_APPLICATIF_PAR_DEFAUT;
   return { origineApplicative, url: `${origineApplicative}${chemin}` };
