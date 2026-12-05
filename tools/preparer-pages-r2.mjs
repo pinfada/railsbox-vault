@@ -6,9 +6,14 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formeDuDescripteur } from "../src/coquille/descripteur-applicatif.mjs";
-import { analyserHeaders, enTetesPour, FICHIER_HEADERS } from "./publier-en-tetes.mjs";
+import {
+  analyserHeaders,
+  enTetesPour,
+  FICHIER_HEADERS,
+  rendreHeadersPourPages,
+} from "./publier-en-tetes.mjs";
 import { CHEMIN_DU_DESCRIPTEUR, fichiersDeLImage } from "./publier-image.mjs";
-import { comparer, FICHIER_INVENTAIRE, relever } from "./publier-inventaire.mjs";
+import { comparer, empreinte, FICHIER_INVENTAIRE, relever } from "./publier-inventaire.mjs";
 import { mesurerLesLimites, profilNomme } from "./publier-limites-hebergeur.mjs";
 
 const PROFIL = profilNomme("cloudflare-pages");
@@ -119,7 +124,7 @@ async function ecrireLaDistribution(source, sortie, inventaires, objets) {
   );
 }
 
-async function verifierLaDistribution(sortie, inventaires, objets) {
+async function verifierLaDistribution(sortie, inventaires, objets, entetesCoquille) {
   const objetsLus = new Map(
     Object.keys(objets).length > 0
       ? (await relever(join(sortie, "r2"), [])).map((entree) => [entree.chemin, entree])
@@ -133,9 +138,20 @@ async function verifierLaDistribution(sortie, inventaires, objets) {
     if (depassements.length > 0) {
       throw new Error(`Limites Cloudflare Pages : ${JSON.stringify(depassements)}`);
     }
-    const serves = fichiers.filter(
-      ({ chemin }) => chemin !== FICHIER_INVENTAIRE && chemin !== FICHIER_ROUTES,
-    );
+    const serves = fichiers
+      .filter(({ chemin }) => chemin !== FICHIER_INVENTAIRE && chemin !== FICHIER_ROUTES)
+      .map((fichier) => {
+        if (inventaire.arbre !== "coquille" || fichier.chemin !== FICHIER_HEADERS) return fichier;
+        if (fichier.sha256 !== empreinte(entetesCoquille.pages)) {
+          throw new Error("Les en-têtes de la coquille Pages diffèrent de leur compilation.");
+        }
+        // Pages consomme ce fichier de configuration. L'inventaire logique porte sa source.
+        return {
+          chemin: FICHIER_HEADERS,
+          octets: Buffer.byteLength(entetesCoquille.source),
+          sha256: empreinte(entetesCoquille.source),
+        };
+      });
     if (inventaire.arbre === "coquille") {
       for (const [url, { cle }] of Object.entries(objets)) {
         const mesure = objetsLus.get(cle);
@@ -169,12 +185,18 @@ async function preparer(source, destination) {
       "Les arbres doivent provenir du même commit et viser deux origines distinctes.",
     );
   }
-  const regles = analyserHeaders(await readFile(join(coquille, FICHIER_HEADERS), "utf8"));
+  const entetesSource = await readFile(join(coquille, FICHIER_HEADERS), "utf8");
+  const entetesPages = rendreHeadersPourPages(entetesSource);
+  const regles = analyserHeaders(entetesSource);
   const objets = await planifierLesObjets(coquille, inventaireCoquille, regles);
   await mkdir(destination);
   try {
     await ecrireLaDistribution(source, destination, inventaires, objets);
-    await verifierLaDistribution(destination, inventaires, objets);
+    await writeFile(join(destination, "coquille", FICHIER_HEADERS), entetesPages);
+    await verifierLaDistribution(destination, inventaires, objets, {
+      source: entetesSource,
+      pages: entetesPages,
+    });
   } catch (erreur) {
     await rm(destination, { recursive: true, force: true });
     throw erreur;
