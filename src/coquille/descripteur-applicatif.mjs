@@ -17,6 +17,7 @@
 import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
+import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
@@ -68,6 +69,58 @@ const NOM_DARTEFACT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
  * `/artifacts/`, et nulle part ailleurs.
  */
 const PREFIXE_SERVI = /^\/artifacts\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/$/;
+
+/**
+ * Un identifiant d'application dans le catalogue de l'origine (#368) : la règle exacte du segment
+ * de `PREFIXE_SERVI` (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`). Aucune autre origine, aucune
+ * URL complète, aucune remontée de chemin.
+ *
+ * @param {unknown} valeur
+ * @returns {boolean}
+ */
+export function estIdentifiantDuCatalogue(valeur) {
+  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur) && !valeur.includes("..");
+}
+
+/**
+ * Extrait l'identifiant demandé par `#ouvrir=<id>`, ou `null` sans fragment, avec un autre
+ * fragment, ou avec une valeur hors de la règle du catalogue (#368).
+ *
+ * @param {unknown} hash la valeur de `location.hash`
+ * @returns {string | null}
+ */
+export function identifiantDuCatalogue(hash) {
+  if (typeof hash !== "string") return null;
+  const contenu = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!contenu.startsWith("ouvrir=")) return null;
+  const id = contenu.slice("ouvrir=".length);
+  return estIdentifiantDuCatalogue(id) ? id : null;
+}
+
+/**
+ * L'adresse du descripteur à lire sur l'origine de la coquille (#368) :
+ * `/artifacts/<id>/application.json` si `#ouvrir=<id>` porte un identifiant valide du catalogue,
+ * sinon `/artifacts/application.json` (`ADRESSE_DESCRIPTEUR`), inchangé.
+ *
+ * @param {unknown} [hash]
+ * @returns {string}
+ */
+export function adresseDuDescripteur(hash = "") {
+  const id = identifiantDuCatalogue(hash);
+  return id === null ? ADRESSE_DESCRIPTEUR : `/artifacts/${id}/application.json`;
+}
+
+/**
+ * Le préfixe d'artefacts EXIGÉ d'un descripteur chargé par `#ouvrir=<id>` (`/artifacts/<id>/`),
+ * ou `null` hors catalogue (#368).
+ *
+ * @param {unknown} [hash]
+ * @returns {string | null}
+ */
+export function prefixeDuCatalogue(hash = "") {
+  const id = identifiantDuCatalogue(hash);
+  return id === null ? null : `/artifacts/${id}/`;
+}
 
 /**
  * La LIGNE DE COMMANDE du guest : l'alphabet NE SUFFIT PAS, c'est la ligne qui est contrôlée.
@@ -140,9 +193,10 @@ function entierBorne(valeur, plafond) {
  * quel champ enverrait chercher au mauvais endroit.
  *
  * @param {unknown} descripteur
+ * @param {{ prefixeAttendu?: string | null }} [options]
  * @returns {{ valide: boolean, motif: string | null }}
  */
-export function formeDuDescripteur(descripteur) {
+export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) {
   const refus = (motif) => ({ valide: false, motif });
   if (typeof descripteur !== "object" || descripteur === null)
     return refus("descripteur illisible");
@@ -161,6 +215,11 @@ export function formeDuDescripteur(descripteur) {
   if (String(descripteur.prefixeDesArtefacts).includes("..")) {
     return refus("préfixe d'artefacts porteur d'une remontée");
   }
+  if (prefixeAttendu !== null && descripteur.prefixeDesArtefacts !== prefixeAttendu) {
+    return refus(
+      `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
+    );
+  }
   const morceau = formeDesMorceaux(descripteur);
   if (morceau !== null) return refus(morceau);
   if (!entierBorne(descripteur.boot?.memoireOctets, MEMOIRE_MAX)) {
@@ -175,6 +234,12 @@ export function formeDuDescripteur(descripteur) {
   }
   const empreintes = formeDesEmpreintesDuBoot(descripteur.boot.empreintes);
   if (empreintes !== null) return refus(empreintes);
+  // L'INSTANTANÉ DISTRIBUÉ, facultatif (#349, ADR 0058) : absent, la distribution démarre à froid ;
+  // présent, il est contrôlé ici comme tout ce qui traverse la frontière.
+  if (descripteur.instantane !== undefined) {
+    const instantane = formeDeLInstantane(descripteur.instantane);
+    if (instantane !== null) return refus(`instantané distribué refusé : ${instantane}`);
+  }
   return { valide: true, motif: null };
 }
 
@@ -343,20 +408,38 @@ function formeDesMorceaux(descripteur) {
  * délai, une réponse HTTP — 5xx comprise — ou du HTML de portail captif n'y mènent jamais : l'origine
  * fait foi. Sans repli fourni, le comportement est celui d'avant : « inatteignable », rien à démarrer.
  *
- * @param {{ recuperer?: typeof fetch, repliHorsConnexion?: () => Promise<object> }} [options]
+ * @param {{ recuperer?: typeof fetch, repliHorsConnexion?: () => Promise<object>,
+ *           fragment?: string }} [options]
  * @returns {Promise<{ present: boolean, descripteur?: object, motif?: string,
  *                     horsConnexion?: object | boolean, code?: string }>}
  */
-export async function lireLeDescripteur({ recuperer = globalThis.fetch, repliHorsConnexion } = {}) {
+export async function lireLeDescripteur({
+  recuperer = globalThis.fetch,
+  repliHorsConnexion,
+  fragment = "",
+} = {}) {
+  const adresse = adresseDuDescripteur(fragment);
+  const prefixeAttendu = prefixeDuCatalogue(fragment);
   let reponse;
   try {
     // `redirect: "manual"` : une redirection est une RÉPONSE de l'origine, jamais suivie. Suivie, une
     // boucle lèverait un `TypeError` — le signal de « pas de réseau » — et ouvrirait le repli alors
     // que l'origine a répondu ; un 301 vers une autre origine ferait lire le descripteur d'ailleurs.
-    reponse = await recuperer(ADRESSE_DESCRIPTEUR, { cache: "no-store", redirect: "manual" });
+    reponse = await recuperer(adresse, { cache: "no-store", redirect: "manual" });
   } catch (erreur) {
     if (estInjoignable(erreur) && repliHorsConnexion !== undefined) {
-      return repliHorsConnexion();
+      const repli = await repliHorsConnexion();
+      if (
+        repli.present === true &&
+        prefixeAttendu !== null &&
+        repli.descripteur?.prefixeDesArtefacts !== prefixeAttendu
+      ) {
+        return {
+          present: false,
+          motif: `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${repli.descripteur?.prefixeDesArtefacts} »`,
+        };
+      }
+      return repli;
     }
     return { present: false, motif: `descripteur inatteignable : ${erreur.message}` };
   }
@@ -375,7 +458,7 @@ export async function lireLeDescripteur({ recuperer = globalThis.fetch, repliHor
   } catch {
     return { present: false, motif: "descripteur illisible" };
   }
-  const forme = formeDuDescripteur(descripteur);
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
   if (!forme.valide) return { present: false, motif: forme.motif };
   return { present: true, descripteur };
 }

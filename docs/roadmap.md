@@ -267,6 +267,12 @@ l'application est parfois perdu) ; lot D, T3 de #236, après un défi d'architec
 lot E — #243 ; lot C — #245 ; lot B — #246 ; lot J, après le jalon 6 — #248. #241 (résolue par cette
 PR) et #172 (absorbée par l'ADR 0033) sont closes.
 
+**#347 (critique) : la coquille n'est authentifiée par rien.** Une coquille piégée publiée par
+l'hébergeur, son compte ou la CI reçoit la phrase au prochain déverrouillage, et **ce risque n'a
+aujourd'hui aucune défense**. `SECURITY.md` renvoyait sa réponse à « la signature des paquets
+(jalon 6) » : aucune issue ne la portait, et le jalon 6 ne la contient pas. #347 la porte ; sa
+conception attend une décision du mainteneur. Elle bloque le gate « données sensibles ».
+
 **Ce qui ferme l'épique #195 reste inchangé et vous revient** : une personne non technique, que vous
 désignez, suit les neuf écrans et leurs trois échecs sans aide (`docs/parcours/relecture-p2.md`) ;
 ses retours vont dans une issue ; ce qui passe ferme #195 et ouvre la proposition du palier « usage
@@ -282,11 +288,43 @@ cause du blocage Firefox ; #74 l'a livrée (`src/vm/scheduling-loop.mjs`, amende
 et le runtime bat désormais sur les trois moteurs sous la CSP servie — ce que `npm run test:vm`
 mesure, moteur par moteur.
 
+**Du 26 au 28 novembre 2026 — fusionné : coquille, paquet, scène.** Fusionnées les 26 et 27 novembre
+: #323 (D1h-b, le Service Worker de la coquille sert la
+[réserve hors connexion](decisions/0048-le-service-worker-de-la-coquille-sert-la-reserve-hors-connexion.md),
+#299) ; #314 (C5, revalidation de l'emplacement et de la clé de volume sous le handle, #311) et #321
+(C2, interface de la révocation d'urgence) ; #332 et #333 (l'image dans l'arbre publié et l'envoi
+inerte, [ADR 0050](decisions/0050-l-image-dans-l-arbre-publie-et-l-envoi-inerte.md), proposé) ; #338
+(README) ; #339 (la scène, [ADR 0051](decisions/0051-la-scene-sombre-petrole-et-laiton.md), accepté
+le 27 novembre ; le laiton du bouton est uni, un dégradé ayant produit des à-coups sous WebKit
+Linux) ; #345 (#341, le cadre ne peut rien envoyer hors de son origine,
+[ADR 0052](decisions/0052-le-cadre-ne-peut-rien-envoyer-hors-de-son-origine.md), accepté par #346) ;
+#344 (#342, gardes de fabrication du paquet : Ruby demandé vérifié, secrets par contenu, liens
+symboliques refusés) ; #331 (Playwright 1.64.1).
+
+**28 novembre 2026 — fusionné : applications tierces, PostgreSQL, inactivité.** #353 (#351, une
+application Rails extérieure, non modifiée, démarre dans un coffre ;
+[ADR 0055](decisions/0055-une-application-rails-exterieure-demarre-sans-s-adapter.md) : assets
+compilés dans un étage amd64, `db:prepare` et graines à la fabrication, `db:migrate` seul au boot) ;
+#354 (#343, PostgreSQL durable dans le guest ;
+[ADR 0056](decisions/0056-postgresql-durable-dans-le-guest.md)) ; #357 (#356, le délai d'inactivité
+est suspendu pendant un démarrage, note à l'ADR 0032) ; #350 (#347, textes du bandeau). Essai réel
+sous Chrome, sur ces PR : une application Rails 8.1 sur PostgreSQL, non modifiée, s'affiche avec ses
+styles et ses dix zones semées ; sans aucun geste pendant le démarrage, le coffre n'a été ni
+verrouillé ni rechargé. Exigence du mainteneur (27 novembre) : l'outil s'adapte à l'application
+Rails, jamais l'inverse, et rien n'y est propre à une application.
+
+Restent ouverts : #347 (critique, la coquille n'est authentifiée par rien) ; #352 (#348,
+téléchargement anticipé, gain de bout en bout non prouvé) ; un premier démarrage de 7 à 10 minutes
+après la création du coffre, contre 2 minutes ensuite, de cause non établie ; l'identité de
+l'application, que la fabrication ne devine pas encore ; le geste « Reprendre l'installation », que
+la suspension de #357 ne couvre pas.
+
 ## 6 — Échanges chiffrés optionnels
 
 Deux utilisateurs peuvent échanger des paquets confidentiels, authentifiés et résistants au rejeu
 sans confier leurs données au relais. RailsBox Vault fournit les primitives ; chaque application
-conserve ses règles de fusion métier.
+conserve ses règles de fusion métier. La signature des versions de la coquille et du paquet
+applicatif n'en fait pas partie (#347).
 
 ## Règle de passage
 

@@ -30,6 +30,10 @@ export const CODES_DU_DEPHASAGE = Object.freeze([
   C.horsLigneDescripteurRefuse,
   C.horsLigneSansCoffre,
   C.horsLigneArtefactAbsent,
+  // La distribution signée sans clé par l'éditeur (#347, ADR 0059 § 3).
+  C.distributionNonSignee,
+  C.editeurInattendu,
+  C.racineDeConfianceDepassee,
 ]);
 
 const SAUVEGARDE_SANS_DEMARRER =
@@ -83,6 +87,32 @@ export function conduitesDuDephasage(K, RIEN_PERDU) {
     [C.miseAJourAReprendre]: [K.autre, MESSAGES.miseAJourAReprendre],
     ...conduitesHorsConnexion(K, RIEN_PERDU),
     ...conduitesDuGuest(K, RIEN_PERDU),
+    ...conduitesDeLaDistribution(K, RIEN_PERDU),
+  };
+}
+
+/** Les conduites de la DISTRIBUTION SIGNÉE (#347, ADR 0059 § 3) : aucun vocabulaire interne. */
+function conduitesDeLaDistribution(K, RIEN_PERDU) {
+  return {
+    [C.distributionNonSignee]: [
+      K.attendre,
+      "Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. " +
+        `Elle n'est pas installée. ${RIEN_PERDU} Votre version actuelle continue de fonctionner.` +
+        SAUVEGARDE_SANS_DEMARRER,
+    ],
+    [C.editeurInattendu]: [
+      K.autre,
+      "Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas " +
+        `installée. ${RIEN_PERDU} Votre version actuelle continue de fonctionner.` +
+        SAUVEGARDE_SANS_DEMARRER,
+    ],
+    [C.racineDeConfianceDepassee]: [
+      K.attendre,
+      "Cette version de RailsBox Vault est trop ancienne pour vérifier la nouvelle version de " +
+        `l'application. Elle n'est pas installée. ${RIEN_PERDU} Mettez à jour RailsBox Vault, ` +
+        "puis recommencez." +
+        SAUVEGARDE_SANS_DEMARRER,
+    ],
   };
 }
 

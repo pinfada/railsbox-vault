@@ -75,8 +75,9 @@ const HORS_PERIMETRE = [];
 const SOUS_SURVEILLANCE = [
   {
     fichier: "src/coquille/conduites-du-parcours.mjs",
-    lignes: 731,
+    lignes: 732,
     motif:
+      "#351 (28/11/2026) y ajoute une ligne : le code `VAULT_COQUILLE_APPLICATION_EN_ECHEC` dans la liste du geste « démarrer » ; la conduite de sa cause vit à part (`cause-du-demarrage.mjs`). " +
       "#299 (18/11/2026) y inscrit cinq codes de la réserve (+5 lignes), refusés AVANT le parcours : ils sont hors du chemin, avec leur motif. #239 et #240 (18/09/2026) le font passer de 700 à 716 lignes : la conduite de la phrase trop " +
       "courte, et celle de l'enveloppe pleine, qui dit désormais sa sortie. #231 (18/11/2026) le fait " +
       "passer à 726 : la conduite du stockage INDÉTERMINÉ (`VAULT_STORAGE_INDETERMINE`), nouveau code " +
@@ -139,14 +140,17 @@ const SOUS_SURVEILLANCE = [
   },
   {
     fichier: "src/vm/enveloppe-de-cle.mjs",
-    lignes: 703,
+    lignes: 748,
     motif:
       "élagué à 700 lignes pile lors de #159 (12/09/2026). La revue de sécurité de la PR #188 " +
       "(HIGH-4) y ajoute deux lignes dans `muter` : un fichier `.cles` mêlant les pages de deux " +
       "volumes ne doit jamais voir une mutation écraser la page qui ne lui appartient pas, la " +
       "même faute que #159 avait fermée pour l'inventaire. La garde ne peut vivre nulle part " +
       "ailleurs : elle lit `pageLibreEtrangere`, un champ que `etat-de-lenveloppe.mjs` calcule " +
-      "précisément pour cet appelant, avant tout appel au transformateur.",
+      "précisément pour cet appelant, avant tout appel au transformateur. #218 (04/12/2026) y " +
+      "ajoute la septième opération de l'ADR 0020 (`revoquerCodesSauf`, sœur de `revoquerToutSauf`) " +
+      "et le paramètre optionnel `versionMinimale` de `muter` (+45 lignes, 748/800) : elle " +
+      "appelle la même primitive privée `muter` et doit vivre avec les six autres opérations.",
   },
 ];
 

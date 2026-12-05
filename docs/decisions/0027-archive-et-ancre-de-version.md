@@ -557,3 +557,10 @@ première ouverture réussie. C'est mesuré par `tests/unit/vm-archive-vecteurs.
 octets FIGÉS de `tests/vectors/archive-v3.json`, qui n'ont pas bougé.
 
 Voir l'[ADR 0036](0036-page-d-enveloppe-v2-et-budgets-exhaustifs.md).
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+Le retrait ciblé des autres codes de récupération (`revoquerCodesSauf`) avance la version
+d'enveloppe d'un cran et affiche le nouveau numéro à re-noter sur la feuille conservée
+(`versionANoter`). Les archives déjà enregistrées restent ouvrables par les codes qu'elles portaient
+(ADR 0026 d.3). Voir l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

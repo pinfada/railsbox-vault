@@ -37,6 +37,8 @@ const ETAT = "src/coquille/reserve-etat-partage.mjs";
 const OBSERVATEUR = "src/coquille/reserve-observateur.mjs";
 const INSTALLATION = "src/coquille/reserve-installation.mjs";
 const IDENTITE = "src/coquille/reserve-identite.mjs";
+const IDENTITE_EDITEUR = "src/coquille/identite-editeur.mjs";
+const EPINGLAGE_EDITEUR = "src/coquille/epinglage-editeur.mjs";
 const RETRAIT = "src/coquille/reserve-retrait.mjs";
 const GENERATEUR = "tools/publier-reserve.mjs";
 const CADRE = "public/coquille/cycle-de-la-page.mjs";
@@ -48,6 +50,8 @@ const T = {
   garde: "tests/unit/reserve-sw-garde.test.mjs",
   messages: "tests/unit/reserve-sw-messages-et-retrait.test.mjs",
   portail: "tests/unit/reserve-portail.test.mjs",
+  identiteEditeur: "tests/unit/coquille-identite-editeur.test.mjs",
+  epinglageEditeur: "tests/unit/coquille-epinglage-editeur.test.mjs",
   fraicheur: "tests/unit/reserve-fraicheur.test.mjs",
   etat: "tests/unit/reserve-etat-partage.test.mjs",
   retrait: "tests/unit/reserve-retrait.test.mjs",
@@ -513,11 +517,12 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.decision, T.portail],
   },
   {
-    nom: "21e · portail ignorant la révocation connue",
-    garde: "decider — fraicheur révoquée",
+    nom: "21e · portail refusant encore sur l'annonce non signée du Worker en attente (#347, ADR 0059 § 5)",
+    garde: "decider — le contrôleur actif refuse, jamais le Worker en attente",
     fichier: DECISION,
-    avant: "  if (fraicheur === E.REVOCATION_CONNUE) {\n",
-    apres: "  if (false) {\n",
+    avant:
+      '  if (identite.plancher > sequencePage) return refuser(C.reservePerimee, "plancher");\n',
+    apres: "",
     epreuves: [T.decision, T.portail],
   },
   {
@@ -725,10 +730,11 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.portail],
   },
   {
-    nom: "34 · l'observateur n'écrit pas dans l'état partagé (le bandeau change, pas l'état)",
-    garde: "recalculer — noter",
-    fichier: OBSERVATEUR,
-    avant: "  ctx.etatPartage.noter(causeDeLaRevocation(ctx.attente, ctx.sequenceCourante));\n",
+    nom: "34 · le portail n'écrit plus dans l'état partagé une révocation établie par le contrôleur actif (#347, ADR 0059 § 5)",
+    garde: "ouvrirLePortail — noter plancher/retrait du contrôleur actif",
+    fichier: PORTAIL,
+    avant:
+      '    if (decision.cause === "retrait" || decision.cause === "plancher") {\n      etatPartage.noter(decision.cause);\n    }\n',
     apres: "",
     epreuves: [T.portail],
   },
@@ -799,6 +805,137 @@ export const MUTATIONS = Object.freeze([
       "      !/^[a-z0-9]+(-[a-z0-9]+)*-$/.test(prefixe) ||\n      prefixe === PREFIXE_DE_CACHE\n",
     apres: "      !/^[a-z0-9]+(-[a-z0-9]+)*-$/.test(prefixe)\n",
     epreuves: [T.generateur],
+  },
+  // --- #347 : un état venu du Worker EN ATTENTE (non authentifié) n'invite pas à l'adopter -----------------
+  {
+    nom: "T1 · les états venus de l'attente invitent de nouveau à fermer les fenêtres",
+    garde: "S_APPLIQUERA — pas d'invitation",
+    fichier: FRAICHEUR,
+    avant:
+      '  "s\'appliquera à la prochaine ouverture du coffre, une fois toutes ses fenêtres fermées.";\n',
+    apres: '  "est prête. Fermez toutes les fenêtres du coffre, puis rouvrez-le.";\n',
+    epreuves: [T.fraicheur],
+  },
+  {
+    nom: "T2 · « mise à jour prête » attribuée de nouveau à l'éditeur, sans « non vérifiée »",
+    garde: "MISE_A_JOUR_PRETE — non vérifiée",
+    fichier: FRAICHEUR,
+    avant:
+      '      "Une nouvelle version de la coquille est disponible, mais elle n\'est pas vérifiée : rien ne " +\n',
+    apres: '      "L\'éditeur annonce une version plus récente, rien ne " +\n',
+    epreuves: [T.fraicheur],
+  },
+  {
+    nom: "T3 · le refus « périmée » invite de nouveau à adopter la version en attente",
+    garde: "messageDeRefus — RESERVE_PERIMEE",
+    fichier: "src/coquille/refus-de-coquille.mjs",
+    avant: "et cette annonce n'est pas vérifiée : le coffre ne s'ouvre pas avec elle.",
+    apres:
+      "par son éditeur. Elle se remplace ; fermez toutes les fenêtres du coffre, puis rouvrez-le.",
+    epreuves: [T.fraicheur],
+  },
+  // --- #347 (ADR 0059 tranche 1) : identité stricte, plancher signé, épinglage scellé ----------------
+  {
+    nom: "D1 · identité éditeur : l'émetteur OIDC n'est plus vérifié (#347)",
+    garde: "verifierIdentiteEditeur — emetteur",
+    fichier: IDENTITE_EDITEUR,
+    avant:
+      '  if (certificat.emetteur !== epinglage.emetteur) return refuserIdentite("emetteur");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D2 · identité éditeur : l'environnement du runner n'est plus vérifié (#347)",
+    garde: "verifierIdentiteEditeur — runner",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (certificat.runner !== epinglage.runner) return refuserIdentite("runner");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D3 · identité éditeur : préfixe au lieu d'égalité stricte sur l'URL du dépôt (#347)",
+    garde: "verifierIdentiteEditeur — urlDepot (égalité stricte)",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (certificat.urlDepot !== urlAttendue) return refuserIdentite("urlDepot");\n',
+    apres:
+      '  if (!String(certificat.urlDepot).startsWith(urlAttendue)) return refuserIdentite("urlDepot");\n',
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D4 · identité éditeur : l'identifiant numérique du dépôt (1.15) n'est plus vérifié (#347)",
+    garde: "verifierIdentiteEditeur — idDepot",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (certificat.idDepot !== epinglage.idDepot) return refuserIdentite("idDepot");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D5 · identité éditeur : préfixe au lieu d'égalité stricte sur la référence refs/tags/<tag> (#347)",
+    garde: "verifierIdentiteEditeur — reference (égalité stricte)",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (certificat.reference !== refAttendue) return refuserIdentite("reference");\n',
+    apres:
+      '  if (!String(certificat.reference).startsWith(refAttendue)) return refuserIdentite("reference");\n',
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D6 · identité éditeur : le SAN n'est plus vérifié (#347)",
+    garde: "verifierIdentiteEditeur — san",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (certificat.san !== uriAttendue) return refuserIdentite("san");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D7 · identité éditeur : Build Signer URI (1.9) n'est plus vérifié (#347)",
+    garde: "verifierIdentiteEditeur — buildSignerUri",
+    fichier: IDENTITE_EDITEUR,
+    avant:
+      '  if (certificat.buildSignerUri !== uriAttendue) return refuserIdentite("buildSignerUri");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D8 · identité éditeur : la version du descripteur n'est plus comparée au tag (#347)",
+    garde: "verifierIdentiteEditeur — versionDescripteur === tag sans v",
+    fichier: IDENTITE_EDITEUR,
+    avant: '  if (versionDescripteur !== tag.slice(1)) return refuserIdentite("version-tag");\n',
+    apres: "",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D9 · plancher signé : une version inférieure au plancher est acceptée (#347)",
+    garde: "verifierPlancherSigne — anti-rejeu",
+    fichier: IDENTITE_EDITEUR,
+    avant:
+      "  if (plancherEffectif !== null && comparerVersions(version, plancherEffectif) < 0) {\n",
+    apres: "  if (false) {\n",
+    epreuves: [T.identiteEditeur],
+  },
+  {
+    nom: "D10 · épinglage scellé : le sceau HMAC n'est plus vérifié (#347)",
+    garde: "ouvrirLEpinglageScelle — sceau",
+    fichier: EPINGLAGE_EDITEUR,
+    avant: '  if (!authentique) throw new EpinglageEditeurRefuse("sceau");\n',
+    apres: "",
+    epreuves: [T.epinglageEditeur],
+  },
+  {
+    nom: "D11 · épinglage scellé : la substitution d'éditeur n'est plus refusée (#347)",
+    garde: "mettreAJourLEpinglageScelle — substitution",
+    fichier: EPINGLAGE_EDITEUR,
+    avant:
+      '  if (!memeEpinglage(precedent.epinglage, epinglage)) {\n    throw new EpinglageEditeurRefuse("substitution");\n  }\n',
+    apres: "",
+    epreuves: [T.epinglageEditeur],
+  },
+  {
+    nom: "D12 · épinglage scellé : le recul du plancher signé n'est plus refusé (#347)",
+    garde: "mettreAJourLEpinglageScelle — recul-plancher",
+    fichier: EPINGLAGE_EDITEUR,
+    avant: '      throw new EpinglageEditeurRefuse("recul-plancher");\n',
+    apres: "",
+    epreuves: [T.epinglageEditeur],
   },
 ]);
 

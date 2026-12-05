@@ -132,3 +132,12 @@ test("une source privée de licence ou d'empreinte est refusée", () => {
     "source-non-epinglee",
   ]);
 });
+
+test("un FROM qui choisit sa PLATEFORME reste jugé sur son image, pas sur l'option (#351)", () => {
+  const epingle = `FROM --platform=linux/amd64 ruby:3.3.12-slim-bookworm@${DIGEST_CONNU} AS assets\n`;
+  assert.deepEqual(analyserDockerfile(epingle, { digestsConnus: [DIGEST_CONNU] }), []);
+  assert.deepEqual(
+    codes(analyserDockerfile("FROM --platform=linux/amd64 ruby:3.3-slim AS assets\n")),
+    ["from-non-epingle"],
+  );
+});

@@ -60,6 +60,7 @@ import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
 import {
+  ajouterUnMoyen,
   brancherLeDeverrouillage,
   cleDeVolume,
   deverrouiller,
@@ -126,6 +127,9 @@ const interne = {
   backend: null,
   /** La KEK de la session, retenue pour les gestes qui exigent un volume ouvert. Voir l'en-tête. */
   kek: null,
+  /** L'emplacement qui a ouvert cette séance, et son type (#218, HIGH-1). Jamais postés. */
+  identifiantEmplacement: null,
+  typeEmplacement: null,
   /** La version d'enveloppe observée à la dernière ouverture ou au dernier ajout. */
   version: null,
   /**
@@ -138,6 +142,8 @@ const interne = {
   revocation: null,
   /** Les emplacements dont le CODE a ouvert ce coffre, lus au secteur 1 de `coquille` (#239). */
   eprouves: [],
+  /** Le fragment `location.hash` reçu de la page à l'établissement du canal (#368). */
+  fragment: "",
 };
 
 /**
@@ -180,6 +186,7 @@ self.addEventListener("message", (event) => {
   // rendre, et c'est le même raisonnement que l'ordre « canal avant cadre » de l'ADR 0028.
   const [port, portRelais] = event.ports;
   if (!port || !portRelais) return refuserSurLeGlobal(CODES_REFUS_COQUILLE.messageMalforme);
+  interne.fragment = typeof decode.message.fragment === "string" ? decode.message.fragment : "";
   portPrivilegie = port;
   relais = brancherLeRelaisDuWorker({
     port: portRelais,
@@ -276,6 +283,9 @@ async function surMessagePrivilegie(event) {
   }
   if (decode.type === TYPES_PRIVILEGIES.creerRecuperation) {
     return rendreUnMoyenDeRecuperation(correlation);
+  }
+  if (decode.type === TYPES_PRIVILEGIES.ajouterMoyen) {
+    return ajouterUnMoyen(decode.message, correlation);
   }
   if (decode.type === TYPES_PRIVILEGIES.application) {
     return demarrerLApplication(decode.message, correlation);
@@ -496,6 +506,7 @@ async function demarrerLApplication(message, correlation) {
       cleDeVolume,
       reprendreParInstantane: message?.reprendreParInstantane !== false,
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
+      fragment: interne.fragment,
     }),
   );
   if (!demarrage.demarree) {
@@ -527,7 +538,7 @@ async function constaterLeDephasage(correlation) {
   return repondre(
     TYPES_PRIVILEGIES.dephasageReponse,
     correlation,
-    await dephasagePourLaPage({ cleDeVolume }),
+    await dephasagePourLaPage({ cleDeVolume, fragment: interne.fragment }),
   );
 }
 
@@ -546,7 +557,7 @@ async function reprendreLInstallationGeste(correlation) {
     erreur.code = CODES_REFUS_COQUILLE.etapeHorsOrdre;
     throw erreur;
   }
-  const lu = await lireLeDescripteur();
+  const lu = await lireLeDescripteur({ fragment: interne.fragment });
   if (!lu.present) {
     return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, {
       reprise: false,
@@ -633,6 +644,8 @@ async function relacherTout(capturer) {
     // ouvert — c'est un défaut de support, que le refus typé remonte — mais elle ne doit jamais
     // laisser derrière elle de quoi l'ouvrir.
     interne.kek = null;
+    interne.identifiantEmplacement = null;
+    interne.typeEmplacement = null;
     oublierLeMoyenRetenu();
     interne.revocation = null;
     interne.etat = capaciteDuWorker.etatPublie();
@@ -650,7 +663,16 @@ brancherLeDeverrouillage({
 
 /** Les trois gestes, branchés sur ce Worker. Voir `portabilite-du-worker.mjs`. */
 const portabilite = brancherLaPortabilite({
-  ...{ interne, support, cleDeVolume, enBattant, repondre, exigerUnVolumeAtteignable },
+  ...{
+    interne,
+    support,
+    cleDeVolume,
+    enBattant,
+    repondre,
+    repondreRefus,
+    annoncerLaBarriere,
+    exigerUnVolumeAtteignable,
+  },
   // L'archive est un `File` : elle passe par la seule dérogation écrite du contrat.
   repondreAvecArchive: (type, correlation, corps) =>
     portPrivilegie.postMessage(enveloppePrivilegiee(type, { ...corps, ...correlee(correlation) })),

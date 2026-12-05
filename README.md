@@ -29,7 +29,7 @@ Le détail est dans l'[architecture](docs/architecture.md) et le [modèle de men
 
 ## Statut
 
-État au 26 novembre 2026.
+État au 28 novembre 2026.
 
 ### Ce qui fonctionne
 
@@ -47,6 +47,28 @@ Le détail est dans l'[architecture](docs/architecture.md) et le [modèle de men
 - le démarrage hors connexion, une fois l'application installée (ADR 0046, ADR 0048).
 
 Les mesures et leurs protocoles sont dans les [attributs de qualité](docs/quality-attributes.md).
+
+### Depuis le 26 novembre
+
+Fusionné, avec le numéro de la PR :
+
+- le cadre de l'application ne peut rien envoyer hors de son origine : une CSP injectée par le
+  Service Worker du cadre, une autre portée par le courtier, `frame-src 'none'`, sans liste blanche
+  (ADR 0052, #345, #341) ;
+- la fabrication du paquet refuse un Ruby demandé et non vérifié, des secrets dans le contenu, et
+  les liens symboliques (#344, #342) ;
+- la scène : une direction sombre, pétrole et laiton, en plein écran (ADR 0051, #339) ;
+- une application Rails extérieure, non modifiée, démarre dans un coffre : `secret_key_base` fourni
+  par le coffre, assets compilés, base neuve préparée avec ses graines (ADR 0055, #351, #353) ;
+- PostgreSQL durable dans le guest, posé par l'outil quand l'application le déclare (ADR 0056, #343,
+  #354) ;
+- le verrouillage par inactivité ne coupe plus un démarrage en cours (#356, #357) ;
+- le bandeau de mise à jour ne pousse plus à adopter une version non vérifiée (#347, #350).
+
+Essai réel du 28 novembre sous Chrome : une application Rails 8.1 sur PostgreSQL, non modifiée,
+s'affiche dans un coffre avec ses styles et ses graines. Restent : un premier démarrage de 7 à 10
+minutes, de cause non établie ; l'identité de l'application, encore passée à la main (`--id`,
+`--version`) ; les assets qui exigent une chaîne npm (esbuild, Bun), non couverts.
 
 ### Ce qui manque avant un premier usage
 
@@ -87,6 +109,9 @@ sont dans la [viabilité](docs/viabilite.md). La matrice complète est dans la
   survit volontairement au verrouillage afin d'éviter un redémarrage à froid ;
 - perdre tous les moyens d'ouverture, code de récupération compris, rend le volume définitivement
   inaccessible : RailsBox Vault ne possède aucun séquestre.
+- la coquille, qui reçoit la phrase, n'est authentifiée par rien : ni SRI, ni empreinte embarquée,
+  ni signature. Un hébergeur ou une CI compromis peut publier une coquille qui reçoit la phrase au
+  prochain déverrouillage (#347).
 
 Le détail, les conséquences et les scénarios couverts figurent dans le
 [modèle de menace](SECURITY.md). L'usage sur des données sensibles reste fermé par ses conditions.
@@ -315,6 +340,13 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0051 — la scène : une direction sombre, pétrole et laiton, et le thème clair retiré](docs/decisions/0051-la-scene-sombre-petrole-et-laiton.md)
 - [ADR 0052 — le cadre ne peut rien envoyer hors de son origine : une CSP injectée par le Service Worker du cadre, une autre portée par le courtier, sans liste blanche](docs/decisions/0052-le-cadre-ne-peut-rien-envoyer-hors-de-son-origine.md)
 - [ADR 0053 — le téléchargement anticipé du premier démarrage : les étapes 1 à 3 remplissent le magasin, un verrou évite le travail double](docs/decisions/0053-le-telechargement-anticipe-du-premier-demarrage.md)
+- [ADR 0055 — une application Rails extérieure démarre sans s'adapter à l'outil : prêt = Rails répond, `secret_key_base` fourni par le coffre, verrou, fins de ligne et credentials pris en charge à la construction](docs/decisions/0055-une-application-rails-exterieure-demarre-sans-s-adapter.md)
+- [ADR 0056 — PostgreSQL dans le guest : une configuration durable, posée par l'outil](docs/decisions/0056-postgresql-durable-dans-le-guest.md)
+- [ADR 0057 — le coffre est l'hébergeur : les coutures de Rails sont mappées sur des équivalents locaux, une seule base, une base secondaire de données refusée](docs/decisions/0057-le-coffre-est-l-hebergeur.md)
+- [ADR 0058 — l'instantané pré-démarré distribué : une mémoire publique, liée à sa machine, rendue unique avant la première requête](docs/decisions/0058-l-instantane-distribue-pre-demarre.md)
+- [ADR 0059 — la distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé (proposé, #347)](docs/decisions/0059-la-distribution-signee-sans-cle-par-l-editeur.md)
+- [ADR 0061 — retirer les codes de récupération que l'on n'a plus sans détruire la phrase ni la passkey (#218)](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)
+- [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
 
 </details>
 

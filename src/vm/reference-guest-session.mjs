@@ -15,10 +15,29 @@ import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
 import { createSerialHttpClient } from "./serial-http-client.mjs";
+import { DemarrageSansReponse, attendreQueRailsReponde } from "./sonde-de-demarrage.mjs";
+import { creerSuiviDActivite } from "./signe-de-vie.mjs";
+
+/**
+ * Le SIGNE DE VIE du guest (#351, `signe-de-vie.mjs`) : ses lignes, ses instructions exécutées et
+ * les entrées-sorties de son disque de données, que le journal de blocs a comptées.
+ */
+function suiviDuGuest(lireEmulateur, journal) {
+  return creerSuiviDActivite({
+    lireInstructions: () => lireEmulateur()?.get_instruction_counter?.() ?? null,
+    lireEntreesSorties: () => {
+      const comptes = journal?.counts?.() ?? {};
+      return (comptes.read ?? 0) + (comptes.write ?? 0) + (comptes.flush ?? 0);
+    },
+  });
+}
 import { BRIDGE_MODES, installDurabilityBridge } from "./v86-flush-bridge.mjs";
 
 const POLL_INTERVAL_MS = 20;
 const DEFAULT_IDE_TIMEOUT_MS = 60_000;
+
+/** Les lignes du journal applicatif gardées pour dire la cause d'un échec de démarrage (#351). */
+const LIGNES_RECENTES_GARDEES = 40;
 
 /**
  * Ce qu'une série de guest jointe à un délai de boot a le droit de peser, en caractères.
@@ -237,10 +256,18 @@ export function createReferenceGuestSession({
    */
   let disqueSysteme = null;
   let transcript = "";
+  /** Les DERNIÈRES lignes du journal de l'application, dont la cause d'un échec se lit (#351). */
+  let lignesRecentes = [];
+  // Le SIGNE DE VIE du guest (#351) : un chargement muet de Rails reste vivant.
+  const activite = suiviDuGuest(() => emulator, journal);
   const decoder = new TextDecoder("utf-8", { fatal: false });
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
-    onLog: (texte) => onJournal(texte),
+    onLog: (texte) => {
+      lignesRecentes = [...lignesRecentes.slice(1 - LIGNES_RECENTES_GARDEES), texte];
+      activite.ligne(texte);
+      onJournal(texte);
+    },
   });
 
   const wait = creerAttenteCadencee({ cadence, lireTranscript: () => transcript });
@@ -252,7 +279,7 @@ export function createReferenceGuestSession({
      * Démarre la VM. Le pont de durabilité est posé AVANT `run()` : le noyau lit le paquet IDENTIFY
      * une seule fois au démarrage, et un pont posé après coup n'obtiendrait aucune barrière.
      */
-    async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null } = {}) {
+    async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
       // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
       // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
       const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
@@ -275,11 +302,8 @@ export function createReferenceGuestSession({
         decoder,
         onSerial,
         client,
-        ajouterAuTranscript: (fragment) => {
-          transcript += fragment;
-        },
+        ajouterAuTranscript: (fragment) => (transcript += fragment),
       });
-
       await wait(
         () => Boolean(emulator.v86?.cpu?.devices?.ide),
         ideTimeoutMs,
@@ -293,6 +317,8 @@ export function createReferenceGuestSession({
         mode,
       });
 
+      // La BARRIÈRE d'une reprise distribuée (#349, ADR 0058) : posée avant le premier battement.
+      if (retenir === true) client.retenir();
       await restaurerSiDemande(emulator, journal, etatARestaurer);
 
       journal.record(JOURNAL_OPERATIONS.mark, { label: "boot-start" });
@@ -329,39 +355,47 @@ export function createReferenceGuestSession({
     },
 
     /**
-     * Attend que Rails réponde à `/vault/health`. La VM est « prête » quand l'application répond,
-     * pas quand le noyau a démarré. Rend la durée mesurée jusqu'à la première réponse 200.
+     * Attend que Rails RÉPONDE, quelle que soit sa réponse (#351, `sonde-de-demarrage.mjs`). La VM
+     * est « prête » quand l'application répond, pas quand le noyau a démarré. Rend la durée mesurée
+     * jusqu'à la première réponse, et la santé de `/vault/health` si l'application en publie une
+     * (`null` sinon). Un échec porte `causeEnClair`, que la coquille montre.
      *
      * @param {{ totalTimeoutMs: number, probeTimeoutMs?: number, intervalMs?: number }} reglages
-     * @returns {Promise<{ durationMs: number, sante: Record<string, any> }>}
+     * @returns {Promise<{ durationMs: number, sante: Record<string, any> | null }>}
      */
     async awaitHealth({ totalTimeoutMs, probeTimeoutMs = 5_000, intervalMs = 2_000 }) {
-      const started = Date.now();
-      let derniereErreur = null;
-      while (Date.now() - started < totalTimeoutMs) {
-        try {
-          const reponse = await client.request("GET", "/vault/health", {
-            timeoutMs: probeTimeoutMs,
-          });
-          if (reponse.statut === 200) {
-            const durationMs = Date.now() - started;
-            journal.record(JOURNAL_OPERATIONS.mark, {
-              label: "health-ready",
-              milliseconds: durationMs,
-            });
-            return { durationMs, sante: JSON.parse(new TextDecoder().decode(reponse.corps)) };
-          }
-          derniereErreur = new Error(`/vault/health a répondu ${reponse.statut}`);
-        } catch (erreur) {
-          derniereErreur = erreur instanceof Error ? erreur : new Error(String(erreur));
-        }
-        await pause(intervalMs);
+      try {
+        const pret = await attendreQueRailsReponde({
+          requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
+          lignes: () => lignesRecentes,
+          derniereActivite: () => activite.derniereActivite(),
+          totalTimeoutMs,
+          probeTimeoutMs,
+          intervalMs,
+          pause,
+        });
+        journal.record(JOURNAL_OPERATIONS.mark, {
+          label: "health-ready",
+          milliseconds: pret.durationMs,
+        });
+        return { durationMs: pret.durationMs, sante: pret.sante };
+      } catch (erreur) {
+        if (!(erreur instanceof DemarrageSansReponse)) throw erreur;
+        const delai = new BootTimeout(erreur.message, serieDeDiagnostic(transcript));
+        // La cause EN CLAIR voyage avec le délai : la coquille la montre à la personne (#351).
+        delai.causeEnClair = erreur.causeEnClair;
+        throw delai;
       }
-      throw new BootTimeout(
-        `Rails n'a pas répondu à /vault/health en ${Math.round(totalTimeoutMs / 1000)} s ; ` +
-          `dernière erreur : ${derniereErreur?.message ?? "aucune"}`,
-        serieDeDiagnostic(transcript),
-      );
+    },
+
+    /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
+    controle(op, args = {}, reglages = {}) {
+      return client.controle(op, args, reglages);
+    },
+
+    /** LÈVE la barrière des requêtes. Seuls les crochets après restauration l'appellent. */
+    libererLesRequetes() {
+      client.liberer();
     },
 
     /** Émet une requête HTTP vers Rails par le pont série. */

@@ -148,8 +148,10 @@ export function creerVerrouillageEtFinsDOnglet({ rapport, publier, terminer, pon
         pont.canal.terminerLeWorker();
         acheverLeVerrouillage(declencheur);
       },
+      // Le délai ne court pas pendant un démarrage, et repart PLEIN à sa conclusion (#356).
+      avantDemarrage: () => surveillance.suspendre(),
       apresDemarrage: () => {
-        refletDeLEtat();
+        surveillance.reprendre(rapport.etat);
         surveillance.jouerLeVerrouillageDu();
       },
     }),

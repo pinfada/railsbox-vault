@@ -276,3 +276,12 @@ tel quel (le bouton déclenche `#sauvegarder-le-coffre`), avec son archive et sa
 sauvegarde faite avant une mise à jour se restaure sur une origine qui sert l'ANCIEN paquet et s'y
 ouvre (`tests/e2e/mise-a-jour-du-paquet.spec.mjs`, étape 6) : l'archive porte le manifeste d'avant,
 schéma compris, et la décision de déphasage l'ouvre sans rien proposer.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+Un quatrième geste privilégié rejoint `portabilite-du-worker.mjs` :
+`vault.coquille.retirer-les-autres-codes` (et sa réponse), qui retire les autres feuilles de
+récupération sans toucher la phrase ni la passkey, retire une éventuelle copie résiduelle
+`coquille-sauvegarde`, ferme le lien `blob:` de sauvegarde de la page et est refusé pendant un geste
+long (`VAULT_COQUILLE_GESTE_EN_COURS`). Voir
+l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

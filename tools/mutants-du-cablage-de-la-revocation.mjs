@@ -24,6 +24,8 @@ const VUE = `${SRC}construction-de-la-vue.mjs`;
 const ECRAN = `${SRC}ecran-de-la-revocation.mjs`;
 const MODIF = `${SRC}modification-d-enveloppe.mjs`;
 const TEXTES = `${SRC}textes-de-la-revocation.mjs`;
+const MOYENS_NOMMES = `${SRC}moyens-nommes.mjs`;
+const VUE_MODELE = `${SRC}vue-de-la-revocation.mjs`;
 const INTERFACE = `${SRC}interface-de-deverrouillage.mjs`;
 const LIAISON_DU_CYCLE = `${SRC}cycle-sur-la-revocation.mjs`;
 const GESTES_DU_CYCLE = `${SRC}gestes-du-cycle.mjs`;
@@ -38,6 +40,7 @@ const EPREUVE_VUE = `${T}construction-de-la-vue.test.mjs`;
 const EPREUVE_ECRAN = `${T}ecran-de-la-revocation.test.mjs`;
 const EPREUVE_MODIF = `${T}modification-d-enveloppe.test.mjs`;
 const EPREUVE_TEXTES = `${T}textes-de-la-revocation.test.mjs`;
+const EPREUVE_LISTE_EXACTE = `${T}revocation-liste-exacte.test.mjs`;
 const EPREUVE_LIAISON_DU_CYCLE = `${T}cycle-sur-la-revocation.test.mjs`;
 const EPREUVE_ACQUIT = `${T}acquit-de-la-revocation.test.mjs`;
 const EPREUVE_SAUVEGARDE_ET_PORTE = `${T}sauvegarde-et-porte.test.mjs`;
@@ -76,19 +79,27 @@ const RENDEUR_MUTANTS = [
   ),
   m(
     RENDEUR,
-    "const autorise = (ctx, t, occ) => ctx.enVol === t && ctx.occurrence() === occ;",
-    "const autorise = (ctx, t, occ) => ctx.occurrence() === occ;",
+    "const autorise = (ctx, t, occ) =>\n  ctx.enVol === t && ctx.occurrence() === occ && ctx.variante() === t.variante;",
+    "const autorise = (ctx, t, occ) => ctx.occurrence() === occ && ctx.variante() === t.variante;",
     "M311 retrait du jeton : l'autorisation ne dépend plus de l'identité de la tentative",
     "autorise — l'identité d'objet",
     EPREUVE_RENDEUR,
   ),
   m(
     RENDEUR,
-    "const autorise = (ctx, t, occ) => ctx.enVol === t && ctx.occurrence() === occ;",
-    "const autorise = (ctx, t, occ) => ctx.enVol === t;",
+    "const autorise = (ctx, t, occ) =>\n  ctx.enVol === t && ctx.occurrence() === occ && ctx.variante() === t.variante;",
+    "const autorise = (ctx, t, occ) => ctx.enVol === t && ctx.variante() === t.variante;",
     "M283 publication sans contrôle d'occurrence : un résultat périmé s'affiche",
     "autorise — l'occurrence relue à chaque effet",
     EPREUVE_RENDEUR,
+  ),
+  m(
+    RENDEUR,
+    "  ctx.enVol === t && ctx.occurrence() === occ && ctx.variante() === t.variante;",
+    "  ctx.enVol === t && ctx.occurrence() === occ;",
+    "#317 une variante de présentation obsolète est publiée",
+    "autorise — la variante relue à chaque effet",
+    EPREUVE_CABLAGE,
   ),
   m(
     RENDEUR,
@@ -140,15 +151,15 @@ const RENDEUR_MUTANTS = [
   ),
   m(
     RENDEUR,
-    "  ctx.enVol = null;\n  ctx.derniereOccurrenceTraitee = occ;\n  converger(ctx);",
-    "  ctx.derniereOccurrenceTraitee = occ;\n  converger(ctx);",
+    "  ctx.enVol = null;\n  ctx.varianteTraitee = t.variante;\n  ctx.derniereOccurrenceTraitee = t.occurrence;\n  converger(ctx);",
+    "  ctx.varianteTraitee = t.variante;\n  ctx.derniereOccurrenceTraitee = t.occurrence;\n  converger(ctx);",
     "M315 `enVol` jamais remis à `null` : le rendeur reste bloqué",
     "clore — la libération unique",
     EPREUVE_RENDEUR,
   ),
   m(
     RENDEUR,
-    "  ctx.derniereOccurrenceTraitee = occ;\n  converger(ctx);\n}",
+    "  ctx.derniereOccurrenceTraitee = t.occurrence;\n  converger(ctx);\n}",
     "  converger(ctx);\n}",
     "M319 `derniereOccurrenceTraitee` non posée : l'occurrence traitée est relancée en boucle",
     "clore — l'occurrence traitée",
@@ -156,23 +167,23 @@ const RENDEUR_MUTANTS = [
   ),
   m(
     RENDEUR,
-    "  ctx.derniereOccurrenceTraitee = occ;\n  converger(ctx);\n}",
-    "  ctx.derniereOccurrenceTraitee = occ;\n}",
+    "  ctx.derniereOccurrenceTraitee = t.occurrence;\n  converger(ctx);\n}",
+    "  ctx.derniereOccurrenceTraitee = t.occurrence;\n}",
     "M309 retrait du successeur : `converger` n'est plus appelé à la libération",
     "clore — le successeur garanti",
     EPREUVE_RENDEUR,
   ),
   m(
     RENDEUR,
-    "  if (ctx.enVol !== null) return;\n  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee) return;",
-    "  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee) return;",
+    "  if (ctx.enVol !== null) return;\n  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee && ctx.variante() === ctx.varianteTraitee)\n    return;",
+    "  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee && ctx.variante() === ctx.varianteTraitee)\n    return;",
     "M314 deux rendus en vol : `converger` lance sans tester `enVol`",
     "converger — un seul rendu autorisé",
     EPREUVE_RENDEUR,
   ),
   m(
     RENDEUR,
-    "  if (ctx.enVol !== null) return;\n  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee) return;",
+    "  if (ctx.enVol !== null) return;\n  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee && ctx.variante() === ctx.varianteTraitee)\n    return;",
     "  if (ctx.enVol !== null) return;",
     "M316 `converger` relance la même occurrence après une erreur (boucle)",
     "converger — au plus une tentative par occurrence",
@@ -244,8 +255,8 @@ const RENDEUR_MUTANTS = [
   ),
   m(
     RENDEUR,
-    "  const t = { rang: (ctx.compteur += 1), occurrence: occ, fragment: null, delai: null };\n  ctx.enVol = t;",
-    "  const t = { rang: (ctx.compteur += 1), occurrence: occ, fragment: null, delai: null };",
+    "  ctx.enVol = t;",
+    "",
     "`enVol` n'est jamais accordé à la tentative qui part",
     "lancer — l'autorisation accordée AVANT toute exécution",
     EPREUVE_RENDEUR,
@@ -312,8 +323,8 @@ const AFFICHAGE_MUTANTS = [
   ),
   m(
     AFFICHAGE,
-    "      memoriserLeFocus(ctx);\n      conteneur.replaceChildren(fragment);",
-    "      memoriserLeFocus(ctx);\n      conteneur.append(fragment);",
+    "      preserverLeRepli(conteneur, fragment);\n      conteneur.replaceChildren(fragment);",
+    "      preserverLeRepli(conteneur, fragment);\n      conteneur.append(fragment);",
     "M253 publication incrémentale : `append` au lieu d'UN `replaceChildren`",
     "remplacerLeContenu — R-1",
     EPREUVE_AFFICHAGE,
@@ -422,6 +433,14 @@ const AFFICHAGE_MUTANTS = [
     "creerLAffichage — un fragment neuf par rendu",
     EPREUVE_AFFICHAGE,
   ),
+  m(
+    AFFICHAGE,
+    "      preserverLeRepli(conteneur, fragment);",
+    "      // repli non préservé",
+    "#317 le repli « Sécurité » se referme à la republication (Annuler perd le focus)",
+    "remplacerLeContenu — preserverLeRepli",
+    EPREUVE_AFFICHAGE,
+  ),
 ];
 
 /** La construction de la vue : ordre, `aria-disabled`, textes dérivés de la seule projection. */
@@ -468,16 +487,16 @@ const VUE_MUTANTS = [
   ),
   m(
     VUE,
-    "  if (vue.confirmation !== null) revocation.append(ecritLaConfirmation(doc, vue, projection));",
-    "  revocation.append(ecritLaConfirmation(doc, vue, projection));",
+    "  if (vue.confirmation !== null) hote.append(ecritLaConfirmation(doc, vue, projection));",
+    "  hote.append(ecritLaConfirmation(doc, vue, projection));",
     "la confirmation est écrite même quand aucune n'est ouverte",
     "ecritLesGestes — la confirmation seulement dans C",
     EPREUVE_VUE,
   ),
   m(
     VUE,
-    "    ...(vue.moyenDOuverture !== null ? ecritLesGestes(doc, vue, projection) : []),",
-    "    ...ecritLesGestes(doc, vue, projection),",
+    "    ...(vue.moyenDOuverture !== null ? ecritLesGestes(doc, vue, projection, enRepli) : []),",
+    "    ...ecritLesGestes(doc, vue, projection, enRepli),",
     "l'avertissement et les gestes de révocation sont écrits sans moyen de séance connu (D4)",
     "construireLaVue — rien n'est affirmé sans état",
     EPREUVE_VUE,
@@ -536,6 +555,30 @@ const VUE_MUTANTS = [
     "    attributs: {},",
     "la confirmation perd son nom accessible",
     "ecritLaConfirmation — rôle et nom",
+    EPREUVE_VUE,
+  ),
+  m(
+    VUE,
+    "  const hote = enRepli ? ecritLeRepliSecurite(doc, vue.confirmation !== null) : revocation;",
+    "  const hote = revocation;",
+    "#317 le repli « Sécurité » n'est jamais créé sur l'accueil",
+    "ecritLesGestes — enRepli",
+    EPREUVE_VUE,
+  ),
+  m(
+    VUE,
+    '    attributs: { "aria-label": "Sécurité", ...(ouvert ? { open: "" } : {}) },',
+    '    attributs: { "aria-label": "Sécurité", open: "" },',
+    "#317 le repli « Sécurité » est ouvert par défaut au lieu d'être fermé",
+    "ecritLeRepliSecurite — fermé par défaut",
+    EPREUVE_VUE,
+  ),
+  m(
+    VUE,
+    '    attributs: { "aria-label": "Sécurité", ...(ouvert ? { open: "" } : {}) },',
+    '    attributs: { "aria-label": "Sécurité" },',
+    "#317 le repli « Sécurité » reste fermé pendant la confirmation",
+    "ecritLeRepliSecurite — ouvert en confirmation",
     EPREUVE_VUE,
   ),
 ];
@@ -874,6 +917,22 @@ const CABLAGE_MUTANTS = [
     "creerLeRendeurDeLaPage — l'occurrence du magasin",
     EPREUVE_CABLAGE,
   ),
+  m(
+    CABLAGE,
+    "    definirRepliSecurite: (actif) => definirRepliSecurite(ctx, actif),",
+    "    definirRepliSecurite: () => {},",
+    "#317 definirRepliSecurite ne fait rien : le repli « Sécurité » n'apparaît jamais sur l'accueil",
+    "creerLeCablage — definirRepliSecurite",
+    EPREUVE_CABLAGE,
+  ),
+  m(
+    CABLAGE,
+    "      fragment.append(construireLaVue(liaison.doc, projection, { enRepli }));",
+    "      fragment.append(construireLaVue(liaison.doc, projection));",
+    "#317 le rendeur oublie enRepli lors des republications suivantes (ex. ouverture de confirmation)",
+    "creerLeRendeurDeLaPage — enRepli",
+    EPREUVE_CABLAGE,
+  ),
 ];
 
 /** L'interface de déverrouillage : elle ne lit que les portes, dit l'ouverture, écrit par `modifier`. */
@@ -1188,6 +1247,50 @@ const TEXTES_MUTANTS = [
   ),
 ];
 
+/** Liste exacte des moyens dans la confirmation (#318, ADR 0062). */
+const LISTE_EXACTE_MUTANTS = [
+  m(
+    MOYENS_NOMMES,
+    '  const codesRetires = moyen === "recuperation" ? Math.max(0, totalCodes - 1) : totalCodes;',
+    "  const codesRetires = totalCodes;",
+    "#318 `detailDeRevocation` compte aussi la feuille de la séance parmi les retirées",
+    "detailDeRevocation — soustraction de la feuille de séance",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    MOYENS_NOMMES,
+    "  if (inconnus.length > 0) {",
+    "  if (false && inconnus.length > 0) {",
+    "#318 `detailDeRevocation` ignore les types inconnus dans la liste des retirés",
+    "detailDeRevocation — types inconnus",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    MOYENS_NOMMES,
+    "    const nombre = comptesDesMoyens?.[type] ?? Number(moyens.includes(type));",
+    "    const nombre = Number(moyens.includes(type));",
+    "#318 `detailDeRevocation` traite plusieurs passkeys comme un seul emplacement",
+    "detailDeRevocation — comptage des emplacements de type phrase et passkey",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    VUE_MODELE,
+    "    typesInconnus: connue ? donnees.public.typesInconnus : null,",
+    "    typesInconnus: null,",
+    "#318 `vueDe` n'expose pas `typesInconnus` quand l'inventaire est connu",
+    "vueDe — exposition de `typesInconnus`",
+    EPREUVE_LISTE_EXACTE,
+  ),
+  m(
+    VUE,
+    "  if (detail !== null) panneau.append(detail);",
+    "  if (detail !== null) panneau.append();",
+    "#318 `ecritLaConfirmation` n'ajoute pas `#revocation-confirmation-liste` au panneau",
+    "ecritLaConfirmation — rendu de la liste exacte",
+    EPREUVE_LISTE_EXACTE,
+  ),
+];
+
 export const MUTATIONS_DU_CABLAGE = Object.freeze([
   ...RENDEUR_MUTANTS,
   ...AFFICHAGE_MUTANTS,
@@ -1198,4 +1301,5 @@ export const MUTATIONS_DU_CABLAGE = Object.freeze([
   ...LIAISON_MUTANTS,
   ...MODIF_MUTANTS,
   ...TEXTES_MUTANTS,
+  ...LISTE_EXACTE_MUTANTS,
 ]);

@@ -36,21 +36,20 @@
 // même identifiant. Le manifeste voisin en reste la source à la lecture (ADR 0016).
 
 import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
+import { PLAFOND_DU_DEMARRAGE_EN_SECONDES } from "./durees-annoncees.mjs";
 import {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
+  adresseDuDescripteur,
+  estIdentifiantDuCatalogue,
   formeDuDescripteur,
+  identifiantDuCatalogue,
   lireLeDescripteur,
+  prefixeDuCatalogue,
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
 import { horsConnexionPublie } from "./hors-connexion.mjs";
-import {
-  constaterPourLaPage,
-  lireEtPreparer,
-  rangementAvantLIntention,
-  refusDeDemarrage,
-  refusDeLArtefactAbsent,
-} from "./preparation-du-demarrage.mjs";
+import { constaterPourLaPage, lireEtPreparer } from "./preparation-du-demarrage.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
 import { daterLaCreation, openOpfsVolume } from "../vm/opfs-block-backend.mjs";
 import { libererPourLeVolume } from "../vm/magasin-opfs.mjs";
@@ -66,20 +65,14 @@ import {
   writeVolumeManifest,
 } from "../vm/opfs-volume-open.mjs";
 import { verserFluxDansVolume } from "../vm/versement-de-disque.mjs";
-import {
-  codeDuRefusDuGuest,
-  avantLeBootDuPaquet,
-  miseAJourPubliee,
-  suivreLeConstat,
-} from "./mise-a-jour-applicative.mjs";
+import { miseAJourPubliee, suivreLeConstat } from "./mise-a-jour-applicative.mjs";
 import { VOLUME_ALGORITHM, createManifest } from "../vm/volume-manifest.mjs";
 import {
   echecDInstallationReconnu,
-  echecDUnArtefactDuDemarrage,
-  echecDuPremierBoot,
   manifesteEstLisible,
   signatureDInstallationInterrompue,
 } from "./installation-interrompue.mjs";
+import { booterLePaquet } from "./boot-du-paquet.mjs";
 
 /**
  * La LECTURE et la FORME du descripteur vivent dans `descripteur-applicatif.mjs` depuis #236 ; elles
@@ -89,9 +82,13 @@ import {
 export {
   ADRESSE_DESCRIPTEUR,
   DESCRIPTEUR_VERSION_ATTENDUE,
+  adresseDuDescripteur,
   adressesDuRuntime,
+  estIdentifiantDuCatalogue,
   formeDuDescripteur,
+  identifiantDuCatalogue,
   lireLeDescripteur,
+  prefixeDuCatalogue,
 };
 
 /** La signature (#173) et la lecture du manifeste vivent dans `installation-interrompue.mjs` (#250). */
@@ -462,7 +459,13 @@ export function ouvreurSousLEnveloppe({ cleDeVolume }) {
  * budget. Une borne serrée ferait échouer un démarrage pour la lenteur de la machine plutôt que
  * pour un défaut du produit.
  */
-export const DELAI_BOOT_MS = 300_000;
+//
+// Depuis #351, c'est un PLAFOND ABSOLU, et non plus le délai qui décide : un démarrage échoue d'abord
+// quand le guest se TAIT (`SILENCE_MAX_MS`, `src/vm/sonde-de-demarrage.mjs`). Le plafond n'arrête
+// qu'un guest qui boucle en écrivant. 300 s déclaraient en échec upkeep (Rails 8.1, PostgreSQL), qui
+// aurait écouté vers 400 s sous Chrome (92 s sous le banc Node, rapport ≈ 4,3 mesuré sur le même
+// boot) ; 900 s laissent plus du double. La valeur est celle que la page ANNONCE.
+export const DELAI_BOOT_MS = PLAFOND_DU_DEMARRAGE_EN_SECONDES * 1000;
 
 /**
  * Copie SUPERFICIELLE d'un objet, ne gardant que ses valeurs SIMPLES.
@@ -524,6 +527,8 @@ export function compteRenduPublie(rendu) {
     // Un COMPTE, pas la liste : une panne de support absorbée doit se voir ; son contenu appartient
     // au diagnostic du Worker, pas au relevé.
     pannes: rendu.failures.length,
+    // Le motif d'une reprise DISTRIBUÉE abandonnée pour un boot à froid (#349, ADR 0058), ou `null`.
+    repliDistribue: rendu.repliDistribue ?? null,
     // Ce que le déphasage a décidé et ce que le guest a fait du schéma (#236 T2), à plat.
     miseAJour: miseAJourPubliee(rendu.miseAJourApplicative, rendu.schema),
     // La date de la dernière vérification de la version démarrée hors connexion, ou `null` (#247, D1g).
@@ -573,25 +578,41 @@ export async function demarrerLaVm({
   reprendreParInstantane = true,
   bootTimeoutMs = DELAI_BOOT_MS,
   miseAJour = false,
+  fragment = "",
 }) {
   const nom = NOM_DU_VOLUME_APPLICATIF;
-  const depart = await lireEtPreparer({ cleDeVolume, nom, miseAJour, delaiMs: bootTimeoutMs });
+  const depart = await lireEtPreparer({
+    cleDeVolume,
+    nom,
+    miseAJour,
+    delaiMs: bootTimeoutMs,
+    fragment,
+  });
   if (depart.rendu !== undefined) return depart.rendu;
   const { lu, prepare } = depart;
   const descripteur = prepare.descripteur;
   const installation = await installerOuTraduireLeRefus({ descripteur, cleDeVolume });
   if (installation.demarree === false) return installation;
   const rendu = await booterLePaquet({
+    nom: NOM_DU_VOLUME_APPLICATIF,
+    manifeste: descripteurDeManifeste(descripteur),
+    ouvrirLeVolumeDuGuest: ouvreurSousLEnveloppe({ cleDeVolume }),
     descripteur,
     prepare,
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion: lu.horsConnexion ?? null,
+    installee: installation.installee === true,
   });
   if (rendu.demarree === false) return rendu;
+  return conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu });
+}
+
+/** Suit le constat du guest et assemble le résultat d'un démarrage réussi. */
+async function conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu }) {
   // Le manifeste SUIT ce que le guest a constaté, après un boot réussi et jamais avant.
   const manifesteSuivi = await suivreLeConstat({
-    nom: NOM_DU_VOLUME_APPLICATIF,
+    nom,
     manifeste: prepare.manifeste,
     application: descripteur.application,
     constat: rendu.schema ?? null,
@@ -621,59 +642,4 @@ export async function demarrerLaVm({
  */
 export function dephasagePourLaPage(options = {}) {
   return constaterPourLaPage({ nom: NOM_DU_VOLUME_APPLICATIF, ...options });
-}
-
-/**
- * BOOTE le paquet choisi, et traduit le REFUS du guest (#236 T2) en réponse typée plutôt qu'en
- * exception : un guest qui refuse de lancer Rails n'est pas une panne, c'est une décision dite.
- */
-async function booterLePaquet({
-  descripteur,
-  prepare,
-  cleDeVolume,
-  reprendreParInstantane,
-  horsConnexion = null,
-}) {
-  // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
-  const { bootEtVerifier } = await import("../vm/boot-de-reference.mjs");
-  const runtime = await adressesDuRuntime(descripteur, { horsConnexion });
-  try {
-    return await bootEtVerifier({
-      phase: "coquille",
-      volume: NOM_DU_VOLUME_APPLICATIF,
-      cmdline: prepare.cmdline,
-      memoryBytes: descripteur.boot.memoireOctets,
-      runtime,
-      manifest: descripteurDeManifeste(descripteur),
-      // Aucune ATTENTE d'invariant : la coquille publie le VERDICT de Rails, `tests/e2e/` l'asserte.
-      expected: {},
-      bootTimeoutMs: prepare.delaiMs,
-      reprendreParInstantane,
-      // ARME la capture, à la FERMETURE seulement (ADR 0024, décision 6).
-      capturerInstantane: true,
-      garderLaSessionOuverte: true,
-      ouvrirLeVolumeDuGuest: ouvreurSousLEnveloppe({ cleDeVolume }),
-      avantLeBoot: avantLeBootDuPaquet({
-        nom: NOM_DU_VOLUME_APPLICATIF,
-        prepare,
-        avantLIntention: rangementAvantLIntention({
-          horsConnexion,
-          cleDeVolume,
-          descripteur,
-          runtime,
-        }),
-      }),
-    });
-  } catch (erreur) {
-    const code = codeDuRefusDuGuest(erreur) ?? refusDeLArtefactAbsent(erreur);
-    if (code !== null) return refusDeDemarrage(code, prepare);
-    // Un artefact du boot non acquis sur un volume jamais démarré : installation INACHEVÉE (#250).
-    const inachevee = await echecDuPremierBoot(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-    if (inachevee !== null) return inachevee;
-    // Le même échec sur un volume QUI A SERVI : c'est l'adresse qui n'a pas fourni l'application,
-    // et il n'y a rien à reprendre — les données sont là, et rien ne les a touchées (#255).
-    const refuse = await echecDUnArtefactDuDemarrage(erreur, { nom: NOM_DU_VOLUME_APPLICATIF });
-    if (refuse !== null) return refuse;
-    throw erreur;
-  }
 }

@@ -53,7 +53,8 @@ import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
  *           accepteLeVerrouillage: () => boolean,
  *           apresRefusDOrdre?: (code: string) => void,
  *           apresRefusDeVerrouillage?: (code: string | null, declencheur: string) => void,
- *           apresVerrouillage: (declencheur: string) => void }} liaison
+ *           apresVerrouillage: (declencheur: string) => void,
+ *           avantDemarrage?: () => void, apresDemarrage?: () => void }} liaison
  */
 export function brancherLesGestesDuCycle(liaison) {
   // Pas de valeur par défaut permissive : un cycle branché sans la décision de la table laisserait passer le
@@ -199,6 +200,10 @@ async function demarrer(contexte, corps = {}) {
   if (bouton) bouton.disabled = true;
   dire("cycle:demarrage-en-cours");
   enVol.demarrage = true;
+  // Le délai d'inactivité est SUSPENDU avant que le Worker soit sollicité (#356) : la coquille
+  // demande d'attendre sans rien toucher, et l'attente ne doit pas coûter le démarrage. Le `finally`
+  // le reprend, avec un délai plein.
+  contexte.avantDemarrage?.();
   try {
     const rendu = await demander(
       "application",

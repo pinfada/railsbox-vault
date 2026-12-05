@@ -35,8 +35,10 @@ import {
   REFUS_SANS_CODE,
 } from "../src/coquille/conduites-du-parcours.mjs";
 import {
+  LIBELLES_CONFIRMATION,
   TEXTES_PAR_CLE,
   confirmationDeRevocation,
+  detailDeRevocation,
 } from "../src/coquille/textes-de-la-revocation.mjs";
 import { CLES_DE_TEXTE } from "../src/coquille/cles-de-la-revocation.mjs";
 import {
@@ -145,6 +147,11 @@ export const MESSAGES_PAR_ECRAN = Object.freeze({
     "sauvegardePrete",
     "sauvegardeEnregistree",
     "redemarrerApresSauvegarde",
+    "codesRetires",
+    "codesRetiresSansRien",
+    "passkeyALAjout",
+    "phraseAjoutee",
+    "passkeyAjoutee",
     "revoque",
   ],
   verrouiller: ["verrouillageEnCours"],
@@ -293,6 +300,8 @@ function texteDuMessage(nom) {
   }
   // Le pluriel, puis le SINGULIER : un seul moyen retiré se lit autrement (#246).
   if (nom === "revoque") return `${message(N, "V")} — ou, pour un seul moyen — ${message(1, "V")}`;
+  if (nom === "codesRetires") return message(N, "V");
+  if (nom === "codesRetiresSansRien") return message("V");
   if (nom === "miseAJourEnCoursDepuis" || nom === "plusTardEnCoursDepuis") {
     return message(N, MESSAGES.phaseDemarrage);
   }
@@ -437,6 +446,24 @@ function sectionDeLEntree() {
  * l'écrit selon l'état du coffre, puis la confirmation pour chacun des trois moyens d'ouverture. C'est la
  * section que la relectrice lit pour juger si la page dit vrai : chaque texte annonce ce qu'il AFFIRME.
  */
+function exemplesDeConfirmation() {
+  return [
+    ["la phrase", "phrase", ["phrase", "recuperation"], 2],
+    ["la passkey", "webauthn-prf", ["webauthn-prf", "phrase", "recuperation"], 1],
+    ["le code", "recuperation", ["recuperation", "phrase"], 2],
+    ["la phrase seule", "phrase", ["phrase"], 0],
+  ].map(([ouverture, moyen, presents, codes]) => {
+    const options = { codes };
+    const { conserve, retires } = detailDeRevocation(moyen, presents, options);
+    const liste = retires.length ? retires.join(", ") + "." : LIBELLES_CONFIRMATION.aucunRetrait;
+    return [
+      `- Ouvert par ${ouverture} : ${confirmationDeRevocation(moyen, presents, options)}`,
+      `  - ${LIBELLES_CONFIRMATION.conserve} ${conserve}.`,
+      `  - ${LIBELLES_CONFIRMATION.retires} ${liste}`,
+    ].join("\n");
+  });
+}
+
 function sectionDeLaRevocation(libelles) {
   const AFFIRME = {
     aucune: "n'affirme rien du coffre",
@@ -450,14 +477,6 @@ function sectionDeLaRevocation(libelles) {
     const entete = titre === null ? "" : `**${titre}**\n\n`;
     return `### Message « ${cle} »\n\n_Ce message ${AFFIRME[CLES_DE_TEXTE[cle].affirme]}._\n\n${citation([`${entete}${corps}`.trim()])}`;
   });
-  const moyens = [
-    ["phrase", ["phrase", "recuperation"]],
-    ["webauthn-prf", ["webauthn-prf", "phrase", "recuperation"]],
-    ["recuperation", ["recuperation", "phrase"]],
-  ].map(
-    ([moyen, presents]) =>
-      `- Ouvert par ${moyen === "phrase" ? "la phrase" : moyen === "recuperation" ? "le code" : "la passkey"} : ${confirmationDeRevocation(moyen, presents)}`,
-  );
   return [
     "## Ce que la page dit de la révocation d'urgence",
     "La révocation retire des moyens d'ouvrir le coffre : elle ne se défait pas. La page la demande en " +
@@ -467,7 +486,7 @@ function sectionDeLaRevocation(libelles) {
     sectionDEcran("etat-du-coffre", libelles),
     ...textes,
     "### La confirmation, selon le moyen avec lequel le coffre a été ouvert",
-    moyens.join("\n"),
+    exemplesDeConfirmation().join("\n"),
   ].join("\n\n");
 }
 

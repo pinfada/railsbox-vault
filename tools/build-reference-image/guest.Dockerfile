@@ -71,6 +71,30 @@ RUN set -eu; \
 # embarqué échoue sous i386 (constat de RailsBox Live, même commit).
 ENV NOKOGIRI_USE_SYSTEM_LIBRARIES=true
 
+# PostgreSQL (#343, ADR 0056) : `libpq-dev` pour compiler la gemme `pg` en i386, et le serveur pour
+# préparer, à la fabrication du paquet, le cluster d'une application qui déclare
+# `adapter: postgresql`. Une instruction À PART, après Ruby : l'ajouter à la liste du haut
+# recompilerait Ruby à chaque construction sans cache.
+#
+# L'utilisateur `postgres` est créé AVANT le paquet, avec un uid et un gid FIXES
+# (`sources.json`, `postgresql.utilisateur`) : le datadir naît ici et s'ouvre dans l'étage `rootfs`,
+# et un uid attribué par ordre d'installation pourrait différer d'un étage à l'autre — le serveur
+# refuserait alors un datadir qui ne lui appartient pas.
+#
+# Le postinst de postgresql-common crée d'office un cluster `main` dans /var/lib/postgresql : il est
+# retiré, comme dans RailsBox (tools/build-v86-image/base/Dockerfile). Le cluster d'un coffre vit
+# sur son disque de données, nulle part ailleurs.
+RUN set -eu; \
+    groupadd --system --gid 990 postgres; \
+    useradd --system --uid 990 --gid 990 --home-dir /var/lib/postgresql --shell /bin/sh postgres; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends libpq-dev postgresql-15; \
+    rm -rf /var/lib/apt/lists/*; \
+    pg_dropcluster --stop 15 main 2>/dev/null || true; \
+    rm -rf /var/lib/postgresql/15/main /etc/postgresql/15/main; \
+    test "$(id -u postgres)" = 990; \
+    /usr/lib/postgresql/15/bin/postgres --version | grep -q '(PostgreSQL) 15\.'
+
 ########################################################################
 # Étage `rootfs` : le disque hda, sans chaîne de compilation.
 ########################################################################
@@ -108,6 +132,32 @@ RUN set -eu; \
     test -s /boot/initrd.img-*; \
     rm -rf /usr/lib/modules /lib/modules
 
+# PostgreSQL 15 (#343, ADR 0056) : le serveur et `psql`, pour les applications qui déclarent
+# `adapter: postgresql`. Le cluster n'est PAS ici : il vit sur le disque de données, et le guest ne
+# le démarre qu'après l'avoir monté. Même uid et même gid que dans l'étage `outils`, où le datadir
+# naît ; même retrait du cluster `main` que crée le postinst.
+#
+# Le JIT de PostgreSQL ne sert pas (`jit = off`, guest/postgresql-vault.conf) : son module et son
+# bitcode sont retirés. libLLVM, dont le paquet dépend pour ce seul module, est retirée aussi —
+# elle pèse plus que le serveur, dans un rootfs que chaque visiteur télécharge et garde en mémoire.
+# `postgres` ne la charge jamais : seul `llvmjit.so` la lie, et il n'est plus là.
+RUN set -eu; \
+    groupadd --system --gid 990 postgres; \
+    useradd --system --uid 990 --gid 990 --home-dir /var/lib/postgresql --shell /bin/sh postgres; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends postgresql-15 postgresql-client-15; \
+    rm -rf /var/lib/apt/lists/*; \
+    pg_dropcluster --stop 15 main 2>/dev/null || true; \
+    rm -rf /var/lib/postgresql/15/main /etc/postgresql/15/main; \
+    rm -rf /usr/lib/postgresql/15/lib/llvmjit.so /usr/lib/postgresql/15/lib/llvmjit_types.bc \
+      /usr/lib/postgresql/15/lib/bitcode; \
+    for llvm in $(dpkg-query -W -f '${Package}\n' 'libllvm*' 2>/dev/null); do \
+      dpkg --purge --force-depends "$llvm"; \
+    done; \
+    test "$(id -u postgres)" = 990; \
+    ! ldd /usr/lib/postgresql/15/bin/postgres | grep -q 'not found'; \
+    /usr/lib/postgresql/15/bin/postgres --version | grep -q '(PostgreSQL) 15\.'
+
 # Ruby et Bundler, repris de l'étage de compilation.
 COPY --from=outils /usr/local /usr/local
 RUN ldconfig && test "$(ruby -e 'print RUBY_VERSION')" = "3.3.12"
@@ -116,13 +166,28 @@ COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
 COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-volume.sh
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
+COPY tools/build-reference-image/guest/controle_du_coffre.py /opt/vault/controle_du_coffre.py
+COPY tools/build-reference-image/guest/secret-du-coffre.sh /opt/vault/secret-du-coffre.sh
+COPY tools/build-reference-image/guest/durabilite-rails.rb /opt/vault/durabilite-rails.rb
+COPY tools/build-reference-image/guest/reensemencement-rails.rb /opt/vault/reensemencement-rails.rb
+COPY tools/build-reference-image/guest/environnement-vault.rb /opt/vault/environnement-vault.rb
+COPY tools/build-reference-image/guest/sonde-environnement.rb /opt/vault/sonde-environnement.rb
+COPY tools/build-reference-image/guest/mesure-memoire.sh /opt/vault/mesure-memoire.sh
+COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
+COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
+COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 
-# Environnement du guest. Aucune clé, aucun jeton, aucun mot de passe : la
-# clé de signature de Rails est dérivée d'une chaîne publique documentée
-# (config/application.rb), et `SECRET_KEY_BASE` n'est PAS posée ici pour que la
-# valeur synthétique reste la valeur effective et reste traçable.
+# Environnement du guest. Aucune clé, aucun jeton, aucun mot de passe : l'image
+# est publique. `SECRET_KEY_BASE` n'est PAS posée ici : `guest-init.sh` la
+# fournit au démarrage, tirée par `secret-du-coffre.sh` au premier boot du coffre
+# et gardée sur son disque de données (#351, ADR 0055). `RUBYOPT` charge
+# `durabilite-rails.rb` dans tout processus Ruby : `synchronous = EXTRA` et
+# ActiveStorage `Disk` synchronisé, sans toucher à l'application ; puis
+# `environnement-vault.rb` : le coffre est l'hébergeur (#360, ADR 0057), une seule
+# base, et cache, jobs, courrier, cable et fichiers locaux.
 RUN set -eu; \
-    chmod +x /opt/vault/guest-init.sh /opt/vault/start-app.sh /opt/vault/schema-du-volume.sh; \
+    chmod +x /opt/vault/guest-init.sh /opt/vault/start-app.sh /opt/vault/schema-du-volume.sh \
+      /opt/vault/secret-du-coffre.sh; \
     mkdir -p /app /var/log; \
     { \
       echo 'export RAILS_ENV=production'; \
@@ -138,7 +203,54 @@ RUN set -eu; \
       echo 'export TZ=UTC'; \
       echo 'export WEB_CONCURRENCY=0'; \
       echo 'export RAILS_MAX_THREADS=2'; \
+      echo 'export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"'; \
+      echo '# Instantane distribue (#349, ADR 0058) : le reensemencement de Rails apres restauration.'; \
+      echo 'export RUBYOPT="$RUBYOPT -r/opt/vault/reensemencement-rails.rb"'; \
+      echo '# PostgreSQL (#343, ADR 0056) : le paquet dit sa base ; Rails reçoit la connexion de l outil.'; \
+      echo 'if [ "$(cat /app/db/.vault-base-de-donnees 2>/dev/null)" = postgresql ]; then'; \
+      echo '  export DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"'; \
+      echo 'fi'; \
     } > /opt/vault/env.sh
+
+########################################################################
+# Étage `assets` : la PRÉCOMPILATION des assets, en amd64 (#351, ADR 0055).
+########################################################################
+#
+# Une application conventionnelle sert un CSS et un JS COMPILÉS : `assets:precompile` (Propshaft ou
+# Sprockets) les dépose dans `public/assets`, et Tailwind (`tailwindcss-rails`) n'existe qu'une fois
+# son CSS construit. Sans ce geste, la page s'affichait sans aucun style. Or `tailwindcss-ruby` ne
+# publie AUCUN exécutable i386 : la compilation se fait donc ici, en amd64, et le paquet i386 ne reçoit
+# que le résultat — du CSS et du JS ordinaires, indépendants de l'architecture. C'est le mécanisme de
+# RailsBox (`tools/build-v86-image/assets-amd64.Dockerfile`, même propriétaire, MIT), sans sa chaîne
+# npm : une application qui exige Node pour ses assets n'est pas encore couverte.
+#
+# L'image est celle que `sources.json` épingle déjà pour les épreuves de l'application. Une source
+# sans pipeline d'assets (ni Propshaft, ni Sprockets dans son verrou) n'installe rien ici : la
+# référence n'en a pas. Les assets compilés vont dans le PAQUET : c'est du code, pas des données.
+FROM --platform=linux/amd64 ruby:3.3.12-slim-bookworm@sha256:41120b37f3a8147ae5dbca5020b5be4dafaa8ffa589ee539d184dad0ba0b5ae5 AS assets
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 RAILS_ENV=production RACK_ENV=production \
+    BUNDLE_WITHOUT=development:test BUNDLE_FROZEN=false
+WORKDIR /assets
+COPY --from=application Gemfile Gemfile.lock ./
+RUN set -eu; \
+    mkdir -p public/assets; \
+    if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      apt-get update; \
+      apt-get install -y --no-install-recommends build-essential pkg-config git \
+        libyaml-dev libsqlite3-dev libpq-dev libxml2-dev libxslt1-dev; \
+      rm -rf /var/lib/apt/lists/*; \
+      bundle install; \
+    else \
+      echo "[assets] aucun pipeline d'assets dans le verrou : rien à compiler"; \
+    fi
+COPY --from=application . ./
+RUN set -eu; \
+    mkdir -p public/assets app/assets/builds; \
+    if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \
+      rm -f tmp/local_secret.txt; \
+      echo "[assets] $(find public/assets -type f | wc -l) fichiers compilés"; \
+    fi
 
 ########################################################################
 # Étage `disque-app` : le PAQUET applicatif et sa GRAINE de données.
@@ -174,9 +286,39 @@ WORKDIR /app
 # que si le verrou change, ce qui économise la compilation de nokogiri et de
 # sqlite3 à chaque itération sur le code Rails.
 COPY --from=application Gemfile Gemfile.lock ./
-RUN linux32 bundle install && linux32 bundle clean --force
+# Le verrou d'une application conventionnelle ne connaît souvent que `x86_64-linux` : Bundler refuse
+# alors d'installer pour le guest i386 (#351). La plateforme `ruby` y est AJOUTÉE, dans la copie
+# seulement — le geste de RailsBox (`tools/build-v86-image/base/app.Dockerfile`, MIT), qui ajoute
+# `x86-linux ruby`. `ruby` suffit ici : `BUNDLE_FORCE_RUBY_PLATFORM` compile chaque gemme depuis ses
+# sources, c'est la seule plateforme que Bundler consulte, et la référence tourne sous ce verrou-là.
+# Un verrou qui la porte déjà n'est pas réécrit. Le verrou augmenté est GARDÉ : `COPY . ./` remettra
+# celui de l'application, et le guest exige (`BUNDLE_FROZEN`) celui qui a servi à l'installation.
+#
+# Le paquet ne porte pas ce que le guest n'exécute jamais (#361) : chaque visiteur le télécharge.
+# Les groupes `development` et `test` ne sont pas installés — les noms STANDARD seulement : un groupe
+# de déploiement est propre à chaque application. `--local` écrit le réglage dans `.bundle/config`,
+# qui voyage avec le paquet : le guest le relit, et n'y cherche pas les gemmes absentes. Puis
+# `elaguer-le-bundle.rb` retire les archives `.gem`, les doublons `.so` de `lib/` et les sources C
+# de `ext/`, et prouve sous Bundler que chaque extension élaguée se résout encore.
+COPY tools/build-reference-image/guest/elaguer-le-bundle.rb /opt/vault/elaguer-le-bundle.rb
+RUN set -eu; \
+    linux32 bundle config set --local without development:test; \
+    BUNDLE_FROZEN=false linux32 bundle lock --add-platform ruby; \
+    mkdir -p /opt/vault-verrou; \
+    cp Gemfile.lock /opt/vault-verrou/Gemfile.lock; \
+    linux32 bundle install; \
+    linux32 bundle clean --force; \
+    linux32 ruby /opt/vault/elaguer-le-bundle.rb elaguer "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \
+    linux32 bundle exec ruby /opt/vault/elaguer-le-bundle.rb verifier "$BUNDLE_PATH" /tmp/vault-elagage.tsv; \
+    rm -f /tmp/vault-elagage.tsv
 
 COPY --from=application . ./
+RUN cp /opt/vault-verrou/Gemfile.lock Gemfile.lock && rm -rf /opt/vault-verrou
+# Les assets compilés par l'étage amd64 (#351) : du code, versé dans le PAQUET. `app/assets/builds`
+# aussi, comme RailsBox : Propshaft y relit au rendu la liste des feuilles de `stylesheet_link_tag
+# :app`, et le CSS de Tailwind, compilé mais absent de cette liste, n'était jamais lié par la page.
+COPY --from=assets /assets/public/assets public/assets
+COPY --from=assets /assets/app/assets/builds app/assets/builds
 
 # Un SECRET dans la source arrête la construction ICI aussi, et pas seulement dans
 # `verify-pinning.mjs` : une application extérieure n'est pas dans l'arbre du dépôt, et son
@@ -188,9 +330,19 @@ COPY --from=application . ./
 # les trois chemins énumérés. C'est la SECONDE barrière — `tools/paquet/fabriquer-paquet.mjs` refuse
 # déjà avant le premier `docker build`, sur la liste des fichiers qui entrent réellement —, et deux
 # barrières valent mieux qu'une pour ce qui ne se rattrape pas une fois publié.
+#
+# `vendor/bundle` est ÉCARTÉ de la recherche (#351) : il ne vient pas de la source — `vendor` n'entre
+# jamais dans l'arbre filtré (`exclusions-de-la-source.mjs`) —, il est écrit par `bundle install`
+# depuis rubygems.org. Les gemmes publiques y portent leurs certificats publics et leurs clés de test
+# (`net-ssh-public_cert.pem`, `capybara/spec/fixtures/key.pem`) : la garde refusait toute application
+# qui dépend de Kamal ou de Capybara, c'est-à-dire toute application `rails new`.
+# `/app/vendor/bundle` est ÉLAGUÉ (#343) : il ne vient pas de la source — `vendor/` en est exclu par
+# `exclusions-de-la-source.mjs` — mais de `bundle install`, depuis le verrou. La gemme `pg` y dépose
+# les certificats PUBLICS de signature de ses auteurs (`certs/*.pem`), que le motif prenait pour
+# des secrets : toute application PostgreSQL était refusée.
 RUN set -eu; \
     trouves="$( \
-      find /app -type f \( \
+      find /app -path /app/vendor/bundle -prune -o -type f \( \
         -path '/app/config/master.key' \
         -o -path '/app/config/credentials.yml.enc' \
         -o -path '/app/config/credentials/*.key' \
@@ -214,15 +366,85 @@ RUN set -eu; \
 # 100644, il est invoqué par `ruby bin/vault-fixture`, et un `-x` était vrai sous Docker Desktop
 # (Windows) et faux sur un exécutant Linux — l'invariant n'y était alors pas créé, et le boot de la
 # recette rendait 404 sur /vault/invariant. Constat de la CI de la PR #237.
+#
+# `db:prepare`, et non `db:migrate` (#351) : c'est la convention de Rails pour une base NEUVE, et la
+# graine en est une. Pour la seule base primaire (#360, ADR 0057 : `environnement-vault.rb` retire
+# `cache`, `queue` et `cable`), il crée, charge le schéma (`schema.rb`) ou joue les migrations s'il
+# n'y en a pas, puis joue `db/seeds.rb` — une seule fois, puisque la base vient de naître. Au BOOT,
+# une montée de schéma (ADR 0042,
+# `schema-du-volume.sh`) joue `db:migrate`, et jamais les graines : un coffre existant n'est pas
+# rensemencé.
+#
+# La construction charge Rails en production, et Rails exige alors un `secret_key_base` dès son
+# initialisation (ActiveStorage y construit son vérificateur de messages) : `ArgumentError: Missing
+# secret_key_base` arrêtait ici toute application qui ne le dérive pas elle-même (#351). Celui du
+# coffre n'existe pas encore — il naît au premier boot (`secret-du-coffre.sh`). La construction prend
+# donc le geste que Rails prévoit pour elle, et que son propre `Dockerfile` emploie pour
+# `assets:precompile` : `SECRET_KEY_BASE_DUMMY`, une valeur JETABLE écrite dans
+# `tmp/local_secret.txt`, retirée à la fin de l'étage Bootsnap. RailsBox pose de même une valeur
+# jetable à la construction (`app.Dockerfile`). Une application qui fixe sa propre valeur n'en est
+# pas affectée : la référence la garde.
+#
+# `storage/` DEVIENT LE DISQUE DE DONNÉES (#351, ADR 0055). Une application Rails conventionnelle y
+# range TOUT ce qu'elle doit garder : ses bases SQLite (`storage/production.sqlite3`, et les bases
+# `cache`, `queue` et `cable` de Rails 8) et les fichiers d'ActiveStorage `Disk`. Sous `/app`, c'était
+# ÉPHÉMÈRE : perdu au boot à froid, sans erreur. `storage` est donc, dans le PAQUET, un lien vers
+# `var/storage` — le disque de données, monté sur `/app/var` dans le guest —, et ce que la source y
+# portait (`.keep`) y est déplacé. Un lien de RÉPERTOIRE, et non un lien par base ni une
+# `DATABASE_URL` : le journal et le `-wal` de SQLite naissent à côté de la base, donc sur le même
+# disque, et une `DATABASE_URL` ne couvre que la base primaire. La référence range déjà tout sous
+# `var/` : le lien ne lui change rien.
+#
+# `durabilite-rails.rb` (chargé par `RUBYOPT`) pose `synchronous = EXTRA` et synchronise ActiveStorage
+# `Disk` ; `verifier-durabilite.rb` CONSTATE, base par base, que tout vit sous `/app/var` avec
+# `synchronous = 3`, et refuse la fabrication sinon.
+#
+# `environnement-vault.rb` (#360, ADR 0057) est chargé de même : le coffre est l'hébergeur.
+# `db:prepare` ne voit que la base PRIMAIRE. Les bases `cache`, `queue` et `cable` de Rails 8 sont
+# retirées, et leurs coutures sont mappées sur des équivalents locaux. La graine porte donc une seule
+# base, celle que `schema-du-volume.sh` migre au boot. Une base secondaire de données a été refusée
+# plus tôt, avant le premier `docker build` (`tools/paquet/bases-secondaires.mjs`).
+COPY tools/build-reference-image/guest/durabilite-rails.rb tools/build-reference-image/guest/verifier-durabilite.rb \
+  tools/build-reference-image/guest/environnement-vault.rb /opt/vault/
+#
+# La BASE vient de ce que l'application déclare (#343, ADR 0056) : `tools/paquet/base-de-donnees.mjs`
+# lit `adapter:` dans la production de `config/database.yml` et la passe ici. Pour `postgresql`, le
+# cluster naît dans /app/var/pg — donc dans la graine — par le MÊME script que le guest utilise au
+# boot : initdb avec sommes de contrôle, réglages relus par SHOW, migrations par le DATABASE_URL de
+# l'outil, puis arrêt `fast` (checkpoint écrit : la graine porte un cluster cohérent, sans reprise
+# à jouer au premier boot). Repris de RailsBox (base/app.Dockerfile), durci par ADR 0056.
+ARG BASE_DE_DONNEES=sqlite3
+COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
+COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
+COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 RUN set -eu; \
+    export SECRET_KEY_BASE_DUMMY=1; \
+    export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"; \
+    case "$BASE_DE_DONNEES" in \
+      sqlite3 | postgresql) ;; \
+      *) echo "REFUS : base de données inconnue : $BASE_DE_DONNEES" >&2; exit 1 ;; \
+    esac; \
     mkdir -p var/db var/storage tmp/pids log; \
-    linux32 ruby bin/rails db:migrate; \
+    if [ -d storage ] && [ ! -L storage ]; then cp -a storage/. var/storage/; rm -rf storage; fi; \
+    ln -sfn var/storage storage; \
+    if [ "$BASE_DE_DONNEES" = postgresql ]; then \
+      sh /opt/vault/postgresql.sh preparer; \
+      DATABASE_URL="$(sh /opt/vault/postgresql.sh url)"; \
+      export DATABASE_URL; \
+      sh /opt/vault/postgresql.sh verifier; \
+    fi; \
+    linux32 ruby bin/rails db:prepare; \
     if [ -f bin/vault-fixture ]; then \
       linux32 ruby bin/vault-fixture create; \
       linux32 ruby bin/vault-fixture create; \
       linux32 ruby bin/vault-fixture verify --json > /app/var/invariant-a-la-construction.json; \
     else \
       echo "[disque-app] pas de bin/vault-fixture : application extérieure, aucun invariant"; \
+    fi; \
+    linux32 ruby bin/rails runner /opt/vault/verifier-durabilite.rb; \
+    if [ "$BASE_DE_DONNEES" = postgresql ]; then \
+      sh /opt/vault/postgresql.sh arreter; \
+      echo "[disque-app] cluster PostgreSQL : $(du -sh var/pg | cut -f1)"; \
     fi; \
     rm -rf log/*.log
 
@@ -242,7 +464,9 @@ RUN set -eu; \
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
 RUN set -eu; \
-    linux32 ruby -e 'require "./config/environment"'; \
+    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" \
+      linux32 ruby -e 'require "./config/environment"'; \
+    rm -f tmp/local_secret.txt; \
     test -d tmp/cache/bootsnap; \
     echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"
 
@@ -266,4 +490,5 @@ RUN set -eu; \
     printf '%s\n' "$SCHEMA_DE_L_APPLICATION" > /graine/.vault-schema; \
     mkdir -p /app/db; \
     printf '%s\n' "$SCHEMA_DE_L_APPLICATION" > /app/db/.vault-schema; \
+    printf '%s\n' "$BASE_DE_DONNEES" > /app/db/.vault-base-de-donnees; \
     echo "[disque-app] paquet $(du -sh /app | cut -f1), graine $(du -sh /graine | cut -f1), schéma $SCHEMA_DE_L_APPLICATION"

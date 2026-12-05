@@ -87,8 +87,11 @@ nomme une application (ADR 0018 § 4).
 
 **Ce qu'elle ne défend pas**, et qui compte autant :
 
-- **une publication compromise de la coquille elle-même** (`SEC-UPDATE-001`, #45). La frontière
-  suppose que la coquille servie est celle qu'on a écrite ;
+- **une publication compromise de la coquille elle-même** (`SEC-UPDATE-001`, #347). La frontière
+  suppose que la coquille servie est celle qu'on a écrite. **Ce risque n'a aujourd'hui aucune
+  défense** : #45 (fermée) a livré la chaîne de publication, pas une signature ; rien n'authentifie
+  la coquille servie, ni au premier chargement ni à la mise à jour. #347 porte cette signature, et
+  sa conception attend une décision du mainteneur ;
 - **un navigateur ou une extension compromis.** Tout ce qui précède s'appuie sur la partition
   d'origine du moteur ;
 - **l'adversaire qui ÉCRIT dans l'OPFS de l'origine de confiance** — celui de l'ADR 0019 § 6.9, qui
@@ -695,6 +698,16 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   première ouverture d'une page v1 y ajoute sa migration et sa relecture (mesuré : 11 decrypt au
   succès, 6 au refus, une seule migration quel que soit le rang).
 
+  **Retirer les autres feuilles sans détruire la phrase ni la passkey** (#218, 4 décembre 2026,
+  [ADR 0061](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)). L'opération
+  `revoquerCodesSauf` conserve tous les emplacements non-type-4 (phrase, passkey…) et l'unique code
+  de récupération prouvé par la saisie, en une version, une barrière et l'effacement entier de la
+  page libérée (quatre gestes, matrice de coupures dans
+  `tests/unit/vm-enveloppe-coupures.test.mjs`). Une séance ouverte par un code de récupération ne
+  peut garder que ce même code (aucune autorité nouvelle sur un onglet ouvert) ; une copie
+  résiduelle `coquille-sauvegarde` et un lien `blob:` ouvert sur la page sont retirés ; une copie
+  d'archive prise avant le retrait reste ouvrable par les codes qu'elle emportait (ADR 0026 d.3).
+
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
   autres moyens, n'existe pas encore (#218). L'API générique `ouvrirVolumeParDerivateur`, qu'aucun
@@ -1073,7 +1086,8 @@ gate**.
 
 Ce que la frontière d'origine ne couvre pas :
 
-- une publication compromise de la coquille elle-même (`SEC-UPDATE-001`, #45) ;
+- une publication compromise de la coquille elle-même (`SEC-UPDATE-001`, #347) : **aucune défense
+  aujourd'hui** (voir plus haut) ;
 - deux applications partageant l'origine applicative, qui se lisent — et s'effacent — mutuellement.
   Le point est désormais **mesuré et tranché** par
   l'[ADR 0018](docs/decisions/0018-isolation-entre-applications.md) : sur une même origine, quatorze
@@ -1217,7 +1231,12 @@ connexion, après fermeture du navigateur.
 
 - **une origine hostile qui sert un Service Worker hostile.** La liste d'empreintes est dans le
   script que l'origine contrôle ; un SW altéré s'installe comme une mise à jour. **Rien n'y répond
-  avant la signature des paquets (jalon 6).** La liaison est _relative_ à la liste du SW ;
+  aujourd'hui.** Ce document renvoyait à « la signature des paquets (jalon 6) » : aucune issue ne la
+  portait (#26 est l'enveloppe des échanges entre coffres, #27 et #28 l'export et GenealogyApp, #45
+  ne la citait que comme travail futur). #347 la porte désormais, et sa conception attend une
+  décision du mainteneur. Scénario : l'hébergeur, son compte ou la CI de publication est compromis
+  APRÈS la création du coffre ; une coquille piégée est publiée, et elle reçoit la phrase au
+  prochain déverrouillage. La liaison est _relative_ à la liste du SW ;
 - la **première visite** et toute page **sans contrôleur** : confiance à la première utilisation, le
   bootstrap (`index.html`, `main.mjs` et ses imports) n'est pas vérifié ; la garantie commence au
   premier client **contrôlé** ;
@@ -1244,6 +1263,18 @@ ne recule jamais pendant la vie de la page), partagé par l'observateur et par t
 relu **dans le même tour**, sans `await`, juste avant la création du Worker de confiance : une
 révocation observée pendant une vérification suspendue n'est pas contournée. Une révocation **non
 encore observée** reste hors de portée.
+
+**Le Worker en attente n'est pas vérifié, et il ne révoque plus (#347, ADR 0059 § 5, tranche 1 du
+04/12/2026).** Révocation connue, attente muette, mise à jour prête et version différente viennent
+de ce que DÉCLARE le Worker en attente : sa séquence, son plancher, son retrait. L'hébergeur le
+sert, et rien ne l'authentifie. Le bandeau dit que l'annonce n'est pas vérifiée, n'invite pas à
+adopter la version en attente, et **ne refuse plus le déverrouillage** ni n'écrit l'état monotone
+partagé (`tests/unit/reserve-portail.test.mjs`, « CORRECTIF #347 »). Seul un **contrôleur actif**
+qui est un script de retrait ou qui porte lui-même un plancher supérieur refuse encore
+(`VAULT_COQUILLE_RESERVE_PERIMEE`). La tranche 1 de l'ADR 0059 livre également le noyau pur de
+politique d'identité stricte et de plancher signé (`src/coquille/identite-editeur.mjs`) ainsi que
+l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`) ; le vérificateur
+Sigstore vendu relève de la tranche 2, et la coquille elle-même reste non authentifiée.
 
 **Le refus sans Service Worker est un coût d'accès, assumé.** Sans l'API, sans contrôleur ou sans
 réserve installable (navigation privée de certains navigateurs, modes ou politiques qui désactivent
@@ -1287,8 +1318,8 @@ Chromium n'expose pas `navigator.serviceWorker` aux Workers dédiés », excepti
 la réserve (ADR 0038, hors périmètre) ; la **séquence** de publication est, par défaut, le nombre de
 commits de l'historique (un dépôt superficiel ou une publication de production sans `--sequence <n>`
 retombe sur 1 avec un avertissement : une séquence trop basse est annoncée « version différente ou
-plus ancienne ») ; **TOFU / origine hostile avant le jalon 6** : le bootstrap n'est pas vérifié et
-rien n'y répond avant la signature des paquets.
+plus ancienne ») ; **TOFU / origine hostile, sans défense aujourd'hui** : le bootstrap n'est pas
+vérifié, et aucune signature des versions n'existe (#347, à décider).
 
 ## Gates d'utilisation
 
@@ -1641,13 +1672,76 @@ vivent seules sur `/dev/sdb`, monté sur `/app/var`, avec les options de durabil
   compatibilité du paquet** (#210), et non une propriété de sécurité : rien ne l'impose au guest
   aujourd'hui, et un montage en lecture seule — qui ferait échouer franchement — casserait Bootsnap
   et `tmp/` de la plupart des applications.
-- **Le paquet n'est pas signé par son auteur.** La signature de l'auteur et sa distribution E2EE
-  sont du jalon 6 (#26–#28). Jusque-là, **la seule garantie est l'empreinte servie par l'origine de
-  confiance** : qui contrôle l'origine contrôle ce que la coquille installe et boote. Le descripteur
+- **Le paquet n'est pas signé par son auteur, et aucune issue ne porte cette signature.** Ce
+  document la disait « du jalon 6 (#26–#28) » : #26 est l'enveloppe des échanges entre coffres, #27
+  et #28 l'export et GenealogyApp. #347 porte la signature des versions de la coquille, qui installe
+  et vérifie le paquet ; sa conception attend une décision du mainteneur. **Aujourd'hui, la seule
+  garantie est l'empreinte servie par l'origine de confiance**, et rien ne défend contre une origine
+  compromise : qui contrôle l'origine contrôle ce que la coquille installe et boote. Le descripteur
   v2 ne rend pas cette origine moins critique ; il rend seulement détectable un artefact altéré
   APRÈS que l'origine l'a décrit.
 - **Un paquet n'isole pas l'application du volume.** Le code du paquet s'exécute avec un accès plein
   aux données montées sur `/app/var` : le paquet décide ce que le coffre contient.
+
+### Les données d'une application ordinaire, durables sans la modifier (#351, ADR 0055)
+
+Une application Rails conventionnelle range ses bases SQLite (`storage/production.sqlite3`, et les
+bases `cache`, `queue` et `cable` de Rails 8) et les fichiers d'ActiveStorage `Disk` sous
+`storage/`. Sous `/app`, ils étaient perdus au boot à froid, sans erreur.
+
+**Ce qui est garanti, et par quoi**
+
+- **L'emplacement.** Dans le paquet, `storage` est un lien vers `var/storage` : le disque de
+  DONNÉES, chiffré, monté sur `/app/var`. Les bases naissent dans la graine, et leurs journaux et
+  fichiers `-wal` naissent à côté d'elles, donc sur le même disque.
+- **La barrière.** `durabilite-rails.rb`, chargé par `RUBYOPT` dans tout processus Ruby du guest,
+  pose `PRAGMA synchronous = EXTRA` sur chaque connexion SQLite, après les pragmas de Rails, et
+  synchronise ce qu'ActiveStorage `Disk` téléverse (fichier et répertoires créés). C'est la garantie
+  que la référence pose elle-même (ADR 0004, note du 13/09/2026, #209). L'application n'est pas
+  touchée : le module complète deux classes de Rails à leur ouverture.
+- **Le constat.** `verifier-durabilite.rb` est joué à la fabrication : chaque base SQLite de
+  l'environnement doit vivre sous `/app/var` avec `synchronous = 3`, et le service `Disk` aussi. Un
+  écart REFUSE la fabrication.
+
+**Ce qui n'est PAS garanti**
+
+- Une écriture hors des bases SQLite et du service `Disk` — un fichier écrit à la main sous
+  `public/`, `tmp/` ou ailleurs dans `/app` — reste ÉPHÉMÈRE. Rien ne l'empêche ni ne le signale.
+- Un autre adaptateur de base (PostgreSQL, #343) ou un autre service de stockage n'est pas couvert
+  par `durabilite-rails.rb`.
+- La garantie repose sur deux points internes de Rails (`SQLite3Adapter#configure_connection` et
+  `DiskService#upload`). Une version de Rails qui les renommerait la ferait tomber : le constat de
+  la fabrication le verrait pour la barrière SQLite, pas pour `Disk`.
+- Le contrat de l'ADR 0004 (journal `delete`) n'est pas imposé : Rails pose `journal_mode = WAL`, et
+  `synchronous = EXTRA` y vaut `FULL` — chaque commit est synchronisé avant d'être acquitté.
+
+### Le `secret_key_base` fourni par le coffre (#351, ADR 0055)
+
+Une application Rails conventionnelle lit son `secret_key_base` dans `SECRET_KEY_BASE` ou dans ses
+credentials. Le paquet n'apporte jamais la clé maîtresse, et un `credentials.yml.enc` sans elle est
+**exclu** du paquet : rien ne l'ouvrirait. Le **coffre** fournit donc la valeur, sans rien changer à
+l'application.
+
+- **Comment.** Au premier démarrage du coffre, `secret-du-coffre.sh` tire 64 octets de
+  `/dev/urandom` dans le guest, les écrit en mode `600` dans `/app/var/.vault-secret-key-base`, et
+  `guest-init.sh` les exporte dans `SECRET_KEY_BASE` avant la migration et Puma. La même valeur est
+  relue à chaque boot suivant. La construction, elle, emploie `SECRET_KEY_BASE_DUMMY` de Rails : une
+  valeur jetable, retirée de l'image avant sa publication.
+- **Ce qu'il protège.** Les cookies signés et chiffrés, la session, les identifiants signés et les
+  URL signées d'Active Storage **contre qui ne détient pas le coffre ouvert**. La valeur n'est pas
+  dans l'image publique : connaître le paquet ne permet pas de forger une session. Elle est propre à
+  chaque coffre, et chiffrée au repos avec le volume de données.
+- **Ce qu'il ne protège pas.** Il ne protège rien contre qui a **ouvert** le coffre : la valeur est
+  dans le volume de données, avec les données qu'elle signe, et dans la mémoire du guest. Elle
+  voyage avec une **sauvegarde** du coffre, comme ces données. Si le disque de données refuse
+  l'écriture (`errors=remount-ro`), une valeur ÉPHÉMÈRE est employée et le journal de l'application
+  le dit : les sessions ne survivent alors pas au boot suivant. Il ne remplace pas les autres clés
+  qu'une application peut exiger : `active_record_encryption` et les credentials **métier** restent
+  absents, et une application qui en dépend ne démarre pas, ou démarre sans eux.
+- **Une application qui fixe sa propre valeur** (`config.secret_key_base = …`, sans lire
+  `SECRET_KEY_BASE`) la garde : le coffre ne l'écrase pas. L'application de référence dérive sa
+  valeur de `ENV.fetch("SECRET_KEY_BASE")` : elle prend donc désormais celle du coffre, et sa chaîne
+  publique ne sert plus que de repli hors du guest.
 
 ## La MISE À JOUR d'une application : ce qui est décidé avant le boot (#236 T2, ADR 0042)
 
@@ -1685,17 +1779,18 @@ vivent seules sur `/dev/sdb`, monté sur `/app/var`, avec les options de durabil
 
 **Ce qui n'est PAS garanti**
 
-- **La version et le schéma sont ceux que l'origine DÉCLARE.** Sans signature de l'auteur (jalon 6,
-  qui suivra TUF 1.0.x : version monotone, `expires`, rôles), qui contrôle l'origine peut servir un
-  paquet qui ment sur son schéma. La précédence refuse un retour arrière déclaré ; elle ne détecte
-  pas un paquet ancien re-publié sous un numéro plus grand. Aucun champ `expires` n'est posé avant
-  la signature : non signé, il ne protégerait de rien.
+- **La version et le schéma sont ceux que l'origine DÉCLARE.** Sans signature de l'auteur (aucune
+  n'existe, voir plus haut ; l'ADR 0042 la voulait conforme à TUF 1.0.x : version monotone,
+  `expires`, rôles), qui contrôle l'origine peut servir un paquet qui ment sur son schéma. La
+  précédence refuse un retour arrière déclaré ; elle ne détecte pas un paquet ancien re-publié sous
+  un numéro plus grand. Aucun champ `expires` n'est posé avant la signature : non signé, il ne
+  protégerait de rien.
 - **Une migration peut échouer ou être incorrecte** : c'est le code de l'auteur du paquet. La
   sauvegarde proposée avant la mise à jour est le seul retour arrière des DONNÉES ; elle se restaure
   sur une origine qui sert l'ancien paquet.
 - **Des morceaux de deux publications réunis sous un même descripteur** (le rootfs de l'une, le
   paquet d'une autre) sont acceptés si leurs empreintes sont celles que le descripteur déclare :
-  l'origine est crue sur la COMPOSITION comme sur le reste, jusqu'à la signature du jalon 6.
+  l'origine est crue sur la COMPOSITION comme sur le reste, et rien n'y répond aujourd'hui (#347).
 - **Le manifeste est un fichier voisin réécrit en place** : une coupure pendant sa réécriture le
   laisse illisible, et le coffre est alors refusé (`VOLUME_APPLICATIF_SANS_MANIFESTE`) sans que les
   données soient perdues.
@@ -1721,12 +1816,13 @@ L'[ADR 0044](docs/decisions/0044-le-magasin-d-artefacts.md) range le rootfs et l
 - **Le hors-ligne gèle la version** : quand l'origine est injoignable, le dernier descripteur
   vérifié fait foi. Une révocation publiée pendant la coupure n'est pas vue avant le retour du
   réseau (gel de version au sens de TUF, accepté par l'amendement du 04/10 de l'ADR 0042 tant que
-  les paquets ne sont pas signés). **Il n'y a aucune durée maximale avant la signature des paquets
-  (jalon 6)** : une date d'expiration non signée ne protège de rien. La date de la dernière
-  vérification est dite à la personne (« Hors connexion, version du <date>. ») ; elle ne borne rien.
+  les paquets ne sont pas signés). **Il n'y a aucune durée maximale**, et aucune signature n'est en
+  cours (#347, à décider) : une date d'expiration non signée ne protège de rien. La date de la
+  dernière vérification est dite à la personne (« Hors connexion, version du <date>. ») ; elle ne
+  borne rien.
 - **Un adversaire qui écrit dans l'OPFS ET contrôle l'origine** : il peut servir un descripteur dont
   la racine désigne ses propres tranches. Le magasin n'ajoute rien à la confiance faite à l'origine
-  (ADR 0042) ; seule la signature du jalon 6 y répondra.
+  (ADR 0042) ; rien n'y répond aujourd'hui (#347).
 
 ### Le démarrage hors connexion : le descripteur scellé (#247, D1g, ADR 0046)
 
@@ -1787,7 +1883,7 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
 
 **Ce que le scellement ne protège pas.**
 
-- **Le gel de version** et l'**absence de durée maximale** (ci-dessus) jusqu'au jalon 6.
+- **Le gel de version** et l'**absence de durée maximale** (ci-dessus), sans échéance (#347).
 - **Le rejeu d'un ancien descripteur scellé valide** : accepté s'il n'est pas antérieur à la version
   du volume ; sa date est authentifiée, pas garantie fraîche.
 - **Le retour arrière complet de l'OPFS ET du volume ensemble** : l'anti-retour perd sa référence
@@ -1805,10 +1901,35 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
   WebKit, sont retirés). La confrontation au manifeste v86 scellé est conservée comme recoupement «
   `libv86` de la réserve ↔ `v86.wasm` rangé au magasin ». La liaison est **relative** : la liste est
   dans le script que l'origine sert, donc une origine hostile qui sert un SW hostile n'est arrêtée
-  par rien avant la signature des paquets (jalon 6) ; et **hors de l'arbre publié** (dépôt vivant,
-  `tools/serve.mjs`), `libv86` garde la confiance de l'origine, comme tout le code de la coquille.
-  **En production, le démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé
-  par l'E2E sur l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
+  par rien aujourd'hui (#347) ; et **hors de l'arbre publié** (dépôt vivant, `tools/serve.mjs`),
+  `libv86` garde la confiance de l'origine, comme tout le code de la coquille. **En production, le
+  démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé par l'E2E sur
+  l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
+
+## Le catalogue d'applications sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille lit par défaut `/artifacts/application.json`. Pour ouvrir une application précise du
+catalogue servi par **la même origine**, le fragment `#ouvrir=<id>` sélectionne
+`/artifacts/<id>/application.json` (`adresseDuDescripteur`,
+`src/coquille/descripteur-applicatif.mjs`).
+
+- **Identifiant clos** : `<id>` suit la règle exacte du segment de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`). Aucune URL complète, aucune autre origine,
+  aucune barre oblique, aucun encodage pourcent et aucune remontée de chemin ne sont admis ; tout
+  fragment absent, autre ou hors règle retombe sur `/artifacts/application.json`.
+- **Liaison stricte du préfixe** : un descripteur chargé par `#ouvrir=<id>` est **refusé** par
+  `formeDuDescripteur` (et sur le repli hors connexion) si son `prefixeDesArtefacts` n'est pas
+  exactement `/artifacts/<id>/`. Un descripteur servi sous `<id>` ne peut donc pas faire charger des
+  artefacts d'un autre sous-répertoire.
+- **Un coffre n'est jamais basculé d'application** : ouvrir un coffre contenant l'application `A`
+  avec `#ouvrir=B` déclenche le refus existant `VAULT_COQUILLE_APPLICATION_ETRANGERE` avant toute
+  installation, migration ou écriture sur le volume ; la conduite indique comment rouvrir `A`
+  (`#ouvrir=A`) uniquement si l'identifiant du coffre passe la règle du catalogue.
+- **Fragment conservé, jamais en query string** : la page transmet `location.hash` au Worker sur le
+  canal privilégié à son établissement ; le Worker le parse lui-même. Le fragment survit aux
+  rechargements (`location.reload()`) et aux réécritures d'étape (`history.replaceState`) et n'est
+  jamais déplacé dans une query string. La CSP (`connect-src 'self'`) et l'absence de fetch
+  inter-origine ne changent pas.
 
 ## Le modèle d'état de la révocation d'urgence : ce qu'il garantit, ce qu'il ne garantit pas (#310, ADR 0049)
 
