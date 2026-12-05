@@ -1,0 +1,18 @@
+﻿name: Essai de distribution
+
+on:
+  push:
+    branches:
+      - "essai-distribution/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    uses: ./.github/workflows/distribuer-application.yml
+    with:
+      source: tests/fixtures/application-rails-new
+      id: demo
+      version: 1.0.0
