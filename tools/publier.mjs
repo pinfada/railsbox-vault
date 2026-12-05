@@ -50,6 +50,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { originesPublieesValides } from "../src/coquille/origines-de-la-coquille.mjs";
 import { ARBRES, EXCLUSIONS } from "./publier-arborescences.mjs";
 import {
   FICHIER_HEADERS,
@@ -370,12 +371,16 @@ async function construireArbre(arbre, options) {
     "utf8",
   );
   // La RÉSERVE du Service Worker de la coquille (#299, ADR 0048) : elle se calcule sur l'arbre déjà
-  // construit, `_headers` compris, et ajoute `/sw-coquille.mjs` et le module de séquence de la page.
+  // construit, `_headers` compris, et ajoute `/sw-coquille.mjs` et le module publié de la page.
   if (arbre.nom === "coquille") {
     options.reserve = await produireLaReserve({
       destination,
       sequence: options.sequence,
       plancher: options.plancher,
+      origines: {
+        origineCoquille: options.origineCoquille,
+        origineApplication: options.origineApplication,
+      },
     });
   }
   // L'image est copiée APRÈS la réserve : elle n'y entre pas (le magasin OPFS la range, ADR 0044) et la
@@ -701,7 +706,11 @@ async function principal(argv) {
     "origine-application",
     ORIGINE_APPLICATION_PAR_DEFAUT,
   );
-  const banc = estUnBanc({ origineCoquille, origineApplication });
+  const origines = { origineCoquille, origineApplication };
+  if (!originesPublieesValides(origines)) {
+    throw new Error("La publication exige deux origines HTTP(S) canoniques et distinctes.");
+  }
+  const banc = estUnBanc(origines);
   const retenue = sequence ?? sequenceDepuisLHistorique(reference ?? "HEAD", banc);
   return construire({
     sequence: retenue,
@@ -709,8 +718,7 @@ async function principal(argv) {
     sortie,
     reference,
     commit: identiteDuCommit(REPOSITORY_ROOT, reference ?? "HEAD"),
-    origineCoquille,
-    origineApplication,
+    ...origines,
     banc,
     tolererIncomplet,
     avecImage: argv.includes("--avec-image"),

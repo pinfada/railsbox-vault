@@ -90,6 +90,11 @@ jeton du harnais** — qui est public, que la fixture lit chez elle, et qu'elle 
 d'employer par tous les chemins qu'elle a ; et l'origine EST l'identité — aucun champ du contrat ne
 nomme une application (ADR 0018 § 4).
 
+Pour un arbre publié, le couple d'origines déclaré à la construction détermine la CSP et l'origine
+du cadre. La réserve épingle ce couple dans le module de page. La coquille vérifie qu'elle se trouve
+elle-même sur l'origine déclarée avant de créer le cadre, puis compare l'origine de l'annonce et sa
+fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-de-la-publication.md)
+
 **Ce qu'elle ne défend pas**, et qui compte autant :
 
 - **une publication compromise de la coquille elle-même** (`SEC-UPDATE-001`, #347). La frontière

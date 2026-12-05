@@ -19,6 +19,7 @@ import { monterLInterface } from "/src/coquille/interface-de-deverrouillage.mjs"
 import { cadreApplicatif } from "/src/coquille/origines-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { derivationsDeLaPage } from "/src/coquille/derivation-dans-la-page.mjs";
+import { RESERVE_PUBLIEE } from "./reserve-publiee.mjs";
 
 /** Paramètre du CHEMIN encadré (voir le raisonnement dans l'historique de `main.mjs` avant #175). */
 const PARAMETRE_CHEMIN = "document-applicatif";
@@ -196,7 +197,11 @@ export function creerCycle({
         `coquille:capacite-manquante:${capacites.manquantes.join(",")}`,
       );
     }
-    const cible = cadreApplicatif(location.origin, parametres.get(PARAMETRE_CHEMIN));
+    const cible = cadreApplicatif(
+      location.origin,
+      parametres.get(PARAMETRE_CHEMIN),
+      RESERVE_PUBLIEE?.origines,
+    );
     rapport.origineApplicative = cible?.origineApplicative ?? null;
 
     const premierEtat = await pont.canal.demanderLEtatPrivilegie();
