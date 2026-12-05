@@ -128,6 +128,7 @@ for (const theme of ["light", "dark"]) {
     await page.getByLabel("Code de récupération", { exact: true }).fill(code);
     await bouton(page, "Ouvrir mon coffre avec le code").click();
     await expect(titre(page, "Révoquer en urgence")).toBeVisible(LONG);
+    await expect(page.locator("#revocation-securite")).toHaveCount(0);
     await verifierAux(page, testInfo, "etape-9-revoquer", DEUX_LARGEURS);
 
     await bouton(page, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
@@ -141,6 +142,11 @@ for (const theme of ["light", "dark"]) {
     // Après la visite, l'étape 4 est l'accueil : l'application et les gestes du quotidien (#239).
     await bouton(page, "Revenir à mon application").click();
     await expect(titre(page, "Votre application")).toBeVisible();
+    // Sur l'accueil (#317), la révocation vit dans un repli « Sécurité » fermé par défaut.
+    const repliSecurite = page.locator("#affichage #revocation-securite");
+    await expect(repliSecurite).toBeVisible();
+    await expect(repliSecurite).not.toHaveAttribute("open", "");
+    await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
     await aucunGroupeSansNom(page, "accueil");
     await verifierAux(page, testInfo, "accueil", DEUX_LARGEURS);
 

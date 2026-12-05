@@ -79,11 +79,20 @@ function memoriserLeFocus(ctx) {
     actif !== null && actif !== undefined && ctx.conteneur.contains(actif) ? actif.id : null;
 }
 
+/** Si le repli « Sécurité » (#317) était déjà ouvert dans le conteneur, le garder ouvert sur le fragment neuf. */
+function preserverLeRepli(conteneur, fragment) {
+  const ancien = conteneur.querySelector("#revocation-securite");
+  if (ancien === null || !ancien.hasAttribute("open")) return;
+  const nouveau = fragment.querySelector("#revocation-securite");
+  if (nouveau !== null) nouveau.setAttribute("open", "");
+}
+
 function lesEffets(ctx) {
   const { conteneur, regionDErreur } = ctx;
   return Object.freeze({
     remplacerLeContenu(fragment) {
       memoriserLeFocus(ctx);
+      preserverLeRepli(conteneur, fragment);
       conteneur.replaceChildren(fragment);
     },
     retirerLaRegionDErreur() {

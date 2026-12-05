@@ -131,8 +131,18 @@ function ecritLaConfirmation(doc, vue, projection) {
   return panneau;
 }
 
+/** Le repli « Sécurité » de l'accueil (#317) : natif `<details>`, fermé par défaut, ouvert en confirmation. */
+function ecritLeRepliSecurite(doc, ouvert) {
+  const repli = noeud(doc, "details", {
+    id: "revocation-securite",
+    attributs: { "aria-label": "Sécurité", ...(ouvert ? { open: "" } : {}) },
+  });
+  repli.append(noeud(doc, "summary", { texte: "Sécurité" }));
+  return repli;
+}
+
 /** Les gestes de l'étape de révocation : sortie par défaut d'abord, révocation ensuite (ADR 0043). */
-function ecritLesGestes(doc, vue, projection) {
+function ecritLesGestes(doc, vue, projection, enRepli = false) {
   const sortie = bloc(
     doc,
     "sans-revoquer",
@@ -147,7 +157,8 @@ function ecritLesGestes(doc, vue, projection) {
     ).parentNode,
   );
   const revocation = bloc(doc, "revocation");
-  revocation.append(
+  const hote = enRepli ? ecritLeRepliSecurite(doc, vue.confirmation !== null) : revocation;
+  hote.append(
     noeud(doc, "p", {
       id: "parcours-avertissement-revocation",
       texte: avertissementDeRevocation(vue.moyenDOuverture, vue.moyens, {
@@ -165,17 +176,19 @@ function ecritLesGestes(doc, vue, projection) {
       attributs: { "data-danger": "", "data-focus-retour": "" },
     }),
   );
-  revocation.append(demande);
-  if (vue.confirmation !== null) revocation.append(ecritLaConfirmation(doc, vue, projection));
+  hote.append(demande);
+  if (vue.confirmation !== null) hote.append(ecritLaConfirmation(doc, vue, projection));
+  if (enRepli) revocation.append(hote);
   return [sortie, revocation];
 }
 
 /**
  * @param {Document} doc sert à CRÉER des nœuds, jamais à en lire
  * @param {object} projection le résultat de `projeter(etat)`
+ * @param {{ enRepli?: boolean }} [options] `enRepli`: range la révocation dans `<details id="revocation-securite">` (#317)
  * @returns {DocumentFragment} un fragment neuf, jamais attaché
  */
-export function construireLaVue(doc, projection) {
+export function construireLaVue(doc, projection, { enRepli = false } = {}) {
   exigerUneProjection(projection);
   const { vue } = projection;
   const fragment = doc.createDocumentFragment();
@@ -184,7 +197,7 @@ export function construireLaVue(doc, projection) {
     ecritLEcranImpose(doc, vue),
     ecritLaFin(doc, vue),
     ecritLeCompte(doc, vue),
-    ...(vue.moyenDOuverture !== null ? ecritLesGestes(doc, vue, projection) : []),
+    ...(vue.moyenDOuverture !== null ? ecritLesGestes(doc, vue, projection, enRepli) : []),
   ];
   for (const morceau of morceaux) if (morceau !== null) fragment.append(morceau);
   return fragment;
