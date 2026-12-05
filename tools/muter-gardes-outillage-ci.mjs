@@ -414,9 +414,9 @@ export const MUTATIONS = Object.freeze([
     nom: "workflow — wrangler n'est appelé que par l'outil",
     garde: "deployer — wrangler direct",
     fichier: PUBLICATION,
-    avant: "          node tools/publier-envoi.mjs --envoyer \\\n",
+    avant: "          node tools/publier-envoi-pages-r2.mjs --envoyer artifacts/pages-r2 \\\n",
     apres:
-      "          npx wrangler pages deploy x\n          node tools/publier-envoi.mjs --envoyer \\\n",
+      "          npx wrangler pages deploy x\n          node tools/publier-envoi-pages-r2.mjs --envoyer artifacts/pages-r2 \\\n",
     epreuves: [E_WORKFLOW_ENVOI],
   },
   {
