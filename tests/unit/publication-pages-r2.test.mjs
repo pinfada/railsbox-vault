@@ -2,6 +2,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { routeDesArtefactsR2 } from "../../tools/pages-r2-route.mjs";
+import {
+  analyserHeaders,
+  enTetesPour,
+  rendreFichierHeaders,
+  rendreHeadersPourPages,
+} from "../../tools/publier-en-tetes.mjs";
+
+test("Pages reçoit une seule valeur de cache et hérite des en-têtes communs pour v86", () => {
+  const source = rendreFichierHeaders("coquille");
+  const pages = rendreHeadersPourPages(source);
+  const [, blocV86] = pages.split("/vendor/v86/artefacts/*\n");
+  assert.equal(
+    blocV86,
+    "  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n",
+  );
+  const chemins = ["/index.html", "/artifacts/application.json", "/vendor/v86/artefacts/v86.wasm"];
+  for (const chemin of chemins) {
+    assert.deepEqual(
+      enTetesPour(analyserHeaders(pages), chemin),
+      enTetesPour(analyserHeaders(source), chemin),
+    );
+  }
+});
 
 const chemin = "/artifacts/demo/paquet-demo.ext4.gz";
 const cle = "sha256/objet-verifie";

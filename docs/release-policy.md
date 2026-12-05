@@ -504,6 +504,10 @@ copie, puis contrôle les limites Pages et recompose l'inventaire de chaque orig
 fichiers statiques et des objets R2. Pour un retour arrière, conserver la distribution complète et
 les objets de la version précédente.
 
+Pour la coquille, la préparation compile `_headers` selon les règles de Pages. Le bloc v86 hérite
+des en-têtes communs. Il retire le `Cache-Control` général avant de poser sa valeur immuable. La
+préparation vérifie le fichier compilé et garde le fichier source dans l'inventaire logique.
+
 La coquille lit les gros fichiers sur ses URL habituelles. La fonction utilise la liaison
 `VAULT_ARTEFACTS` vers un bucket privé et applique les en-têtes de sécurité prévus par `_headers`
 pour ces URL. Elle sert les octets gzip tels quels en `application/octet-stream`, sans
