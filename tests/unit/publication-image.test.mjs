@@ -11,7 +11,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { liaisonPresente } from "../../src/vm/instantane-distribue/liaison.mjs";
 import * as image from "../../tools/publier-image.mjs";
+import { lireManifesteV86 } from "../../tools/v86-paths.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
 const sha = (octets) => createHash("sha256").update(octets).digest("hex");
@@ -23,7 +25,7 @@ const MORCEAUX = ["rootfs", "paquet", "graine", "precedent"];
  * morceau gzip par un AUTRE contenu de même taille décompressée (et `transfertOctets` suit le fichier réel) :
  * seule l'empreinte décompressée peut le voir.
  */
-async function racineDEpreuve({ corrompre = null, alterer = null } = {}) {
+async function racineDEpreuve({ corrompre = null, alterer = null, avecInstantane = false } = {}) {
   const racine = await mkdtemp(join(tmpdir(), "image-"));
   const descripteur = descripteurDEpreuve();
   descripteur.prefixeDesArtefacts = "/artifacts/reference-image/";
@@ -68,6 +70,17 @@ async function racineDEpreuve({ corrompre = null, alterer = null } = {}) {
       role === corrompre ? Buffer.from(`boot ${role}`.replace(/.$/, "X")) : contenu,
     );
   }
+  if (avecInstantane) {
+    descripteur.instantane = {
+      etat: await morceau("etat", "instantane.v86.gz"),
+      delta: await morceau("delta", "instantane-delta.bin.gz"),
+      liaison: liaisonPresente({
+        descripteur,
+        cmdline: descripteur.boot.cmdline,
+        manifesteV86: lireManifesteV86(),
+      }),
+    };
+  }
   await writeFile(join(dossier, "intrus.ext4"), "image brute que le descripteur ne nomme pas");
   await writeFile(join(racine, "artifacts", "application.json"), JSON.stringify(descripteur));
   return racine;
@@ -104,6 +117,24 @@ test("copierLImage copie le descripteur et ce qu'il nomme à l'adresse annoncée
     !presents.some((chemin) => chemin.includes("intrus")),
     "un fichier non nommé n'est pas publié",
   );
+});
+
+test("l'état et le delta de l'instantané font partie de l'image publiée (#349)", async (t) => {
+  const { destination, racine, copie } = await copier(t, { avecInstantane: true });
+  const { chemins } = await copie();
+  for (const nom of ["instantane.v86.gz", "instantane-delta.bin.gz"]) {
+    const chemin = `artifacts/reference-image/${nom}`;
+    assert.ok(chemins.includes(chemin), chemin);
+    assert.deepEqual(
+      await readFile(join(destination, chemin)),
+      await readFile(join(racine, chemin)),
+    );
+  }
+});
+
+test("une empreinte d'instantané incorrecte bloque la publication (#349)", async (t) => {
+  const { copie } = await copier(t, { avecInstantane: true, alterer: "delta" });
+  await assert.rejects(copie(), /instantane-delta\.bin\.gz.*empreinte décompressée/s);
 });
 
 test("un artefact nommé et absent du disque est un refus « source absente », pas un arbre amputé", async (t) => {

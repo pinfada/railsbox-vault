@@ -15,8 +15,9 @@
 // `--commit` : c'est la même exception nommée que `vendor/v86/artefacts` (`publier-sources.mjs`).
 // Leur IDENTITÉ est vérifiée AVANT d'être publiée : la taille de chaque fichier, l'empreinte du noyau, de
 // l'initrd et des deux BIOS, et l'empreinte DÉCOMPRESSÉE du rootfs, du paquet, de la graine et du paquet
-// précédent (`precedent.paquet`), recalculée en flux. Un fichier de même taille et d'un autre contenu est
-// refusé (code 4). L'E2E `tests/e2e/publie-seul.spec.mjs` le prouve ensuite de bout en bout.
+// précédent (`precedent.paquet`), ainsi que celle de l’état et du delta de l’instantané distribué.
+// Le calcul se fait en flux. Un fichier de même taille et d’un autre contenu est refusé (code 4).
+// L'E2E `tests/e2e/publie-seul.spec.mjs` éprouve l’arbre publié.
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -90,6 +91,9 @@ export function fichiersDeLImage(descripteur) {
     brut("vgaBios"),
   ];
   if (descripteur.precedent !== undefined) liste.push(servi(descripteur.precedent.paquet));
+  if (descripteur.instantane !== undefined) {
+    liste.push(servi(descripteur.instantane.etat), servi(descripteur.instantane.delta));
+  }
   // Un NOM désigne UN fichier : deux déclarations du même nom doivent être IDENTIQUES (taille servie, empreinte,
   // taille et empreinte décompressées). Le dédoublonnage par le seul nom laissait un paquet courant et un
   // paquet précédent de même nom, d'empreintes différentes, ne vérifier que le premier — alors que le
