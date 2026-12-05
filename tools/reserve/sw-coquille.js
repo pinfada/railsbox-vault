@@ -81,7 +81,9 @@ async function lireVerifiee(cache, chemin) {
 }
 async function telechargerVerifie(chemin) {
   const entree = CONFIG.liste[chemin];
-  const reponse = await fetch(chemin, {
+  // Pages redirige /index.html vers /. Seul l'alias déclaré change l'adresse réseau.
+  const adresse = CONFIG.alias["/"] === chemin ? "/" : chemin;
+  const reponse = await fetch(adresse, {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
