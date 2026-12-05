@@ -52,6 +52,11 @@ ni modale, ni téléchargement.
 | Hébergement statique    | les deux    | distribution d'artefacts publics vérifiables                       |
 | Relais optionnel        | —           | transport de ciphertext et métadonnées minimales                   |
 
+Pour la bêta, la Pages Function de la coquille possède une liaison vers le bucket R2 privé qui porte
+les gros artefacts publics. Elle ne sert que les URL et les clés prévues par la publication. Le
+bucket est dédié à ces artefacts. La liaison ne transporte aucune donnée de coffre vers R2 et
+l'accès depuis le navigateur reste sur l'origine de la coquille.
+
 La partition d'origine sépare OPFS, IndexedDB, Web Locks, `BroadcastChannel`, stockage clé-valeur,
 cookies et portée des Service Workers. C'est ce que le spike #35 a mesuré : en même origine, onze
 tentatives sur dix-neuf aboutissent, dont la lecture de l'OPFS de la coquille, la capture d'un jeton

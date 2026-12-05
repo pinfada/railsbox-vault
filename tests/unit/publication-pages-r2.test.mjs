@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { routeDesArtefactsR2 } from "../../tools/pages-r2-route.mjs";
+
+const chemin = "/artifacts/demo/paquet-demo.ext4.gz";
+const cle = "sha256/objet-verifie";
+const enTetes = {
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-cache",
+  "Content-Encoding": "gzip",
+};
+const route = routeDesArtefactsR2({ [chemin]: { cle, octets: 3, enTetes } });
+
+function contexte({ cibles = [], method = "GET", url = chemin, get, head } = {}) {
+  return {
+    request: new Request(`https://coffre.example${url}`, { method }),
+    env: {
+      VAULT_ARTEFACTS: {
+        get:
+          get ??
+          ((nom) => {
+            cibles.push(nom);
+            return { size: 3, body: new Response(new Uint8Array([31, 139, 8])).body };
+          }),
+        head:
+          head ??
+          ((nom) => {
+            cibles.push(nom);
+            return { size: 3 };
+          }),
+      },
+    },
+    next: () => new Response("statique"),
+  };
+}
+
+test("les URL hors catalogue conservent le chemin statique sans appel R2", async () => {
+  const cibles = [];
+  for (const url of [
+    "/index.html",
+    "/artifacts/application.json",
+    chemin + "/suite",
+    "/__proto__",
+  ]) {
+    assert.equal(await (await route(contexte({ cibles, url }))).text(), "statique");
+  }
+  assert.deepEqual(cibles, []);
+});
+
+test("l'objet privé est streamé depuis la clé déclarée avec les en-têtes de la coquille", async () => {
+  const cibles = [];
+  const reponse = await route(contexte({ cibles, url: chemin + "?cle=autre" }));
+  assert.deepEqual(cibles, [cle]);
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(new Uint8Array(await reponse.arrayBuffer()), Uint8Array.of(31, 139, 8));
+  assert.equal(reponse.headers.get("Content-Type"), "application/octet-stream");
+  assert.equal(reponse.headers.get("Content-Encoding"), null);
+  assert.equal(reponse.headers.get("Cache-Control"), "no-store, no-transform");
+  for (const nom of [
+    "Content-Security-Policy",
+    "Cross-Origin-Resource-Policy",
+    "X-Content-Type-Options",
+  ]) {
+    assert.equal(reponse.headers.get(nom), enTetes[nom]);
+  }
+});
+
+test("HEAD vérifie l'objet sans lire son contenu et les autres méthodes sont refusées", async () => {
+  const cibles = [];
+  const head = await route(contexte({ cibles, method: "HEAD", get: assert.fail }));
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+  assert.deepEqual(cibles, [cle]);
+  const post = await route(contexte({ cibles, method: "POST" }));
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("Allow"), "GET, HEAD");
+  assert.deepEqual(cibles, [cle]);
+});
+
+test("absence, mauvaise taille et indisponibilité R2 rendent un échec non caché", async () => {
+  const cas = [
+    [404, () => null],
+    [502, () => ({ size: 4, body: new Response("puis").body })],
+    [
+      503,
+      () => {
+        throw new Error("détail interne");
+      },
+    ],
+  ];
+  for (const [statut, get] of cas) {
+    const reponse = await route(contexte({ get }));
+    assert.equal(reponse.status, statut);
+    assert.equal(reponse.headers.get("Cache-Control"), "no-store, no-transform");
+    assert.equal(reponse.body, null);
+  }
+});
