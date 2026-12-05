@@ -13,6 +13,8 @@ import { gzipSync } from "node:zlib";
 
 import { liaisonPresente } from "../../src/vm/instantane-distribue/liaison.mjs";
 import * as image from "../../tools/publier-image.mjs";
+import { CONTRAT_INVENTAIRE, empreinteDeRacine, relever } from "../../tools/publier-inventaire.mjs";
+import { reprendreImage } from "../../tools/reemployer-image-publiee.mjs";
 import { lireManifesteV86 } from "../../tools/v86-paths.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
@@ -225,4 +227,27 @@ test("même nom et même empreinte mais taille servie différente : contradictoi
   descripteur.paquet.transfertOctets = 10;
   descripteur.precedent = { paquet: { ...descripteur.paquet, transfertOctets: 11 } };
   assert.throws(() => image.fichiersDeLImage(descripteur), /contradictoires/);
+});
+
+test("la reprise garde les octets servis, instantané compris, et refuse un gzip réencodé", async (t) => {
+  const { racine, destination } = await copier(t, { avecInstantane: true });
+  const fichiers = await relever(racine);
+  const horsBande = {
+    contrat: CONTRAT_INVENTAIRE,
+    fichiers,
+    empreinteDeRacine: empreinteDeRacine(fichiers),
+  };
+  await writeFile(join(racine, "inventaire.json"), JSON.stringify(horsBande));
+  await reprendreImage(racine, horsBande, destination);
+  assert.deepEqual(
+    await relever(destination),
+    fichiers.filter(({ chemin }) => !chemin.endsWith("/intrus.ext4")),
+  );
+
+  // Change l’horodatage gzip, sans changer l’ext4 décompressé ni la taille transférée.
+  const rootfs = join(racine, "artifacts/reference-image/rootfs.ext4.gz");
+  const servi = await readFile(rootfs);
+  servi[4] ^= 1;
+  await writeFile(rootfs, servi);
+  await assert.rejects(reprendreImage(racine, horsBande, destination), /octets.*non conformes/i);
 });

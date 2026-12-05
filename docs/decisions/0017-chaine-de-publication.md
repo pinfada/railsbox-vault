@@ -484,3 +484,13 @@ Cette décision est révisée par un nouvel ADR si l'un de ces faits est établi
 - **Inscrire dès maintenant l'empreinte de la coquille dans le manifeste de volume.** Attirant, et
   prématuré : c'est un changement de format persistant, et l'empreinte d'un runtime change pour des
   raisons qui ne sont pas des changements de sécurité. Posé comme question, pas tranché (§ 5).
+
+## Réemploi de l'image de référence publiée (#403)
+
+L'inventaire servi par l'origine de confiance indique le commit et la racine à rechercher. Le job
+image n'accepte ces valeurs que si l'inventaire correspond exactement à celui archivé séparément par
+`Publication`, sur `main`, après un envoi réussi, et si les entrées de fabrication du commit courant
+sont identiques. Il vérifie l'arbre archivé, puis reprend en un ensemble le descripteur et ses
+artefacts, y compris les octets compressés qui déterminent les clés R2. Le job dispose uniquement
+des lectures `contents` et `actions` de GitHub. La garde de production et le contrôle de tous les
+objets R2 en lecture seule restent au point d'envoi.
