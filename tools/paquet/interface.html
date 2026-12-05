@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/parcours.css" />
+    <link rel="stylesheet" href="/interface.css" />
+    <title>Fabriquer un paquet RailsBox Vault</title>
+  </head>
+  <body>
+    <main>
+      <h1>Fabriquer un paquet</h1>
+      <p>
+        Indiquez l'adresse HTTPS ou SSH d'un dépôt Rails. Le dépôt sera cloné, vérifié, puis
+        construit avec Docker.
+      </p>
+      <p>La construction exécute le code du dépôt : choisissez une source de confiance.</p>
+      <form id="formulaire">
+        <label for="url">Adresse du dépôt Git</label>
+        <input
+          id="url"
+          name="url"
+          type="text"
+          required
+          placeholder="https://github.com/organisation/application"
+          size="60"
+        />
+        <button id="envoyer" type="submit" disabled>Vérifier et fabriquer</button>
+      </form>
+      <h2>Progression</h2>
+      <p id="etat" role="status">En attente d'une adresse.</p>
+      <section id="points-a-verifier" hidden aria-label="Points à vérifier">
+        <h3>Points à vérifier</h3>
+        <pre id="avertissements"></pre>
+      </section>
+      <details>
+        <summary>Journal complet</summary>
+        <pre id="journal" aria-label="Journal de la fabrication"></pre>
+      </details>
+      <p>Gardez la fenêtre de fabrication ouverte jusqu'à la fin.</p>
+    </main>
+    <script type="module" src="/interface.js"></script>
+  </body>
+</html>
