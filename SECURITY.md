@@ -1401,6 +1401,13 @@ CycloneDX npm décrit le verrou, toutes catégories de dépendances incluses, et
 publiées devront encore fournir empreinte, provenance de build et SBOM complet. Aucun secret de
 signature ne réside dans un artefact servi au navigateur.
 
+Le réemploi de l'image de référence (#403) traite l'inventaire public comme un index. Le job compare
+cet inventaire à l'archive GitHub séparée d'une publication réussie sur `main`, contrôle l'empreinte
+des entrées de fabrication et vérifie les octets servis avant toute reprise. Un écart dans la
+coquille archivée bloque la publication. Le job de préparation reçoit le jeton GitHub en lecture
+`contents` et `actions`. La garde de production puis la taille et le SHA-256 des objets R2 sont
+contrôlés à nouveau avant l'envoi. Voir l'[ADR 0017](docs/decisions/0017-chaine-de-publication.md).
+
 Les artefacts de la machine virtuelle ne sont pas versionnés mais **épinglés** :
 `vendor/v86/MANIFEST.json` fixe pour chacun son nom, sa taille, son empreinte SHA-256, sa licence et
 son URL source, avec le commit amont exact. `npm run vm:check` échoue si un fichier manque ou

@@ -113,3 +113,15 @@ test("la chaîne publie avec l'image, mesure les limites et prouve le démarrage
   assert.match(bloc, /artifacts\/pages-r2\/r2\.json/u);
   assert.match(bloc, /artifacts\/pages-r2\/r2\//u);
 });
+
+test("la préparation ne fabrique l'image que sans réemploi et transmet toujours le couple", () => {
+  const bloc = job("image");
+  assert.match(bloc, /^ {4}runs-on: ubuntu-24\.04$/mu);
+  assert.match(bloc, /^ {4}permissions:\n {6}contents: read\n {6}actions: read$/mu);
+  assert.match(bloc, /id: reemploi[\s\S]*run: node tools\/reemployer-image-publiee\.mjs/u);
+  assert.match(bloc, /if: steps\.reemploi\.outputs\.run_id == ''\n\s+run: npm run image:build$/mu);
+  assert.match(
+    bloc,
+    /name: image-de-reference\n\s+path: \|\n\s+artifacts\/reference-image\/\n\s+artifacts\/application\.json/u,
+  );
+});
