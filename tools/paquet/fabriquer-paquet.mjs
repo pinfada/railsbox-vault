@@ -59,6 +59,7 @@ import { identifiantsChiffresSansCle } from "./identifiants-chiffres.mjs";
 import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
 import { anomaliesDesBasesSecondaires } from "./bases-secondaires.mjs";
+import { transfererArchive } from "./transfert-des-images.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
 import {
   confronterALaRetention,
@@ -271,8 +272,9 @@ export function examinerLaSource(source, options) {
 }
 
 /** @param {string} etape @param {string[]} arguments_ */
-function docker(etape, arguments_) {
-  const resultat = spawnSync("docker", arguments_, { stdio: "inherit", cwd: RACINE_DEPOT });
+function docker(etape, arguments_, journalDocker) {
+  const stdio = journalDocker === undefined ? "inherit" : ["ignore", journalDocker, journalDocker];
+  const resultat = spawnSync("docker", arguments_, { stdio, cwd: RACINE_DEPOT });
   if (resultat.error)
     throw new Error(`Docker est indisponible (${etape}) : ${resultat.error.message}`);
   if (resultat.status !== 0)
@@ -280,18 +282,23 @@ function docker(etape, arguments_) {
 }
 
 /** Exporte l'image du paquet et fabrique les deux systèmes de fichiers, en flux. */
-function fabriquerLesImages({ tailleDonnees }) {
-  return new Promise((resoudre, rejeter) => {
-    const creation = spawnSync("docker", ["create", "--platform", "linux/386", ETIQUETTE_PAQUET], {
-      encoding: "utf8",
-    });
-    if (creation.status !== 0) {
-      rejeter(new Error(`docker create a échoué : ${creation.stderr}`));
-      return;
-    }
-    const conteneur = creation.stdout.trim();
+async function fabriquerLesImages({
+  tailleDonnees,
+  dossierArtefacts,
+  etiquettePaquet,
+  etiquetteFabricant,
+  journalDocker,
+}) {
+  const creation = spawnSync("docker", ["create", "--platform", "linux/386", etiquettePaquet], {
+    encoding: "utf8",
+  });
+  if (creation.error || creation.status !== 0)
+    throw new Error(`docker create a echoue : ${creation.error?.message ?? creation.stderr}`);
+  const conteneur = creation.stdout.trim();
+  if (!/^[a-f0-9]{64}$/.test(conteneur)) throw new Error("Identifiant de conteneur illisible.");
+  try {
     const exportation = spawn("docker", ["export", conteneur], {
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", journalDocker ?? "inherit"],
     });
     const fabrication = spawn(
       "docker",
@@ -300,24 +307,20 @@ function fabriquerLesImages({ tailleDonnees }) {
         "--rm",
         "-i",
         "-v",
-        `${DOSSIER_ARTEFACTS}:/sortie`,
+        `${dossierArtefacts}:/sortie`,
         "-e",
         `BLOC=${SOURCES.disk.blockSize}`,
         "--entrypoint",
         "/usr/local/bin/fabriquer-paquet",
-        ETIQUETTE_FABRICANT,
+        etiquetteFabricant,
         String(tailleDonnees),
       ],
-      { stdio: ["pipe", "inherit", "inherit"] },
+      { stdio: ["pipe", journalDocker ?? "inherit", journalDocker ?? "inherit"] },
     );
-    exportation.stdout.pipe(fabrication.stdin);
-    fabrication.on("close", (code) => {
-      spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
-      if (code === 0) resoudre();
-      else rejeter(new Error(`fabrication des images du paquet échouée (code ${code})`));
-    });
-    fabrication.on("error", rejeter);
-  });
+    await transfererArchive(exportation, fabrication);
+  } finally {
+    spawnSync("docker", ["rm", "-f", conteneur], { stdio: "ignore" });
+  }
 }
 
 /** Empreinte et taille d'un fichier. */
@@ -329,27 +332,27 @@ function mesurer(chemin) {
 }
 
 /** RENOMME une image fabriquée sous le nom qui porte son empreinte, et retire les anciennes. */
-function nommerParEmpreinte(fichierTemporaire, { id, version, suffixe }) {
-  const mesure = mesurer(join(DOSSIER_ARTEFACTS, fichierTemporaire));
+function nommerParEmpreinte(fichierTemporaire, { id, version, suffixe }, dossierArtefacts) {
+  const mesure = mesurer(join(dossierArtefacts, fichierTemporaire));
   const nom = nomDImage({ id, version, sha256: mesure.sha256, suffixe });
   // Les images d'une fabrication ANTÉRIEURE du même id ET de la même VERSION sont retirées — brutes
   // et servies : elles ne sont plus citées par aucun manifeste. Une AUTRE version est gardée : c'est
   // peut-être le paquet PRÉCÉDENT de la rétention 1 (#236 T2), sans lequel « Plus tard » n'ouvre rien.
   const prefixe = `${id}-${version}-`;
   const estUneImage = (fichier) => fichier.endsWith(".ext4") || fichier.endsWith(".ext4.gz");
-  for (const ancien of readdirSync(DOSSIER_ARTEFACTS)) {
+  for (const ancien of readdirSync(dossierArtefacts)) {
     const memeImage = ancien.startsWith(prefixe) && estUneImage(ancien);
     if (ancien !== nom && memeImage && estDuMemeRole(ancien, suffixe, id)) {
-      rmSync(join(DOSSIER_ARTEFACTS, ancien));
+      rmSync(join(dossierArtefacts, ancien));
     }
   }
-  renameSync(join(DOSSIER_ARTEFACTS, fichierTemporaire), join(DOSSIER_ARTEFACTS, nom));
+  renameSync(join(dossierArtefacts, fichierTemporaire), join(dossierArtefacts, nom));
   // L'image de CODE est rangée par le magasin d'artefacts : sa racine de tranches naît ici (#247).
   if (suffixe === "graine") return { name: nom, ...mesure };
   return {
     name: nom,
     ...mesure,
-    racine: racineDeFichier(join(DOSSIER_ARTEFACTS, nom), mesure.sha256),
+    racine: racineDeFichier(join(dossierArtefacts, nom), mesure.sha256),
   };
 }
 
@@ -357,11 +360,11 @@ function nommerParEmpreinte(fichierTemporaire, { id, version, suffixe }) {
  * COMPRESSE une image pour la servir (gzip déterministe, #236 T2) et rend l'image augmentée de son
  * fichier SERVI : nom, taille et empreinte de ce qui voyage.
  */
-async function servirCompresse(image) {
+async function servirCompresse(image, dossierArtefacts) {
   const nom = nomServi(image.name, image.sha256);
   const mesure = await compresserDeterministe(
-    join(DOSSIER_ARTEFACTS, image.name),
-    join(DOSSIER_ARTEFACTS, nom),
+    join(dossierArtefacts, image.name),
+    join(dossierArtefacts, nom),
   );
   return { ...image, servi: { name: nom, compression: "gzip", ...mesure } };
 }
@@ -398,8 +401,8 @@ export function annonceDeRemplacement(ancien, nouveau) {
 }
 
 /** Le `paquet.json` en place, ou `null` s'il n'y en a pas (ou s'il est illisible). */
-function paquetEnPlace() {
-  const chemin = join(DOSSIER_ARTEFACTS, "paquet.json");
+function paquetEnPlace(dossierArtefacts) {
+  const chemin = join(dossierArtefacts, "paquet.json");
   if (!existsSync(chemin)) return null;
   try {
     return JSON.parse(readFileSync(chemin, "utf8"));
@@ -414,18 +417,27 @@ function paquetEnPlace() {
  *
  * @param {string[]} arguments_
  */
-export async function fabriquerLePaquet(arguments_) {
+export async function fabriquerLePaquet(
+  arguments_,
+  {
+    dossierArtefacts = DOSSIER_ARTEFACTS,
+    etiquettePaquet = ETIQUETTE_PAQUET,
+    etiquetteFabricant = ETIQUETTE_FABRICANT,
+    journalDocker,
+  } = {},
+) {
+  dossierArtefacts = resolve(dossierArtefacts);
   const geste = arguments_.find((argument) => Object.hasOwn(GESTES_DE_RETENTION, argument));
   if (geste !== undefined) {
     if (arguments_.length !== 1) throw new Error(`${geste} ne se combine avec aucune autre option`);
-    for (const ligne of GESTES_DE_RETENTION[geste](DOSSIER_ARTEFACTS)) console.log(ligne);
+    for (const ligne of GESTES_DE_RETENTION[geste](dossierArtefacts)) console.log(ligne);
     return null;
   }
   const options = analyserArguments(arguments_);
   const identite = examinerLaSource(options.source, { id: options.id, version: options.version });
   // Ce que le dossier retient déjà, confronté AVANT toute construction (recette QA de #249, Q5).
   const retention = confronterALaRetention({
-    dossier: DOSSIER_ARTEFACTS,
+    dossier: dossierArtefacts,
     role: options.role,
     id: identite.id,
     version: identite.version,
@@ -433,7 +445,7 @@ export async function fabriquerLePaquet(arguments_) {
   console.log(
     `→ source : ${options.source}\n→ identité : ${identite.id} ${identite.version}, schéma ${identite.schema}, base ${identite.base}`,
   );
-  mkdirSync(DOSSIER_ARTEFACTS, { recursive: true });
+  mkdirSync(dossierArtefacts, { recursive: true });
 
   // L'arbre FILTRÉ, et lui seul, devient le contexte de construction : ce que Docker copie est
   // exactement ce que le balayage de secrets a examiné (revue #237, constat 1).
@@ -449,7 +461,16 @@ export async function fabriquerLePaquet(arguments_) {
     console.log(`→ fins de ligne : ${normalises.length} fichiers texte passés de CRLF à LF`);
   }
   try {
-    return await fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention });
+    return await fabriquerDepuisLArbre({
+      options,
+      identite,
+      arbreDuPaquet,
+      retention,
+      dossierArtefacts,
+      etiquettePaquet,
+      etiquetteFabricant,
+      journalDocker,
+    });
   } finally {
     rmSync(arbreDuPaquet, { recursive: true, force: true });
   }
@@ -459,42 +480,67 @@ export async function fabriquerLePaquet(arguments_) {
  * FABRIQUE depuis l'arbre filtré. Séparé de `fabriquerLePaquet` pour que le nettoyage de l'arbre
  * tienne dans un `finally` qui ne peut pas être oublié, quoi qu'il arrive à la construction.
  */
-async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retention }) {
-  docker("image du fabricant de systèmes de fichiers", [
-    "build",
-    "-f",
-    "tools/build-reference-image/diskbuilder.Dockerfile",
-    "-t",
-    ETIQUETTE_FABRICANT,
-    ".",
-  ]);
-  docker("construction du paquet applicatif", [
-    "build",
-    "--platform",
-    "linux/386",
-    "-f",
-    "tools/build-reference-image/guest.Dockerfile",
-    "--target",
-    "disque-app",
-    // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
-    "--build-context",
-    `application=${arbreDuPaquet}`,
-    "--build-arg",
-    `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
-    "--build-arg",
-    `BASE_DE_DONNEES=${identite.base}`,
-    "-t",
-    ETIQUETTE_PAQUET,
-    ".",
-  ]);
+async function fabriquerDepuisLArbre({
+  options,
+  identite,
+  arbreDuPaquet,
+  retention,
+  dossierArtefacts,
+  etiquettePaquet,
+  etiquetteFabricant,
+  journalDocker,
+}) {
+  docker(
+    "image du fabricant de systèmes de fichiers",
+    [
+      "build",
+      "-f",
+      "tools/build-reference-image/diskbuilder.Dockerfile",
+      "-t",
+      etiquetteFabricant,
+      ".",
+    ],
+    journalDocker,
+  );
+  docker(
+    "construction du paquet applicatif",
+    [
+      "build",
+      "--platform",
+      "linux/386",
+      "-f",
+      "tools/build-reference-image/guest.Dockerfile",
+      "--target",
+      "disque-app",
+      // Le contexte NOMMÉ : l'arbre FILTRÉ entre ici, et nulle part ailleurs.
+      "--build-context",
+      `application=${arbreDuPaquet}`,
+      "--build-arg",
+      `SCHEMA_DE_L_APPLICATION=${identite.schema}`,
+      "--build-arg",
+      `BASE_DE_DONNEES=${identite.base}`,
+      "-t",
+      etiquettePaquet,
+      ".",
+    ],
+    journalDocker,
+  );
 
   const debut = Date.now();
-  await fabriquerLesImages({ tailleDonnees: options.tailleDonnees });
+  await fabriquerLesImages({
+    tailleDonnees: options.tailleDonnees,
+    dossierArtefacts,
+    etiquettePaquet,
+    etiquetteFabricant,
+    journalDocker,
+  });
   const image = await servirCompresse(
-    nommerParEmpreinte("paquet.ext4", { ...identite, suffixe: "" }),
+    nommerParEmpreinte("paquet.ext4", { ...identite, suffixe: "" }, dossierArtefacts),
+    dossierArtefacts,
   );
   const graine = await servirCompresse(
-    nommerParEmpreinte("graine.ext4", { ...identite, suffixe: "graine" }),
+    nommerParEmpreinte("graine.ext4", { ...identite, suffixe: "graine" }, dossierArtefacts),
+    dossierArtefacts,
   );
 
   const verrou = readFileSync(join(options.source, "Gemfile.lock"), "utf8");
@@ -519,10 +565,10 @@ async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retenti
   }
   const remplacement =
     options.role === ROLES_DU_CONTRAT.courant
-      ? annonceDeRemplacement(paquetEnPlace(), paquet)
+      ? annonceDeRemplacement(paquetEnPlace(dossierArtefacts), paquet)
       : null;
   writeFileSync(
-    join(DOSSIER_ARTEFACTS, options.role),
+    join(dossierArtefacts, options.role),
     `${JSON.stringify(paquet, null, 2)}\n`,
     "utf8",
   );
@@ -535,7 +581,7 @@ async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retenti
   if (remplacement !== null) console.log(remplacement);
   if (retention.retirerLePrecedent) {
     for (const ligne of retention.lignes) console.log(ligne);
-    retirerLePrecedent(DOSSIER_ARTEFACTS, { garder: imagesDuContrat(paquet) });
+    retirerLePrecedent(dossierArtefacts, { garder: imagesDuContrat(paquet) });
   }
   return paquet;
 }

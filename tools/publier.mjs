@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 // Construit, à partir d'un commit, les DEUX arborescences publiables de l'ADR 0002 — coquille et
 // territoire applicatif — et sait les vérifier.
 //
@@ -385,7 +385,9 @@ async function construireArbre(arbre, options) {
   }
   // L'image est copiée APRÈS la réserve : elle n'y entre pas (le magasin OPFS la range, ADR 0044) et la
   // réserve relit tout l'arbre en mémoire — plus de 200 Mio de plus pour rien.
-  const image = avecImage ? await copierLImage({ racine: REPOSITORY_ROOT, destination }) : null;
+  const image = avecImage
+    ? await copierLImage({ racine: options.racineImage ?? REPOSITORY_ROOT, destination })
+    : null;
   await exigerPolitiqueUniforme(arbre, destination, options);
 
   const epinglage = await fusionnerEpinglages(destination, empreinte, epinglagesAttendus(arbre));
@@ -673,7 +675,7 @@ async function verdictDesLimites(racine, arbre, nomProfil) {
 const AIDE = `node tools/publier.mjs [--commit <ref>] [--sortie <dir>] [--tolerer-incomplet]
                       [--origine-coquille <url>] [--origine-application <url>]
                       [--sequence <n>] [--plancher <n>]
-                      [--avec-image]
+                      [--avec-image] [--racine-image <dir>]
 node tools/publier.mjs --verifier <arbre> [--tolerer-incomplet] [--profil <hébergeur>]
 `;
 
@@ -695,6 +697,21 @@ async function principal(argv) {
   // référence illisible ne doit pas emporter la publication précédente au passage (#106).
   const sortie = resolve(lireOption(argv, "sortie", join(REPOSITORY_ROOT, SORTIE_PAR_DEFAUT)));
   await exigerSortieUtilisable(sortie);
+  const imageOption = lireOption(argv, "racine-image");
+  const racineImage = imageOption === null ? null : resolve(imageOption);
+  if (racineImage !== null) {
+    if (!argv.includes("--avec-image")) throw new Error("--racine-image exige --avec-image.");
+    const sourceReelle = await cheminReel(racineImage);
+    const sortieReelle = await cheminReel(sortie);
+    const sous = (parent, enfant) => {
+      const chemin = relative(parent, enfant);
+      return (
+        chemin === "" || (chemin !== ".." && !chemin.startsWith(`..${sep}`) && !isAbsolute(chemin))
+      );
+    };
+    if (sous(sourceReelle, sortieReelle) || sous(sortieReelle, sourceReelle))
+      throw new Error("La racine des images et la sortie de publication doivent etre distinctes.");
+  }
   const reference = lireOption(argv, "commit");
   if (reference !== null) exigerReferenceResoluble(REPOSITORY_ROOT, reference);
 
@@ -722,6 +739,7 @@ async function principal(argv) {
     banc,
     tolererIncomplet,
     avecImage: argv.includes("--avec-image"),
+    racineImage,
   });
 }
 
