@@ -1,6 +1,9 @@
 // #408 : le vrai FileSystemSyncAccessHandle reste détenu, y compris face à un autre Worker.
+import { createHash } from "node:crypto";
 import { expect, test } from "../support/test.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+
+const EMPREINTE_GRAINE = createHash("sha256").update(new Uint8Array(8192).fill(91)).digest("hex");
 
 const SOURCE = `
 import { installerSiNecessaire } from '/src/coquille/application-de-reference.mjs';
@@ -10,8 +13,7 @@ import { openOpfsSyncAccess } from '/src/vm/opfs-sync-access.mjs';
 import { writeVolumeManifest } from '/src/vm/opfs-volume-open.mjs';
 import { verserFluxDansVolume } from '/src/vm/versement-de-disque.mjs';
 const graine = new Uint8Array(8192).fill(91);
-const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', graine))]
-  .map(x => x.toString(16).padStart(2, '0')).join('');
+const sha = ${JSON.stringify(EMPREINTE_GRAINE)};
 const descripteur = {
   runtime: {version:'0.1.0'}, application:{id:'exclusive',version:'1.0.0',schema:'1'},
   prefixeDesArtefacts:'/', graine:{nom:'graine',octets:8192,disqueOctets:8192,sha256:sha}
@@ -107,7 +109,9 @@ test("#408 : exclusivité conservée au versement, à la racine et au manifeste"
 for (const coupure of ["versement", "datation"]) {
   test(`#408 : Worker tué après ${coupure}, installation refusée à la réouverture`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(browserName !== "chromium", "contrat OPFS réel : campagne Chromium de #408");
     await ouvrirLeBanc(page);
     await attendre(page, "versement");
     if (coupure === "datation") {
