@@ -91,7 +91,11 @@ export async function construire({ racine = RACINE } = {}) {
       util: join(racine, "src/coquille/egalite-profonde-sigstore.mjs"),
     },
     // `@sigstore/core` emploie `Buffer` sans l'importer : le bundle le lie au paquet `buffer`.
+    // `@sigstore/protobuf-specs`, lui, écrit `globalThis.Buffer.from(…)` : `inject` ne réécrit pas cette
+    // forme, et un navigateur ou un Worker n'a pas de `Buffer` global. `define` la lie au même paquet,
+    // sans jamais poser de global (relevé par l'épreuve Chromium, #347 tranche 3).
     inject: [join(racine, "tools/vendre-sigstore/buffer-global.mjs")],
+    define: { "globalThis.Buffer": "Buffer" },
   });
   const code = resultat.outputFiles[0].text;
   const entrees = Object.keys(resultat.metafile.inputs);

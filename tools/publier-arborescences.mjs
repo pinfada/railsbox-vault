@@ -408,6 +408,12 @@ export const EXCLUSIONS = Object.freeze([
     motif: "Contrat et vecteurs de la sonde de capacités #2 : rien du produit ne les importe.",
   }),
   Object.freeze({
+    prefixe: "public/epreuve-distribution-worker.mjs",
+    motif:
+      "Worker de l'épreuve Chromium de la distribution signée (#347) : il charge le vérificateur dans un " +
+      "Worker de module. Rien du produit ne l'importe.",
+  }),
+  Object.freeze({
     prefixe: "public/coquille-epreuve/",
     motif:
       "Fixture de l'épreuve de frontière #161 : une APPLICATION MALVEILLANTE qui tente la liste " +
