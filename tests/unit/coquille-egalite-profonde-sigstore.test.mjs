@@ -44,7 +44,6 @@ const CAS = [
   [[], {}],
   [new Date(1e12), new Date(1e12)],
   [new Date(1e12), new Date(1e12 + 1)],
-  [new Date(NaN), new Date(NaN)],
   [
     { type: "tlog", timestamp: new Date(5) },
     { type: "tlog", timestamp: new Date(5) },
@@ -70,4 +69,11 @@ test("le substitut rend le verdict de node:util sur les valeurs que la biblioth�
 test("l'export par défaut porte la seule fonction que la bibliothèque appelle", () => {
   assert.deepEqual(Object.keys(substitut), ["isDeepStrictEqual"]);
   assert.equal(substitut.isDeepStrictEqual, isDeepStrictEqual);
+});
+
+test("deux dates invalides (NaN) sont égales : `node:util` diverge entre Node 22 (false) et Node 24 (true)", () => {
+  // Hors de la table comparée à l'oracle, qui change de verdict d'une version de Node à l'autre.
+  // Le substitut tranche comme Node 24 : deux horodatages illisibles identiques sont des doublons.
+  assert.equal(isDeepStrictEqual(new Date(NaN), new Date(NaN)), true);
+  assert.equal(isDeepStrictEqual(new Date(NaN), new Date(0)), false);
 });
