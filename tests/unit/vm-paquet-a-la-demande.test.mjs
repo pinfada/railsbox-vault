@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import {
+  creerMagasinDArtefacts,
+  TRANCHE_OCTETS,
+  tranchesEtRacineSync,
+} from "../../src/vm/magasin-d-artefacts.mjs";
+import { acquerirLeDisqueSysteme } from "../../src/vm/acquisition-du-disque-systeme.mjs";
+import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
+
+const sha = (v) => createHash("sha256").update(v).digest("hex");
+async function reserve() {
+  const octets = new Uint8Array(TRANCHE_OCTETS * 2 + 512).fill(37);
+  const morceau = {
+    octets: octets.length,
+    sha256: sha(octets),
+    racine: tranchesEtRacineSync(octets, sha).racine,
+  };
+  const primitives = primitivesEnMemoire();
+  const magasin = creerMagasinDArtefacts({ primitives });
+  await magasin.admettre({ ...morceau, octets });
+  return { octets, morceau, primitives, magasin };
+}
+
+test("la lecture différée n'ouvre que la liste, puis deux tranches pour 4 Kio à cheval", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  assert.deepEqual(primitives.lectures, []);
+  const sortie = await lecture.lire(TRANCHE_OCTETS - 2048, 4096);
+  assert.deepEqual(sortie, new Uint8Array(4096).fill(37));
+  assert.deepEqual(primitives.lectures, [TRANCHE_OCTETS, TRANCHE_OCTETS]);
+  assert.equal(lecture.cacheOctets(), TRANCHE_OCTETS);
+  sortie.fill(0);
+  assert.equal((await lecture.lire(TRANCHE_OCTETS, 1))[0], 37);
+  await lecture.lire(0, 1);
+  assert.equal(primitives.lectures.length, 3, "la première tranche a été évincée");
+});
+
+test("une seconde tranche altérée refuse toute la plage et condamne le lecteur", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  primitives.fichiers.get(morceau.sha256)[TRANCHE_OCTETS] ^= 1;
+  await assert.rejects(lecture.lire(TRANCHE_OCTETS - 2048, 4096), /tranche.*intégrité/);
+  await assert.rejects(lecture.lire(0, 1), /tranche.*intégrité/);
+});
+
+test("une tranche évincée est revérifiée, y compris la dernière tranche courte", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  await lecture.lire(0, 1);
+  await lecture.lire(TRANCHE_OCTETS * 2, 512);
+  assert.equal(lecture.cacheOctets(), TRANCHE_OCTETS);
+  primitives.fichiers.get(morceau.sha256)[0] ^= 1;
+  await assert.rejects(lecture.lire(0, 1), /intégrité/);
+});
+
+test("lecture courte, suppression et erreur OPFS échouent sans livrer d'octets", async () => {
+  for (const cas of ["courte", "absente", "erreur"]) {
+    const { morceau, primitives, magasin } = await reserve();
+    const lecture = await magasin.ouvrirLecture(morceau);
+    if (cas === "courte") primitives.fichiers.set(morceau.sha256, new Uint8Array(32));
+    if (cas === "absente") primitives.fichiers.delete(morceau.sha256);
+    if (cas === "erreur")
+      primitives.lire = async () => {
+        throw new Error("OPFS indisponible");
+      };
+    await assert.rejects(lecture.lire(0, 1));
+  }
+});
+
+test("la racine épinglée, la liste et la taille conditionnent l'ouverture", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  assert.equal(await magasin.ouvrirLecture({ ...morceau, racine: "0".repeat(64) }), null);
+  assert.equal(await magasin.ouvrirLecture({ ...morceau, racine: undefined }), null);
+  assert.equal(await magasin.ouvrirLecture({ ...morceau, sha256: "../autre" }), null);
+  assert.equal(await magasin.ouvrirLecture({ ...morceau, octets: morceau.octets + 1 }), null);
+  primitives.fichiers.delete(`${morceau.sha256}.tranches`);
+  assert.equal(await magasin.ouvrirLecture(morceau), null);
+});
+
+test("plages invalides refusées avant allocation ou lecture", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  for (const [debut, taille] of [
+    [-1, 1],
+    [0, -1],
+    [0.5, 1],
+    [0, NaN],
+    [morceau.octets, 1],
+    [0, TRANCHE_OCTETS + 1],
+  ]) {
+    await assert.rejects(lecture.lire(debut, taille), /plage/);
+  }
+  assert.deepEqual(await lecture.lire(morceau.octets, 0), new Uint8Array());
+  assert.deepEqual(primitives.lectures, []);
+});
+
+test("les lectures concurrentes partagent une seule tranche et n'exposent jamais le cache", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  const sorties = await Promise.all([
+    lecture.lire(0, 4),
+    lecture.lire(4, 4),
+    lecture.lire(TRANCHE_OCTETS, 4),
+  ]);
+  assert.deepEqual(
+    sorties.map((v) => [...v]),
+    Array.from({ length: 3 }, () => [37, 37, 37, 37]),
+  );
+  assert.deepEqual(primitives.lectures, [TRANCHE_OCTETS, TRANCHE_OCTETS]);
+});
+
+test("l'acquisition conserve seulement le préfixe HDA en RAM si le paquet est vérifiable à la demande", async () => {
+  const { morceau: paquet, primitives, magasin } = await reserve();
+  const contenu = new Uint8Array(512).fill(2);
+  const rootfs = { url: "/rootfs", octets: contenu.length, sha256: sha(contenu) };
+  const disque = await acquerirLeDisqueSysteme({
+    rootfs,
+    paquet,
+    magasin,
+    recuperer: async () => new Response(contenu),
+  });
+  assert.equal(disque.tampon.length, disque.plan.paquet.debut);
+  assert.equal(disque.vues.paquet.byteLength, paquet.octets);
+  assert.equal(typeof disque.vues.paquet.lire, "function");
+  assert.equal(disque.mesures.disqueOctets, disque.plan.octets);
+  assert.deepEqual(primitives.lectures, [], "aucun octet du paquet n'est relu à l'acquisition");
+});
