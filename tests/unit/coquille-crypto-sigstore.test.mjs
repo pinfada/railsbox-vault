@@ -197,6 +197,23 @@ test("createPublicKey refuse un OID d'algorithme inconnu, même suivi d'une cour
   assert.throws(() => createPublicKey(autre), /algorithme de clé publique non géré/);
 });
 
+test("createPublicKey refuse un BIT STRING SPKI à bits inutilisés non nuls (DER malformé)", () => {
+  const { spki } = cle("ec", { namedCurve: "prime256v1" });
+  const i = spki.length - 66; // l'octet « bits inutilisés » précède le point 0x04 || X || Y
+  assert.equal(spki[i], 0, "témoin : 0 bit inutilisé");
+  assert.equal(spki[i + 1], 4);
+  assert.doesNotThrow(() => createPublicKey(spki));
+  for (const inutilises of [1, 7, 8, 0x80]) {
+    const mauvais = Buffer.from(spki);
+    mauvais[i] = inutilises;
+    assert.throws(() => createPublicKey(mauvais), /clé publique/, `inutilisés = ${inutilises}`);
+  }
+  const ed = cle("ed25519").spki;
+  const mauvaisEd = Buffer.from(ed);
+  mauvaisEd[ed.length - 33] = 1;
+  assert.throws(() => createPublicKey(mauvaisEd), /clé publique/);
+});
+
 test("createPublicKey refuse un SPKI tronqué ou à structure invalide", () => {
   const { spki } = cle("ec", { namedCurve: "prime256v1" });
   assert.throws(() => createPublicKey(spki.subarray(0, spki.length - 3)));

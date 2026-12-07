@@ -98,7 +98,7 @@ export function sujetsDeLEnonce(payload) {
 }
 
 /** La forme attendue du bundle JSON : certificat Fulcio et enveloppe DSSE in-toto. */
-function raisonDeForme(brut) {
+export function raisonDeForme(brut) {
   const materiel = brut.verificationMaterial;
   if (materiel?.certificate === undefined && materiel?.x509CertificateChain === undefined) {
     return "materiel-de-cle-attendu-certificat";

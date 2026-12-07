@@ -76,6 +76,28 @@ test("lireOID : arcs simples et multi-octets ; un OID vide lève", () => {
   assert.equal(TAG_OID, 0x06);
 });
 
+test("lireOID : un arc tronqué, non minimal ou démesuré lève ; le premier arc multi-octets se décode", () => {
+  const oid = (...contenu) => Uint8Array.from([0x06, contenu.length, ...contenu]);
+  const lire = (octets) => lireOID(octets, lireTLV(octets, 0));
+  assert.throws(
+    () => lire(oid(0x55, 0x1d, 0x8f)),
+    /tronqué/,
+    "bit de continuation sur le dernier octet",
+  );
+  assert.throws(() => lire(oid(0x80)), /tronqué/);
+  assert.throws(() => lire(oid(0x55, 0x80, 0x01)), /non minimal/, "0x80 en tête d'arc");
+  assert.throws(() => lire(oid(0x80, 0x01)), /non minimal/, "0x80 en tête du premier arc");
+  assert.throws(() => lire(oid(0x2a, 0x8f, 0xff, 0xff, 0xff, 0x7f)), /démesuré/);
+  assert.equal(lire(oid(0x2a, 0x86, 0x48)), "1.2.840");
+  // premier sous-identifiant multi-octets : 2.999 = 80 + 999 = 1079 = 0x88 0x37
+  assert.equal(lire(oid(0x88, 0x37)), "2.999");
+  assert.equal(lire(oid(0x78)), "2.40", "120 = 2.40, et non un arc « 3.0 »");
+  assert.equal(lire(oid(0x27)), "0.39");
+  assert.equal(lire(oid(0x28)), "1.0");
+  assert.equal(lire(oid(0x4f)), "1.39");
+  assert.equal(lire(oid(0x50)), "2.0");
+});
+
 test("lireChaineUtf8 : UTF8String exacte seulement ; tout le reste rend null", () => {
   const texte = new TextEncoder().encode("github-hosted");
   assert.equal(lireChaineUtf8(Uint8Array.from([0x0c, texte.length, ...texte])), "github-hosted");

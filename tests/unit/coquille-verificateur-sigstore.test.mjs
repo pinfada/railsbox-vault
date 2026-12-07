@@ -22,6 +22,7 @@ import test from "node:test";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import {
   certificatDeLIdentite,
+  raisonDeForme,
   sujetsDeLEnonce,
   verifierBundleSigstore,
 } from "../../src/coquille/verificateur-sigstore.mjs";
@@ -430,4 +431,36 @@ test("la bibliothèque est employée avec SCT, entrée Rekor et horodatage EXIG�
     { nombreDArgumentsDeVerify: 1 },
     "aucune politique n'est passée à verify",
   );
+});
+
+// --- `null` n'est pas « présent » : en JSON protobuf, il équivaut à un champ absent -----------------
+
+test("raisonDeForme : une promesse ou une preuve d'inclusion `null` vaut ABSENTE", async () => {
+  const b = await lire("semver-7.7.3.sigstore.json");
+  assert.equal(raisonDeForme(b), null, "témoin : le bundle réel est complet");
+  for (const champ of ["inclusionPromise", "inclusionProof"]) {
+    for (const valeur of [null, undefined, "x", 0, true]) {
+      const alteree = structuredClone(b);
+      alteree.verificationMaterial.tlogEntries[0][champ] = valeur;
+      assert.equal(raisonDeForme(alteree), "preuve-de-journal-incomplete", `${champ} = ${valeur}`);
+    }
+  }
+});
+
+test("raisonDeForme : un certificat `null`, avec ou sans chaîne x509, n'est pas un certificat", async () => {
+  const b = await lire("semver-7.7.3.sigstore.json");
+  const nul = structuredClone(b);
+  nul.verificationMaterial.certificate = null;
+  assert.equal(raisonDeForme(nul), "materiel-de-cle-attendu-certificat");
+  nul.verificationMaterial.x509CertificateChain = null;
+  assert.equal(raisonDeForme(nul), "materiel-de-cle-attendu-certificat");
+  assert.equal(raisonDeForme({}), "materiel-de-cle-attendu-certificat");
+});
+
+test("un bundle réel dont la promesse (ou la preuve) est `null` est refusé, avec ou sans cryptographie", async () => {
+  for (const champ of ["inclusionPromise", "inclusionProof"]) {
+    const b = await lire("semver-7.7.3.sigstore.json");
+    b.verificationMaterial.tlogEntries[0][champ] = null;
+    await refus(b, `${champ} null`);
+  }
 });
