@@ -71,6 +71,10 @@ test("PUBLIÉ : tout fichier de l'arbre est listé, exclu ou en passage nommé �
     "/runtime-worker.mjs",
     CHEMIN_DU_MODULE_DE_PAGE,
     "/vendor/argon2/argon2.wasm",
+    // La distribution signée se vérifie HORS CONNEXION (#347, ADR 0059 § 9) : le module vendu et la
+    // racine de confiance sont dans la liste épinglée, ou la coquille publiée ne vérifierait rien.
+    "/vendor/sigstore/verificateur-sigstore.mjs",
+    "/vendor/sigstore/trusted_root.json",
   ]) {
     assert.ok(classes.reserve.includes(attendu), attendu);
   }
