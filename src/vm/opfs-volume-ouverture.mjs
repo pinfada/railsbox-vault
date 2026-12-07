@@ -48,6 +48,17 @@ import {
   nouvelIdentifiantDeVolume,
 } from "./volume-chiffre-format.mjs";
 
+// Seul cet ouvreur peut attribuer la capacité ; aucun export ne permet de la fabriquer.
+const creationsContinues = new WeakMap();
+export function creationContinue(backend) {
+  return creationsContinues.has(backend);
+}
+export function prendreCreationContinue(backend) {
+  const options = creationsContinues.get(backend);
+  creationsContinues.delete(backend);
+  return options;
+}
+
 /** Ferme un handle après une ouverture ratée, sans jamais masquer l'erreur d'origine. */
 function abandonHandle(handle, name, original) {
   try {
@@ -525,6 +536,9 @@ function construireBackend({ name, saisi, scellement, journal, faults, flushDela
  *   sens qu'avec `creation` : elle est ce qui relie le geste qui a écrit le fichier hors transaction
  *   au geste qui le date, par-dessus la fenêtre où personne ne le tient (#181, revue de sécurité de
  *   la PR #184).
+ *   `datationContinue` (#408) réserve la datation au backend né ici, hors transaction avec
+ *   `clotureParDatation`. L'appelant le garde jusqu'au manifeste ; une réouverture n'obtient
+ *   jamais cette capacité. Le chemin historique avec `empreinteVersee` reste inchangé.
  * @returns {Promise<OpfsBlockBackend>}
  */
 export async function openOpfsVolume({
@@ -544,6 +558,7 @@ export async function openOpfsVolume({
   seuilPointDeControle,
   clotureParDatation = false,
   sousLeHandle = null,
+  datationContinue = false,
 } = {}) {
   assertVolumeLibre(name);
   if (size !== undefined) assertBlockGeometry(size);
@@ -565,6 +580,7 @@ export async function openOpfsVolume({
     creation,
     empreinteVersee,
     clotureParDatation,
+    datationContinue,
   });
 
   // La MARQUE en dernier, et depuis #181 après la racine initiale : la création a gagné un geste, et
@@ -619,22 +635,18 @@ function scellementDeLaSession(saisi, cle, scellementsReportes) {
  *    région, ce qui referme la seconde moitié de l'écart : une écriture hors transaction périmait
  *    la fraîcheur de la dernière racine, et un ouvreur transactionnel refusait ensuite le volume.
  */
-async function etablirLaGeneration(
-  backend,
-  {
+async function etablirLaGeneration(backend, options) {
+  const {
     name,
     saisi,
     scellement,
-    cle,
     openHandle,
     seuilPointDeControle,
     fautesFraicheur,
     transactionnel,
-    creation,
-    empreinteVersee,
     clotureParDatation,
-  },
-) {
+    datationContinue,
+  } = options;
   const generation = {
     name,
     size: saisi.disposition.tailleLogique,
@@ -643,15 +655,7 @@ async function etablirLaGeneration(
     openHandle,
     seuilPointDeControle,
     fautesFraicheur,
-    sansRacine: autorisationDeCetteOuverture({
-      saisi,
-      creation,
-      name,
-      backend,
-      cle,
-      openHandle,
-      empreinteVersee,
-    }),
+    sansRacine: autorisationDeCetteOuverture({ ...options, backend }),
   };
   if (transactionnel) return installerGenerationOuFermer(backend, generation);
   // Hors transaction, la fraîcheur n'est PAS confrontée — elle ne l'a jamais été sur ce chemin, et
@@ -666,5 +670,8 @@ async function etablirLaGeneration(
   // journal « en service » qu'elle refuserait de dater. Toute autre session hors transaction clôt,
   // naissance comprise : une naissance qui écrit puis se ferme sans clore laisserait une empreinte
   // de région périmée, et sa PROPRE réouverture la refuserait.
-  return tenirLaClotureHorsTransaction(backend, generation, clotureParDatation);
+  await tenirLaClotureHorsTransaction(backend, generation, clotureParDatation);
+  if (saisi.naissance && clotureParDatation && datationContinue) {
+    creationsContinues.set(backend, generation);
+  }
 }

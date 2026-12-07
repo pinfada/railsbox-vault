@@ -15,6 +15,7 @@
  * blocage du 13/09/2026 ; elle est gardée ici comme la preuve qu'il était réel et qu'il est levé.
  */
 
+import { daterCreationContinue } from "../../src/vm/opfs-creation-continue.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -37,7 +38,7 @@ import {
 import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-recuperation.mjs";
 import { TYPES_KEK } from "../../src/vm/enveloppe/identite-enveloppe.mjs";
 import { creerMoyenDeRecuperation } from "../../src/vm/moyen-de-recuperation.mjs";
-import { daterLaCreation, openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
+import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
 import { manifestSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { importArchive } from "../../src/vm/volume-import.mjs";
 import { parseManifest, serializeManifest } from "../../src/vm/volume-manifest.mjs";
@@ -104,7 +105,7 @@ async function installer(banc) {
       await backend.flush();
       return { ecrits: OCTETS, empreinte: await backend.empreinteDuFichier() };
     },
-    dater: (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+    dater: (options) => daterCreationContinue(options),
     revoquer: async () => {},
     inscrire: (nom, manifeste) =>
       banc.ecrire(manifestSidecarName(nom), serializeManifest(manifeste)),
