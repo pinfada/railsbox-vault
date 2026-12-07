@@ -1283,8 +1283,23 @@ partagé (`tests/unit/reserve-portail.test.mjs`, « CORRECTIF #347 »). Seul un 
 qui est un script de retrait ou qui porte lui-même un plancher supérieur refuse encore
 (`VAULT_COQUILLE_RESERVE_PERIMEE`). La tranche 1 de l'ADR 0059 livre également le noyau pur de
 politique d'identité stricte et de plancher signé (`src/coquille/identite-editeur.mjs`) ainsi que
-l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`) ; le vérificateur
-Sigstore vendu relève de la tranche 2, et la coquille elle-même reste non authentifiée.
+l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`).
+
+**Le vérificateur cryptographique de la distribution signée (#347, ADR 0059, tranche 2 du
+07/12/2026).** `src/coquille/verificateur-sigstore.mjs` vérifie hors connexion un bundle Sigstore
+sans clé — chaîne Fulcio, SCT, entrée Rekor (SET **et** preuve d'inclusion exigés), signature DSSE —
+contre la racine embarquée `vendor/sigstore/trusted_root.json`, avec un module vendu
+(`vendor/sigstore/`, reconstruit et épinglé par empreinte). `src/coquille/distribution-signee.mjs`
+le compose avec l'identité stricte, le sujet lié aux octets reçus et le plancher signé monotone ;
+une racine qui ne connaît pas l'AC ou le journal rend `RACINE_DE_CONFIANCE_DEPASSEE`, distinct d'une
+signature invalide. **Ce n'est pas encore branché** : ni l'admission du descripteur, ni la création
+du coffre, ni la publication n'appellent ce vérificateur (tranche 3). **La coquille elle-même reste
+non authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
+doivent surveiller (ADR 0059, « Ce que cet ADR ne résout PAS »). **La racine est un fait daté** (TUF
+du 06/12/2026, `root` expire le 22/04/2027) : une coquille plus ancienne qu'une rotation Sigstore
+refuse l'installation (`RACINE_DE_CONFIANCE_DEPASSEE`) et garde la version installée. Dépendances
+ajoutées, toutes de développement et à version exacte : `@sigstore/verify`, `@noble/curves`,
+`@noble/hashes`, `buffer`, `esbuild` (construction seulement).
 
 **Le refus sans Service Worker est un coût d'accès, assumé.** Sans l'API, sans contrôleur ou sans
 réserve installable (navigation privée de certains navigateurs, modes ou politiques qui désactivent

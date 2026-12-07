@@ -1,11 +1,12 @@
 # ADR 0059 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
 
-- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04** (sans nouvelle dépendance
-  npm : correctif § 5 sur le Worker en attente, noyau pur d'identité stricte et plancher signé
-  `src/coquille/identite-editeur.mjs`, épinglage scellé `src/coquille/epinglage-editeur.mjs`, trois
-  codes de refus et conduites ; **tranche 2 à venir** : intégration du vérificateur Sigstore vendu
-  `@sigstore/verify` / `@noble/*` et de la racine embarquée `trusted_root.json` après validation de
-  dépendance).
+- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04, tranche 2 le 2026-12-07**.
+  Tranche 1 (sans dépendance npm) : correctif § 5 sur le Worker en attente, noyau pur d'identité
+  stricte et plancher signé `src/coquille/identite-editeur.mjs`, épinglage scellé
+  `src/coquille/epinglage-editeur.mjs`, trois codes de refus et conduites. Tranche 2 : le
+  **vérificateur cryptographique** vendu, la racine embarquée et leur composition avec la tranche 1
+  (voir la note du 2026-12-07, ci-dessous). **Tranche 3 à venir** : câblage dans l'admission du
+  descripteur, la création du coffre et la publication (liste épinglée du Service Worker).
 - Date : 2026-11-29
 - Numéro : 0059 (0057 et 0058 sont pris par #363 et #364). Le 0053 est porté par la PR #352. Le 0054
   n'existe sur aucune branche, mais les ADR 0055 et 0056 l'ont sauté : il est laissé libre plutôt
@@ -51,6 +52,85 @@ transforme son résultat en proposition.
 empreintes, les images qu'il nomme. Il ne signe pas la **coquille**. Le vérificateur est servi par
 l'hébergeur même qu'il doit surveiller. Une coquille piégée peut sauter la vérification. La section
 « Ce que cet ADR ne résout PAS » en tire les conséquences.
+
+## Note du 2026-12-07 — tranche 2 : le vérificateur cryptographique, ce qui est livré et ce qui change (#347)
+
+**Livré.** Une vérification **hors connexion** d'un bundle Sigstore sans clé, contre la racine
+`vendor/sigstore/trusted_root.json`, et sa composition avec la tranche 1 :
+
+- `vendor/sigstore/verificateur-sigstore.mjs` : un module ESM **unique et autonome** (aucun
+  `import`, aucun `require`, aucun module `node:` ; interface : `Verifier`, `toSignedEntity`,
+  `toTrustMaterial`, `bundleFromJSON`, `TrustedRoot`). Il est **construit** par
+  `tools/vendre-sigstore/construire.mjs` (esbuild, déterministe) à partir de `@sigstore/verify`, de
+  ses dépendances et de `@noble/*`. Le manifeste `vendor/sigstore/MANIFEST.json` épingle chaque
+  paquet embarqué à sa version et à son intégrité npm, le module à son SHA-256, la racine à son
+  empreinte et à la date de son obtention. `tests/unit/vendor-sigstore.test.mjs` reconstruit le
+  module et exige l'octet.
+- `src/coquille/crypto-sigstore-synchrone.mjs` : le substitut synchrone de `node:crypto` (fait 7),
+  ECDSA P-256/P-384, Ed25519 (RFC 8032 strict, pas ZIP-215), SHA-256/384/512. **RSA échoue fermé.**
+  Jugé contre `node:crypto` comme oracle. `src/coquille/egalite-profonde-sigstore.mjs` remplace
+  `util.isDeepStrictEqual`.
+- `src/coquille/verificateur-sigstore.mjs` : `verifierBundleSigstore({ bundle, racine })` rend
+  l'identité du certificat **vérifié** sous la forme que `verifierIdentiteEditeur` compare (émetteur
+  1.8, runner 1.11, URL du dépôt 1.12, référence 1.14, **identifiant numérique 1.15**, SAN, Build
+  Signer URI 1.9) et les sujets de l'énoncé. Aucune politique n'est passée à la bibliothèque (fait
+  6), et `tests/unit/vendor-sigstore.test.mjs` échoue si `subjectAlternativeName:` ou `policy`
+  apparaît dans `src/`.
+- `src/coquille/racine-sigstore.mjs` : **pourquoi** une vérification a échoué. La bibliothèque rend
+  la même erreur pour une AC absente, une AC close et une chaîne rompue ; le classement est donc
+  fait **après l'échec**, sur la racine et le bundle : AC, puis Rekor, puis journal CT, à l'instant
+  signé par Rekor. Il rend `RACINE_DE_CONFIANCE_DEPASSEE` (§ 7), distinct de
+  `DISTRIBUTION_NON_SIGNEE`.
+- `src/coquille/distribution-signee.mjs` : `verifierDistributionSignee(...)` joue, dans cet ordre,
+  cryptographie → **sujet lié aux octets reçus** → identité stricte (+ version = étiquette) →
+  plancher signé. La version et le plancher sont lus dans les octets **signés**, jamais d'un
+  paramètre.
+
+**Ce qui s'écarte de la lettre de l'ADR, et pourquoi.**
+
+1. **`@sigstore/verify` 4.1.4**, et non la 3.1.1 mesurée par P2. La 4.x est la ligne maintenue et
+   son `@sigstore/core` 4.x ajoute des contrôles Ed25519 stricts (point d'ordre faible, encodage non
+   canonique). Elle exige un substitut un peu plus riche (`KeyObject`, `asymmetricKeyType`,
+   `export`), couvert par les épreuves. **Poids : 277 Kio bruts, 65,7 Kio gzip** pour ≈ 54 Kio
+   mesurés en P2 : le bundle n'est pas minifié au niveau des identifiants (relisible) et embarque le
+   paquet `buffer`. Budget gardé : 80 Kio gzip.
+2. **Le SET ET la preuve d'inclusion sont exigés**, là où la bibliothèque se contente de l'un OU de
+   l'autre. Le SET date la signature (§ 7), la preuve la range dans le journal. Un bundle qui n'en
+   porte qu'un est refusé avant toute cryptographie (`preuve-de-journal-incomplete`).
+3. **Le sujet accepte SHA-256 et SHA-512** (toutes les empreintes connues du sujet doivent
+   concorder). Les provenances npm réelles qui servent de fixtures nomment du SHA-512 ;
+   `attest-build-provenance` nomme du SHA-256. Le sujet est lu dans l'énoncé in-toto **v1**
+   seulement.
+4. **`SUJET_ABSENT` rend `DISTRIBUTION_NON_SIGNEE`** (raison `sujet-absent`) : aucun refus «
+   artefact altéré » n'existe au registre pour un **descripteur**, et le texte (« pas signée par
+   l'éditeur ») est exact. À revoir si la tranche 3 préfère un code propre.
+5. **La racine est obtenue à la main, une fois** (client TUF complet `@sigstore/tuf` 5.0.2, cache
+   vide, le 2026-12-06 ; métadonnées TUF datées dans le manifeste), et non par la CI de publication
+   de la coquille (§ 7). Ce rafraîchissement en CI, qui demande `@sigstore/tuf` comme dépendance de
+   l'outillage, est reporté à la tranche 3.
+
+**Ce que les épreuves prouvent, et ce qu'elles ne prouvent pas.**
+
+- **Prouvé, sur de vrais bundles** : quatre provenances npm émises par GitHub Actions et consignées
+  dans Rekor (`npm/node-semver`, `sigstore/sigstore-js`, `evanw/esbuild`, et `pnpm/pnpm` signé
+  depuis `refs/tags/v12.26.0`) se vérifient hors connexion et rendent l'identité attendue, champ par
+  champ ; signature, énoncé, certificat, SET, chemin et point de contrôle altérés, certificat
+  greffé, chaîne rompue, clé publique à la place d'un certificat sont refusés ; une racine sans AC,
+  à AC close, sans Rekor ou sans journal CT rend `RACINE_DEPASSEE`.
+- **Non prouvé** : le chemin **positif complet** pour `pinfada/railsbox-vault` ou une application
+  tierce. Aucun bundle réel n'est signé par `publication.yml` ni par `ouvrir-dans-un-coffre.yml`
+  (annexe A, « jamais jouée »). Le positif de la composition est donc éprouvé avec un vérificateur
+  injecté qui ne rend que ce que la vraie fonction rend ; la cryptographie et la liaison d'identité
+  sont éprouvées séparément, sur les vrais bundles et sur les tables de la tranche 1. Restent non
+  prouvés : Firefox et WebKit, Rekor v2, le relais (§ 8). Le verdict ne dépend pas de l'horloge de
+  la machine (épreuvé : il est identique à l'an 1970 et à l'an 2100).
+- **Campagne de mutation** `tools/muter-gardes-distribution-signee.mjs` : 59 mutants, tous tués.
+
+**Ce qui reste (tranche 3).** Appeler `verifierDistributionSignee` avant `deciderLeDephasage` ;
+ranger le bundle avec le descripteur scellé ; le champ `plancher` dans `image:manifest` ; l'écran de
+création et la migration ; le schéma d'URL et `latest.json` ; le relais (§ 8) ; l'empreinte du
+module vendu et de la racine dans la liste épinglée du Service Worker et l'inventaire (ADR 0017,
+0048 § 3) ; le rafraîchissement TUF en CI.
 
 ## Ce que l'expérience P2 a établi
 

@@ -1,0 +1,101 @@
+{
+  "contract": {
+    "id": "railsbox-vault-vendor-sigstore",
+    "version": 1
+  },
+  "note": "Module vendu (#347, ADR 0059 § 9). Produit par `node tools/vendre-sigstore/construire.mjs`, déterministe : `tests/unit/vendor-sigstore.test.mjs` le reconstruit et exige l'octet. Le module est importé par `src/coquille/verificateur-sigstore.mjs` ; son empreinte est gardée par cette épreuve et, une fois publié, par la liste épinglée du Service Worker (ADR 0048 § 3).",
+  "outil": {
+    "bundler": "esbuild",
+    "version": "0.28.2"
+  },
+  "paquets": [
+    {
+      "nom": "@noble/curves",
+      "version": "2.4.0",
+      "integrite": "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==",
+      "licence": "MIT"
+    },
+    {
+      "nom": "@noble/hashes",
+      "version": "2.5.0",
+      "integrite": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
+      "licence": "MIT"
+    },
+    {
+      "nom": "@sigstore/bundle",
+      "version": "5.0.1",
+      "integrite": "sha512-7q8DOObFzN+/eQrvL2O0cylDp95ssgBCAomQxSYfGAMO9+q4xceRbg0L3L0G2/8NyideoYCs7HuVxWKCdn/maQ==",
+      "licence": "Apache-2.0"
+    },
+    {
+      "nom": "@sigstore/core",
+      "version": "4.0.2",
+      "integrite": "sha512-wf6WUZeztW4jUqCqFoofr9kcIKbDjhgIU1nddbb8H7Iwug36vOJkcvS5/6inmjjlLqgsHiHkfYh0ty0WQNBVTA==",
+      "licence": "Apache-2.0"
+    },
+    {
+      "nom": "@sigstore/protobuf-specs",
+      "version": "0.5.2",
+      "integrite": "sha512-SQqvFMt4V78fdjcDdYX6HbiVSOR4QK3ZgwCa2KOsopAgPIHy1rU5UDUmzLl02r5oyyaYcYHR1hpwDRk/yUe+Mw==",
+      "licence": "Apache-2.0"
+    },
+    {
+      "nom": "@sigstore/verify",
+      "version": "4.1.4",
+      "integrite": "sha512-5QPG+E4Lakpqy2IBNTiz7Bf/rVtu8J/z6B6p6QGzjTVnDTwHECAAz/9s9p8DweX4iZ6tvNG3EeQETJZZco4M1A==",
+      "licence": "Apache-2.0"
+    },
+    {
+      "nom": "base64-js",
+      "version": "1.5.1",
+      "integrite": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
+      "licence": "MIT"
+    },
+    {
+      "nom": "buffer",
+      "version": "6.0.3",
+      "integrite": "sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==",
+      "licence": "MIT"
+    },
+    {
+      "nom": "ieee754",
+      "version": "1.2.1",
+      "integrite": "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==",
+      "licence": "BSD-3-Clause"
+    }
+  ],
+  "racine": {
+    "fichier": "vendor/sigstore/trusted_root.json",
+    "bytes": 6787,
+    "sha256": "6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66",
+    "obtenueLe": "2026-12-06",
+    "obtenuePar": "client TUF complet `@sigstore/tuf@5.0.2` (tuf-js 6.0.3), cache vide, miroir https://tuf-repo-cdn.sigstore.dev, cible `trusted_root.json`",
+    "metadonneesTuf": {
+      "root": {
+        "version": 16,
+        "expire": "2027-04-22T19:27:31Z"
+      },
+      "timestamp": {
+        "version": 854,
+        "expire": "2026-12-13T13:19:42Z"
+      },
+      "snapshot": {
+        "version": 166,
+        "expire": "2036-10-04T08:51:19Z"
+      },
+      "targets": {
+        "version": 14,
+        "expire": "2036-05-09T09:00:52Z"
+      }
+    }
+  },
+  "artefacts": [
+    {
+      "name": "verificateur-sigstore.mjs",
+      "bytes": 277065,
+      "gzipBytes": 65678,
+      "sha256": "66d4bb3f59529589542fe36df9a061e3147cc4b583597ef80d4bee17729d60f0",
+      "licenseFile": "vendor/sigstore/LICENCES.txt"
+    }
+  ]
+}

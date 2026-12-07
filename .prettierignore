@@ -5,6 +5,10 @@ reports/
 .claude/
 vendor/v86/artefacts/
 vendor/v86/patches/
+# Vérificateur Sigstore vendu et sa racine de confiance : octets épinglés par empreinte (#347, ADR 0059).
+vendor/sigstore/
+# Bundles Sigstore RÉELS : les reformater changerait l'octet signé et casserait l'épreuve.
+tests/fixtures/sigstore/
 .kilo/
 tests/fixtures/application-rails-new/
 # Application GÉNÉRÉE par `rails new -d postgresql` (#343, ADR 0056) : elle doit rester telle que
