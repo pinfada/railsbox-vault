@@ -531,6 +531,7 @@ export async function demarrerLaVm({
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion: lu.horsConnexion ?? null,
+    distributionSignee: lu.distribution ?? null,
     installee: installation.installee === true,
   });
   if (rendu.demarree === false) return rendu;

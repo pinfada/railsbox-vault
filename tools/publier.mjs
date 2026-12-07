@@ -75,6 +75,7 @@ import {
   identiteDuCommit,
   materialiser,
   verifierEpinglageArgon2,
+  verifierEpinglageSigstore,
   verifierEpinglageV86,
 } from "./publier-sources.mjs";
 import { produireLaReserve } from "./publier-reserve.mjs";
@@ -421,6 +422,7 @@ export function epinglagesAttendus(arbre) {
   return {
     v86: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/v86")),
     argon2: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/argon2")),
+    sigstore: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/sigstore")),
   };
 }
 
@@ -443,6 +445,9 @@ export async function fusionnerEpinglages(racine, empreinte, attendus) {
   const verdicts = [];
   if (attendus.v86) verdicts.push(["v86", await verifierEpinglageV86(racine, empreinte)]);
   if (attendus.argon2) verdicts.push(["argon2", await verifierEpinglageArgon2(racine, empreinte)]);
+  if (attendus.sigstore) {
+    verdicts.push(["sigstore", await verifierEpinglageSigstore(racine, empreinte)]);
+  }
   const manquants = verdicts.filter(([, verdict]) => !verdict.verifie);
   const ecarts = verdicts.flatMap(([nom, verdict]) =>
     verdict.ecarts.map((ecart) => ({ ...ecart, epinglage: nom })),
@@ -638,7 +643,9 @@ async function verifier(racine, { tolererIncomplet, profil = null }) {
   const epinglage = await fusionnerEpinglages(
     racine,
     empreinte,
-    decide === undefined ? { v86: false, argon2: false } : epinglagesAttendus(decide),
+    decide === undefined
+      ? { v86: false, argon2: false, sigstore: false }
+      : epinglagesAttendus(decide),
   );
   if (epinglage.rupture) {
     process.stderr.write(`ÉPINGLAGE ROMPU :\n${decrireRuptures([{ inventaire, epinglage }])}\n`);

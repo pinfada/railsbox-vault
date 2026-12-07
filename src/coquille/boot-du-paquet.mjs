@@ -33,6 +33,7 @@ export async function booterLePaquet({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion = null,
+  distributionSignee = null,
   installee = false,
 }) {
   // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
@@ -55,6 +56,7 @@ export async function booterLePaquet({
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion,
+    distributionSignee,
     runtime,
   });
   const booter = (distribue) =>
@@ -67,7 +69,7 @@ export async function booterLePaquet({
 }
 
 /** Les options de `bootEtVerifier` pour ce paquet : les mêmes pour la reprise distribuée et son repli. */
-function optionsDuBoot({
+export function optionsDuBoot({
   nom,
   manifeste,
   ouvrirLeVolumeDuGuest,
@@ -76,7 +78,9 @@ function optionsDuBoot({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion,
+  distributionSignee,
   runtime,
+  magasin,
 }) {
   return {
     phase: "coquille",
@@ -101,6 +105,8 @@ function optionsDuBoot({
         cleDeVolume,
         descripteur,
         runtime,
+        distributionSignee,
+        ...(magasin === undefined ? {} : { magasin }),
       }),
     }),
   };
