@@ -493,14 +493,11 @@ test("un versement TRONQUÉ ne produit pas un volume qui se croit complet", asyn
 
 // --- LA FENÊTRE entre le versement et la datation (#181, revue de sécurité de la PR #184) ---------
 //
-// `installerSiNecessaire` verse le disque hors transaction, FERME le backend, puis date. Entre les
-// deux, le fichier de volume n'est tenu par personne, et un adversaire qui sait écrire dans l'OPFS
-// (ADR 0019 § 6.9) peut y poser un AUTRE fichier. La datation le bénissait alors sous le motif
-// `creation` — celui qui, par construction, ne prouve rien —, l'installation se déclarait réussie, et
-// l'ouverture suivante rendait EN CLAIR un état que ce volume n'a jamais produit.
-//
-// Ces trois épreuves montent le vrai `installerSiNecessaire` sur le vrai `daterLaCreation`, sur le
-// double déterministe de #6 : le support est injecté, tout le reste est le produit.
+// Le chemin historique fermait le backend entre le versement et la datation. Deux empreintes
+// refusaient alors une substitution OPFS (#181). Depuis #408, la coquille garde le handle :
+// l'adversaire est bloqué AVANT de pouvoir substituer le fichier. Les empreintes restent
+// exigées pour le chemin qui rouvre, éprouvé dans `vm-dater-la-creation.test.mjs`.
+// Ces trois épreuves jouent le vrai installateur et la vraie datation continue sur le double.
 
 const TAILLE_DEPREUVE = 8 * SECTOR_SIZE;
 const ID_DEPREUVE = "aabbccddeeff00112233445566778899";
@@ -649,7 +646,7 @@ test("ÉPREUVE ROUGE — le fichier SUBSTITUÉ entre le versement et la datation
     `la substitution doit être empêchée, reçu ${erreur?.name}`,
   );
 
-  // Et le volume ne s'ouvre PAS : aucune racine n'a été écrite, donc rien ne rend le clair de
+  // Et le volume ne s'ouvre PAS : aucune racine finale n'a été écrite, donc rien ne rend le clair de
   // l'adversaire. C'est la moitié qui compte — un refus qui laisserait le volume ouvrable ne
   // refuserait rien.
   const apres = await ouvrirLApplication(store).then(
