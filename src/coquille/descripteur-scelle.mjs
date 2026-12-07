@@ -25,12 +25,22 @@
 // **La charge est ce qui a été acquis, pas ce qui est recalculé** : les octets scellés sont ceux du
 // JSON écrit au scellement, jamais re-sérialisés à la vérification. Aucune canonicalisation.
 //
+// ## La distribution signée rangée avec le descripteur (#347, tranche 3 ; ADR 0059 § 9)
+//
+// Quand le coffre a un éditeur épinglé, la charge porte en plus `"distribution": { "octets": <base64>,
+// "bundle": <objet> }` : les octets EXACTS de `application.json` que la signature couvre, et le bundle
+// Sigstore. Hors connexion, la coquille REVÉRIFIE ainsi le descripteur rangé contre la racine embarquée
+// — l'objet `descripteur` seul ne suffirait pas, il est re-sérialisé. Le champ est FACULTATIF : sans
+// épinglage il n'existe pas, la charge et le format (magie « VLTDSC01 ») sont ceux d'avant, et un
+// fichier d'avant s'ouvre sans lui.
+//
 // ## Ce qui est refusé, jamais accepté
 //
 //  - une autre magie — une autre version du format, ou un descripteur NON scellé (le JSON servi, tel
 //    quel) — : refus « format ». Un fichier d'une version antérieure ne devient pas « acceptable au
 //    mieux » : il est refusé, et le prochain démarrage EN LIGNE le remplace ;
 //  - un sceau faux — fabriqué sans la clé, altéré, scellé par un autre coffre — : refus « sceau » ;
+//  - une `distribution` mal formée (voir ci-dessous), même scellée par le bon coffre : refus « contenu » ;
 //  - un contenu dont la forme est refusée (`formeDuDescripteur`, forme du manifeste v86), même scellé
 //    par le bon coffre : refus « contenu ». Le sceau dit QUI a écrit, pas que le contenu est sain.
 
@@ -47,6 +57,7 @@ export const TAILLE_MAX_DE_LA_CHARGE = 1024 * 1024;
 export const ETIQUETTE_DU_SCELLEMENT = "railsbox-vault/descripteur-scelle/v1";
 
 const MAGIE = new TextEncoder().encode(MAGIE_DU_DESCRIPTEUR_SCELLE);
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const EMPREINTE = /^[0-9a-f]{64}$/;
 const NOM_V86 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const ARTEFACTS_V86_MAX = 16;
@@ -90,6 +101,40 @@ function formeDuManifesteV86(manifeste) {
   );
 }
 
+const estUnObjet = (valeur) =>
+  valeur !== null && typeof valeur === "object" && !Array.isArray(valeur);
+
+/** Les octets d'un base64, ou `null` si ce n'en est pas un (`atob` lève sur une longueur impossible). */
+function octetsDuBase64(texte) {
+  if (typeof texte !== "string" || !BASE64.test(texte)) return null;
+  try {
+    return Uint8Array.from(atob(texte), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/** La forme de la distribution rangée : `{ octets: base64 non vide, bundle: objet }`. */
+const formeDeLaDistribution = (distribution) =>
+  estUnObjet(distribution) &&
+  octetsDuBase64(distribution.octets) !== null &&
+  estUnObjet(distribution.bundle);
+
+/** Les octets de la distribution, en base64, pour la charge JSON (par morceaux : pas de pile qui déborde). */
+function distributionEnCharge({ octets, bundle }) {
+  let binaire = "";
+  for (let i = 0; i < octets.length; i += 0x8000) {
+    binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  }
+  return { octets: btoa(binaire), bundle };
+}
+
+/** La distribution relue de la charge : les octets redeviennent un `Uint8Array`. */
+const distributionDeLaCharge = ({ octets, bundle }) => ({
+  octets: octetsDuBase64(octets),
+  bundle,
+});
+
 /** Réduit un manifeste v86 à ce que le boot lit : `{ artifacts: [{ name, bytes, sha256 }] }`. */
 export function manifesteV86Reduit(manifeste) {
   const artefacts = Array.isArray(manifeste?.artifacts) ? manifeste.artifacts : [];
@@ -105,17 +150,35 @@ export function manifesteV86Reduit(manifeste) {
 /**
  * SCELLE un descripteur acquis.
  *
- * @param {{ descripteur: object, manifesteV86: object, rangeLe: number, cle: CryptoKey }} entrees
+ * @param {{ descripteur: object, manifesteV86: object, rangeLe: number, cle: CryptoKey,
+ *           distribution?: { octets: Uint8Array, bundle: object } }} entrees
  *   `cle` : la clé HMAC de `deriverCleDeScellementDuDescripteur`. `rangeLe` : l'instant de la
- *   vérification, en millisecondes — il est AFFICHÉ, jamais utilisé pour décider.
+ *   vérification, en millisecondes — il est AFFICHÉ, jamais utilisé pour décider. `distribution` : les
+ *   octets signés et le bundle (#347), facultative.
  * @returns {Promise<Uint8Array>}
  */
-export async function sceller({ descripteur, manifesteV86, rangeLe, cle }) {
+export async function sceller({ descripteur, manifesteV86, rangeLe, cle, distribution }) {
+  if (
+    distribution !== undefined &&
+    !(
+      distribution?.octets instanceof Uint8Array &&
+      distribution.octets.length > 0 &&
+      estUnObjet(distribution.bundle)
+    )
+  ) {
+    throw new TypeError(
+      "La distribution à ranger doit porter `octets` (Uint8Array non vide) et `bundle` (objet).",
+    );
+  }
   if (!Number.isSafeInteger(rangeLe) || rangeLe < 0) {
     throw new TypeError(`La date de rangement doit être un entier non négatif : ${rangeLe}.`);
   }
   const charge = new TextEncoder().encode(
-    JSON.stringify({ descripteur, manifesteV86: manifesteV86Reduit(manifesteV86) }),
+    JSON.stringify({
+      descripteur,
+      manifesteV86: manifesteV86Reduit(manifesteV86),
+      ...(distribution === undefined ? {} : { distribution: distributionEnCharge(distribution) }),
+    }),
   );
   if (charge.byteLength > TAILLE_MAX_DE_LA_CHARGE) {
     throw new RangeError(`Charge de ${charge.byteLength} octets : au-delà de la borne.`);
@@ -143,7 +206,8 @@ const porteLaMagie = (octets) => MAGIE.every((octet, index) => octets[index] ===
  * dont le sceau ne tient pas n'est jamais interprété.
  *
  * @param {{ octets: Uint8Array, cle: CryptoKey }} entrees
- * @returns {Promise<{ descripteur: object, manifesteV86: object, rangeLe: number }>}
+ * @returns {Promise<{ descripteur: object, manifesteV86: object, rangeLe: number,
+ *   distribution?: { octets: Uint8Array, bundle: object } }>}
  */
 export async function ouvrirLeDescripteurScelle({ octets, cle }) {
   if (!(octets instanceof Uint8Array) || octets.byteLength < EN_TETE_OCTETS + TAILLE_DU_SCEAU) {
@@ -179,9 +243,17 @@ export async function ouvrirLeDescripteurScelle({ octets, cle }) {
   if (
     !Number.isSafeInteger(rangeLe) ||
     !formeDuDescripteur(charge?.descripteur).valide ||
-    !formeDuManifesteV86(charge?.manifesteV86)
+    !formeDuManifesteV86(charge?.manifesteV86) ||
+    ("distribution" in charge && !formeDeLaDistribution(charge.distribution))
   ) {
     throw new DescripteurRangeRefuse("contenu");
   }
-  return { descripteur: charge.descripteur, manifesteV86: charge.manifesteV86, rangeLe };
+  return {
+    descripteur: charge.descripteur,
+    manifesteV86: charge.manifesteV86,
+    rangeLe,
+    ...("distribution" in charge
+      ? { distribution: distributionDeLaCharge(charge.distribution) }
+      : {}),
+  };
 }

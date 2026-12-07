@@ -260,7 +260,7 @@ test("épinglé, étiquette dérivée de la version SIGNÉE : v<version>, jamais
   const { resultat } = demarrer({
     lu,
     magasin,
-    version: "1.0.0",
+    version: "2.3.4",
     verifierBundle: verificateurValide(lu),
   });
   assert.equal((await resultat).rendu, undefined, "le certificat de v2.3.4 convient à la 2.3.4");

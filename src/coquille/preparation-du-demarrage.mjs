@@ -12,6 +12,11 @@ import {
 } from "./mise-a-jour-applicative.mjs";
 import { lireLeDescripteur } from "./descripteur-applicatif.mjs";
 import {
+  appliquerLaDistribution,
+  chargerLaRacine,
+  lireLEtatDEpinglage,
+} from "./distribution-du-demarrage.mjs";
+import {
   horsConnexionPublie,
   lireLeDescripteurDuDemarrage,
   rangerLeDescripteur,
@@ -26,6 +31,27 @@ export function refusDeDemarrage(code, prepare) {
 }
 
 /**
+ * Si le coffre a un éditeur ÉPINGLÉ (#347, ADR 0059), vérifie que le descripteur lu est SIGNÉ par lui.
+ * Rend `{ lu }` — enrichi de la distribution vérifiée, à ranger avec le descripteur — ou `{ refus }`.
+ * Sans épinglage (`etat === null`), ou sans descripteur à juger, `lu` passe tel quel : rien ne change.
+ */
+async function distributionVerifiee({ lu, etat, distribution, cleDeVolume, magasin, persister }) {
+  if (etat === null || lu.present !== true) return { lu };
+  const verdict = await appliquerLaDistribution({
+    lu,
+    etat,
+    racine: distribution.racine ?? chargerLaRacine,
+    verifierBundle: distribution.verifierBundle,
+    magasin,
+    cleDeVolume,
+    persister,
+  });
+  return verdict.ok
+    ? { lu: { ...lu, distribution: verdict.distribution } }
+    : { refus: verdict.code };
+}
+
+/**
  * LIT le descripteur et PRÉPARE le démarrage. Rend `{ lu, prepare }` pour poursuivre, ou `{ rendu }` :
  * la réponse d'un démarrage refusé avant tout boot, qui n'a écrit aucun octet du volume.
  *
@@ -33,9 +59,16 @@ export function refusDeDemarrage(code, prepare) {
  * déphasage (ADR 0042) — qui confronte le rangé à la version du volume ; puis, hors connexion, le
  * coffre sans volume : l'installation demande la graine, que le magasin ne garde pas.
  *
+ * **La distribution signée (#347) passe AVANT la décision de déphasage** : si le coffre a un éditeur
+ * épinglé, `application.json` est vérifié (signature, sujet, identité, plancher) avant que le manifeste
+ * du volume ne soit lu — donc avant toute admission, installation ou migration. Sans épinglage, rien
+ * de ceci ne s'exécute.
+ *
  * @param {{ cleDeVolume: () => Promise<Uint8Array>, nom: string, miseAJour: boolean,
- *           delaiMs: number, lire?: Function, lireManifeste?: Function }} entrees
- *   `lire` et `lireManifeste` sont injectés par les épreuves ; le produit n'en passe aucun.
+ *           delaiMs: number, lire?: Function, lireManifeste?: Function,
+ *           distribution?: { magasin?: object | null, racine?: object | (() => Promise<object>),
+ *                            verifierBundle?: Function } }} entrees
+ *   `lire`, `lireManifeste` et `distribution` sont injectés par les épreuves ; le produit n'en passe aucun.
  */
 export async function lireEtPreparer({
   cleDeVolume,
@@ -45,12 +78,33 @@ export async function lireEtPreparer({
   lire = lireLeDescripteurDuDemarrage,
   lireManifeste,
   fragment = "",
+  distribution = {},
 }) {
+  // L'ÉPINGLAGE est lu d'abord : il décide si la lecture réclame les octets signés et le bundle.
+  const magasin = distribution.magasin === undefined ? ouvrirLeMagasinOpfs() : distribution.magasin;
+  const etat = await lireLEtatDEpinglage({ magasin, cleDeVolume });
+  if (etat?.refus !== undefined) return { rendu: refusDeDemarrage(etat.refus, {}) };
   // L'origine d'abord ; le descripteur rangé et scellé seulement si elle est INJOIGNABLE (#247, D1g).
-  const lu = await lire({ cleDeVolume, ...(fragment === "" ? {} : { fragment }) });
-  if (lu.horsConnexion === true && lu.present === false) {
-    return { rendu: refusDeDemarrage(lu.code, {}) };
+  const lue = await lire({
+    cleDeVolume,
+    ...(fragment === "" ? {} : { fragment }),
+    ...(etat === null ? {} : { distribution: true }),
+  });
+  if (lue.horsConnexion === true && lue.present === false) {
+    return { rendu: refusDeDemarrage(lue.code, {}) };
   }
+  // La SIGNATURE précède le déphasage (#347) : un descripteur non signé par l'éditeur épinglé n'est pas
+  // décidé, il est refusé — sans qu'un octet du volume n'ait été lu.
+  const verifiee = await distributionVerifiee({
+    lu: lue,
+    etat,
+    distribution,
+    cleDeVolume,
+    magasin,
+    persister: true,
+  });
+  if (verifiee.refus !== undefined) return { rendu: refusDeDemarrage(verifiee.refus, {}) };
+  const { lu } = verifiee;
   // Le DÉPHASAGE est décidé ICI, avant toute installation et tout boot (#236 T2, ADR 0042) : le
   // manifeste du coffre est lu, confronté au descripteur, et un refus rend la main sans qu'un octet
   // du volume ait été écrit.
@@ -92,16 +146,44 @@ export async function constaterPourLaPage({
   magasin,
   lireManifeste,
   fragment = "",
+  lire,
+  distribution = {},
 }) {
-  const lu =
+  const magasinDePin = distribution.magasin ?? magasin;
+  // Sans clé du coffre, l'épinglage — scellé sous elle — ne se lit pas : la page ne vérifie rien, et le
+  // démarrage REDÉCIDE de lui-même (#347).
+  const etat =
     cleDeVolume === undefined
-      ? await lireLeDescripteur({ recuperer, fragment })
-      : await lireLeDescripteurDuDemarrage({
+      ? null
+      : await lireLEtatDEpinglage({
           cleDeVolume,
-          ...(recuperer === undefined ? {} : { recuperer }),
-          ...(magasin === undefined ? {} : { magasin }),
-          fragment,
+          ...(magasinDePin === undefined ? {} : { magasin: magasinDePin }),
         });
+  if (etat?.refus !== undefined) return refusPublieHorsConnexion(etat.refus);
+  const surDemande = etat === null ? {} : { distribution: true };
+  const lue =
+    lire !== undefined
+      ? await lire({ cleDeVolume, fragment, ...surDemande })
+      : cleDeVolume === undefined
+        ? await lireLeDescripteur({ recuperer, fragment })
+        : await lireLeDescripteurDuDemarrage({
+            cleDeVolume,
+            ...(recuperer === undefined ? {} : { recuperer }),
+            ...(magasin === undefined ? {} : { magasin }),
+            fragment,
+            ...surDemande,
+          });
+  // Le constat NE PERSISTE RIEN : seul le démarrage écrit le plancher.
+  const verifiee = await distributionVerifiee({
+    lu: lue,
+    etat,
+    distribution,
+    cleDeVolume,
+    magasin: magasinDePin,
+    persister: false,
+  });
+  if (verifiee.refus !== undefined) return refusPublieHorsConnexion(verifiee.refus);
+  const { lu } = verifiee;
   const { decision, manifeste } = await constaterLeDephasage({
     lu,
     nom,
@@ -117,14 +199,19 @@ export async function constaterPourLaPage({
  * descripteur (jamais avant : #247, décision n° 5), sauf hors connexion, où il vient d'être lu du
  * magasin et n'a rien de neuf à y mettre.
  *
+ * `distributionSignee` (#347) : les octets signés et le bundle, rangés avec le descripteur pour le
+ * revérifier hors connexion — `null` sans épinglage.
+ *
  * @param {{ horsConnexion: object | null, cleDeVolume: () => Promise<Uint8Array>,
- *           descripteur: object, runtime: { manifesteV86: object } }} entrees
+ *           descripteur: object, runtime: { manifesteV86: object },
+ *           distributionSignee?: { octets: Uint8Array, bundle: object } | null }} entrees
  */
 export function rangementAvantLIntention({
   horsConnexion,
   cleDeVolume,
   descripteur,
   runtime,
+  distributionSignee = null,
   magasin = ouvrirLeMagasinOpfs(),
 }) {
   return async ({ reserveComplete }) => {
@@ -135,6 +222,7 @@ export function rangementAvantLIntention({
       descripteur,
       manifesteV86: runtime.manifesteV86,
       complet: reserveComplete,
+      distribution: distributionSignee,
     });
   };
 }

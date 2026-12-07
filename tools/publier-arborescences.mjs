@@ -198,6 +198,39 @@ export const SOURCES_COQUILLE = Object.freeze([
     role: "Licence MIT de l'empaquetage qui publie le binaire.",
   }),
   Object.freeze({
+    depuis: "vendor/sigstore/verificateur-sigstore.mjs",
+    vers: "vendor/sigstore/verificateur-sigstore.mjs",
+    role:
+      "Le VÉRIFICATEUR cryptographique Sigstore sans clé (#347, ADR 0059 § 9) : un module ESM unique, " +
+      "construit de façon déterministe depuis `@sigstore/verify` et `@noble/*`, que `src/coquille/" +
+      "verificateur-sigstore.mjs` importe à la demande. Il est SERVI par l'origine de confiance, et " +
+      "épinglé par empreinte dans la réserve du Service Worker : la distribution signée se vérifie " +
+      "HORS CONNEXION, sans aucun appel réseau externe.",
+  }),
+  Object.freeze({
+    depuis: "vendor/sigstore/trusted_root.json",
+    vers: "vendor/sigstore/trusted_root.json",
+    role:
+      "La RACINE de confiance Sigstore EMBARQUÉE (#347, ADR 0059 § 7) : autorités de certification " +
+      "Fulcio, journaux Rekor et CT, obtenue par un client TUF complet. C'est la seule ancre de " +
+      "confiance de la vérification : elle n'est jamais récupérée à l'exécution, et son empreinte est " +
+      "confrontée à `vendor/sigstore/MANIFEST.json` avant publication.",
+  }),
+  Object.freeze({
+    depuis: "vendor/sigstore/MANIFEST.json",
+    vers: "vendor/sigstore/MANIFEST.json",
+    role:
+      "Épinglage du vérificateur Sigstore : paquets embarqués (version et intégrité npm), empreintes du " +
+      "module et de la racine, provenance de la racine. Il rend la provenance du module VÉRIFIABLE.",
+  }),
+  Object.freeze({
+    depuis: "vendor/sigstore/LICENCES.txt",
+    vers: "vendor/sigstore/LICENCES.txt",
+    role:
+      "Les licences (MIT, Apache-2.0, BSD) des paquets embarqués dans le module vendu, exigées par " +
+      "leur redistribution.",
+  }),
+  Object.freeze({
     depuis: "vendor/argon2/LICENSE-phc-winner-argon2.txt",
     vers: "vendor/argon2/LICENSE-phc-winner-argon2.txt",
     role: "Licence CC0-1.0 / Apache-2.0 de l'implémentation de référence redistribuée.",

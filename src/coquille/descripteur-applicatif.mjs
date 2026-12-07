@@ -408,15 +408,23 @@ function formeDesMorceaux(descripteur) {
  * délai, une réponse HTTP — 5xx comprise — ou du HTML de portail captif n'y mènent jamais : l'origine
  * fait foi. Sans repli fourni, le comportement est celui d'avant : « inatteignable », rien à démarrer.
  *
+ * **`distribution` (#347)** : la signature d'une distribution couvre des OCTETS, pas un objet. Avec cette
+ * option, le descripteur est lu de ses octets exacts (`lu.octets`, d'où l'objet est tiré — jamais d'une
+ * seconde requête), et le bundle voisin `<adresse>.sigstore.json` est lu (`lu.bundle`, `null` s'il
+ * manque, est redirigé, en erreur ou n'est pas un objet JSON : l'absence est dite par la vérification,
+ * pas ici). Sans l'option, la lecture est celle d'avant, au geste près.
+ *
  * @param {{ recuperer?: typeof fetch, repliHorsConnexion?: () => Promise<object>,
- *           fragment?: string }} [options]
+ *           fragment?: string, distribution?: boolean }} [options]
  * @returns {Promise<{ present: boolean, descripteur?: object, motif?: string,
- *                     horsConnexion?: object | boolean, code?: string }>}
+ *                     horsConnexion?: object | boolean, code?: string,
+ *                     octets?: Uint8Array, bundle?: object | null }>}
  */
 export async function lireLeDescripteur({
   recuperer = globalThis.fetch,
   repliHorsConnexion,
   fragment = "",
+  distribution = false,
 } = {}) {
   const adresse = adresseDuDescripteur(fragment);
   const prefixeAttendu = prefixeDuCatalogue(fragment);
@@ -453,12 +461,40 @@ export async function lireLeDescripteur({
     return { present: false, motif: `aucun descripteur servi (${reponse.status})` };
   }
   let descripteur;
+  let octets;
   try {
-    descripteur = await reponse.json();
+    if (distribution) {
+      octets = new Uint8Array(await reponse.arrayBuffer());
+      descripteur = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(octets));
+    } else {
+      descripteur = await reponse.json();
+    }
   } catch {
     return { present: false, motif: "descripteur illisible" };
   }
   const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
   if (!forme.valide) return { present: false, motif: forme.motif };
-  return { present: true, descripteur };
+  if (!distribution) return { present: true, descripteur };
+  return { present: true, descripteur, octets, bundle: await lireLeBundle(recuperer, adresse) };
+}
+
+/** Le suffixe du bundle Sigstore, servi à côté du descripteur qu'il signe (#347, ADR 0059 § 9). */
+export const SUFFIXE_DU_BUNDLE = ".sigstore.json";
+
+/**
+ * Le bundle Sigstore voisin du descripteur, ou `null` : absent, redirigé, en erreur, injoignable ou
+ * qui n'est pas un OBJET JSON. Le verdict est celui de la vérification, jamais d'ici.
+ */
+async function lireLeBundle(recuperer, adresseDuDescripteur) {
+  try {
+    const reponse = await recuperer(adresseDuDescripteur + SUFFIXE_DU_BUNDLE, {
+      cache: "no-store",
+      redirect: "manual",
+    });
+    if (estUneRedirection(reponse) || !reponse.ok) return null;
+    const bundle = JSON.parse(await reponse.text());
+    return bundle !== null && typeof bundle === "object" && !Array.isArray(bundle) ? bundle : null;
+  } catch {
+    return null;
+  }
 }

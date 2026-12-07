@@ -33,6 +33,7 @@ export async function booterLePaquet({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion = null,
+  distributionSignee = null,
   installee = false,
 }) {
   // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
@@ -55,6 +56,7 @@ export async function booterLePaquet({
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion,
+    distributionSignee,
     runtime,
   });
   const booter = (distribue) =>
@@ -76,6 +78,7 @@ function optionsDuBoot({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion,
+  distributionSignee,
   runtime,
 }) {
   return {
@@ -101,6 +104,7 @@ function optionsDuBoot({
         cleDeVolume,
         descripteur,
         runtime,
+        distributionSignee,
       }),
     }),
   };

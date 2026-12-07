@@ -49,6 +49,42 @@ export const CHEMIN_DESCRIPTEUR_APPLICATIF = join(RACINE_DEPOT, "artifacts", "ap
  */
 export const DESCRIPTEUR_APPLICATIF_VERSION = 3;
 
+/** Refuse un plancher qui n'est pas du SemVer strict, ou qui dépasse la version publiée. */
+function validerLePlancher(plancher, version) {
+  if (plancher === null) return;
+  if (!estUneVersion(plancher)) {
+    throw new Error(
+      `plancher refusé : « ${String(plancher)} » n'est pas une version SemVer stricte.`,
+    );
+  }
+  if (comparerVersions(plancher, version) > 0) {
+    throw new Error(
+      `plancher refusé : ${plancher} est supérieur à la version publiée ${version} — il revendiquerait sa propre révocation.`,
+    );
+  }
+}
+
+/**
+ * La valeur de `--plancher` dans les arguments (`--plancher X.Y.Z` ou `--plancher=X.Y.Z`), ou `null`.
+ * Sans valeur, vide ou répété : une erreur — jamais un plancher deviné.
+ *
+ * @param {string[]} argv
+ * @returns {string | null}
+ */
+export function plancherDesArguments(argv) {
+  const valeurs = [];
+  argv.forEach((argument, index) => {
+    if (argument === "--plancher") valeurs.push(argv[index + 1]);
+    else if (argument.startsWith("--plancher=")) valeurs.push(argument.slice("--plancher=".length));
+  });
+  if (valeurs.length > 1) throw new Error("plancher refusé : --plancher est donné plusieurs fois.");
+  if (valeurs.length === 0) return null;
+  if (valeurs[0] === undefined || valeurs[0] === "" || valeurs[0].startsWith("--")) {
+    throw new Error("plancher refusé : --plancher demande une version X.Y.Z.");
+  }
+  return valeurs[0];
+}
+
 /**
  * Dérive le descripteur applicatif du manifeste d'image, sans rien y ajouter qui ne s'y trouve.
  *
@@ -56,10 +92,17 @@ export const DESCRIPTEUR_APPLICATIF_VERSION = 3;
  * volume (`minWriter`, format v2), et le banc déclare déjà la version en cours — le choix le plus
  * strict. Le recopier ici garde les deux chemins sur la même règle.
  *
+ * `plancher` (#347, ADR 0059 § 4) : la révocation par l'auteur. Une version SemVer stricte, jamais
+ * supérieure à celle que ce descripteur publie, sérialisée au premier niveau de `application.json` — où
+ * la signature de la distribution la couvre. Absent, le descripteur n'a pas de champ `plancher` : il
+ * ne change pas d'un octet.
+ *
  * @param {Record<string, any>} manifeste
  * @param {string} versionRuntime
+ * @param {{ plancher?: string | null }} [options]
  */
-export function descripteurApplicatif(manifeste, versionRuntime) {
+export function descripteurApplicatif(manifeste, versionRuntime, { plancher = null } = {}) {
+  validerLePlancher(plancher, manifeste.application.version);
   const trouver = (nom, role) => {
     const trouve = manifeste.artifacts.find((candidat) => candidat.name === nom);
     if (trouve === undefined) {
@@ -116,6 +159,7 @@ export function descripteurApplicatif(manifeste, versionRuntime) {
     },
     /** Où les artefacts ci-dessus sont servis. Le chemin est celui de `tools/serve.mjs`. */
     prefixeDesArtefacts: "/artifacts/reference-image/",
+    ...(plancher === null ? {} : { plancher }),
     ...(manifeste.precedent === undefined
       ? {}
       : {
@@ -423,6 +467,14 @@ export function ecrireManifeste(options = {}) {
       `manifeste refusé :\n${anomalies.map((anomalie) => `  · [${anomalie.code}] ${anomalie.message}`).join("\n")}`,
     );
   }
+  // Le descripteur est DÉRIVÉ avant que le moindre fichier ne soit écrit : un plancher refusé (#347)
+  // n'abandonne pas un manifeste neuf à côté d'un descripteur ancien.
+  const versionRuntime =
+    options.versionRuntime ??
+    JSON.parse(readFileSync(join(RACINE_DEPOT, "package.json"), "utf8")).version;
+  const descripteur = descripteurApplicatif(manifeste, versionRuntime, {
+    plancher: options.plancher ?? null,
+  });
   const chemin = options.chemin ?? CHEMIN_MANIFESTE;
   mkdirSync(dirname(chemin), { recursive: true });
   writeFileSync(chemin, `${JSON.stringify(manifeste, null, 2)}\n`, "utf8");
@@ -435,15 +487,8 @@ export function ecrireManifeste(options = {}) {
   // que personne ne l'appelle, si bien que `reprise.yml` a SAUTÉ le scénario de la coquille et rendu
   // « 8 passed, 1 skipped ». Un vert par vacuité, sur le scénario même que la tranche livrait.
   const cheminDescripteur = options.cheminDescripteur ?? CHEMIN_DESCRIPTEUR_APPLICATIF;
-  const versionRuntime =
-    options.versionRuntime ??
-    JSON.parse(readFileSync(join(RACINE_DEPOT, "package.json"), "utf8")).version;
   mkdirSync(dirname(cheminDescripteur), { recursive: true });
-  writeFileSync(
-    cheminDescripteur,
-    `${JSON.stringify(descripteurApplicatif(manifeste, versionRuntime), null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(cheminDescripteur, `${JSON.stringify(descripteur, null, 2)}\n`, "utf8");
   return { chemin, manifeste, cheminDescripteur };
 }
 
@@ -451,7 +496,9 @@ const executeDirectement =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (executeDirectement) {
   try {
-    const { chemin, manifeste } = ecrireManifeste();
+    const { chemin, manifeste } = ecrireManifeste({
+      plancher: plancherDesArguments(process.argv.slice(2)),
+    });
     const mib = (manifeste.totals.byteSize / 1024 / 1024).toFixed(1);
     console.log(`Manifeste écrit : ${chemin}`);
     console.log(`Descripteur applicatif écrit : ${CHEMIN_DESCRIPTEUR_APPLICATIF}`);

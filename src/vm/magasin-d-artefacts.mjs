@@ -33,6 +33,14 @@ export const DOSSIER_DU_MAGASIN = "vault-artefacts";
  * contenu : le format et le sceau sont ceux de `src/coquille/descripteur-scelle.mjs`.
  */
 export const NOM_DU_DESCRIPTEUR_SCELLE = "descripteur.scelle";
+/**
+ * L'ÉPINGLAGE de l'éditeur, scellé (#347, ADR 0059 § 2) : l'identité attendue et le plus haut plancher
+ * signé vu. Un fichier du magasin comme le descripteur scellé — même mécanisme —, mais jamais jugé ni
+ * purgé avec lui : c'est une décision de la personne, pas un cache.
+ */
+export const NOM_DE_L_EPINGLAGE_SCELLE = "epinglage.scelle";
+/** Une charge d'épinglage tient en quelques centaines d'octets : au-delà, ce n'en est pas une. */
+const TAILLE_MAX_DE_L_EPINGLAGE_RANGE = 64 * 1024;
 /** Au-delà, ce fichier n'est pas un descripteur (la borne de la charge est de 1 Mio) : il est rendu vide. */
 const TAILLE_MAX_DU_DESCRIPTEUR_RANGE = 1024 * 1024 + 256;
 
@@ -173,6 +181,12 @@ export function creerMagasinDArtefacts({
      */
     oublierLeDescripteurScelle: (jeton) =>
       oublier(contexte, NOM_DU_DESCRIPTEUR_SCELLE, { nomSeul: true, jeton }),
+    /** L'épinglage scellé rangé, tel quel : `null` s'il n'y en a pas. Le jugement est en aval. */
+    lireLEpinglageScelle: () =>
+      lireUnFichierScelle(contexte, NOM_DE_L_EPINGLAGE_SCELLE, TAILLE_MAX_DE_L_EPINGLAGE_RANGE),
+    /** Range l'épinglage scellé : partiel puis renommage, jamais sur place — comme le descripteur. */
+    ecrireLEpinglageScelle: (octets, jeton) =>
+      ecrireUnFichierScelle(contexte, NOM_DE_L_EPINGLAGE_SCELLE, octets, jeton),
   };
 }
 
@@ -189,14 +203,16 @@ async function oublier({ primitives }, sha256, { nomSeul = false, jeton = SANS_A
   }
 }
 
-async function lireLeDescripteurScelle({ primitives }) {
-  const taille = await primitives.taille(NOM_DU_DESCRIPTEUR_SCELLE);
+const lireLeDescripteurScelle = (contexte) =>
+  lireUnFichierScelle(contexte, NOM_DU_DESCRIPTEUR_SCELLE, TAILLE_MAX_DU_DESCRIPTEUR_RANGE);
+
+/** Un fichier scellé, tel quel : `null` s'il manque, VIDE s'il est démesuré ou incomplet. */
+async function lireUnFichierScelle({ primitives }, nom, tailleMax) {
+  const taille = await primitives.taille(nom);
   if (taille === null) return null;
-  if (taille > TAILLE_MAX_DU_DESCRIPTEUR_RANGE) return new Uint8Array(0);
+  if (taille > tailleMax) return new Uint8Array(0);
   const octets = new Uint8Array(taille);
-  if ((await primitives.lire(NOM_DU_DESCRIPTEUR_SCELLE, 0, octets)) !== taille) {
-    return new Uint8Array(0);
-  }
+  if ((await primitives.lire(nom, 0, octets)) !== taille) return new Uint8Array(0);
   return octets;
 }
 
@@ -209,8 +225,11 @@ async function lireLeDescripteurScelle({ primitives }) {
  * Abandonnée (jeton annulé), elle ne renomme ni n'écrit plus ; elle SUPPRIME encore son partiel, dont le nom
  * est partagé entre sessions : risque de disponibilité seulement (ADR 0046 § 8).
  */
-async function ecrireLeDescripteurScelle({ primitives }, octets, jeton = SANS_ANNULATION) {
-  const partiel = NOM_DU_DESCRIPTEUR_SCELLE + SUFFIXE_PARTIEL;
+const ecrireLeDescripteurScelle = (contexte, octets, jeton) =>
+  ecrireUnFichierScelle(contexte, NOM_DU_DESCRIPTEUR_SCELLE, octets, jeton);
+
+async function ecrireUnFichierScelle({ primitives }, nom, octets, jeton = SANS_ANNULATION) {
+  const partiel = nom + SUFFIXE_PARTIEL;
   if (jeton.annule) return false; // avant toute suppression : abandonnée d'emblée
   await primitives.supprimer(partiel);
   if (jeton.annule) return false;
@@ -219,14 +238,14 @@ async function ecrireLeDescripteurScelle({ primitives }, octets, jeton = SANS_AN
     await primitives.supprimer(partiel);
     return false;
   }
-  await primitives.supprimer(NOM_DU_DESCRIPTEUR_SCELLE);
+  await primitives.supprimer(nom);
   // La suppression de l'ancien a pu durer : le jeton est testé DE NOUVEAU avant de renommer. Un
   // renommage déjà lancé n'est pas annulable ; celui-ci ne part pas (revue de #298, constat 4).
   if (jeton.annule) {
     await primitives.supprimer(partiel);
     return false;
   }
-  await primitives.renommer(partiel, NOM_DU_DESCRIPTEUR_SCELLE);
+  await primitives.renommer(partiel, nom);
   return true;
 }
 
@@ -372,8 +391,8 @@ async function admettre(contexte, { sha256, octets, racine }, jeton = SANS_ANNUL
  * (ADR 0044, amendement D1g) : le coût est un téléchargement de plus, jamais un octet servi.
  */
 async function purger(contexte, garder, jeton = SANS_ANNULATION) {
-  // Le descripteur rangé n'est pas un artefact : la rétention des artefacts ne le juge pas.
-  const gardees = new Set([...garder, NOM_DU_DESCRIPTEUR_SCELLE]);
+  // Le descripteur rangé et l'épinglage ne sont pas des artefacts : la rétention ne les juge pas.
+  const gardees = new Set([...garder, NOM_DU_DESCRIPTEUR_SCELLE, NOM_DE_L_EPINGLAGE_SCELLE]);
   const oubliees = new Set();
   for (const nom of await contexte.primitives.lister()) {
     if (jeton.annule) break;
