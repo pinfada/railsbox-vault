@@ -24,7 +24,7 @@
 // #148 ne couvre.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,8 @@ const RECOPIES = [
   ".github/workflows",
   "SECURITY.md",
   "vendor/v86/MANIFEST.json",
+  // Le vérificateur Sigstore vendu et sa racine : `verificateur-sigstore.mjs` les importe (#347).
+  "vendor/sigstore",
   // L'application de référence (≈ 200 Kio) : `fabriquer-paquet.mjs` lit son identité au chargement,
   // et l'épreuve des gardes de la source la prend pour témoin (#342).
   "apps/reference",
@@ -49,12 +51,20 @@ const RECOPIES = [
   "apps/rails-new-postgresql/config/database.yml",
 ];
 
-/** Recopie le dépôt utile dans un répertoire temporaire, et rend son chemin. */
-function copierLeDepot(etiquette) {
+/**
+ * Recopie le dépôt utile dans un répertoire temporaire, et rend son chemin.
+ *
+ * `avecModules` ajoute un LIEN vers `node_modules` du dépôt : les épreuves d'un module qui importe
+ * `@noble/*` (substitut cryptographique du vérificateur Sigstore, #347) ne se résolvent pas sans
+ * lui. Le lien n'est pas une copie : un mutant ne peut pas écrire dans `node_modules`, parce que
+ * seul un fichier de `mutation.fichier` est muté, et il est dans l'atelier.
+ */
+function copierLeDepot(etiquette, avecModules) {
   const atelier = mkdtempSync(join(tmpdir(), `vault-mutation-${etiquette}-`));
   for (const entree of RECOPIES) {
     cpSync(join(RACINE, entree), join(atelier, entree), { recursive: true });
   }
+  if (avecModules) symlinkSync(join(RACINE, "node_modules"), join(atelier, "node_modules"), "dir");
   return atelier;
 }
 
@@ -218,10 +228,10 @@ export function filtrerParTranche(mutations, tranche) {
  * Rejoue une campagne entière, ou la tranche `VAULT_MUTATION_TRANCHE=i/n` de sa table (#328).
  * `mutations` est la table de l'outil appelant ; `etiquette` ne sert qu'à nommer l'atelier temporaire, pour qu'un diagnostic dise de quelle campagne il parle.
  *
- * @param {{ mutations: Array<object>, etiquette?: string }} plan
+ * @param {{ mutations: Array<object>, etiquette?: string, avecModules?: boolean }} plan
  */
-export function campagneDeMutation({ mutations, etiquette = "gardes" }) {
-  const atelier = copierLeDepot(etiquette);
+export function campagneDeMutation({ mutations, etiquette = "gardes", avecModules = false }) {
+  const atelier = copierLeDepot(etiquette, avecModules);
   try {
     const retenues = filtrerParTranche(mutations, process.env.VAULT_MUTATION_TRANCHE);
     return { resultats: retenues.map((mutation) => eprouver(atelier, mutation)) };
