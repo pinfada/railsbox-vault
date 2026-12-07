@@ -69,7 +69,7 @@ export async function booterLePaquet({
 }
 
 /** Les options de `bootEtVerifier` pour ce paquet : les mêmes pour la reprise distribuée et son repli. */
-function optionsDuBoot({
+export function optionsDuBoot({
   nom,
   manifeste,
   ouvrirLeVolumeDuGuest,
@@ -80,6 +80,7 @@ function optionsDuBoot({
   horsConnexion,
   distributionSignee,
   runtime,
+  magasin,
 }) {
   return {
     phase: "coquille",
@@ -105,6 +106,7 @@ function optionsDuBoot({
         descripteur,
         runtime,
         distributionSignee,
+        ...(magasin === undefined ? {} : { magasin }),
       }),
     }),
   };

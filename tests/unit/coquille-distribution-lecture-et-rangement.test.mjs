@@ -14,7 +14,10 @@ import test from "node:test";
 
 import { lireLeDescripteur } from "../../src/coquille/descripteur-applicatif.mjs";
 import { adresseDuBundle } from "../../src/coquille/distribution-du-demarrage.mjs";
-import { rangerLeDescripteur } from "../../src/coquille/hors-connexion.mjs";
+import {
+  lireLeDescripteurDuDemarrage,
+  rangerLeDescripteur,
+} from "../../src/coquille/hors-connexion.mjs";
 import {
   EN_TETE_OCTETS,
   ETIQUETTE_DU_SCELLEMENT,
@@ -30,6 +33,7 @@ import {
   NOM_DU_DESCRIPTEUR_SCELLE,
   creerMagasinDArtefacts,
 } from "../../src/vm/magasin-d-artefacts.mjs";
+import { borneDansLeTemps } from "../../src/vm/magasin-opfs.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
@@ -256,6 +260,7 @@ test("une distribution mal formée, même scellée par le bon coffre, est refus�
     { octets: "pas du base64 !", bundle: BUNDLE },
     { octets: 12, bundle: BUNDLE },
     { octets: "", bundle: BUNDLE },
+    { octets: "AAAAA", bundle: BUNDLE },
     null,
     "texte",
     [],
@@ -285,7 +290,12 @@ test("une distribution bien formée, fabriquée à la main, est admise (format d
 });
 
 test("`sceller` refuse une distribution mal formée plutôt que de la ranger", async () => {
-  for (const distribution of [{ octets: OCTETS_SIGNES, bundle: null }, { bundle: BUNDLE }, "x"]) {
+  for (const distribution of [
+    { octets: OCTETS_SIGNES, bundle: null },
+    { octets: new Uint8Array(0), bundle: BUNDLE },
+    { bundle: BUNDLE },
+    "x",
+  ]) {
     await assert.rejects(
       sceller({
         descripteur: descripteurDEpreuve(),
@@ -364,4 +374,76 @@ test("la rétention ne purge PAS l'épinglage, et oublier le descripteur ne l'ef
   await magasin.oublierLeDescripteurScelle();
   assert.equal(await magasin.lireLeDescripteurScelle(), null);
   assert.deepEqual([...(await magasin.lireLEpinglageScelle())], [1, 2, 3]);
+});
+
+test("l'épinglage est BORNÉ dans le temps : lent, la lecture et le rangement échouent (MAGASIN_LENT), jamais « non épinglé »", async () => {
+  const eternel = () => new Promise(() => {});
+  const lent = borneDansLeTemps(
+    {
+      lireLEpinglageScelle: eternel,
+      ecrireLEpinglageScelle: eternel,
+      lireLeDescripteurScelle: eternel,
+    },
+    5,
+  );
+  await assert.rejects(lent.lireLEpinglageScelle(), { code: "MAGASIN_LENT" });
+  await assert.rejects(lent.ecrireLEpinglageScelle(Uint8Array.of(1)), { code: "MAGASIN_LENT" });
+  const rapide = borneDansLeTemps(
+    {
+      lireLEpinglageScelle: async () => Uint8Array.of(7),
+      ecrireLEpinglageScelle: async () => true,
+    },
+    1000,
+  );
+  assert.deepEqual([...(await rapide.lireLEpinglageScelle())], [7]);
+  assert.equal(await rapide.ecrireLEpinglageScelle(Uint8Array.of(1)), true);
+  const sans = borneDansLeTemps({}, 5);
+  assert.equal("lireLEpinglageScelle" in sans, false);
+});
+
+test("des octets qui ne sont pas de l'UTF-8 valide ne sont jamais lus « au mieux » : descripteur illisible", async () => {
+  const descripteur = descripteurDEpreuve();
+  descripteur.note = "\ufffd";
+  const brut = Buffer.from(JSON.stringify(descripteur));
+  const place = brut.indexOf(Buffer.from("\ufffd"));
+  const invalide = Buffer.concat([
+    brut.subarray(0, place),
+    Buffer.from([0xff]),
+    brut.subarray(place + 3),
+  ]);
+  const { recuperer } = recuperateur({
+    "/artifacts/application.json": {
+      ok: true,
+      status: 200,
+      type: "basic",
+      arrayBuffer: async () =>
+        invalide.buffer.slice(invalide.byteOffset, invalide.byteOffset + invalide.length),
+    },
+  });
+  assert.deepEqual(await lireLeDescripteur({ recuperer, distribution: true }), {
+    present: false,
+    motif: "descripteur illisible",
+  });
+});
+
+test("la lecture du démarrage transmet `distribution` : octets et bundle sont lus", async () => {
+  const corps = JSON.stringify(descripteurDEpreuve());
+  const { appels, recuperer } = recuperateur({
+    "/artifacts/application.json": { ...reponse(corps), json: undefined },
+    "/artifacts/application.json.sigstore.json": reponse(JSON.stringify(BUNDLE)),
+  });
+  const lu = await lireLeDescripteurDuDemarrage({
+    cleDeVolume: async () => new Uint8Array(32),
+    recuperer,
+    magasin: null,
+    distribution: true,
+  });
+  assert.deepEqual(lu.bundle, BUNDLE);
+  assert.equal(appels.length, 2);
+  const sans = await lireLeDescripteurDuDemarrage({
+    cleDeVolume: async () => new Uint8Array(32),
+    recuperer: async () => reponse(corps),
+    magasin: null,
+  });
+  assert.equal("bundle" in sans, false);
 });

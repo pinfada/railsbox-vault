@@ -240,8 +240,8 @@ export const MUTATIONS = Object.freeze([
     garde: "ecrireLeDescripteurScelle — jeton après supprimer(ancien)",
     fichier: MAGASIN,
     avant:
-      "  // La suppression de l'ancien a pu durer : le jeton est testé DE NOUVEAU avant de renommer. Un\n  // renommage déjà lancé n'est pas annulable ; celui-ci ne part pas (revue de #298, constat 4).\n  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.renommer(partiel, NOM_DU_DESCRIPTEUR_SCELLE);\n",
-    apres: "  await primitives.renommer(partiel, NOM_DU_DESCRIPTEUR_SCELLE);\n",
+      "  // La suppression de l'ancien a pu durer : le jeton est testé DE NOUVEAU avant de renommer. Un\n  // renommage déjà lancé n'est pas annulable ; celui-ci ne part pas (revue de #298, constat 4).\n  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.renommer(partiel, nom);\n",
+    apres: "  await primitives.renommer(partiel, nom);\n",
     epreuves: [EPREUVE_ANNULATION],
   },
   {

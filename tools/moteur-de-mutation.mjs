@@ -44,6 +44,8 @@ const RECOPIES = [
   "vendor/v86/MANIFEST.json",
   // Le vérificateur Sigstore vendu et sa racine : `verificateur-sigstore.mjs` les importe (#347).
   "vendor/sigstore",
+  // Le verrou : `construire.mjs` y lit les versions et intégrités des paquets embarqués (#347).
+  "package-lock.json",
   // L'application de référence (≈ 200 Kio) : `fabriquer-paquet.mjs` lit son identité au chargement,
   // et l'épreuve des gardes de la source la prend pour témoin (#342).
   "apps/reference",

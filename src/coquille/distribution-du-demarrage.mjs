@@ -121,8 +121,9 @@ export async function rangerLEpinglage({
   maintenant = Date.now,
 }) {
   if (!magasin?.ecrireLEpinglageScelle) return "absent";
+  // Un épinglage ABÎMÉ (`{ refus }`) n'est pas remplacé : `mettreAJourLEpinglageScelle` le refuse
+  // (`EpinglageEditeurRefuse`), et c'est « refuse ».
   const precedent = await lireLEtatDEpinglage({ magasin, cleDeVolume });
-  if (precedent?.refus !== undefined) return "refuse";
   try {
     const cle = await cleDEpinglage(cleDeVolume);
     const octets =
@@ -169,6 +170,15 @@ function plancherARelever(nouveauPlancher, plancherVu) {
     : null;
 }
 
+/** La racine (objet, ou fonction qui la charge), ou `null` si elle ne se charge pas. */
+async function racineDe(racine) {
+  try {
+    return typeof racine === "function" ? await racine() : racine;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * VÉRIFIE la distribution d'un descripteur lu, contre l'éditeur épinglé, et persiste le plancher.
  *
@@ -198,12 +208,8 @@ export async function appliquerLaDistribution({
   if (JSON.stringify(lue.objet) !== JSON.stringify(lu.descripteur)) {
     return refus("descripteur-different");
   }
-  let racineChargee;
-  try {
-    racineChargee = typeof racine === "function" ? await racine() : racine;
-  } catch {
-    return refus("racine-illisible");
-  }
+  const racineChargee = await racineDe(racine);
+  if (racineChargee === null) return refus("racine-illisible");
   const verdict = await verifierDistributionSignee(
     {
       bundle: signee.bundle,

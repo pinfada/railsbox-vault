@@ -1301,9 +1301,17 @@ contre la racine embarquée `vendor/sigstore/trusted_root.json`, avec un module 
 (`vendor/sigstore/`, reconstruit et épinglé par empreinte). `src/coquille/distribution-signee.mjs`
 le compose avec l'identité stricte, le sujet lié aux octets reçus et le plancher signé monotone ;
 une racine qui ne connaît pas l'AC ou le journal rend `RACINE_DE_CONFIANCE_DEPASSEE`, distinct d'une
-signature invalide. **Ce n'est pas encore branché** : ni l'admission du descripteur, ni la création
-du coffre, ni la publication n'appellent ce vérificateur (tranche 3). **La coquille elle-même reste
-non authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
+signature invalide. **Branché par la tranche 3 (07/12/2026), pour un coffre à éditeur épinglé
+seulement** : `application.json` et son bundle `application.json.sigstore.json` sont vérifiés
+**avant** la décision de déphasage (donc avant toute admission, installation ou migration), au
+démarrage, à la mise à jour et hors connexion (le bundle est rangé avec le descripteur scellé) ;
+l'épinglage est un fichier scellé du magasin (`epinglage.scelle`), et un fichier d'épinglage abîmé
+**refuse** au lieu de valer « non épinglé » ; le plancher signé est persisté et ne recule jamais ;
+`image:manifest --plancher` le publie. **Ce qui ne l'est pas encore (tranche 4)** : rien n'épingle
+un coffre en production (pas d'écran de création, pas de schéma d'URL, pas de relais), la CI ne
+signe pas encore la publication, et **l'absence du fichier d'épinglage vaut « non épinglé »** — qui
+supprime ce fichier de l'OPFS de l'origine défait l'épinglage. **La coquille elle-même reste non
+authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
 doivent surveiller (ADR 0059, « Ce que cet ADR ne résout PAS »). **La racine est un fait daté** (TUF
 du 06/12/2026, `root` expire le 22/04/2027) : une coquille plus ancienne qu'une rotation Sigstore
 refuse l'installation (`RACINE_DE_CONFIANCE_DEPASSEE`) et garde la version installée. Dépendances

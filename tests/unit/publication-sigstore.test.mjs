@@ -89,6 +89,27 @@ test("un manifeste ABSENT est une rupture nommée", async () => {
   assert.equal(verdict.situation, SITUATIONS_EPINGLAGE.manifesteAbsent);
 });
 
+test("un manifeste illisible ou incomplet est une rupture nommée, jamais une exception", async () => {
+  const modele = JSON.parse(await readFile("vendor/sigstore/MANIFEST.json", "utf8"));
+  const cas = [
+    "pas du json",
+    JSON.stringify({ ...modele, artefacts: [] }),
+    JSON.stringify({ ...modele, artefacts: [{ name: "x", sha256: "court" }] }),
+    JSON.stringify({ ...modele, artefacts: [{ ...modele.artefacts[0], name: 3 }] }),
+    JSON.stringify({ ...modele, racine: { ...modele.racine, sha256: "court" } }),
+    JSON.stringify({ ...modele, racine: { ...modele.racine, fichier: 3 } }),
+    JSON.stringify({ ...modele, racine: null }),
+  ];
+  for (const manifeste of cas) {
+    const verdict = await verifier({
+      alterer: { "vendor/sigstore/MANIFEST.json": Buffer.from(manifeste) },
+    });
+    assert.equal(verdict.verifie, false, manifeste.slice(0, 40));
+    assert.equal(verdict.situation, SITUATIONS_EPINGLAGE.manifesteAbsent);
+    assert.equal(verdict.motif, "manifeste illisible");
+  }
+});
+
 test("un module altéré d'un octet est un écart d'empreinte, nommé", async () => {
   const octets = await readFile("vendor/sigstore/verificateur-sigstore.mjs");
   const altere = Buffer.concat([octets, Buffer.from("\n")]);

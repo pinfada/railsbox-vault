@@ -460,22 +460,28 @@ export async function lireLeDescripteur({
   if (!reponse.ok) {
     return { present: false, motif: `aucun descripteur servi (${reponse.status})` };
   }
-  let descripteur;
-  let octets;
-  try {
-    if (distribution) {
-      octets = new Uint8Array(await reponse.arrayBuffer());
-      descripteur = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(octets));
-    } else {
-      descripteur = await reponse.json();
-    }
-  } catch {
-    return { present: false, motif: "descripteur illisible" };
-  }
+  const corps = await corpsDuDescripteur(reponse, distribution);
+  if (corps === null) return { present: false, motif: "descripteur illisible" };
+  const { descripteur, octets } = corps;
   const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur };
   return { present: true, descripteur, octets, bundle: await lireLeBundle(recuperer, adresse) };
+}
+
+/**
+ * Le descripteur de la réponse, ou `null` s'il est illisible. Avec `distribution`, il est tiré des
+ * OCTETS exacts (UTF-8 strict), rendus avec lui : la signature couvre des octets, pas un objet.
+ */
+async function corpsDuDescripteur(reponse, distribution) {
+  try {
+    if (!distribution) return { descripteur: await reponse.json() };
+    const octets = new Uint8Array(await reponse.arrayBuffer());
+    const descripteur = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(octets));
+    return { descripteur, octets };
+  } catch {
+    return null;
+  }
 }
 
 /** Le suffixe du bundle Sigstore, servi à côté du descripteur qu'il signe (#347, ADR 0059 § 9). */
@@ -491,9 +497,11 @@ async function lireLeBundle(recuperer, adresseDuDescripteur) {
       cache: "no-store",
       redirect: "manual",
     });
-    if (estUneRedirection(reponse) || !reponse.ok) return null;
+    // Une redirection (`opaqueredirect`, 3xx) n'est jamais `ok` : `!ok` la refuse.
+    if (!reponse.ok) return null;
     const bundle = JSON.parse(await reponse.text());
-    return bundle !== null && typeof bundle === "object" && !Array.isArray(bundle) ? bundle : null;
+    // `null` (typeof « object ») est rendu tel quel : c'est déjà « pas de bundle ».
+    return typeof bundle === "object" && !Array.isArray(bundle) ? bundle : null;
   } catch {
     return null;
   }

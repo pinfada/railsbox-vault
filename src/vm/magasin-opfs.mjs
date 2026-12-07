@@ -128,6 +128,27 @@ const magasinLent = (geste) => () => {
 };
 
 /**
+ * L'épinglage de l'éditeur (#347) : lu et écrit bornés comme le descripteur. Lent à la LECTURE, il ne
+ * vaut pas « non épinglé » — ce serait ouvrir la porte à ce que l'épinglage ferme : la lecture échoue
+ * (`MAGASIN_LENT`) et le démarrage refuse.
+ */
+function borneLEpinglage(magasin, borne, delaiMs) {
+  if (!magasin.lireLEpinglageScelle) return;
+  borne.lireLEpinglageScelle = () =>
+    avantLEcheance(
+      () => magasin.lireLEpinglageScelle(),
+      delaiMs,
+      magasinLent("lecture de l'épinglage"),
+    );
+  borne.ecrireLEpinglageScelle = (octets) =>
+    avantLEcheance(
+      (jeton) => magasin.ecrireLEpinglageScelle(octets, jeton),
+      delaiMs,
+      magasinLent("rangement de l'épinglage"),
+    );
+}
+
+/**
  * Borne `servir`, `admettre` et `retenir` dans le temps : un magasin lent ne retarde jamais le boot
  * au-delà de `delaiMs` — on retombe sur le téléchargement (servir rend `false`, admettre et retenir
  * échouent `MAGASIN_LENT`), et l'opération abandonnée cesse d'écrire.
@@ -170,23 +191,7 @@ export function borneDansLeTemps(magasin, delaiMs = DELAI_DU_MAGASIN_MS) {
         magasinLent("oubli du descripteur"),
       );
   }
-  // L'épinglage de l'éditeur (#347) : lu et écrit bornés comme le descripteur. Lent à la LECTURE, il
-  // ne vaut pas « non épinglé » — ce serait ouvrir la porte à ce que l'épinglage ferme : la lecture
-  // échoue (`MAGASIN_LENT`) et le démarrage refuse.
-  if (magasin.lireLEpinglageScelle) {
-    borne.lireLEpinglageScelle = () =>
-      avantLEcheance(
-        () => magasin.lireLEpinglageScelle(),
-        delaiMs,
-        magasinLent("lecture de l'épinglage"),
-      );
-    borne.ecrireLEpinglageScelle = (octets) =>
-      avantLEcheance(
-        (jeton) => magasin.ecrireLEpinglageScelle(octets, jeton),
-        delaiMs,
-        magasinLent("rangement de l'épinglage"),
-      );
-  }
+  borneLEpinglage(magasin, borne, delaiMs);
   if (magasin.retenir) {
     borne.retenir = (courants) =>
       avantLEcheance(

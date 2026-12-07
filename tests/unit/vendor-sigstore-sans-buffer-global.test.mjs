@@ -21,6 +21,12 @@ test("le bundle ne lit jamais `globalThis.Buffer` : il le lie au paquet embarqu�
   assert.equal(code.includes("globalThis.Buffer"), false);
 });
 
+test("la construction lie `globalThis.Buffer` au paquet embarqué : le code produit ne le lit jamais", async () => {
+  const { construire } = await import("../../tools/vendre-sigstore/construire.mjs");
+  const { code } = await construire();
+  assert.equal(code.includes("globalThis.Buffer"), false);
+});
+
 test("sans `Buffer` global, le module vendu lit et vérifie un vrai bundle", () => {
   const script = `
     import { readFile } from "node:fs/promises";

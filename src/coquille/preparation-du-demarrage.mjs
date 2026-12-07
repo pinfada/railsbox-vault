@@ -131,6 +131,19 @@ function refusPublieHorsConnexion(code) {
   };
 }
 
+/** Lit le descripteur pour le constat : l'origine d'abord ; le rangé seulement avec la clé du coffre. */
+function lireLePourLaPage({ lire, cleDeVolume, recuperer, magasin, fragment, surDemande }) {
+  if (lire !== undefined) return lire({ cleDeVolume, fragment, ...surDemande });
+  if (cleDeVolume === undefined) return lireLeDescripteur({ recuperer, fragment });
+  return lireLeDescripteurDuDemarrage({
+    cleDeVolume,
+    ...(recuperer === undefined ? {} : { recuperer }),
+    ...(magasin === undefined ? {} : { magasin }),
+    fragment,
+    ...surDemande,
+  });
+}
+
 /**
  * Ce que la PAGE apprend du déphasage, après le déverrouillage et avant tout boot (#236 T2) : la
  * décision publiée — refus, ou bloc « Mettre à jour l'application » — et, si l'origine est injoignable,
@@ -161,18 +174,14 @@ export async function constaterPourLaPage({
         });
   if (etat?.refus !== undefined) return refusPublieHorsConnexion(etat.refus);
   const surDemande = etat === null ? {} : { distribution: true };
-  const lue =
-    lire !== undefined
-      ? await lire({ cleDeVolume, fragment, ...surDemande })
-      : cleDeVolume === undefined
-        ? await lireLeDescripteur({ recuperer, fragment })
-        : await lireLeDescripteurDuDemarrage({
-            cleDeVolume,
-            ...(recuperer === undefined ? {} : { recuperer }),
-            ...(magasin === undefined ? {} : { magasin }),
-            fragment,
-            ...surDemande,
-          });
+  const lue = await lireLePourLaPage({
+    lire,
+    cleDeVolume,
+    recuperer,
+    magasin,
+    fragment,
+    surDemande,
+  });
   // Le constat NE PERSISTE RIEN : seul le démarrage écrit le plancher.
   const verifiee = await distributionVerifiee({
     lu: lue,

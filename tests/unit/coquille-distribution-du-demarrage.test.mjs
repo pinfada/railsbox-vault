@@ -15,7 +15,9 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import {
+  adresseDuBundle,
   appliquerLaDistribution,
+  chargerLaRacine,
   lireLEtatDEpinglage,
   rangerLEpinglage,
 } from "../../src/coquille/distribution-du-demarrage.mjs";
@@ -24,9 +26,12 @@ import {
   RUNNER_GITHUB_HEBERGE,
   WORKFLOW_APPLICATION_TIERCE,
 } from "../../src/coquille/identite-editeur.mjs";
+import { optionsDuBoot } from "../../src/coquille/boot-du-paquet.mjs";
+import { repliHorsConnexion } from "../../src/coquille/hors-connexion.mjs";
 import {
   constaterPourLaPage,
   lireEtPreparer,
+  rangementAvantLIntention,
 } from "../../src/coquille/preparation-du-demarrage.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
@@ -278,10 +283,18 @@ test("épinglé, descripteur dont les octets ne sont pas un JSON de version : re
   for (const octets of [
     new TextEncoder().encode("pas du json"),
     new TextEncoder().encode(JSON.stringify({ application: {} })),
+    new TextEncoder().encode(JSON.stringify({ application: { version: 5 } })),
     new TextEncoder().encode("[]"),
   ]) {
+    // L'objet décidé égale les octets signés : c'est la VERSION qui manque, pas une divergence.
+    let descripteur;
+    try {
+      descripteur = JSON.parse(new TextDecoder().decode(octets));
+    } catch {
+      descripteur = null;
+    }
     const { resultat } = demarrer({
-      lu: { ...servi(), octets },
+      lu: { ...servi(), octets, ...(descripteur === null ? {} : { descripteur }) },
       magasin,
       verifierBundle: () => assert.fail("pas de version : pas de vérification"),
     });
@@ -534,8 +547,10 @@ test("épinglé, origine sans application : « sans application », rien n'est v
 
 function constater({ lu, magasin, verifierBundle }) {
   const appels = [];
+  const demandes = [];
   return {
     appels,
+    demandes,
     resultat: constaterPourLaPage({
       nom: "application",
       cleDeVolume,
@@ -544,7 +559,7 @@ function constater({ lu, magasin, verifierBundle }) {
         appels.push("manifeste");
         return coffreALaVersion("1.0.0")();
       },
-      lire: async () => lu,
+      lire: async (entrees) => (demandes.push(entrees), lu),
       distribution: { magasin, racine: RACINE, verifierBundle },
     }),
   };
@@ -638,4 +653,322 @@ test("appliquerLaDistribution sans persister : le plancher n'est pas écrit (con
   });
   assert.equal(verdict.ok, true);
   assert.equal(primitives.ecritures.length, avant);
+});
+
+// --- Gardes complémentaires ----------------------------------------------------------------------
+
+test("épinglé, l'objet à décider n'est pas celui que les octets signés portent : refusé, rien n'est vérifié", async () => {
+  const { magasin } = await magasinEpingle();
+  const lu = servi({ version: "1.0.0" });
+  const autre = {
+    ...lu,
+    descripteur: {
+      ...lu.descripteur,
+      application: { ...lu.descripteur.application, version: "9.9.9" },
+    },
+  };
+  const { journal, resultat } = demarrer({
+    lu: autre,
+    magasin,
+    version: "1.0.0",
+    verifierBundle: () => assert.fail("l'objet diffère des octets : pas de vérification"),
+  });
+  const { rendu } = await resultat;
+  assert.equal(rendu.code, C.distributionNonSignee);
+  assert.equal(
+    journal.some(([geste]) => geste === "manifeste"),
+    false,
+  );
+  const verdict = await appliquerLaDistribution({
+    lu: autre,
+    etat: { epinglage: EPINGLAGE, plancherSigne: null },
+    racine: RACINE,
+    verifierBundle: () => assert.fail("pas de vérification"),
+    magasin,
+    cleDeVolume,
+  });
+  assert.equal(verdict.raison, "descripteur-different");
+});
+
+test("les raisons de refus sont NOMMÉES : bundle, descripteur, racine, épinglage", async () => {
+  const { magasin } = await magasinEpingle();
+  const etat = { epinglage: EPINGLAGE, plancherSigne: null };
+  const base = {
+    etat,
+    racine: RACINE,
+    magasin,
+    cleDeVolume,
+    verifierBundle: () => assert.fail("non"),
+  };
+  assert.equal(
+    (await appliquerLaDistribution({ ...base, lu: { ...servi(), bundle: null } })).raison,
+    "bundle-absent",
+  );
+  assert.equal(
+    (
+      await appliquerLaDistribution({
+        ...base,
+        lu: { ...servi(), octets: new TextEncoder().encode("x") },
+      })
+    ).raison,
+    "descripteur-illisible",
+  );
+  assert.equal(
+    (
+      await appliquerLaDistribution({
+        ...base,
+        lu: servi(),
+        racine: async () => {
+          throw new Error("x");
+        },
+      })
+    ).raison,
+    "racine-illisible",
+  );
+});
+
+test("un fichier d'épinglage qui échoue à la LECTURE refuse : « epinglage-illisible », jamais « non épinglé »", async () => {
+  const { magasin } = await magasinEpingle();
+  const casse = {
+    ...magasin,
+    lireLEpinglageScelle: async () => {
+      throw new Error("verrou");
+    },
+  };
+  const etat = await lireLEtatDEpinglage({ magasin: casse, cleDeVolume });
+  assert.deepEqual(etat, { refus: C.distributionNonSignee, raison: "epinglage-illisible" });
+  const { resultat } = demarrer({
+    lu: servi(),
+    magasin: casse,
+    verifierBundle: () => assert.fail("épinglage illisible : rien n'est vérifié"),
+  });
+  assert.equal((await resultat).rendu.code, C.distributionNonSignee);
+});
+
+test("un fichier d'épinglage refusé dit POURQUOI : format, sceau, contenu", async () => {
+  const { magasin, primitives } = await magasinEpingle();
+  const nom = [...primitives.fichiers.keys()].find((n) => n.startsWith("epinglage"));
+  const octets = primitives.fichiers.get(nom);
+  primitives.fichiers.set(nom, Uint8Array.of(1, 2, 3));
+  assert.equal((await lireLEtatDEpinglage({ magasin, cleDeVolume })).raison, "epinglage-format");
+  const altere = Uint8Array.from(octets);
+  altere[altere.length - 1] ^= 1;
+  primitives.fichiers.set(nom, altere);
+  assert.equal((await lireLEtatDEpinglage({ magasin, cleDeVolume })).raison, "epinglage-sceau");
+});
+
+test("rangerLEpinglage ne remplace pas un épinglage ABÎMÉ : « refuse »", async () => {
+  const { magasin, primitives } = await magasinEpingle();
+  const nom = [...primitives.fichiers.keys()].find((n) => n.startsWith("epinglage"));
+  primitives.fichiers.set(nom, Uint8Array.of(1, 2, 3));
+  assert.equal(await rangerLEpinglage({ magasin, cleDeVolume, epinglage: EPINGLAGE }), "refuse");
+  assert.deepEqual([...primitives.fichiers.get(nom)], [1, 2, 3]);
+});
+
+test("rangerLEpinglage : la date d'épinglage est celle du PREMIER rangement ; une écriture manquée vaut « echec »", async () => {
+  const { magasin } = magasinVide();
+  assert.equal(
+    await rangerLEpinglage({ magasin, cleDeVolume, epinglage: EPINGLAGE, maintenant: () => 1234 }),
+    "range",
+  );
+  assert.equal((await lireLEtatDEpinglage({ magasin, cleDeVolume })).epingleLe, 1234);
+  await rangerLEpinglage({
+    magasin,
+    cleDeVolume,
+    epinglage: EPINGLAGE,
+    plancherSigne: "1.1.0",
+    maintenant: () => 99999,
+  });
+  assert.equal((await lireLEtatDEpinglage({ magasin, cleDeVolume })).epingleLe, 1234);
+  const sansEcriture = { ...magasin, ecrireLEpinglageScelle: async () => false };
+  assert.equal(
+    await rangerLEpinglage({
+      magasin: sansEcriture,
+      cleDeVolume,
+      epinglage: EPINGLAGE,
+      plancherSigne: "1.1.0",
+    }),
+    "echec",
+  );
+  const quiLeve = {
+    ...magasin,
+    ecrireLEpinglageScelle: async () => {
+      throw new Error("quota");
+    },
+  };
+  assert.equal(
+    await rangerLEpinglage({
+      magasin: quiLeve,
+      cleDeVolume,
+      epinglage: EPINGLAGE,
+      plancherSigne: "1.1.0",
+    }),
+    "echec",
+  );
+});
+
+test("la clé du coffre est EFFACÉE dès que la clé d'épinglage est dérivée", async () => {
+  const { magasin } = await magasinEpingle();
+  const dek = new Uint8Array(32).fill(7);
+  await lireLEtatDEpinglage({ magasin, cleDeVolume: async () => dek });
+  assert.deepEqual([...dek], new Array(32).fill(0), "à la lecture");
+  const autre = new Uint8Array(32).fill(7);
+  await rangerLEpinglage({
+    magasin,
+    cleDeVolume: async () => autre,
+    epinglage: EPINGLAGE,
+    plancherSigne: "1.0.0",
+  });
+  assert.deepEqual([...autre], new Array(32).fill(0), "au rangement");
+});
+
+test("chargerLaRacine lit /vendor/sigstore/trusted_root.json de l'origine, sans suivre de redirection", async () => {
+  const appels = [];
+  const racine = await chargerLaRacine({
+    recuperer: async (adresse, options) => {
+      appels.push({ adresse, options });
+      return { ok: true, status: 200, json: async () => RACINE };
+    },
+  });
+  assert.equal(racine, RACINE);
+  assert.match(appels[0].adresse, /\/vendor\/sigstore\/trusted_root\.json$/);
+  assert.deepEqual(appels[0].options, { redirect: "error" });
+  await assert.rejects(
+    chargerLaRacine({ recuperer: async () => ({ ok: false, status: 404 }) }),
+    /racine de confiance indisponible \(404\)/,
+  );
+});
+
+test("adresseDuBundle suit le catalogue", () => {
+  assert.equal(adresseDuBundle("#ouvrir=demo"), "/artifacts/demo/application.json.sigstore.json");
+});
+
+test("sans octets signés la raison est « bundle-absent » ; des octets non UTF-8 valide ne sont jamais décodés « au mieux »", async () => {
+  const { magasin } = await magasinEpingle();
+  const base = {
+    etat: { epinglage: EPINGLAGE, plancherSigne: null },
+    racine: RACINE,
+    magasin,
+    cleDeVolume,
+    verifierBundle: () => assert.fail("non"),
+  };
+  const { octets, ...sansOctets } = servi();
+  assert.ok(octets);
+  assert.equal(
+    (await appliquerLaDistribution({ ...base, lu: sansOctets })).raison,
+    "bundle-absent",
+  );
+  // Un octet 0xFF dans une chaîne : un décodage tolérant le lirait comme U+FFFD, et l'objet décidé
+  // (qui porte U+FFFD) égalerait les octets signés. Le décodage est FATAL.
+  const descripteur = descripteurDEpreuve();
+  descripteur.note = "\ufffd";
+  const brut = new TextEncoder().encode(JSON.stringify(descripteur));
+  const place = Buffer.from(brut).indexOf(Buffer.from("\ufffd"));
+  const invalide = Uint8Array.from([...brut.slice(0, place), 0xff, ...brut.slice(place + 3)]);
+  const verdict = await appliquerLaDistribution({
+    ...base,
+    lu: { present: true, descripteur, octets: invalide, bundle: BUNDLE },
+  });
+  assert.equal(verdict.raison, "descripteur-illisible");
+});
+
+test("le constat de la page, épinglage abîmé : refus publié, rien n'est lu ni vérifié", async () => {
+  const { magasin, primitives } = await magasinEpingle();
+  const nom = [...primitives.fichiers.keys()].find((n) => n.startsWith("epinglage"));
+  primitives.fichiers.set(nom, Uint8Array.of(1, 2, 3));
+  const { appels, resultat } = constater({
+    lu: servi(),
+    magasin,
+    verifierBundle: () => assert.fail("épinglage abîmé : rien n'est vérifié"),
+  });
+  const publie = await resultat;
+  assert.equal(publie.issue, "refus");
+  assert.equal(publie.code, C.distributionNonSignee);
+  assert.deepEqual(appels, []);
+});
+
+test("le constat de la page, sans clé du coffre : aucun épinglage lu, la page ne vérifie rien", async () => {
+  const { magasin } = await magasinEpingle();
+  const publie = await constaterPourLaPage({
+    nom: "application",
+    magasin,
+    lireManifeste: coffreALaVersion("1.0.0"),
+    lire: async () => ({ present: true, descripteur: descripteurDEpreuve() }),
+    distribution: { verifierBundle: () => assert.fail("pas de clé : pas de vérification") },
+  });
+  assert.notEqual(publie.issue, "refus");
+});
+
+test("rangementAvantLIntention range la distribution signée avec le descripteur, et la lit au repli", async () => {
+  const { magasin } = magasinVide();
+  const signee = servi();
+  await rangementAvantLIntention({
+    horsConnexion: null,
+    cleDeVolume,
+    descripteur: signee.descripteur,
+    runtime: {
+      manifesteV86: { artifacts: [{ name: "v86.wasm", bytes: 10, sha256: "8".repeat(64) }] },
+    },
+    distributionSignee: { octets: signee.octets, bundle: BUNDLE },
+    magasin,
+  })({ reserveComplete: true });
+  const repli = await repliHorsConnexion({ magasin, cleDeVolume, signaler: () => {} })();
+  assert.equal(repli.present, true);
+  assert.deepEqual(repli.distribution.bundle, BUNDLE);
+  assert.deepEqual([...repli.distribution.octets], [...signee.octets]);
+});
+
+test("sans distribution signée, le rangé n'en porte pas : le repli ne rend aucun champ `distribution`", async () => {
+  const { magasin } = magasinVide();
+  await rangementAvantLIntention({
+    horsConnexion: null,
+    cleDeVolume,
+    descripteur: descripteurDEpreuve(),
+    runtime: {
+      manifesteV86: { artifacts: [{ name: "v86.wasm", bytes: 10, sha256: "8".repeat(64) }] },
+    },
+    magasin,
+  })({ reserveComplete: true });
+  const repli = await repliHorsConnexion({ magasin, cleDeVolume, signaler: () => {} })();
+  assert.equal(repli.present, true);
+  assert.equal("distribution" in repli, false);
+});
+
+test("les options du boot portent la distribution signée jusqu'au rangement avant l'intention", async () => {
+  const { magasin } = magasinVide();
+  const signee = servi();
+  const options = optionsDuBoot({
+    nom: "application",
+    manifeste: {},
+    ouvrirLeVolumeDuGuest: () => {},
+    descripteur: signee.descripteur,
+    prepare: { cmdline: "x", delaiMs: 1, migration: false, manifeste: null },
+    cleDeVolume,
+    reprendreParInstantane: false,
+    horsConnexion: null,
+    distributionSignee: { octets: signee.octets, bundle: BUNDLE },
+    runtime: {
+      manifesteV86: { artifacts: [{ name: "v86.wasm", bytes: 10, sha256: "8".repeat(64) }] },
+    },
+    magasin,
+  });
+  await options.avantLeBoot({ reserveComplete: true });
+  const repli = await repliHorsConnexion({ magasin, cleDeVolume, signaler: () => {} })();
+  assert.deepEqual(repli.distribution.bundle, BUNDLE);
+});
+
+test("le constat de la page réclame les octets signés si le coffre est épinglé, et seulement alors", async () => {
+  const { magasin } = await magasinEpingle();
+  const lu = servi();
+  const epingle = constater({ lu, magasin, verifierBundle: verificateurValide(lu) });
+  await epingle.resultat;
+  assert.equal(epingle.demandes[0].distribution, true);
+  const vide = magasinVide();
+  const libre = constater({
+    lu: { present: true, descripteur: descripteurDEpreuve() },
+    magasin: vide.magasin,
+    verifierBundle: () => assert.fail("non épinglé"),
+  });
+  await libre.resultat;
+  assert.equal("distribution" in libre.demandes[0], false);
 });
