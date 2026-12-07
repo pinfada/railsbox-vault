@@ -91,7 +91,7 @@ l'hébergeur même qu'il doit surveiller. Une coquille piégée peut sauter la v
 1. **`@sigstore/verify` 4.1.4**, et non la 3.1.1 mesurée par P2. La 4.x est la ligne maintenue et
    son `@sigstore/core` 4.x ajoute des contrôles Ed25519 stricts (point d'ordre faible, encodage non
    canonique). Elle exige un substitut un peu plus riche (`KeyObject`, `asymmetricKeyType`,
-   `export`), couvert par les épreuves. **Poids : 277 Kio bruts, 65,7 Kio gzip** pour ≈ 54 Kio
+   `export`), couvert par les épreuves. **Poids : 277 Kio bruts, 65,8 Kio gzip** pour ≈ 54 Kio
    mesurés en P2 : le bundle n'est pas minifié au niveau des identifiants (relisible) et embarque le
    paquet `buffer`. Budget gardé : 80 Kio gzip.
 2. **Le SET ET la preuve d'inclusion sont exigés**, là où la bibliothèque se contente de l'un OU de
@@ -124,7 +124,11 @@ l'hébergeur même qu'il doit surveiller. Une coquille piégée peut sauter la v
   sont éprouvées séparément, sur les vrais bundles et sur les tables de la tranche 1. Restent non
   prouvés : Firefox et WebKit, Rekor v2, le relais (§ 8). Le verdict ne dépend pas de l'horloge de
   la machine (épreuvé : il est identique à l'an 1970 et à l'an 2100).
-- **Campagne de mutation** `tools/muter-gardes-distribution-signee.mjs` : 59 mutants, tous tués.
+- **Campagne de mutation** `tools/muter-gardes-distribution-signee.mjs` : 69 mutants, tous tués.
+- **Durcissements de revue (2026-12-07)** : `null` n'est pas « présent » en JSON protobuf (promesse,
+  preuve d'inclusion et certificat exigent un objet non nul) ; le BIT STRING d'un SPKI exige 0 bit
+  inutilisé ; un OID à arc tronqué, non minimal ou supérieur à 2³² − 1 est refusé, et son premier
+  sous-identifiant multi-octets se décode (2.x).
 
 **Ce qui reste (tranche 3).** Appeler `verifierDistributionSignee` avant `deciderLeDephasage` ;
 ranger le bundle avec le descripteur scellé ; le champ `plancher` dans `image:manifest` ; l'écran de

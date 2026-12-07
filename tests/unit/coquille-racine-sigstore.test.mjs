@@ -87,7 +87,8 @@ test("lireOID : un arc tronqué, non minimal ou démesuré lève ; le premier ar
   assert.throws(() => lire(oid(0x80)), /tronqué/);
   assert.throws(() => lire(oid(0x55, 0x80, 0x01)), /non minimal/, "0x80 en tête d'arc");
   assert.throws(() => lire(oid(0x80, 0x01)), /non minimal/, "0x80 en tête du premier arc");
-  assert.throws(() => lire(oid(0x2a, 0x8f, 0xff, 0xff, 0xff, 0x7f)), /démesuré/);
+  assert.throws(() => lire(oid(0x2a, 0x90, 0x80, 0x80, 0x80, 0x00)), /démesuré/, "2³²");
+  assert.equal(lire(oid(0x2a, 0x8f, 0xff, 0xff, 0xff, 0x7f)), "1.2.4294967295", "2³² − 1 passe");
   assert.equal(lire(oid(0x2a, 0x86, 0x48)), "1.2.840");
   // premier sous-identifiant multi-octets : 2.999 = 80 + 999 = 1079 = 0x88 0x37
   assert.equal(lire(oid(0x88, 0x37)), "2.999");

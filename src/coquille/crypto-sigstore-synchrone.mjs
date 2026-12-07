@@ -70,6 +70,9 @@ function lireSpki(spki) {
   if (bits.tag !== TAG_BIT_STRING || bits.fin !== racine.fin || bits.fin - bits.debutContenu < 1) {
     throw new Error("SPKI invalide");
   }
+  // Premier octet d'un BIT STRING : le nombre de bits inutilisés. Une clé publique est un nombre
+  // entier d'octets : tout autre que 0 est un DER malformé.
+  if (spki[bits.debutContenu] !== 0) throw new Error("SPKI invalide");
   const point = spki.subarray(bits.debutContenu + 1, bits.fin);
   if (type === OID_ED25519) return { type: "ed25519", courbe: null, point };
   if (type === OID_RSA) return { type: "rsa", courbe: null, point };

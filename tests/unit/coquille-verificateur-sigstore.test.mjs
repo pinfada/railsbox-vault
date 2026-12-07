@@ -439,7 +439,7 @@ test("raisonDeForme : une promesse ou une preuve d'inclusion `null` vaut ABSENTE
   const b = await lire("semver-7.7.3.sigstore.json");
   assert.equal(raisonDeForme(b), null, "témoin : le bundle réel est complet");
   for (const champ of ["inclusionPromise", "inclusionProof"]) {
-    for (const valeur of [null, undefined, "x", 0, true]) {
+    for (const valeur of [null, undefined, "x", 0, true, []]) {
       const alteree = structuredClone(b);
       alteree.verificationMaterial.tlogEntries[0][champ] = valeur;
       assert.equal(raisonDeForme(alteree), "preuve-de-journal-incomplete", `${champ} = ${valeur}`);

@@ -92,9 +92,9 @@
   "artefacts": [
     {
       "name": "verificateur-sigstore.mjs",
-      "bytes": 277065,
-      "gzipBytes": 65678,
-      "sha256": "66d4bb3f59529589542fe36df9a061e3147cc4b583597ef80d4bee17729d60f0",
+      "bytes": 277511,
+      "gzipBytes": 65809,
+      "sha256": "985ca96c7affead5bd2b56a9aa478eda053bba8903dd293189890b505c77d764",
       "licenseFile": "vendor/sigstore/LICENCES.txt"
     }
   ]

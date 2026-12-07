@@ -40,20 +40,34 @@ export function enfants(octets, parent) {
   return liste;
 }
 
-/** L'OID, en notation pointée, d'un TLV de tag OID. */
+const ARC_MAXIMAL = 0xffffffff;
+
+/**
+ * L'OID, en notation pointée, d'un TLV de tag OID (X.690 § 8.19). Lève sur un OID vide, sur un
+ * sous-identifiant tronqué (dernier octet à bit de continuation), non minimal (`0x80` en tête) ou
+ * supérieur à 2³² − 1. Le premier sous-identifiant, éventuellement multi-octets, porte les deux
+ * premiers arcs : < 40 → `0.x`, < 80 → `1.x`, sinon `2.x`.
+ */
 export function lireOID(octets, tlv) {
   const contenu = octets.subarray(tlv.debutContenu, tlv.fin);
   if (contenu.length === 0) throw new Error("OID vide");
-  const arcs = [Math.floor(contenu[0] / 40), contenu[0] % 40];
+  if (contenu[contenu.length - 1] & 0x80) throw new Error("OID tronqué");
+  const sousIdentifiants = [];
   let valeur = 0;
-  for (let i = 1; i < contenu.length; i += 1) {
-    valeur = valeur * 128 + (contenu[i] & 0x7f);
-    if (!(contenu[i] & 0x80)) {
-      arcs.push(valeur);
+  let debutDeSousIdentifiant = true;
+  for (const octet of contenu) {
+    if (debutDeSousIdentifiant && octet === 0x80) throw new Error("OID non minimal");
+    valeur = valeur * 128 + (octet & 0x7f);
+    if (valeur > ARC_MAXIMAL) throw new Error("OID démesuré");
+    debutDeSousIdentifiant = !(octet & 0x80);
+    if (debutDeSousIdentifiant) {
+      sousIdentifiants.push(valeur);
       valeur = 0;
     }
   }
-  return arcs.join(".");
+  const [premier, ...suite] = sousIdentifiants;
+  const racine = premier < 40 ? 0 : premier < 80 ? 1 : 2;
+  return [racine, premier - 40 * racine, ...suite].join(".");
 }
 
 /**

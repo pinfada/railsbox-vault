@@ -42,6 +42,10 @@ const OID = Object.freeze({
 let moduleVendu = null;
 const charger = () => (moduleVendu ??= import("../../vendor/sigstore/verificateur-sigstore.mjs"));
 
+/** Vrai ssi `valeur` est un objet non nul (ni `null`, ni tableau, ni scalaire). */
+const estUnObjet = (valeur) =>
+  valeur !== null && typeof valeur === "object" && !Array.isArray(valeur);
+
 const refuser = (code, raison) => Object.freeze({ ok: false, code, raison });
 
 /** Le bundle en objet JSON, quelle que soit la forme reçue (objet, texte ou octets), ou `null`. */
@@ -100,7 +104,8 @@ export function sujetsDeLEnonce(payload) {
 /** La forme attendue du bundle JSON : certificat Fulcio et enveloppe DSSE in-toto. */
 export function raisonDeForme(brut) {
   const materiel = brut.verificationMaterial;
-  if (materiel?.certificate === undefined && materiel?.x509CertificateChain === undefined) {
+  // `null` vaut « absent » en JSON protobuf : on exige des OBJETS, jamais « autre chose que undefined ».
+  if (!estUnObjet(materiel?.certificate) && !estUnObjet(materiel?.x509CertificateChain)) {
     return "materiel-de-cle-attendu-certificat";
   }
   if (brut.dsseEnvelope?.payloadType !== TYPE_ENVELOPPE) return "enveloppe-in-toto-attendue";
@@ -110,7 +115,7 @@ export function raisonDeForme(brut) {
   const completes =
     Array.isArray(entrees) &&
     entrees.length > 0 &&
-    entrees.every((e) => e?.inclusionPromise !== undefined && e?.inclusionProof !== undefined);
+    entrees.every((e) => estUnObjet(e?.inclusionPromise) && estUnObjet(e?.inclusionProof));
   return completes ? null : "preuve-de-journal-incomplete";
 }
 
