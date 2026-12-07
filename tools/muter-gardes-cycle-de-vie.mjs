@@ -61,6 +61,86 @@ const EPREUVE_CATALOGUE = "tests/unit/coquille-catalogue-ouvrir.test.mjs";
  */
 export const MUTATIONS = Object.freeze([
   {
+    nom: "#408 : la datation attend effectivement la barrière",
+    garde: "daterCreationContinue — attente du flush",
+    fichier: "src/vm/opfs-creation-continue.mjs",
+    avant: "  await backend.flush();",
+    apres: "  backend.flush();",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le handle reste tenu avant la datation",
+    garde: "    await dater({ backend });",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await dater({ backend });",
+    apres: "    await backend.close();\n    await dater({ backend });",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le handle reste tenu jusqu’au manifeste",
+    garde: "    await inscrireLeManifeste({",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await inscrireLeManifeste({",
+    apres: "    await backend.close();\n    await inscrireLeManifeste({",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la racine précède le manifeste",
+    garde: "    await dater({ backend });",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await dater({ backend });",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la barrière précède le retrait de racine",
+    garde: "  await backend.flush();",
+    fichier: "src/vm/opfs-creation-continue.mjs",
+    avant: "  await backend.flush();",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : une capacité ne se consomme qu’une fois",
+    garde: "  creationsContinues.delete(backend);",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "  creationsContinues.delete(backend);",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : une réouverture ne reçoit jamais la capacité",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "clotureParDatation && datationContinue",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la capacité exige la clôture par datation",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "saisi.naissance && datationContinue",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la voie historique conserve son attestation",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "saisi.naissance && clotureParDatation",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le versement continu ne relit pas le fichier entier",
+    garde: "!creationContinue(backend) && typeof backend.empreinteDuFichier",
+    fichier: "src/vm/versement-de-disque.mjs",
+    avant: "!creationContinue(backend) && typeof backend.empreinteDuFichier",
+    apres: "typeof backend.empreinteDuFichier",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
     nom: "une étape inconnue du cycle est refusée plutôt qu'inscrite",
     garde: "exigerLOrdre — la table des étapes connues",
     fichier: CYCLE,
@@ -322,12 +402,12 @@ export const MUTATIONS = Object.freeze([
     garde: "installerSiNecessaire — la confrontation des octets reçus à la taille annoncée",
     fichier: APPLICATION,
     avant:
-      "  if (verse.ecrits !== descripteur.graine.octets) {\n" +
-      "    throw refus(\n" +
-      "      CODES_REFUS_COQUILLE.applicationAbsente,\n" +
-      "      `Graine tronquée : ${verse.ecrits} octets reçus sur ${descripteur.graine.octets}.`,\n" +
-      "    );\n" +
-      "  }\n",
+      "    if (ecrits !== descripteur.graine.octets) {\n" +
+      "      throw refus(\n" +
+      "        CODES_REFUS_COQUILLE.applicationAbsente,\n" +
+      "        `Graine tronquée : ${ecrits} octets reçus sur ${descripteur.graine.octets}.`,\n" +
+      "      );\n" +
+      "    }\n",
     apres: "",
     epreuves: [EPREUVE_APPLICATION],
   },
@@ -335,8 +415,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la clé de volume ne survit pas à l'ouverture, même quand l'ouverture échoue",
     garde: "ouvrirLeVolumeNeuf — le `finally` qui efface la clé",
     fichier: APPLICATION,
-    avant: "  } finally {\n    cle.fill(0);\n  }\n}\n\n/**\n * DATE la création",
-    apres: "  } finally {\n  }\n}\n\n/**\n * DATE la création",
+    avant: "  } finally {\n    cle.fill(0);\n  }\n}\n\n/**\n * L'OUVREUR du volume applicatif",
+    apres: "  } finally {\n  }\n}\n\n/**\n * L'OUVREUR du volume applicatif",
     epreuves: [EPREUVE_APPLICATION],
   },
   {

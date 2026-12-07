@@ -405,3 +405,33 @@ figés antérieurs — la tranche en AJOUTE, elle n'en change aucun —, l'ordre
   entre au même moment dans le CONTRAT de la cible, comme `commitEngagement` y était entré pour la
   restauration — une cible qui ne sait pas dater est refusée **avant toute écriture**, au lieu de
   produire en silence un volume déclaré migré et inouvrable.
+
+## Complément du 7 décembre 2026 — installation sous un handle continu (#408)
+
+Décision approuvée : la coquille garde le **même handle OPFS exclusif** depuis la naissance et le
+scellement à zéro jusqu'au versement, à la barrière, à la datation et au manifeste. La fermeture est
+dans le `finally` de l'installation, après le manifeste sur succès et sur toute erreur.
+
+L'ouvreur attribue une capacité liée au backend seulement pour une **naissance**, hors transaction,
+avec clôture par datation et demande explicite du protocole continu. Un nom de volume, un drapeau
+`naissance` fourni par l'appelant ou un backend rouvert ne remplacent pas cette capacité. La
+datation la consomme une seule fois ; une barrière sur le backend vérifie aussi que le handle
+original vit encore, avant de toucher au journal. Le journal de naissance est contrôlé et écarté par
+la garde existante. La nouvelle racine utilise la même session de scellement et ses deux compteurs
+vivants. Seuls les handles des voisins sont rendus et repris pendant cette opération.
+
+Les deux empreintes du fichier complet liaient deux sessions séparées par une fermeture. Elles
+restent **obligatoires sur ce chemin historique**, notamment le banc et les appelants de
+`daterLaCreation`. Seul le versement muni de la capacité continue omet son empreinte de liaison.
+L'empreinte de la source, la borne de décompression, le contrôle de troncature et toutes les
+barrières restent exigés. La nouvelle racine conserve également son empreinte de région.
+
+Une coupure avant le manifeste ne rend pas une graine partielle installée. Une coupure sur sa
+barrière finale peut laisser un manifeste complet : il désigne alors exclusivement la graine
+complète déjà datée, selon le protocole existant. Ce changement ne promet pas qu'une écriture non
+acquittée ait disparu du support.
+
+Preuves : `tests/unit/coquille-installation-exclusive.test.mjs` (identité du handle, concurrence,
+compteurs, capacité à usage unique, fermeture prématurée, barrière retardée/refusée, matrice des
+écritures et barrières), campagnes `cycle-de-vie`, `archive-recuperation`, `enveloppe-v2` et
+`hierarchie-de-cles`, épreuves Chromium d'installation, reprise et courses entre onglets.

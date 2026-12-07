@@ -406,6 +406,15 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   l'ADR 0014 — et les vecteurs figés `tests/vectors/format-chiffre-v1.json`, que #18 devra
   reproduire octet pour octet. La borne de forgerie est calculée, pas qualifiée : ≈ 2^-122,6 par
   tentative ;
+- **Installation, note du 7 décembre 2026 (#408)** : la coquille garde le même handle OPFS exclusif
+  de la création au manifeste, versement et datation compris. La capacité de datation appartient à
+  cette naissance et se consomme une seule fois. La barrière du volume précède le retrait du journal
+  de naissance ; la même session de scellement publie ses compteurs dans la nouvelle racine. Aucune
+  fenêtre de substitution n'est ouverte pour économiser les empreintes. Le chemin historique qui
+  ferme et rouvre conserve ses deux contrôles d'empreinte ; celui qui tient le handle conserve le
+  contrôle SHA-256 de la graine et les barrières de durabilité. Voir le
+  [complément de l'ADR 0034](docs/decisions/0034-archive-authentifiee-et-racine-initiale.md) et
+  `tests/unit/coquille-installation-exclusive.test.mjs`.
 - `SEC-GEN-001` — rejeu, troncature et mélange de générations sont refusés, **y compris sur un
   volume RESTAURÉ depuis une archive, depuis le 10 septembre 2026**
   ([#181](https://github.com/pinfada/railsbox-vault/issues/181), CRITICAL corrigé,

@@ -354,3 +354,40 @@ test("constaterCreationSeule : n'ouvre ni ne crée le journal quand l'observateu
   assert.equal(constat.creationSeule, false);
   assert.match(constat.motif, /aucun journal de génération/);
 });
+
+for (const substitution of [false, true]) {
+  test(`#408 : le chemin qui rouvre exige son empreinte (${substitution ? "substitution" : "absente"})`, async () => {
+    const store = createSyncAccessStore();
+    const empreinteVersee = await verser(store);
+    if (substitution) {
+      const autre = createSyncAccessStore();
+      const backend = await openOpfsVolume({
+        name: NOM,
+        size: TAILLE,
+        cle: DEK,
+        identifiantVolume: VOLUME_A,
+        openHandle: autre.openHandle,
+        transactionnel: false,
+        clotureParDatation: true,
+      });
+      await backend.write(0, secteurDe(0xee));
+      await backend.flush();
+      await backend.close();
+      const handle = await store.openHandle(NOM);
+      handle.write(autre.snapshot(NOM), { at: 0 });
+      handle.flush();
+      handle.close();
+    }
+    await assert.rejects(
+      daterLaCreation({
+        name: NOM,
+        cle: DEK,
+        identifiantVolume: VOLUME_A,
+        empreinteVersee: substitution ? empreinteVersee : null,
+        openHandle: store.openHandle,
+      }),
+      { code: STORAGE_ERROR_CODES.creationNonConfirmee },
+    );
+    await assert.rejects(ouvrir(store), "aucune racine ne bénit le fichier non attesté");
+  });
+}

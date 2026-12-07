@@ -10,6 +10,7 @@
  * atteindre est une garde qu'on croit sur parole.
  */
 
+import { daterCreationContinue } from "../../src/vm/opfs-creation-continue.mjs";
 import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -37,7 +38,6 @@ import { sansCapacite } from "../../src/coquille/contrat-de-messages.mjs";
 import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
 import { daterLaCreation, openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
 import { generationJournalName, manifestSidecarName } from "../../src/vm/opfs-sync-access.mjs";
-import { STORAGE_ERROR_CODES, isStorageError } from "../../src/vm/storage-errors.mjs";
 import { createSyncAccessStore } from "../../src/vm/sync-access-double.mjs";
 import {
   VOLUME_ALGORITHM,
@@ -363,7 +363,8 @@ function supportDInstallation({
       // périmé la racine initiale de la naissance. Le geste est INJECTÉ comme les autres — sans
       // quoi cette suite ouvrirait un vrai handle OPFS, ce qu'aucun test unitaire ne peut faire.
       dater: async (options) => {
-        gestes.push(`dater:${options.name}:${options.empreinteVersee}`);
+        assert.ok(options.backend);
+        gestes.push("dater:application");
         return { etat: "initialisee", racineInitiale: true, motifDeLaRacine: "creation" };
       },
       revoquer: async (nom) => gestes.push(`revoquer:${nom}`),
@@ -375,13 +376,8 @@ function supportDInstallation({
 /**
  * Une clé de volume factice. Elle est effacée par l'installation, et l'épreuve le vérifie.
  *
- * `cleDeVolume` rend une COPIE fraîche à chaque appel — comme le ferait un vrai fournisseur — et
- * jamais le même tableau deux fois : `installerSiNecessaire` appelle `cleDeVolume` UNE fois dans
- * `verserLeDisque`, UNE autre dans `daterLaCreationDuVolume`, et chacun l'efface dans son propre
- * `finally`. Rendre le MÊME tableau aux deux aurait laissé le second effacement masquer l'absence du
- * premier — c'est exactement ce qu'une mutation qui retire le `finally` de `verserLeDisque` a
- * révélé : le mutant survivait, la clé étant de toute façon effacée un peu plus tard, par un autre
- * appelant, sur le même tableau partagé.
+ * `cleDeVolume` rend une copie fraîche. Depuis #408, l'installation la demande UNE fois :
+ * la session de scellement reste vivante jusqu'à la datation et au manifeste.
  */
 function cleFeinte() {
   const rendues = [];
@@ -462,27 +458,16 @@ test("un volume ABSENT est installé, et le manifeste est inscrit EN DERNIER", a
     ...support.primitives,
   });
   assert.equal(rendu.installee, true);
-  // Le volume naît ANONYME : son manifeste n'est inscrit qu'une fois le disque écrit ET le backend
-  // fermé. Une installation interrompue laisse donc un volume non identifié — reconnaissable.
+  // Le manifeste suit la racine, toujours sous le handle du versement (#408).
   assert.deepEqual(support.gestes, [
     "revoquer:application",
     "ouvrir:application",
     "verser",
-    "close",
-    // La création est DATÉE avant que le manifeste ne la déclare (#181) : un volume déclaré complet
-    // porte toujours une racine, sans quoi le premier boot le refuserait. Et elle reçoit
-    // l'EMPREINTE que le versement a rendue : sans elle, la datation bénirait ce qu'elle trouve.
-    `dater:application:${EMPREINTE_FEINTE}`,
+    "dater:application",
     "inscrire:application",
+    "close",
   ]);
-  // DEUX copies sont rendues — une pour `verserLeDisque`, une pour `daterLaCreationDuVolume` — et
-  // chacune doit être effacée par SON PROPRE appelant : la vérifier sur une seule masquerait
-  // l'oubli de l'autre.
-  assert.equal(
-    cle.rendues.length,
-    2,
-    "verserLeDisque et daterLaCreationDuVolume appellent chacun cleDeVolume",
-  );
+  assert.equal(cle.rendues.length, 1, "la même session de scellement reste vivante");
   for (const [rang, octets] of cle.rendues.entries()) {
     assert.ok(
       octets.every((octet) => octet === 0),
@@ -583,7 +568,7 @@ async function fichierEtranger() {
 
 /**
  * Joue l'INSTALLATION réelle sur un magasin double, avec le geste de l'adversaire injecté à
- * l'endroit exact où la fenêtre s'ouvre : entre le versement fermé et la datation.
+ * l'ancienne fenêtre entre versement et datation, désormais fermée par le même handle.
  *
  * `verser` est le versement du produit sans son flux HTTP — il écrit le fichier entier par le
  * backend, franchit la barrière, et rend l'empreinte SOUS SON EXCLUSIVITÉ, comme
@@ -611,7 +596,7 @@ async function installerAvec({ store, adversaire = null, versement = "complet" }
     },
     dater: async (options) => {
       if (adversaire !== null) await adversaire();
-      return daterLaCreation({ ...options, openHandle: store.openHandle });
+      return daterCreationContinue(options);
     },
     revoquer: async () => {},
     inscrire: async () => {},
@@ -639,9 +624,8 @@ async function ouvrirLApplication(store) {
 }
 
 test("ÉPREUVE ROUGE — le fichier SUBSTITUÉ entre le versement et la datation est REFUSÉ", async () => {
-  // La reproduction du relecteur, mot pour mot : l'adversaire écrit le fichier d'un autre volume
-  // ENTRE la fermeture du backend versé et la datation. Rendu attendu avant la correction :
-  // `{ installee: true }`, puis une ouverture normale rendant `0xee` / `0xef`.
+  // L'attaque historique essaie de prendre le fichier entre versement et datation.
+  // Depuis #408 elle est bloquée dès la saisie OPFS, avant toute substitution.
   const store = createSyncAccessStore();
   const etranger = await fichierEtranger();
   const adversaire = async () => {
@@ -661,8 +645,8 @@ test("ÉPREUVE ROUGE — le fichier SUBSTITUÉ entre le versement et la datation
   );
   assert.notEqual(erreur, null, "l'installation ne peut pas se déclarer réussie");
   assert.ok(
-    isStorageError(erreur, STORAGE_ERROR_CODES.creationNonConfirmee),
-    `refus attendu, reçu ${erreur?.code}`,
+    erreur.name === "NoModificationAllowedError",
+    `la substitution doit être empêchée, reçu ${erreur?.name}`,
   );
 
   // Et le volume ne s'ouvre PAS : aucune racine n'a été écrite, donc rien ne rend le clair de
@@ -692,15 +676,11 @@ test("TÉMOIN POSITIF — une installation légitime est datée, et rend ce que 
   assert.ok(ouvert.s1.every((octet) => octet === 0x11));
 });
 
-test("un versement qui n'ATTESTE rien ne fait pas dater : l'installation est REFUSÉE", async () => {
-  // La garde qui relève l'appelant d'avant #181. Traiter « aucune empreinte » comme « rien à
-  // confronter, donc autorisé » rouvrirait la fenêtre pour quiconque oublie un paramètre.
+test("le handle continu remplace l'attestation du fichier fermé", async () => {
   const store = createSyncAccessStore();
-  const erreur = await installerAvec({ store, versement: "sans-empreinte" }).then(
-    () => null,
-    (raison) => raison,
-  );
-  assert.ok(isStorageError(erreur, STORAGE_ERROR_CODES.creationNonConfirmee));
+  const rendu = await installerAvec({ store, versement: "sans-empreinte" });
+  assert.equal(rendu.installee, true);
+  assert.ok((await ouvrirLApplication(store)).s0.every((octet) => octet === 0x11));
 });
 
 // --- LA SIGNATURE d'une installation interrompue, et le geste qui la répare (#173) -----------------
@@ -883,7 +863,7 @@ test("REPRENDRE l'installation : retire le volume orphelin et ses voisins, puis 
       await backendNeuf.flush();
       return { ecrits: TAILLE_DEPREUVE, empreinte: await backendNeuf.empreinteDuFichier() };
     },
-    dater: async (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+    dater: async (options) => daterCreationContinue(options),
     revoquer: async () => {},
     inscrire: async () => {},
   });
@@ -975,7 +955,7 @@ test("reprendreSiSignatureConfirmee : un manifeste TRONQUÉ ne bloque pas la rep
       await backendNeuf.flush();
       return { ecrits: TAILLE_DEPREUVE, empreinte: await backendNeuf.empreinteDuFichier() };
     },
-    dater: async (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+    dater: async (options) => daterCreationContinue(options),
     revoquer: async () => {},
     inscrire: async () => {},
   });
@@ -1064,7 +1044,7 @@ test("reprendreSiSignatureConfirmee : REPREND quand la signature tient", async (
       await backendNeuf.flush();
       return { ecrits: TAILLE_DEPREUVE, empreinte: await backendNeuf.empreinteDuFichier() };
     },
-    dater: async (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+    dater: async (options) => daterCreationContinue(options),
     revoquer: async () => {},
     inscrire: async () => {},
   });

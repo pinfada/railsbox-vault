@@ -156,6 +156,7 @@ const CYCLE_DE_VIE = [
   "**/coquille-mise-a-jour.spec.mjs",
   // Un premier démarrage interrompu (#250) : reconnu, dit, et repris.
   "**/coquille-installation-interrompue.spec.mjs",
+  "**/coquille-installation-exclusive.spec.mjs",
   // Le premier clic dans la coquille après l’application (#251).
   "**/coquille-premier-clic.spec.mjs",
   // Le catalogue `#ouvrir=<id>` sur l'origine du coffre (#368).

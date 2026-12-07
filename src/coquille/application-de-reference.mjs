@@ -51,7 +51,8 @@ import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
 import { horsConnexionPublie } from "./hors-connexion.mjs";
 import { constaterPourLaPage, lireEtPreparer } from "./preparation-du-demarrage.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
-import { daterLaCreation, openOpfsVolume } from "../vm/opfs-block-backend.mjs";
+import { daterCreationContinue } from "../vm/opfs-creation-continue.mjs";
+import { openOpfsVolume } from "../vm/opfs-block-backend.mjs";
 import { libererPourLeVolume } from "../vm/magasin-opfs.mjs";
 import {
   manifestSidecarName,
@@ -160,7 +161,7 @@ export async function installerSiNecessaire({
   cleDeVolume,
   observer = statOpfsVolume,
   ouvrir = openOpfsVolume,
-  dater = daterLaCreation,
+  dater = daterCreationContinue,
   verser = verserFluxDansVolume,
   revoquer = revokeVolumeManifest,
   inscrire = writeVolumeManifest,
@@ -215,29 +216,28 @@ async function installerDansUnVolumeNeuf({
   nom,
   octets,
 }) {
-  const verse = await verserLeDisque({ descripteur, cleDeVolume, ouvrir, verser, nom, octets });
-  if (verse.ecrits !== descripteur.graine.octets) {
-    throw refus(
-      CODES_REFUS_COQUILLE.applicationAbsente,
-      `Graine tronquée : ${verse.ecrits} octets reçus sur ${descripteur.graine.octets}.`,
-    );
+  const backend = await ouvrirLeVolumeNeuf({ ouvrir, cleDeVolume, nom, octets });
+  try {
+    const verse = await verserLaGraine(backend, descripteur, verser);
+    const ecrits = typeof verse === "number" ? verse : verse.ecrits;
+    if (ecrits !== descripteur.graine.octets) {
+      throw refus(
+        CODES_REFUS_COQUILLE.applicationAbsente,
+        `Graine tronquée : ${ecrits} octets reçus sur ${descripteur.graine.octets}.`,
+      );
+    }
+    await dater({ backend });
+    await inscrireLeManifeste({
+      inscrire,
+      nom,
+      descripteur,
+      octets,
+      identifiantVolume: backend.identifiantVolume,
+    });
+    return { installee: true, volume: nom, octets, ecrits };
+  } finally {
+    await backend.close();
   }
-  await daterLaCreationDuVolume({
-    dater,
-    cleDeVolume,
-    nom,
-    identifiantVolume: verse.identifiantVolume,
-    empreinteVersee: verse.empreinte,
-    scellementsVerses: verse.scellements,
-  });
-  await inscrireLeManifeste({
-    inscrire,
-    nom,
-    descripteur,
-    octets,
-    identifiantVolume: verse.identifiantVolume,
-  });
-  return { installee: true, volume: nom, octets, ecrits: verse.ecrits };
 }
 
 /**
@@ -298,33 +298,6 @@ async function constaterLInstallation({ nom, octets, observer, openHandle, lireL
 }
 
 /**
- * OUVRE le volume NEUF et y verse le disque, en flux. Rend les octets écrits, l'EMPREINTE du fichier
- * que le versement a laissée, et l'IDENTIFIANT que l'ouvreur a tiré : c'est lui, et non un
- * identifiant réinventé, que le manifeste devra déclarer.
- */
-async function verserLeDisque({ descripteur, cleDeVolume, ouvrir, verser, nom, octets }) {
-  const backend = await ouvrirLeVolumeNeuf({ ouvrir, cleDeVolume, nom, octets });
-  try {
-    const verse = await verserLaGraine(backend, descripteur, verser);
-    // Un versement qui ne rend qu'un COMPTE n'atteste RIEN de ce qu'il a écrit : c'est le contrat
-    // d'avant #181, et la datation le refusera par `VAULT_STORAGE_CREATION_NON_CONFIRMEE`. On ne le
-    // rattrape pas ici — relire le fichier à sa place fabriquerait exactement l'attestation que ce
-    // versement-là n'a pas donnée, et la garde ne vaudrait plus rien.
-    return {
-      identifiantVolume: backend.identifiantVolume,
-      ecrits: typeof verse === "number" ? verse : verse.ecrits,
-      empreinte: typeof verse === "number" ? null : (verse.empreinte ?? null),
-      // Ce que le versement a CONSOMMÉ sous la clé du volume. Un versement d'avant cette garde n'en
-      // rend pas, et la datation retombera alors sur les compteurs de la racine de naissance : elle
-      // SOUS-comptera, comme avant, plutôt que de rendre un nombre inventé.
-      scellements: typeof verse === "number" ? null : (verse.scellements ?? null),
-    };
-  } finally {
-    await backend.close();
-  }
-}
-
-/**
  * VERSE la graine, et TRADUIT l'échec du versement en refus TYPÉ.
  *
  * Le versement lève sur deux manques, et l'un est neuf (#236) : les octets reçus n'ont pas
@@ -377,54 +350,10 @@ async function ouvrirLeVolumeNeuf({ ouvrir, cleDeVolume, nom, octets }) {
       // ADR 0039) : son archive peut ainsi emporter la page de récupération qui l'ouvre ailleurs.
       identifiantVolume: IDENTIFIANT_DU_COFFRE,
       transactionnel: false,
-      // Ce versement sera DATÉ : `daterLaCreation` est sa clôture, et une racine écrite à la
-      // fermeture lui ferait trouver un journal « en service » (#182, T2b).
+      // #408 : la datation et le manifeste précèdent la fermeture du MÊME handle.
+      // La racine de clôture ordinaire ne doit pas rendre ce journal « en service ».
       clotureParDatation: true,
-    });
-  } finally {
-    cle.fill(0);
-  }
-}
-
-/**
- * DATE la création du volume applicatif (#181), une fois son disque versé ENTIER.
- *
- * Le versement écrit le fichier hors transaction, donc change la RÉGION D'AUTHENTIFICATION : la
- * racine initiale que la naissance a écrite date une région qui n'est plus là. Ce geste la réécrit
- * sur la région finale, et c'est l'avant-dernier geste de l'installation — le manifeste, qui DÉCLARE
- * le volume, vient encore après.
- *
- * **Sans lui, le volume est REFUSÉ au premier boot** par la garde de fraîcheur (ADR 0019) : un oubli
- * coûte un refus, jamais un silence.
- *
- * Il vient APRÈS le contrôle de troncature : un disque versé à moitié n'a pas de création à dater,
- * et l'installation s'arrête sans avoir déclaré quoi que ce soit.
- *
- * **Il porte l'EMPREINTE que le versement a rendue** (#181, revue de sécurité de la PR #184) : le
- * versement a fermé le fichier, ce geste le rouvre, et l'intervalle n'appartient à personne. Sans
- * cette empreinte la datation bénirait ce qu'elle trouve — y compris le fichier qu'un adversaire
- * OPFS aurait posé entre les deux —, et l'installation se déclarerait réussie sur un volume qui
- * rendrait ensuite un état que ce produit n'a jamais produit. Une empreinte absente ou discordante
- * REFUSE (`VAULT_STORAGE_CREATION_NON_CONFIRMEE`), et l'installation s'arrête là.
- *
- * La clé est effacée QUOI QU'IL ARRIVE, comme partout ailleurs sur ce chemin.
- */
-async function daterLaCreationDuVolume({
-  dater,
-  cleDeVolume,
-  nom,
-  identifiantVolume,
-  empreinteVersee,
-  scellementsVerses = null,
-}) {
-  const cle = await cleDeVolume();
-  try {
-    return await dater({
-      name: nom,
-      cle,
-      identifiantVolume,
-      empreinteVersee,
-      scellementsVerses,
+      datationContinue: true,
     });
   } finally {
     cle.fill(0);
