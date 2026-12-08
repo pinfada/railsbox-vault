@@ -26,6 +26,7 @@ async function reserve() {
 test("la lecture différée n'ouvre que la liste, puis deux tranches pour 4 Kio à cheval", async () => {
   const { morceau, primitives, magasin } = await reserve();
   const lecture = await magasin.ouvrirLecture(morceau);
+  const ecritures = primitives.ecritures.length;
   assert.deepEqual(primitives.lectures, []);
   const sortie = await lecture.lire(TRANCHE_OCTETS - 2048, 4096);
   assert.deepEqual(sortie, new Uint8Array(4096).fill(37));
@@ -35,6 +36,7 @@ test("la lecture différée n'ouvre que la liste, puis deux tranches pour 4 Kio 
   assert.equal((await lecture.lire(TRANCHE_OCTETS, 1))[0], 37);
   await lecture.lire(0, 1);
   assert.equal(primitives.lectures.length, 3, "la première tranche a été évincée");
+  assert.equal(primitives.ecritures.length, ecritures, "aucune écriture OPFS au service");
 });
 
 test("une seconde tranche altérée refuse toute la plage et condamne le lecteur", async () => {
@@ -126,4 +128,120 @@ test("l'acquisition conserve seulement le préfixe HDA en RAM si le paquet est v
   assert.equal(typeof disque.vues.paquet.lire, "function");
   assert.equal(disque.mesures.disqueOctets, disque.plan.octets);
   assert.deepEqual(primitives.lectures, [], "aucun octet du paquet n'est relu à l'acquisition");
+});
+
+test("une lecture OPFS suspendue expire et condamne le lecteur sans remise tardive", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: 10 });
+  const lire = primitives.lire;
+  let terminer;
+  primitives.lire = (...args) =>
+    new Promise((suite) => {
+      terminer = () => suite(lire(...args));
+    });
+  await assert.rejects(lecture.lire(0, 1), /délai/);
+  terminer();
+  await assert.rejects(lecture.lire(0, 1), /délai/);
+});
+
+test("l'ouverture OPFS suspendue expire sans lancer une lecture du paquet", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  primitives.taille = () => new Promise(() => {});
+  await assert.rejects(magasin.ouvrirLecture(morceau, { delaiMs: 10 }), /délai/);
+  assert.deepEqual(primitives.lectures, []);
+});
+
+test("première admission puis lecture différée ; refus d'admission garde un repli RAM vérifié", async () => {
+  for (const admis of [true, false]) {
+    const contenu = new Uint8Array(512).fill(7);
+    const morceau = {
+      url: "/image",
+      octets: contenu.length,
+      sha256: sha(contenu),
+      racine: tranchesEtRacineSync(contenu, sha).racine,
+    };
+    const magasin = creerMagasinDArtefacts({
+      primitives: primitivesEnMemoire(),
+      peutAdmettre: async () => admis,
+    });
+    const disque = await acquerirLeDisqueSysteme({
+      rootfs: morceau,
+      paquet: morceau,
+      magasin,
+      recuperer: async () => new Response(contenu),
+    });
+    assert.equal(disque.mesures.paquetDiffere, admis);
+    assert.equal(disque.tampon.length, admis ? disque.plan.paquet.debut : disque.plan.octets);
+    if (!admis) assert.deepEqual(disque.vues.paquet, contenu);
+  }
+});
+
+test("l'identité d'image reste identique entre RAM et lecteur authentifié, sans lire le paquet", async () => {
+  const { empreinteDeLImage } = await import("../../src/vm/instantane-du-boot.mjs");
+  const { morceau, magasin, primitives, octets } = await reserve();
+  const artifacts = Object.fromEntries(
+    ["wasm", "bios", "vgaBios", "kernel", "initrd", "rootfs", "paquet"].map((nom) => [
+      nom,
+      new Uint8Array(1),
+    ]),
+  );
+  artifacts.paquet = octets;
+  const avant = await empreinteDeLImage(artifacts);
+  artifacts.paquet = await magasin.ouvrirLecture(morceau);
+  assert.deepEqual(await empreinteDeLImage(artifacts, { paquet: morceau.sha256 }), avant);
+  assert.deepEqual(primitives.lectures, []);
+  await assert.rejects(empreinteDeLImage(artifacts), /paquet/);
+  artifacts.paquet = { sha256: morceau.sha256 };
+  await assert.rejects(empreinteDeLImage(artifacts, { paquet: morceau.sha256 }), /paquet/);
+});
+
+test("une lecture déclarée courte est refusée même si le tampon contient les bons octets", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau);
+  const lire = primitives.lire;
+  primitives.lire = async (...args) => (await lire(...args)) - 1;
+  await assert.rejects(lecture.lire(0, 1), /intégrité/);
+});
+
+test("un magasin indisponible à l'ouverture et au service replie sur les octets réseau vérifiés", async () => {
+  const contenu = new Uint8Array(512).fill(3);
+  const morceau = {
+    url: "/image",
+    octets: contenu.length,
+    sha256: sha(contenu),
+    racine: tranchesEtRacineSync(contenu, sha).racine,
+  };
+  const indisponible = async () => {
+    throw new Error("OPFS indisponible");
+  };
+  const magasin = { ouvrirLecture: indisponible, servir: indisponible, admettre: indisponible };
+  const disque = await acquerirLeDisqueSysteme({
+    rootfs: morceau,
+    paquet: morceau,
+    magasin,
+    recuperer: async () => new Response(contenu),
+  });
+  assert.equal(disque.mesures.paquetDiffere, false);
+  assert.deepEqual(disque.vues.paquet, contenu);
+});
+
+test("l'échéance tranche une E/S qui ne répond jamais, avant le chien de garde du test", async () => {
+  const { morceau, primitives, magasin } = await reserve();
+  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: 10 });
+  primitives.lire = () => new Promise(() => {});
+  let minuterie;
+  try {
+    const resultat = await Promise.race([
+      lecture.lire(0, 1).then(
+        () => "servi",
+        (e) => e.message,
+      ),
+      new Promise((suite) => {
+        minuterie = setTimeout(() => suite("trop tard"), 500);
+      }),
+    ]);
+    assert.match(resultat, /hors délai/);
+  } finally {
+    clearTimeout(minuterie);
+  }
 });

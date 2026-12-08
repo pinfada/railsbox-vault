@@ -246,3 +246,28 @@ origine**, via le fragment `#ouvrir=<id>` :
 - la page transmet `location.hash` au Worker de confiance sur le canal privilégié ; le fragment
   survit aux rechargements et n'est jamais déplacé dans une query string. La CSP
   (`connect-src 'self'`) reste inchangée.
+
+## Note du 07/12/2026 — Lecture différée et delta du paquet (#238)
+
+Le contrat du § 2 reste inchangé : `/dev/sda2` accepte les écritures invitées **éphémères**.
+L'immuabilité porte sur l'artefact OPFS, jamais écrit par le lecteur. Aucun changement de
+guest-init, de paquet ou de volume chiffré n'est nécessaire.
+
+Avec une racine de tranches épinglée et un magasin disponible, HDA ne retient en RAM que son préfixe
+(MBR, alignement, rootfs). La partition 2 est lue depuis OPFS, par tranches de 8 Mio vérifiées avant
+remise au guest (ADR 0044). Une admission initiale peut encore employer un tampon complet
+temporaire, libéré avant l'allocation du rootfs ; sans racine ou en cas de refus d'admission, le
+repli conserve le paquet intégral vérifié en RAM.
+
+Les écritures du paquet sont des pages COW de 4 Kio, hydratées depuis la source vérifiée pour une
+écriture partielle. Elles ne modifient jamais l'artefact. Leur plafond est **32 Mio par session** :
+un dépassement arrête la VM sans acquitter l'écriture ; aucune page modifiée n'est évincée.
+`mesuresDuPaquet` expose la taille du cache, du delta et l'usage de la lecture différée dans le
+compte rendu du boot. Les tampons de lecture et les pages préparées pour une écriture sont
+transitoires et distincts de ce plafond de delta conservé.
+
+Les instantanés gardent le format `[taille HDA, 4096, pages modifiées]`, pages du paquet comprises.
+Leur identité d'image est inchangée. Après l'arrêt de v86, la capture attend **toutes les E/S HDA et
+leurs callbacks IDE** ; une E/S en cours ou en échec interdit la sérialisation. Un ancien delta
+valide est accepté sous le même plafond ; un delta mal formé ou trop grand est refusé avant
+mutation.

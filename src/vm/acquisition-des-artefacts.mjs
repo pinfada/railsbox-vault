@@ -265,6 +265,7 @@ export async function loadRuntime(
     // Ce que v86 reçoit en `hda` : le disque ENTIER, table de partitions comprise. Il n'entre pas
     // dans l'empreinte d'image — ses deux morceaux y sont déjà, et la table est calculée.
     disqueSysteme: disqueSysteme.tampon,
+    planDisqueSysteme: disqueSysteme.plan,
   };
   const transferredBytes = petits.transfereOctets + disqueSysteme.mesures.transfereOctets;
   const empreintesV86Ms = await verifierEmpreintesV86(runtime, artifacts, { manifeste });

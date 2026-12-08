@@ -109,3 +109,21 @@ octet servi.
 - Rapport du défi C-K du lot D : commentaire sur #247 (run 4fb3, 20/09/2026).
 - Mesures de référence : `docs/mesures/2026-10-lot-d-reference.md` ; mesures de sortie :
   `docs/quality-attributes.md`.
+
+## Note du 07/12/2026 — Lecteur du paquet à la demande (#238)
+
+`ouvrirLecture` vérifie la taille et la liste contre la racine **du descripteur**, sans lire le
+paquet entier. Le lecteur sérialise ses lectures et conserve un seul tampon privé de **8 Mio**.
+Chaque tranche nouvellement chargée est lue entièrement et confrontée à son SHA-256 avant la copie
+des octets demandés. Une plage chevauchante n'est rendue qu'après vérification de toutes ses
+tranches. Une tranche évincée est relue et revérifiée ; les sorties ne partagent jamais le cache.
+
+Après ouverture, une lecture courte, une altération, une suppression, une erreur OPFS ou un délai de
+20 s dépassé condamne le lecteur et arrête la VM. Aucun repli réseau ne remplace silencieusement une
+source en cours de session. Le lecteur n'écrit ni ne supprime l'artefact ; les écritures du guest
+restent dans le delta RAM de l'ADR 0041. Une purge concurrente peut donc interrompre la session,
+sans permettre de servir des octets substitués. Les octets déjà en cache restent ceux authentifiés,
+même si le fichier OPFS change ensuite ; l'altération sera refusée à sa prochaine lecture effective.
+
+La racine n'est pas une nouvelle autorité : elle suit exactement le descripteur acquis et son
+épinglage existant. Ce chemin réduit la mémoire du paquet ; le rootfs reste intégralement en RAM.

@@ -313,7 +313,11 @@ export function ouvrirLeMagasinOpfs({
     ...(peutAdmettre ? { peutAdmettre } : {}),
   });
   return borneDansLeTemps(
-    { ...magasin, retenir: (courants, jeton) => retenir(primitives, magasin, courants, jeton) },
+    {
+      ...magasin,
+      ouvrirLecture: (morceau) => magasin.ouvrirLecture(morceau, { delaiMs }),
+      retenir: (courants, jeton) => retenir(primitives, magasin, courants, jeton),
+    },
     delaiMs,
   );
 }

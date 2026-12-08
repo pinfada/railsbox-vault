@@ -4,10 +4,10 @@
 // monté par `root=/dev/sda`. Le paquet applicatif en devient la seconde partition, et ce module est
 // l'endroit — le seul — où les octets venus du réseau deviennent ce disque.
 //
-// ## Un seul tampon, rempli aux décalages
+// ## Un préfixe en RAM, et un paquet vérifié à la demande (#238)
 //
-// Les tailles sont connues du descripteur : le tampon est donc alloué UNE fois, à la taille du plan,
-// et chaque morceau est écrit directement à son décalage. Télécharger dans un tampon intermédiaire
+// Les tailles sont connues du descripteur : le tampon est alloué jusqu’au paquet différé, ou à la
+// taille du plan pour le repli RAM. Le rootfs est écrit directement à son décalage. Un intermédiaire
 // puis recopier ferait cohabiter deux fois le rootfs — 770 Mio transitoires — sous un budget de
 // 1,2 Gio (#67), et pour rien.
 //
@@ -132,11 +132,32 @@ function planSousBudget({ rootfs, paquet }) {
   return plan;
 }
 
+// Avant d'allouer le rootfs : un paquet absent est téléchargé et admis, puis son tampon
+// temporaire est libéré. Si OPFS manque ou refuse l'admission, le repli garde les octets vérifiés.
+async function preparerPaquet({ paquet, magasin, recuperer, horsConnexion }) {
+  if (!paquet.racine || !magasin?.ouvrirLecture) return null;
+  const ouvrir = () => magasin.ouvrirLecture(paquet).catch(() => null);
+  const lecture = await ouvrir();
+  if (lecture) return { lecture, mesures: { transfere: 0, magasin: "servi" } };
+  const memoire = new Uint8Array(paquet.octets);
+  const mesures = await servirOuTelecharger({
+    tampon: memoire,
+    debut: 0,
+    morceau: paquet,
+    nom: "paquet",
+    magasin,
+    recuperer,
+    horsConnexion,
+  });
+  const apresAdmission = await ouvrir();
+  return apresAdmission ? { lecture: apresAdmission, mesures } : { memoire, mesures };
+}
+
 /**
- * ACQUIERT le disque système entier : rootfs et paquet rangés, table de partitions écrite.
+ * ACQUIERT le disque système : préfixe RAM et paquet différé ou RAM, table de partitions écrite.
  *
- * Rend le tampon, le plan, et des VUES sur chaque morceau — des vues, jamais des copies : elles
- * servent à hacher l'image (`empreinteDeLImage`) sans doubler un seul octet.
+ * Rend le tampon, le plan, et les vues RAM ou le lecteur authentifié du paquet.
+ * L’identité d’image reste celle du descripteur ; chaque tranche différée est vérifiée à sa lecture.
  *
  * @param {{ rootfs: { url: string, octets: number, sha256: string },
  *           paquet: { url: string, octets: number, sha256: string },
@@ -154,7 +175,8 @@ export async function acquerirLeDisqueSysteme({
 }) {
   const debut = Date.now();
   const plan = planSousBudget({ rootfs, paquet });
-  const tampon = new Uint8Array(plan.octets);
+  const preparation = await preparerPaquet({ paquet, magasin, recuperer, horsConnexion });
+  const tampon = new Uint8Array(preparation?.lecture ? plan.paquet.debut : plan.octets);
 
   // En SÉRIE, et non en parallèle : deux flux concurrents doublent la mémoire des morceaux en vol
   // sans rien accélérer sur une origine unique, et le rootfs pèse à lui seul 385 Mio.
@@ -165,31 +187,61 @@ export async function acquerirLeDisqueSysteme({
     morceau: rootfs,
     nom: "rootfs",
   });
-  const parPaquet = await servirOuTelecharger({
-    ...commun,
-    debut: plan.paquet.debut,
-    morceau: paquet,
-    nom: "paquet",
-  });
+  if (preparation?.memoire) tampon.set(preparation.memoire, plan.paquet.debut);
+  const parPaquet =
+    preparation?.mesures ??
+    (await servirOuTelecharger({
+      ...commun,
+      debut: plan.paquet.debut,
+      morceau: paquet,
+      nom: "paquet",
+    }));
   const transfereOctets = parRootfs.transfere + parPaquet.transfere;
 
   // La table vient EN DERNIER : écrite d'abord, elle décrirait un disque dont les partitions ne
   // sont pas encore là, et un refus en cours d'acquisition laisserait un disque à demi vrai.
   ecrireTableDePartitions(plan, tampon);
 
+  return resultatDuDisque({
+    tampon,
+    plan,
+    rootfs,
+    paquet,
+    preparation,
+    parRootfs,
+    parPaquet,
+    transfereOctets,
+    debut,
+  });
+}
+
+function resultatDuDisque({
+  tampon,
+  plan,
+  rootfs,
+  paquet,
+  preparation,
+  parRootfs,
+  parPaquet,
+  transfereOctets,
+  debut,
+}) {
   return {
     tampon,
     plan,
     vues: {
       rootfs: tampon.subarray(plan.rootfs.debut, plan.rootfs.debut + rootfs.octets),
-      paquet: tampon.subarray(plan.paquet.debut, plan.paquet.debut + paquet.octets),
+      paquet:
+        preparation?.lecture ??
+        tampon.subarray(plan.paquet.debut, plan.paquet.debut + paquet.octets),
     },
-    // Confrontées au descripteur par le téléchargement OU par le magasin : l'empreinte d'image les
-    // reprend sans rehacher 522 Mio (#247).
+    // Rootfs vérifié intégralement ; paquet vérifié en RAM ou lié à sa liste authentifiée.
+    // En différé, l’intégrité des octets est exigée à chaque chargement de tranche (#238).
     empreintesVerifiees: { rootfs: rootfs.sha256, paquet: paquet.sha256 },
     mesures: {
       transfereOctets,
-      disqueOctets: tampon.byteLength,
+      disqueOctets: plan.octets,
+      paquetDiffere: Boolean(preparation?.lecture),
       acquisitionMs: Date.now() - debut,
       magasin: { rootfs: parRootfs.magasin, paquet: parPaquet.magasin },
     },

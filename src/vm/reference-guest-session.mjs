@@ -12,6 +12,8 @@
 // ouvrir de handle, ce qui le garde vérifiable sans réseau ni support.
 
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
+import { creerTamponCompose } from "./instantane/tampon-compose.mjs";
+import { estLectureVerifiee } from "./lecture-verifiee.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
 import { createSerialHttpClient } from "./serial-http-client.mjs";
@@ -214,6 +216,22 @@ function creerAttenteCadencee({ cadence, lireTranscript }) {
     });
 }
 
+function adopterDisqueSysteme(artifacts, arreter) {
+  const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
+  const image =
+    octetsDuDisque instanceof Uint8Array
+      ? octetsDuDisque
+      : new Uint8Array(asArrayBuffer(octetsDuDisque));
+  return artifacts.planDisqueSysteme
+    ? creerTamponCompose(
+        image,
+        artifacts.planDisqueSysteme,
+        estLectureVerifiee(artifacts.paquet) ? artifacts.paquet : null,
+        arreter,
+      )
+    : creerTamponRootfs(image);
+}
+
 /**
  * @param {{
  *   V86: Function,
@@ -272,6 +290,7 @@ export function createReferenceGuestSession({
 
   const wait = creerAttenteCadencee({ cadence, lireTranscript: () => transcript });
 
+  const proteger = (operation) => disqueSysteme?.proteger?.(operation) ?? operation;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return {
@@ -282,12 +301,7 @@ export function createReferenceGuestSession({
     async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
       // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
       // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
-      const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
-      disqueSysteme = creerTamponRootfs(
-        octetsDuDisque instanceof Uint8Array
-          ? octetsDuDisque
-          : new Uint8Array(asArrayBuffer(octetsDuDisque)),
-      );
+      disqueSysteme = adopterDisqueSysteme(artifacts, () => emulator.stop());
       emulator = construireEmulateur({
         V86,
         artifacts,
@@ -346,10 +360,19 @@ export function createReferenceGuestSession({
      */
     async capturer() {
       emulator.stop();
+      await disqueSysteme.attendreLeRepos?.();
       return new Uint8Array(await emulator.save_state());
     },
 
     /** Ce que le delta du disque système pèse. Publié : la taille d'un instantané se mesure. */
+    mesuresDuPaquet() {
+      return {
+        deltaOctets: disqueSysteme?.deltaPaquetOctets?.() ?? 0,
+        cacheOctets: artifacts.paquet?.cacheOctets?.() ?? 0,
+        lectureDifferee: estLectureVerifiee(artifacts.paquet),
+      };
+    },
+
     deltaRootfsOctets() {
       return disqueSysteme === null ? null : disqueSysteme.deltaOctets();
     },
@@ -365,15 +388,17 @@ export function createReferenceGuestSession({
      */
     async awaitHealth({ totalTimeoutMs, probeTimeoutMs = 5_000, intervalMs = 2_000 }) {
       try {
-        const pret = await attendreQueRailsReponde({
-          requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
-          lignes: () => lignesRecentes,
-          derniereActivite: () => activite.derniereActivite(),
-          totalTimeoutMs,
-          probeTimeoutMs,
-          intervalMs,
-          pause,
-        });
+        const pret = await proteger(
+          attendreQueRailsReponde({
+            requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
+            lignes: () => lignesRecentes,
+            derniereActivite: () => activite.derniereActivite(),
+            totalTimeoutMs,
+            probeTimeoutMs,
+            intervalMs,
+            pause,
+          }),
+        );
         journal.record(JOURNAL_OPERATIONS.mark, {
           label: "health-ready",
           milliseconds: pret.durationMs,
@@ -390,7 +415,7 @@ export function createReferenceGuestSession({
 
     /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
     controle(op, args = {}, reglages = {}) {
-      return client.controle(op, args, reglages);
+      return proteger(client.controle(op, args, reglages));
     },
 
     /** LÈVE la barrière des requêtes. Seuls les crochets après restauration l'appellent. */
@@ -400,7 +425,7 @@ export function createReferenceGuestSession({
 
     /** Émet une requête HTTP vers Rails par le pont série. */
     request(methode, chemin, reglages = {}) {
-      return client.request(methode, chemin, reglages);
+      return proteger(client.request(methode, chemin, reglages));
     },
 
     /** Arrête la VM et RETIRE le pont : le prototype de v86 est un état global partagé. */

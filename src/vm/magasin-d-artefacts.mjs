@@ -18,10 +18,12 @@
 //   liste ne suffit pas.
 // - Sans racine : chemin lent, le `sha256` du fichier entier recalculé en flux.
 //
-// Toute non-conformité supprime l'entrée et rend `false` : l'appelant retélécharge.
+// Le service intégral supprime une entrée non conforme et rend `false` : l'appelant retélécharge.
+// Le lecteur différé (#238) condamne la session à la première E/S non conforme, sans écrire OPFS.
 //
 // Les primitives de stockage et le hachage sont INJECTÉS, comme le reste de `src/vm/`.
 
+import { avecEcheance, creerLectureVerifiee } from "./lecture-verifiee.mjs";
 import { createSha256Stream } from "./sha256-stream.mjs";
 
 export const TRANCHE_OCTETS = 8 * 1024 * 1024;
@@ -147,6 +149,9 @@ export function creerMagasinDArtefacts({
      * @param {{ annule: boolean }} [jeton] posé par l'appelant qui abandonne : plus rien n'est écrit
      */
     servir: (morceau, cible, jeton) => servir(contexte, morceau, cible, jeton),
+    /** Liste authentifiée seulement ; chaque tranche sera vérifiée avant sa remise au guest. */
+    ouvrirLecture: (morceau, { delaiMs = 20_000 } = {}) =>
+      avecEcheance(ouvrirLecture(contexte, { ...morceau }, delaiMs), delaiMs),
     /**
      * Le magasin tient-il un artefact COMPLET sous ce nom et à cette taille ? Une présence, jamais un
      * verdict : rien n'est lu ni vérifié, et seul `servir` peut rendre des octets (#348).
@@ -288,6 +293,29 @@ async function verserEtVerifier({ primitives, hacher }, morceau, cible, tranches
     cible.set(vue, debut);
   }
   return flux === null || flux.digestHex() === morceau.sha256;
+}
+
+async function ouvrirLecture(contexte, morceau, delaiMs) {
+  const { primitives, hacher } = contexte;
+  if (
+    !EMPREINTE.test(morceau.sha256) ||
+    !EMPREINTE.test(morceau.racine) ||
+    !Number.isSafeInteger(morceau.octets) ||
+    morceau.octets <= 0
+  )
+    return null;
+  if ((await primitives.taille(morceau.sha256)) !== morceau.octets) return null;
+  const tranches = await lireLaListe(contexte, morceau.sha256, morceau.octets);
+  if (tranches === null || (await racineDesTranches(tranches, hacher)) !== morceau.racine)
+    return null;
+  return creerLectureVerifiee({
+    primitives,
+    hacher,
+    morceau,
+    tranches,
+    trancheOctets: TRANCHE_OCTETS,
+    delaiMs,
+  });
 }
 
 async function servir(contexte, morceau, cible, jeton = SANS_ANNULATION) {
