@@ -10,6 +10,21 @@ import { acquerirLeDisqueSysteme } from "../../src/vm/acquisition-du-disque-syst
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 
 const sha = (v) => createHash("sha256").update(v).digest("hex");
+// Une garde retirée doit produire une assertion, sans attendre le délai global de node:test.
+async function avecChienDeGarde(operation) {
+  let minuterie;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise((_, rejeter) => {
+        minuterie = setTimeout(() => rejeter(new Error("chien de garde de l'épreuve")), 500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
 async function reserve() {
   const octets = new Uint8Array(TRANCHE_OCTETS * 2 + 512).fill(37);
   const morceau = {
@@ -139,15 +154,15 @@ test("une lecture OPFS suspendue expire et condamne le lecteur sans remise tardi
     new Promise((suite) => {
       terminer = () => suite(lire(...args));
     });
-  await assert.rejects(lecture.lire(0, 1), /délai/);
+  await assert.rejects(avecChienDeGarde(lecture.lire(0, 1)), /délai/);
   terminer();
-  await assert.rejects(lecture.lire(0, 1), /délai/);
+  await assert.rejects(avecChienDeGarde(lecture.lire(0, 1)), /délai/);
 });
 
 test("l'ouverture OPFS suspendue expire sans lancer une lecture du paquet", async () => {
   const { morceau, primitives, magasin } = await reserve();
   primitives.taille = () => new Promise(() => {});
-  await assert.rejects(magasin.ouvrirLecture(morceau, { delaiMs: 10 }), /délai/);
+  await assert.rejects(avecChienDeGarde(magasin.ouvrirLecture(morceau, { delaiMs: 10 })), /délai/);
   assert.deepEqual(primitives.lectures, []);
 });
 

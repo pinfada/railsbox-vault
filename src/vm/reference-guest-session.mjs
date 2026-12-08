@@ -353,7 +353,7 @@ export function createReferenceGuestSession({
 
     /**
      * CAPTURE l'état v86. L'émulateur est ARRÊTÉ d'abord : capturer une machine qui bat donnerait un
-     * état que rien ne décrit, et c'est la quiescence de l'ADR 0024 obtenue par l'arrêt lui-même.
+     * état incohérent. Les E/S HDA et leurs callbacks IDE sont ensuite drainés (ADR 0024, #238).
      *
      * Le pont N'EST PAS retiré : il ne vit que sur le prototype de `IDEInterface`, et le retirer ici
      * priverait une capture ratée de son retour au service.
@@ -364,7 +364,7 @@ export function createReferenceGuestSession({
       return new Uint8Array(await emulator.save_state());
     },
 
-    /** Ce que le delta du disque système pèse. Publié : la taille d'un instantané se mesure. */
+    /** Cache vérifié et delta COW conservés : le banc mesure leur taille effective. */
     mesuresDuPaquet() {
       return {
         deltaOctets: disqueSysteme?.deltaPaquetOctets?.() ?? 0,

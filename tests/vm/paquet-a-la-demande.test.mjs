@@ -25,14 +25,14 @@ async function creerVm(hda) {
   return vm;
 }
 
-function demander(ide, secteur, nombre) {
+function demander(ide, secteur, nombre, commande = 0x20) {
   ide.is_lba = 1;
   ide.lba_low_reg = secteur;
   ide.lba_mid_reg = 0;
   ide.lba_high_reg = 0;
   ide.head = 0;
   ide.sector_count_reg = nombre;
-  ide.ata_command(0x20);
+  ide.ata_command(commande);
 }
 
 function recevoir(ide, taille) {
@@ -81,7 +81,14 @@ test(
         Uint8Array.from({ length: 1024 }, (_, i) => (i < 512 ? 7 : 9)),
       );
       disque.set(511, Uint8Array.of(3, 4), () => {});
-      await new Promise((suite) => disque.set(4095, Uint8Array.of(5, 6), suite));
+      // Vraie commande ATA PIO WRITE, à cheval sur le préfixe et le paquet.
+      const ecriture = Uint8Array.from({ length: 1024 }, (_, i) => (i < 512 ? 7 : 9));
+      ecriture[511] = 5;
+      ecriture[512] = 6;
+      demander(ide, 7, 2, 0x30);
+      for (let i = 0; i < ecriture.length; i += 2) {
+        ide.write_data_port16(ecriture[i] | (ecriture[i + 1] << 8));
+      }
       await disque.attendreLeRepos();
       const etat = await vm.save_state();
       assert.equal(lectures, 2, "une lecture PIO et une hydratation COW seulement");

@@ -228,8 +228,8 @@ function acquerirSousLeVerrou({ runtime, pins, magasin, horsConnexion, acquerirL
  * Charge les tampons du runtime. Les DONNÉES n'en font PAS partie : elles vivent dans OPFS.
  *
  * Le disque système (`hda`) n'est plus un artefact mais une COMPOSITION : le rootfs et le paquet
- * applicatif, chacun servi sous son empreinte, rangés aux décalages d'un tampon partitionné
- * (#236, ADR 0041). Les deux morceaux restent exposés comme artefacts — ce sont eux, et non le
+ * applicatif, chacun servi sous son empreinte ; le paquet peut être différé depuis OPFS (#238).
+ * Les deux morceaux restent exposés comme artefacts (ADR 0041) — ce sont eux, et non le
  * disque composé, que l'empreinte d'image et la liaison d'un instantané nomment.
  */
 export async function loadRuntime(
