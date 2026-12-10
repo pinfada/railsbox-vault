@@ -59,7 +59,7 @@
     "node": ">=22.13 <25"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.5.0",
@@ -67,9 +67,9 @@
     "@sigstore/verify": "4.1.4",
     "buffer": "6.0.3",
     "esbuild": "0.28.2",
-    "eslint": "^10.15.0",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "v86": "^0.5.432"
   }
 }
