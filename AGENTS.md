@@ -17,7 +17,7 @@ Ces règles s'appliquent à tout agent qui travaille sur ce dépôt, quel que so
 
 ## Attendre sans consommer
 
-- Pour attendre la CI, utiliser l'attente intégrée (`room-cli wake` avec la condition CI, ou `gh pr checks --watch` dans la même commande). Ne pas se réveiller à intervalle fixe pour « poursuivre ».
+- Pour attendre la CI, utiliser l'attente de CI de l'outil d'orchestration quand elle existe, sinon `gh pr checks --watch` dans la même commande. Ne pas se réveiller à intervalle fixe pour « poursuivre ».
 - Ne jamais terminer un tour en annonçant « je reprends après la tâche en arrière-plan » : attendre la fin dans le même tour, ou programmer un seul réveil daté.
 - En fin de lot : arrêter serveurs, navigateurs et tâches en arrière-plan, et ne laisser aucun message en file.
 
