@@ -1,6 +1,6 @@
 # ADR 0059 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
 
-- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04, tranches 2, 3 et 4 le
+- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04, tranches 2 et 3 le
   2026-12-07**. Tranche 1 (sans dépendance npm) : correctif § 5 sur le Worker en attente, noyau pur
   d'identité stricte et plancher signé `src/coquille/identite-editeur.mjs`, épinglage scellé
   `src/coquille/epinglage-editeur.mjs`, trois codes de refus et conduites. Tranche 2 : le
@@ -8,11 +8,11 @@
   (voir la première note du 2026-12-07, ci-dessous). Tranche 3 : le **câblage** — vérification avant
   le déphasage, plancher persisté, bundle rangé avec le descripteur scellé, `plancher` dans
   `image:manifest`, publication et réserve du Service Worker, épreuve Chromium (deuxième note du
-  2026-12-07). Tranche 4 : **schéma d'URL `#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]`** et
-  `latest.json`, **relais de même origine** (`/distributions/github.com/...` + Pages Function +
-  garde SW), **épinglage à la création** et affichage de l'éditeur vérifié (troisième note du
-  2026-12-07). **Reste à livrer** : signature dans `.github/workflows/`, rafraîchissement TUF en CI,
-  parcours de migration des coffres anciens.
+  2026-12-07). Tranche 4 en qualification : **schéma d'URL
+  `#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]`** et `latest.json`, **relais de même origine**
+  (`/distributions/github.com/...` + Pages Function + garde SW), **épinglage à la création** et
+  affichage de l'éditeur vérifié (troisième note du 2026-12-07). **Reste à livrer** : signature dans
+  `.github/workflows/`, rafraîchissement TUF en CI, parcours de migration des coffres anciens.
 - Date : 2026-11-29
 - Numéro : 0059 (0057 et 0058 sont pris par #363 et #364). Le 0053 est porté par la PR #352. Le 0054
   n'existe sur aucune branche, mais les ADR 0055 et 0056 l'ont sauté : il est laissé libre plutôt
@@ -265,6 +265,38 @@ et hébergeur Pages, sans nouvelle dépendance npm et sans toucher `.github/work
 de migration des coffres anciens non épinglés (§ 3) ; un marqueur dans le manifeste du volume
 empêchant la suppression silencieuse d'`epinglage.scelle`. La coquille elle-même reste non
 authentifiée.
+
+### Qualification de la tranche 4 et prérequis du lot CI (#347)
+
+L'épreuve Chromium affiche l'éditeur, crée le coffre et retrouve le dépôt épinglé à la réouverture
+sans fragment. Le cas nominal utilise un verdict cryptographique de conformité. Les bundles Sigstore
+réels du dépôt vérifient la cryptographie et les refus, avec d'autres sujets et identités.
+
+L'archive
+[`distribution-demo`](https://github.com/pinfada/railsbox-vault/actions/runs/47464874352/artifacts/15909047373)
+contient une image et un descripteur v3 `demo` 1.0.0, au préfixe `/artifacts/demo/`. Elle ne
+contient ni `application.json.sigstore.json` ni `latest.json`. Le descripteur et le bundle de la
+référence renvoient HTTP 404 à l'adresse GitHub Pages attendue par le relais.
+
+La démonstration signée reste à qualifier. Le lot CI doit préparer les éléments suivants.
+
+1. Construire l'application de démonstration à partir d'une étiquette `vX.Y.Z`. Générer le
+   descripteur v3 avec `application.version` égal à `X.Y.Z` et `prefixeDesArtefacts` égal à
+   `/distributions/github.com/<owner>/<repo>/` avant l'attestation. L'outil `image:manifest` produit
+   actuellement `/artifacts/reference-image/`.
+2. Attester les octets définitifs d'`application.json` depuis le workflow de l'éditeur admis au § 2,
+   sur un runner GitHub hébergé et sur la référence `refs/tags/vX.Y.Z`. Conserver le bundle DSSE
+   Sigstore à côté du JSON, sous `application.json.sigstore.json`. Vérifier le bundle et l'identité
+   avec la racine TUF embarquée dans la coquille de démonstration.
+3. Servir sur l'hébergement de démonstration le JSON, son bundle et les artefacts nommés dans le
+   descripteur sous `https://<owner>.github.io/<repo>/artifacts/`, au même niveau et sans
+   redirection. Servir aussi `latest.json` avec `{"tag":"vX.Y.Z"}` pour la réouverture sans fragment
+   d'un coffre épinglé sur un dépôt tiers. Le relais de la coquille de démonstration doit être actif
+   sur sa propre origine. Vérifier la disponibilité des artefacts v86 de la coquille et la capacité
+   de l'hébergement à servir les artefacts éditeur, dont le rootfs compressé.
+4. Sur l'environnement de référence et un profil Chromium neuf, suivre le lien réellement servi,
+   vérifier l'éditeur affiché, créer puis rouvrir le coffre, et réussir la première action Rails.
+   Mesurer du clic initial à cette action et vérifier le seuil de 60 s.
 
 ## Ce que l'expérience P2 a établi
 

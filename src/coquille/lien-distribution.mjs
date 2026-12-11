@@ -26,6 +26,9 @@ export const HOTE_DISTRIBUTION_ADMIS = "github.com/";
 export const PREFIXE_RELAIS_DISTRIBUTION = "/distributions/github.com/";
 
 const MOTIF_CATALOGUE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// Repère aussi les formes rejetées par le parseur, pour qu'elles ne basculent pas vers le coffre local.
+const MOTIF_ADRESSE_DISTRIBUTION =
+  /^ouvrir=(?:(?:https?:)?\/\/|[a-z0-9-]+(?:\.[a-z0-9-]+)+[/\\%])/i;
 
 function contientCaractereInterdit(texte) {
   if (/\s/.test(texte)) return true;
@@ -137,12 +140,9 @@ function estUnIdCatalogue(id) {
 }
 
 function estTentativeDeDistribution(contenu) {
-  return (
-    contenu.startsWith(`ouvrir=${HOTE_DISTRIBUTION_ADMIS}`) ||
-    contenu.startsWith("tag=") ||
-    contenu.includes("&tag=") ||
-    contenu.includes(`&ouvrir=${HOTE_DISTRIBUTION_ADMIS}`)
-  );
+  return contenu
+    .split("&")
+    .some((paire) => paire.startsWith("tag=") || MOTIF_ADRESSE_DISTRIBUTION.test(paire));
 }
 
 /**

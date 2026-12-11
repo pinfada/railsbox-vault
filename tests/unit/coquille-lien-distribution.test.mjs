@@ -345,12 +345,26 @@ test("`lireLeDescripteur` sans `&tag` lit `latest.json` puis le descripteur, et 
 });
 
 test("`lireLeDescripteur` avec un lien de distribution mal formé refuse SANS aucune requête réseau ni écho", async () => {
-  const lu = await lireLeDescripteur({
-    recuperer: () => assert.fail("aucune requête réseau ne doit partir sur un lien refusé"),
-    fragment: "#ouvrir=github.com/acme/appli&piege=secret",
-    distribution: true,
-  });
-  assert.equal(lu.present, false);
-  assert.equal(lu.refusLien, true);
-  assert.equal(lu.motif.includes("piege") || lu.motif.includes("secret"), false);
+  for (const fragment of [
+    "#ouvrir=github.com/acme/appli&piege=secret",
+    "#ouvrir=gitlab.com/acme/secret",
+    "#ouvrir=https://github.com/acme/secret",
+    "#ouvrir=GitHub.com/acme/secret",
+    "#ouvrir=github.com%2Facme%2Fsecret",
+  ]) {
+    const demandes = [];
+    const lu = await lireLeDescripteur({
+      recuperer: async (chemin) => {
+        demandes.push(chemin);
+        return new Response(null, { status: 404 });
+      },
+      fragment,
+      distribution: true,
+    });
+    assert.deepEqual(demandes, [], fragment);
+    assert.equal(fragmentAEffacer(fragment), true, fragment);
+    assert.equal(lu.present, false);
+    assert.equal(lu.refusLien, true);
+    assert.equal(lu.motif.includes("piege") || lu.motif.includes("secret"), false);
+  }
 });

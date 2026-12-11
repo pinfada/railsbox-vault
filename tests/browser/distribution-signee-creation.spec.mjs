@@ -5,7 +5,8 @@
 //  2. un vrai bundle Sigstore d'un autre dépôt ou une redirection du relais fait refuser la création ;
 //  3. une distribution signée valide affiche l'identité vérifiée (dépôt, n°, étiquette, workflow,
 //     mention TOFU) sur l'écran de création (WCAG 2.2 AA, axe-core 0 violation, contraste ≥ 4,5:1),
-//     efface le fragment de l'URL, et scelle `epinglage.scelle` (magie `VLTEPN01`) dans l'OPFS ;
+//     efface le fragment de l'URL, scelle `epinglage.scelle` (magie `VLTEPN01`) dans l'OPFS et
+//     retrouve la distribution du dépôt épinglé à la réouverture sans fragment ;
 //  4. un coffre local sans lien de distribution conserve 100 % de sa rétrocompatibilité (bloc caché,
 //     aucun `epinglage.scelle` écrit).
 
@@ -144,7 +145,7 @@ test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refus�
   expect(await lireEpinglageOpfs(page)).toBeNull();
 });
 
-test("distribution signée valide : identité vérifiée WCAG 2.2 AA sur l'écran de création, puis `epinglage.scelle` scellé en OPFS", async ({
+test("distribution signée de conformité : éditeur affiché, épinglé et retrouvé à la réouverture", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -188,6 +189,9 @@ test("distribution signée valide : identité vérifiée WCAG 2.2 AA sur l'écra
 
   await page.context().route("**/distributions/github.com/acme/appli/**", (route) => {
     const chemin = new URL(route.request().url()).pathname;
+    if (chemin.endsWith("/latest.json")) {
+      return route.fulfill({ json: { tag: "v1.4.0" } });
+    }
     if (chemin.endsWith("/application.json")) {
       return route.fulfill({
         status: 200,
@@ -254,6 +258,17 @@ test("distribution signée valide : identité vérifiée WCAG 2.2 AA sur l'écra
   expect(epinglage).not.toBeNull();
   expect(epinglage.magie).toBe("VLTEPN01");
   expect(epinglage.taille).toBeGreaterThan(52);
+
+  // Le nouveau Worker n'a plus le fragment. Seul l'épinglage peut lui indiquer le relais.
+  await page.reload({ waitUntil: "commit" });
+  expect(new URL(page.url()).hash).toBe("");
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await page.getByRole("button", { name: "Ouvrir mon coffre", exact: true }).click();
+  await expect
+    .poll(async () => (await releve(page)).dephasage, { timeout: DELAI })
+    .toMatchObject({ issue: "installer", servie: { id: "appli-tierce", version: "1.4.0" } });
+  expect((await releve(page)).etat).toBe(ETATS_DU_VOLUME.ouvert);
+  expect(await lireEpinglageOpfs(page)).toEqual(epinglage);
 });
 
 test("rétrocompatibilité : sans lien de distribution, `#editeur-verifie` reste caché et aucun `epinglage.scelle` n'est écrit", async ({
