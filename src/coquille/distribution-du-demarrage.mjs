@@ -193,6 +193,7 @@ async function racineDe(racine) {
 export async function appliquerLaDistribution({
   lu,
   etat,
+  tagAttendu = null,
   racine,
   verifierBundle,
   magasin,
@@ -216,7 +217,7 @@ export async function appliquerLaDistribution({
       octets: signee.octets,
       racine: racineChargee,
       epinglage: etat.epinglage,
-      tag: `v${lue.version}`,
+      tag: tagAttendu ?? `v${lue.version}`,
       plancherVu: etat.plancherSigne,
     },
     { verifierBundle },

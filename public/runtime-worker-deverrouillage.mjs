@@ -27,6 +27,13 @@ import {
   revaliderSousLeHandle,
 } from "/src/coquille/revalidation-sous-le-handle.mjs";
 import { constaterALOuverture, feuilleConstatee } from "/src/coquille/preuve-de-la-feuille.mjs";
+import {
+  CHAMP_DISTRIBUTION_CREATION,
+  resumeDeCreationPublie,
+  scellerEpinglageDeCreation,
+  verifierDistributionPourCreation,
+} from "/src/coquille/creation-epinglage.mjs";
+import { ouvrirLeMagasinOpfs } from "/src/vm/magasin-opfs.mjs";
 import { SECTOR_SIZE } from "/src/vm/block-geometry.mjs";
 import {
   CALIBRATION_PHRASE,
@@ -84,12 +91,14 @@ let annoncerLaBarriere;
 let exigerUnVolumeAtteignable;
 let volume;
 let ouvrirLeHandle;
+let magasinDEpinglage;
 
 /**
  * @param {{ interne: object, support: Function, repondre: Function, repondreCode: Function,
  *           repondreRefus: Function, constater: Function, annoncerLaBarriere: Function,
  *           exigerUnVolumeAtteignable: Function, volume: string,
- *           ouvrirLeHandle?: (nom: string) => Promise<FileSystemSyncAccessHandle> }} contexte
+ *           ouvrirLeHandle?: (nom: string) => Promise<FileSystemSyncAccessHandle>,
+ *           magasinDEpinglage?: () => object | null }} contexte
  *   `ouvrirLeHandle` est LA porte de tout handle exclusif de ce module : le vrai OPFS par défaut, un
  *   double sous Node — c'est ce qui permet de charger CE module, tel qu'il est servi, dans une épreuve.
  */
@@ -106,6 +115,24 @@ export function brancherLeDeverrouillage(contexte) {
     volume,
   } = contexte);
   ouvrirLeHandle = contexte.ouvrirLeHandle ?? openOpfsSyncAccess;
+  magasinDEpinglage = contexte.magasinDEpinglage ?? ouvrirLeMagasinOpfs;
+}
+
+/** Vérifie une fois la distribution signée du fragment avant création d'un coffre neuf (#347). */
+export async function verifierCreationDistribution() {
+  if (interne.distributionCreation === undefined) {
+    interne.distributionCreation = await verifierDistributionPourCreation({
+      fragment: interne.fragment,
+      origine: globalThis.location?.origin ?? null,
+    });
+  }
+  return interne.distributionCreation;
+}
+
+/** Résumé plat de la distribution vérifiée pour l'inventaire d'un coffre absent, ou `{}`. */
+export async function distributionDeLInventaireVide() {
+  const resume = resumeDeCreationPublie(await verifierCreationDistribution());
+  return resume === null ? {} : { [CHAMP_DISTRIBUTION_CREATION]: resume };
 }
 
 /** Oublie le porteur du code de la session : la fermeture et la restauration le font. */
@@ -182,6 +209,13 @@ export async function deverrouiller(message, correlation) {
   // scénario. C'est le constat 5 de la revue de sécurité de la PR #167.
   try {
     await ouvrirLeVolume(ouverte);
+    if (ouverte.creation?.present === true) {
+      await scellerEpinglageDeCreation({
+        creation: ouverte.creation,
+        magasin: magasinDEpinglage(),
+        cleDeVolume: async () => Uint8Array.from(ouverte.dek),
+      });
+    }
   } finally {
     ouverte.dek.fill(0);
     // Le verrou d'une CRÉATION que l'ouvreur n'a pas reçu (un refus avant lui) est rendu ici.
@@ -329,6 +363,11 @@ async function creerLeCoffre(moyen, message, etatConstate) {
     erreur.code = CODES_REFUS_COQUILLE.recuperation;
     throw erreur;
   }
+  const creation = await verifierCreationDistribution();
+  if (creation.present === true && creation.ok !== true) {
+    const code = creation.code ?? CODES_REFUS_COQUILLE.distributionNonSignee;
+    throw Object.assign(new Error(code), { code });
+  }
   const kek = exigerKekDeLaPage(message.kek);
   const parametres = hexEnOctets(String(message.parametresHex ?? ""));
   const dek = tirerCleDeVolume();
@@ -370,6 +409,7 @@ async function creerLeCoffre(moyen, message, etatConstate) {
       identifiantEmplacement: creee.identifiantEmplacement,
       versionMinimale: null,
       verrou,
+      creation,
     };
   } catch (cause) {
     verrou?.close();

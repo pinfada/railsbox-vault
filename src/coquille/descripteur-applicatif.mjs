@@ -19,6 +19,9 @@ import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
 import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
+import { estUnTagValide } from "./identite-editeur.mjs";
+import { estUnPrefixeDeDistribution, resoudreFragment } from "./lien-distribution.mjs";
+import { recupererParRelais } from "./relais-distribution.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
 
@@ -106,8 +109,10 @@ export function identifiantDuCatalogue(hash) {
  * @returns {string}
  */
 export function adresseDuDescripteur(hash = "") {
-  const id = identifiantDuCatalogue(hash);
-  return id === null ? ADRESSE_DESCRIPTEUR : `/artifacts/${id}/application.json`;
+  const resolu = resoudreFragment(hash);
+  if (resolu.mode === "distribution") return resolu.lien.adresseDescripteur;
+  if (resolu.mode === "catalogue") return `/artifacts/${resolu.id}/application.json`;
+  return ADRESSE_DESCRIPTEUR;
 }
 
 /**
@@ -196,6 +201,21 @@ function entierBorne(valeur, plafond) {
  * @param {{ prefixeAttendu?: string | null }} [options]
  * @returns {{ valide: boolean, motif: string | null }}
  */
+function verifierPrefixeServi(descripteur, prefixeAttendu, refus) {
+  if (!PREFIXE_SERVI.test(String(descripteur.prefixeDesArtefacts ?? ""))) {
+    return refus("préfixe d'artefacts hors du chemin servi");
+  }
+  if (String(descripteur.prefixeDesArtefacts).includes("..")) {
+    return refus("préfixe d'artefacts porteur d'une remontée");
+  }
+  if (prefixeAttendu !== null && descripteur.prefixeDesArtefacts !== prefixeAttendu) {
+    return refus(
+      `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
+    );
+  }
+  return null;
+}
+
 export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) {
   const refus = (motif) => ({ valide: false, motif });
   if (typeof descripteur !== "object" || descripteur === null)
@@ -209,16 +229,15 @@ export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) 
   const application = formeDeLApplication(descripteur.application);
   if (application !== null) return refus(application);
   if (typeof descripteur.runtime?.version !== "string") return refus("version de runtime absente");
-  if (!PREFIXE_SERVI.test(String(descripteur.prefixeDesArtefacts ?? ""))) {
-    return refus("préfixe d'artefacts hors du chemin servi");
-  }
-  if (String(descripteur.prefixeDesArtefacts).includes("..")) {
-    return refus("préfixe d'artefacts porteur d'une remontée");
-  }
-  if (prefixeAttendu !== null && descripteur.prefixeDesArtefacts !== prefixeAttendu) {
-    return refus(
-      `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
-    );
+  if (prefixeAttendu !== null && estUnPrefixeDeDistribution(prefixeAttendu)) {
+    if (descripteur.prefixeDesArtefacts !== prefixeAttendu) {
+      return refus(
+        `préfixe d'artefacts hors de la distribution : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
+      );
+    }
+  } else {
+    const problemePrefixe = verifierPrefixeServi(descripteur, prefixeAttendu, refus);
+    if (problemePrefixe !== null) return problemePrefixe;
   }
   const morceau = formeDesMorceaux(descripteur);
   if (morceau !== null) return refus(morceau);
@@ -425,7 +444,25 @@ export async function lireLeDescripteur({
   repliHorsConnexion,
   fragment = "",
   distribution = false,
+  origine = globalThis.location?.origin ?? null,
 } = {}) {
+  const resolu = resoudreFragment(fragment);
+  if (resolu.mode === "refus") {
+    return { present: false, motif: "lien de distribution refusé", refusLien: true };
+  }
+  if (resolu.mode === "distribution") {
+    return lireLeDescripteurDeDistribution({
+      lien: resolu.lien,
+      recuperer,
+      repliHorsConnexion,
+      distribution,
+      origine,
+    });
+  }
+  return lireLeDescripteurLocal({ recuperer, repliHorsConnexion, fragment, distribution });
+}
+
+async function lireLeDescripteurLocal({ recuperer, repliHorsConnexion, fragment, distribution }) {
   const adresse = adresseDuDescripteur(fragment);
   const prefixeAttendu = prefixeDuCatalogue(fragment);
   let reponse;
@@ -505,4 +542,91 @@ async function lireLeBundle(recuperer, adresseDuDescripteur) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Lit le pointeur `latest.json` (non signé, ADR 0059 § 6) quand `&tag=` est omis, et exige une
+ * étiquette SemVer stricte `vX.Y.Z`. Ne suit aucune redirection, refuse toute origine tierce ou type
+ * exécutable.
+ */
+async function lireLePointeurLatest({ lien, recuperer, origine }) {
+  const recu = await recupererParRelais({ chemin: lien.adresseLatest, origine, recuperer });
+  if (!recu.ok) {
+    if (recu.raison === "reseau") return { ok: false, erreur: recu.erreur };
+    return { ok: false, motif: `pointeur latest.json refusé (${recu.raison})` };
+  }
+  if (!recu.reponse.ok) {
+    return { ok: false, motif: `pointeur latest.json indisponible (${recu.reponse.status})` };
+  }
+  try {
+    const objet = JSON.parse(await recu.reponse.text());
+    if (!estUnTagValide(objet?.tag)) {
+      return { ok: false, motif: "pointeur latest.json invalide" };
+    }
+    return { ok: true, tag: objet.tag };
+  } catch {
+    return { ok: false, motif: "pointeur latest.json illisible" };
+  }
+}
+
+async function repliPourDistribution(erreur, repliHorsConnexion, prefixeAttendu) {
+  if (estInjoignable(erreur) && repliHorsConnexion !== undefined) {
+    const repli = await repliHorsConnexion();
+    if (repli.present === true && repli.descripteur?.prefixeDesArtefacts !== prefixeAttendu) {
+      return {
+        present: false,
+        motif: `préfixe d'artefacts hors de la distribution : attendu « ${prefixeAttendu} », reçu « ${repli.descripteur?.prefixeDesArtefacts} »`,
+      };
+    }
+    return repli;
+  }
+  return { present: false, motif: `descripteur inatteignable : ${erreur?.message ?? "erreur"}` };
+}
+
+/** Lit `latest.json` (si sans `&tag`), `application.json` et son bundle via le relais de même origine. */
+async function lireLeDescripteurDeDistribution({
+  lien,
+  recuperer,
+  repliHorsConnexion,
+  distribution,
+  origine,
+}) {
+  let tag = lien.tag;
+  if (tag === null) {
+    const pointeur = await lireLePointeurLatest({ lien, recuperer, origine });
+    if (!pointeur.ok) {
+      if (pointeur.erreur !== undefined) {
+        return repliPourDistribution(pointeur.erreur, repliHorsConnexion, lien.prefixeRelais);
+      }
+      return { present: false, motif: pointeur.motif };
+    }
+    tag = pointeur.tag;
+  }
+  const recu = await recupererParRelais({ chemin: lien.adresseDescripteur, origine, recuperer });
+  if (!recu.ok) {
+    if (recu.raison === "reseau") {
+      return repliPourDistribution(recu.erreur, repliHorsConnexion, lien.prefixeRelais);
+    }
+    return { present: false, motif: `descripteur refusé par le relais (${recu.raison})` };
+  }
+  if (!recu.reponse.ok) {
+    return { present: false, motif: `aucun descripteur servi (${recu.reponse.status})` };
+  }
+  const corps = await corpsDuDescripteur(recu.reponse, distribution);
+  if (corps === null) return { present: false, motif: "descripteur de distribution illisible" };
+  const { descripteur, octets } = corps;
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu: lien.prefixeRelais });
+  if (!forme.valide) return { present: false, motif: forme.motif };
+  if (!distribution) return { present: true, descripteur, tag, lien };
+  const bundleRecu = await recupererParRelais({ chemin: lien.adresseBundle, origine, recuperer });
+  let bundle = null;
+  if (bundleRecu.ok && bundleRecu.reponse.ok) {
+    try {
+      const lu = JSON.parse(await bundleRecu.reponse.text());
+      bundle = typeof lu === "object" && !Array.isArray(lu) ? lu : null;
+    } catch {
+      bundle = null;
+    }
+  }
+  return { present: true, descripteur, octets, bundle, tag, lien };
 }

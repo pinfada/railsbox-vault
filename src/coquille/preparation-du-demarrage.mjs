@@ -16,6 +16,8 @@ import {
   chargerLaRacine,
   lireLEtatDEpinglage,
 } from "./distribution-du-demarrage.mjs";
+import { IDENTITE_REFERENCE } from "./identite-editeur.mjs";
+import { resoudreFragment } from "./lien-distribution.mjs";
 import {
   horsConnexionPublie,
   lireLeDescripteurDuDemarrage,
@@ -31,15 +33,48 @@ export function refusDeDemarrage(code, prepare) {
 }
 
 /**
+ * Résout le fragment effectif d'un démarrage/constat :
+ *  - un fragment de distribution mal formé refuse immédiatement (sans réseau) ;
+ *  - un coffre déjà épinglé sur un dépôt tiers, rouvert sans fragment (car le fragment a été effacé
+ *    de l'URL à la création, ADR 0059 § 6), lit le relais de son dépôt épinglé ;
+ *  - si un `&tag=` explicite était demandé dans le lien, il est exigé à la vérification.
+ */
+function fragmentEtTagEffectifs(fragment, etat) {
+  const resolu = resoudreFragment(fragment);
+  if (resolu.mode === "refus") return { refus: C.distributionNonSignee };
+  if (resolu.mode === "distribution") {
+    return { fragmentEffectif: fragment, tagAttendu: resolu.lien.tag };
+  }
+  if (
+    fragment === "" &&
+    etat !== null &&
+    etat.epinglage?.depot !== undefined &&
+    etat.epinglage.depot !== IDENTITE_REFERENCE.depot
+  ) {
+    return { fragmentEffectif: `#ouvrir=github.com/${etat.epinglage.depot}`, tagAttendu: null };
+  }
+  return { fragmentEffectif: fragment, tagAttendu: null };
+}
+
+/**
  * Si le coffre a un éditeur ÉPINGLÉ (#347, ADR 0059), vérifie que le descripteur lu est SIGNÉ par lui.
  * Rend `{ lu }` — enrichi de la distribution vérifiée, à ranger avec le descripteur — ou `{ refus }`.
  * Sans épinglage (`etat === null`), ou sans descripteur à juger, `lu` passe tel quel : rien ne change.
  */
-async function distributionVerifiee({ lu, etat, distribution, cleDeVolume, magasin, persister }) {
+async function distributionVerifiee({
+  lu,
+  etat,
+  tagAttendu = null,
+  distribution,
+  cleDeVolume,
+  magasin,
+  persister,
+}) {
   if (etat === null || lu.present !== true) return { lu };
   const verdict = await appliquerLaDistribution({
     lu,
     etat,
+    tagAttendu: tagAttendu ?? lu.tag ?? null,
     racine: distribution.racine ?? chargerLaRacine,
     verifierBundle: distribution.verifierBundle,
     magasin,
@@ -84,10 +119,12 @@ export async function lireEtPreparer({
   const magasin = distribution.magasin === undefined ? ouvrirLeMagasinOpfs() : distribution.magasin;
   const etat = await lireLEtatDEpinglage({ magasin, cleDeVolume });
   if (etat?.refus !== undefined) return { rendu: refusDeDemarrage(etat.refus, {}) };
+  const lien = fragmentEtTagEffectifs(fragment, etat);
+  if (lien.refus !== undefined) return { rendu: refusDeDemarrage(lien.refus, {}) };
   // L'origine d'abord ; le descripteur rangé et scellé seulement si elle est INJOIGNABLE (#247, D1g).
   const lue = await lire({
     cleDeVolume,
-    ...(fragment === "" ? {} : { fragment }),
+    ...(lien.fragmentEffectif === "" ? {} : { fragment: lien.fragmentEffectif }),
     ...(etat === null ? {} : { distribution: true }),
   });
   if (lue.horsConnexion === true && lue.present === false) {
@@ -98,6 +135,7 @@ export async function lireEtPreparer({
   const verifiee = await distributionVerifiee({
     lu: lue,
     etat,
+    tagAttendu: lien.tagAttendu,
     distribution,
     cleDeVolume,
     magasin,
@@ -152,16 +190,8 @@ function lireLePourLaPage({ lire, cleDeVolume, recuperer, magasin, fragment, sur
  *
  * Sans clé du coffre, pas de repli : le descripteur rangé est scellé sous elle.
  */
-export async function constaterPourLaPage({
-  nom,
-  cleDeVolume,
-  recuperer,
-  magasin,
-  lireManifeste,
-  fragment = "",
-  lire,
-  distribution = {},
-}) {
+export async function constaterPourLaPage(entrees) {
+  const { nom, cleDeVolume, magasin, lireManifeste, fragment = "", distribution = {} } = entrees;
   const magasinDePin = distribution.magasin ?? magasin;
   // Sans clé du coffre, l'épinglage — scellé sous elle — ne se lit pas : la page ne vérifie rien, et le
   // démarrage REDÉCIDE de lui-même (#347).
@@ -173,19 +203,15 @@ export async function constaterPourLaPage({
           ...(magasinDePin === undefined ? {} : { magasin: magasinDePin }),
         });
   if (etat?.refus !== undefined) return refusPublieHorsConnexion(etat.refus);
+  const lien = fragmentEtTagEffectifs(fragment, etat);
+  if (lien.refus !== undefined) return refusPublieHorsConnexion(lien.refus);
   const surDemande = etat === null ? {} : { distribution: true };
-  const lue = await lireLePourLaPage({
-    lire,
-    cleDeVolume,
-    recuperer,
-    magasin,
-    fragment,
-    surDemande,
-  });
+  const lue = await lireLePourLaPage({ ...entrees, fragment: lien.fragmentEffectif, surDemande });
   // Le constat NE PERSISTE RIEN : seul le démarrage écrit le plancher.
   const verifiee = await distributionVerifiee({
     lu: lue,
     etat,
+    tagAttendu: lien.tagAttendu,
     distribution,
     cleDeVolume,
     magasin: magasinDePin,

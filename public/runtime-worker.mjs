@@ -64,6 +64,7 @@ import {
   brancherLeDeverrouillage,
   cleDeVolume,
   deverrouiller,
+  distributionDeLInventaireVide,
   oublierLeMoyenRetenu,
   preparerUnEmplacement,
   rendreUnMoyenDeRecuperation,
@@ -144,6 +145,8 @@ const interne = {
   eprouves: [],
   /** Le fragment `location.hash` reçu de la page à l'établissement du canal (#368). */
   fragment: "",
+  /** Distribution signée vérifiée à la création du coffre (#347, ADR 0059 § 2), mise en cache. */
+  distributionCreation: undefined,
 };
 
 /**
@@ -416,7 +419,7 @@ async function lireLInventaire() {
     return { ...vide, refus: { code: refusDuCoffre, message: messageDeRefus(refusDuCoffre) } };
   }
   const observe = await support().etat();
-  if (!observe.present) return vide;
+  if (!observe.present) return { ...vide, ...(await distributionDeLInventaireVide()) };
   const inventaire = await inventorierEnveloppe({
     support: support(),
     identifiantVolume: IDENTIFIANT_VOLUME,
