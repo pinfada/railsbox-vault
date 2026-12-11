@@ -1,0 +1,138 @@
+﻿name: Distribuer une application
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: Chemin de la source dans le dépôt appelant
+        type: string
+        default: ""
+      git_url:
+        description: URL Git de la source (alternative au chemin)
+        type: string
+        default: ""
+      git_ref:
+        description: Révision Git de la source distante
+        type: string
+        default: ""
+      id:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Chemin de la source dans le dépôt
+        type: string
+        default: ""
+      git_url:
+        description: URL Git de la source
+        type: string
+        default: ""
+      git_ref:
+        description: Révision Git de la source distante
+        type: string
+        default: ""
+      id:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Valider les entrées
+        env:
+          APP_ID: ${{ inputs.id }}
+          APP_SOURCE: ${{ inputs.source }}
+          APP_GIT_URL: ${{ inputs.git_url }}
+          APP_GIT_REF: ${{ inputs.git_ref }}
+        run: |
+          if [[ ! "$APP_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ || "$APP_ID" == *..* ]]; then
+            echo "Identifiant refusé" >&2
+            exit 1
+          fi
+          if [[ -n "$APP_SOURCE" && -z "$APP_GIT_URL" && -z "$APP_GIT_REF" ]]; then
+            :
+          elif [[ -z "$APP_SOURCE" && -n "$APP_GIT_URL" && -n "$APP_GIT_REF" ]]; then
+            :
+          else
+            echo "Fournir un chemin ou une URL Git et sa révision" >&2
+            exit 1
+          fi
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Récupérer la source distante
+        if: inputs.git_url != ''
+        env:
+          APP_GIT_URL: ${{ inputs.git_url }}
+          APP_GIT_REF: ${{ inputs.git_ref }}
+        run: |
+          git init "$RUNNER_TEMP/application"
+          git -C "$RUNNER_TEMP/application" remote add origin "$APP_GIT_URL"
+          git -C "$RUNNER_TEMP/application" fetch --depth 1 origin "$APP_GIT_REF"
+          git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
+      - name: Installer Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Vérifier et récupérer les artefacts v86
+        run: npm run vm:fetch
+      - name: Construire le runtime
+        run: npm run image:build
+      - name: Construire le paquet
+        env:
+          APP_SOURCE: ${{ inputs.source }}
+          APP_GIT_URL: ${{ inputs.git_url }}
+          APP_ID: ${{ inputs.id }}
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "$APP_GIT_URL" ]]; then APP_SOURCE="$RUNNER_TEMP/application"; fi
+          npm run app:paquet -- --source "$APP_SOURCE" --id "$APP_ID" --version "$APP_VERSION"
+      - name: Écrire le descripteur
+        env:
+          APP_ID: ${{ inputs.id }}
+        run: |
+          npm run image:manifest
+          python3 - <<'PY'
+          import json, os, pathlib, shutil
+          racine = pathlib.Path('artifacts')
+          chemin = racine / 'application.json'
+          d = json.loads(chemin.read_text())
+          d.pop('precedent', None)
+          d['prefixeDesArtefacts'] = '/artifacts/' + os.environ['APP_ID'] + '/'
+          destination = racine / os.environ['APP_ID']
+          destination.mkdir(exist_ok=True)
+          noms = [d[cle]['nom'] for cle in ('rootfs', 'paquet', 'graine')]
+          noms += [d['boot'][cle] for cle in ('kernel', 'initrd', 'bios', 'vgaBios')]
+          for nom in set(noms):
+              shutil.copyfile(racine / 'reference-image' / nom, destination / nom)
+          chemin.write_text(json.dumps(d, indent=2) + '\n')
+          PY
+      - name: Construire l’instantané
+        env:
+          APP_ID: ${{ inputs.id }}
+        run:
+          node tools/instantane-distribue/fabriquer-l-instantane.mjs --descripteur
+          artifacts/application.json --sortie "artifacts/$APP_ID/application.json"
+      - name: Déposer la distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution-${{ inputs.id }}
+          path: artifacts/${{ inputs.id }}/
+          if-no-files-found: error
+          retention-days: 7
