@@ -47,7 +47,7 @@ const TAILLE_MAX_DU_DESCRIPTEUR_RANGE = 1024 * 1024 + 256;
 /** Un jeton jamais annulé : l'appelant qui ne borne pas l'opération dans le temps. */
 const SANS_ANNULATION = Object.freeze({ annule: false });
 
-const SUFFIXE_PARTIEL = ".partiel";
+export const SUFFIXE_PARTIEL = ".partiel";
 const SUFFIXE_TRANCHES = ".tranches";
 const EMPREINTE = /^[0-9a-f]{64}$/;
 
@@ -171,7 +171,7 @@ export function creerMagasinDArtefacts({
     lireLeDescripteurScelle: () => lireLeDescripteurScelle(contexte),
     /**
      * Range le descripteur scellé : écrit sous un nom provisoire, puis RENOMME — jamais écrit sur place.
-     * Rend `false` (sans toucher au descripteur déjà rangé) si le jeton est annulé.
+     * Rend `false` si le jeton est annulé avant le remplacement du descripteur déjà rangé.
      */
     ecrireLeDescripteurScelle: (octets, jeton) =>
       ecrireLeDescripteurScelle(contexte, octets, jeton),
@@ -222,8 +222,8 @@ async function lireUnFichierScelle({ primitives }, nom, tailleMax) {
  * « aucun descripteur ». Le renommage n'est atomique que si l'OPFS offre `move` ; sinon (copie), un
  * fichier incomplet est possible et c'est le sceau qui le refuse (ADR 0046 § 2).
  *
- * Abandonnée (jeton annulé), elle ne renomme ni n'écrit plus ; elle SUPPRIME encore son partiel, dont le nom
- * est partagé entre sessions : risque de disponibilité seulement (ADR 0046 § 8).
+ * Une annulation arrête l'écriture avant le retrait de l'ancien fichier. Une fois ce retrait lancé,
+ * le renommage doit aboutir pour ne pas effacer l'épinglage sans le remplacer.
  */
 const ecrireLeDescripteurScelle = (contexte, octets, jeton) =>
   ecrireUnFichierScelle(contexte, NOM_DU_DESCRIPTEUR_SCELLE, octets, jeton);
@@ -239,12 +239,6 @@ async function ecrireUnFichierScelle({ primitives }, nom, octets, jeton = SANS_A
     return false;
   }
   await primitives.supprimer(nom);
-  // La suppression de l'ancien a pu durer : le jeton est testé DE NOUVEAU avant de renommer. Un
-  // renommage déjà lancé n'est pas annulable ; celui-ci ne part pas (revue de #298, constat 4).
-  if (jeton.annule) {
-    await primitives.supprimer(partiel);
-    return false;
-  }
   await primitives.renommer(partiel, nom);
   return true;
 }
@@ -393,6 +387,7 @@ async function admettre(contexte, { sha256, octets, racine }, jeton = SANS_ANNUL
 async function purger(contexte, garder, jeton = SANS_ANNULATION) {
   // Le descripteur rangé et l'épinglage ne sont pas des artefacts : la rétention ne les juge pas.
   const gardees = new Set([...garder, NOM_DU_DESCRIPTEUR_SCELLE, NOM_DE_L_EPINGLAGE_SCELLE]);
+  gardees.add(NOM_DE_L_EPINGLAGE_SCELLE + SUFFIXE_PARTIEL);
   const oubliees = new Set();
   for (const nom of await contexte.primitives.lister()) {
     if (jeton.annule) break;

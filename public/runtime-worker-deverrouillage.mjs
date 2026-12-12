@@ -118,15 +118,17 @@ export function brancherLeDeverrouillage(contexte) {
   magasinDEpinglage = contexte.magasinDEpinglage ?? ouvrirLeMagasinOpfs;
 }
 
-/** Vérifie une fois la distribution signée du fragment avant création d'un coffre neuf (#347). */
+/** Réutilise un verdict définitif de distribution avant création d'un coffre neuf (#347). */
 export async function verifierCreationDistribution() {
-  if (interne.distributionCreation === undefined) {
-    interne.distributionCreation = await verifierDistributionPourCreation({
-      fragment: interne.fragment,
-      origine: globalThis.location?.origin ?? null,
-    });
+  if (interne.distributionCreation !== undefined) return interne.distributionCreation;
+  const creation = await verifierDistributionPourCreation({
+    fragment: interne.fragment,
+    origine: globalThis.location?.origin ?? null,
+  });
+  if (creation.present === false || creation.ok === true) {
+    interne.distributionCreation = creation;
   }
-  return interne.distributionCreation;
+  return creation;
 }
 
 /** Résumé plat de la distribution vérifiée pour l'inventaire d'un coffre absent, ou `{}`. */
@@ -210,11 +212,17 @@ export async function deverrouiller(message, correlation) {
   try {
     await ouvrirLeVolume(ouverte);
     if (ouverte.creation?.present === true) {
-      await scellerEpinglageDeCreation({
-        creation: ouverte.creation,
-        magasin: magasinDEpinglage(),
-        cleDeVolume: async () => Uint8Array.from(ouverte.dek),
-      });
+      try {
+        await scellerEpinglageDeCreation({
+          creation: ouverte.creation,
+          magasin: magasinDEpinglage(),
+          cleDeVolume: async () => Uint8Array.from(ouverte.dek),
+        });
+      } catch (erreur) {
+        // Le coffre créé est conservé. Son handle doit être rendu avant de publier le refus.
+        await refermerLeBackend();
+        throw erreur;
+      }
     }
   } finally {
     ouverte.dek.fill(0);
@@ -244,6 +252,14 @@ export async function deverrouiller(message, correlation) {
   });
 }
 
+async function refermerLeBackend() {
+  const ouvert = interne.backend;
+  interne.backend = null;
+  interne.etat = ETATS_DU_VOLUME.verrouille;
+  interne.eprouves = [];
+  await ouvert?.close?.();
+}
+
 /**
  * OUVRE le volume sous la clé développée, en refermant d'abord celui qui l'était.
  *
@@ -256,11 +272,7 @@ export async function deverrouiller(message, correlation) {
  * si elle refuse. Ce n'est qu'après elle que l'état peut devenir « ouvert ».
  */
 async function ouvrirLeVolume(ouverte) {
-  const precedent = interne.backend;
-  interne.backend = null;
-  interne.etat = ETATS_DU_VOLUME.verrouille;
-  interne.eprouves = [];
-  if (precedent !== null) await precedent.close();
+  await refermerLeBackend();
   interne.backend = await openOpfsVolume({
     name: volume,
     size: TAILLE,

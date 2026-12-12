@@ -48,6 +48,7 @@ const CONSTRUIRE = "tools/vendre-sigstore/construire.mjs";
 const LIEN = "src/coquille/lien-distribution.mjs";
 const RELAIS = "src/coquille/relais-distribution.mjs";
 const CREATION = "src/coquille/creation-epinglage.mjs";
+const WORKER_DEVERROUILLAGE = "public/runtime-worker-deverrouillage.mjs";
 const ROUTE_DISTRIBUTIONS = "tools/pages-distributions-route.mjs";
 const PAGES_R2 = "tools/preparer-pages-r2.mjs";
 
@@ -970,25 +971,25 @@ export const MUTATIONS = Object.freeze([
   // --- Tranche 3 : l'ordre et la compatibilité (preparation-du-demarrage.mjs) -----------------------
   M(
     "T41 · la lecture ne réclame plus les octets signés",
-    "lireEtPreparer — distribution: true",
+    "lireLeDescripteurVerifie — distribution: true",
     PREPARATION,
-    "    ...(etat === null ? {} : { distribution: true }),\n  });\n  if (lue.horsConnexion",
-    "    ...{},\n  });\n  if (lue.horsConnexion",
+    "  const surDemande = etat === null ? {} : { distribution: true };",
+    "  const surDemande = {};",
     [T.demarrage],
   ),
   M(
     "T42 · un coffre non épinglé réclame les octets signés",
-    "lireEtPreparer — compatibilité",
+    "lireLeDescripteurVerifie — compatibilité",
     PREPARATION,
-    "    ...(etat === null ? {} : { distribution: true }),\n  });\n  if (lue.horsConnexion",
-    "    distribution: true,\n  });\n  if (lue.horsConnexion",
+    "  const surDemande = etat === null ? {} : { distribution: true };",
+    "  const surDemande = { distribution: true };",
     [T.demarrage],
   ),
   M(
-    "T43 · un épinglage refusé n'arrête pas le démarrage",
-    "lireEtPreparer — épinglage refusé",
+    "T43 · un épinglage refusé n'arrête pas la lecture",
+    "lireLeDescripteurVerifie — épinglage refusé",
     PREPARATION,
-    "  if (etat?.refus !== undefined) return { rendu: refusDeDemarrage(etat.refus, {}) };\n",
+    "  if (etat?.refus !== undefined) return { refus: etat.refus };\n",
     "",
     [T.demarrage],
   ),
@@ -1036,8 +1037,8 @@ export const MUTATIONS = Object.freeze([
     "T49 · le démarrage ne persiste pas le plancher",
     "lireEtPreparer — persister",
     PREPARATION,
-    "    magasin,\n    persister: true,\n  });\n  if (verifiee.refus !== undefined) return { rendu",
-    "    magasin,\n    persister: false,\n  });\n  if (verifiee.refus !== undefined) return { rendu",
+    "    lire,\n    persister: true,\n  });\n  if (verifiee.refus !== undefined) return { rendu",
+    "    lire,\n    persister: false,\n  });\n  if (verifiee.refus !== undefined) return { rendu",
     [T.demarrage],
   ),
   M(
@@ -1065,27 +1066,11 @@ export const MUTATIONS = Object.freeze([
     [T.demarrage],
   ),
   M(
-    "T53 · le constat ignore un épinglage refusé",
-    "constaterPourLaPage — épinglage refusé",
-    PREPARATION,
-    "  if (etat?.refus !== undefined) return refusPublieHorsConnexion(etat.refus);\n",
-    "",
-    [T.demarrage],
-  ),
-  M(
-    "T54 · le constat de la page ne réclame pas les octets signés",
-    "constaterPourLaPage — distribution: true",
-    PREPARATION,
-    "  const surDemande = etat === null ? {} : { distribution: true };",
-    "  const surDemande = {};",
-    [T.demarrage],
-  ),
-  M(
     "T55 · le constat lit l'épinglage sans la clé du coffre",
-    "constaterPourLaPage — pas de clé",
+    "lireLeDescripteurVerifie — pas de clé",
     PREPARATION,
-    "    cleDeVolume === undefined\n      ? null\n      : await lireLEtatDEpinglage({",
-    "    false\n      ? null\n      : await lireLEtatDEpinglage({",
+    "cleDeVolume === undefined ? null : await lireLEtatDEpinglage({ magasin, cleDeVolume });",
+    "false ? null : await lireLEtatDEpinglage({ magasin, cleDeVolume });",
     [T.demarrage],
   ),
   M(
@@ -1628,7 +1613,7 @@ export const MUTATIONS = Object.freeze([
     "T122 · le chargeur de relais accepte une réponse redirigée",
     "recupererParRelais — refus redirection",
     RELAIS,
-    '  if (estRedirection(reponse)) return refus("redirection");\n',
+    '    if (estRedirection(reponse)) return refus("redirection");\n',
     "",
     [T.relais],
   ),
@@ -1636,7 +1621,7 @@ export const MUTATIONS = Object.freeze([
     "T123 · le chargeur de relais accepte une réponse d'une origine tierce",
     "recupererParRelais — refus origine tierce",
     RELAIS,
-    '  if (origineDeLaReponseEtrangere(reponse, origine)) return refus("origine-tierce");\n',
+    '    if (origineDeLaReponseEtrangere(reponse, origine)) return refus("origine-tierce");\n',
     "",
     [T.relais],
   ),
@@ -1644,7 +1629,7 @@ export const MUTATIONS = Object.freeze([
     "T124 · le chargeur de relais accepte un type MIME exécutable",
     "recupererParRelais — refus type exécutable",
     RELAIS,
-    '  if (TYPES_EXECUTABLES.test(type)) return refus("type-executable");\n',
+    '    if (TYPES_EXECUTABLES.test(type)) return refus("type-executable");\n',
     "",
     [T.relais],
   ),
@@ -1806,7 +1791,7 @@ export const MUTATIONS = Object.freeze([
     "T144 · `scellerEpinglageDeCreation` ignore un échec d'écriture de `epinglage.scelle`",
     "scellerEpinglageDeCreation — échec écriture",
     CREATION,
-    '  if (resultat !== "range") {\n    const code = C.distributionNonSignee;\n    throw Object.assign(new Error(`Impossible de sceller l\'épinglage éditeur (${resultat}).`), {\n      code,\n    });\n  }\n',
+    "  if (resultat !== \"range\") {\n    throw Object.assign(\n      new Error(`Échec de l'écriture locale de l'épinglage éditeur (${resultat}).`),\n      {\n        code: C.gesteRompu,\n      },\n    );\n  }\n",
     "",
     [T.creation],
   ),
@@ -1817,6 +1802,22 @@ export const MUTATIONS = Object.freeze([
     "    !estUnIdentifiantDeDepot(brut.idDepot) ||\n",
     "",
     [T.creation],
+  ),
+  M(
+    "T146 · un lien de distribution est admis sans épinglage",
+    "fragmentEtTagEffectifs — distribution sans épinglage",
+    PREPARATION,
+    "    if (etat === null) return { refus: C.distributionNonSignee };\n",
+    "",
+    ["tests/unit/coquille-preparation-du-demarrage.test.mjs"],
+  ),
+  M(
+    "T147 · une distribution refusée peut créer l'enveloppe",
+    "creerLeCoffre — vérifier le verdict avant de créer",
+    WORKER_DEVERROUILLAGE,
+    "  if (creation.present === true && creation.ok !== true) {\n    const code = creation.code ?? CODES_REFUS_COQUILLE.distributionNonSignee;\n    throw Object.assign(new Error(code), { code });\n  }\n",
+    "",
+    ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   ),
 ]);
 

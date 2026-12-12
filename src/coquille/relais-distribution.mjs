@@ -109,6 +109,30 @@ function origineDeLaReponseEtrangere(reponse, origineAttendue) {
   }
 }
 
+/** Borne les octets décodés par fetch, même sans Content-Length ou avec compression. */
+async function lireOctetsBornes(reponse, tailleMax) {
+  if (Number(reponse.headers?.get?.("Content-Length")) > tailleMax) return null;
+  if (reponse.body === null) return new Uint8Array(0);
+  const lecteur = reponse.body.getReader();
+  const octets = new Uint8Array(tailleMax);
+  let taille = 0;
+  try {
+    for (;;) {
+      const { done, value } = await lecteur.read();
+      if (done) return octets.slice(0, taille);
+      if (taille + value.byteLength > tailleMax) {
+        // Ne pas attendre la libération du flux pour publier le refus.
+        void lecteur.cancel().catch(() => {});
+        return null;
+      }
+      octets.set(value, taille);
+      taille += value.byteLength;
+    }
+  } finally {
+    lecteur.releaseLock();
+  }
+}
+
 /**
  * Charge une ressource depuis le relais de même origine côté coquille, avec refus strict :
  *  - chemin hors grammaire du relais → refus sans `fetch` ;
@@ -117,27 +141,46 @@ function origineDeLaReponseEtrangere(reponse, origineAttendue) {
  *  - réponse provenant d'une autre origine (`reponse.url`) → refus ;
  *  - type MIME exécutable (script, wasm, html, xml, css) → refus.
  *
- * @param {{ chemin: string, origine?: string | null, recuperer?: typeof fetch }} entrees
+ * Avec `tailleMax`, le corps est lu sous le même délai et rendu sous forme d'octets.
+ *
+ * @param {{ chemin: string, origine?: string | null, recuperer?: typeof fetch,
+ *           delaiMs?: number, tailleMax?: number }} entrees
  */
 export async function recupererParRelais({
   chemin,
   origine = globalThis.location?.origin ?? null,
   recuperer = globalThis.fetch,
+  delaiMs = 15_000,
+  tailleMax,
 }) {
   if (!resoudreCibleDuRelais(chemin).ok) return refus("chemin-refuse");
-  let reponse;
+  const controleur = new AbortController();
+  const minuterie = setTimeout(() => controleur.abort(), delaiMs);
+  let termine = false;
   try {
-    reponse = await recuperer(chemin, {
+    const reponse = await recuperer(chemin, {
       cache: "no-store",
       credentials: "omit",
       redirect: "manual",
+      signal: controleur.signal,
     });
+    if (estRedirection(reponse)) return refus("redirection");
+    if (origineDeLaReponseEtrangere(reponse, origine)) return refus("origine-tierce");
+    const type = reponse.headers?.get?.("Content-Type") ?? "";
+    if (TYPES_EXECUTABLES.test(type)) return refus("type-executable");
+    if (tailleMax === undefined || !reponse.ok) {
+      termine = tailleMax === undefined;
+      return Object.freeze({ ok: true, reponse });
+    }
+    const octets = await lireOctetsBornes(reponse, tailleMax);
+    if (octets === null) return refus("taille-depassee");
+    termine = true;
+    return Object.freeze({ ok: true, reponse, octets });
   } catch (erreur) {
+    if (controleur.signal.aborted) return refus("delai-depasse");
     return Object.freeze({ ok: false, raison: "reseau", erreur });
+  } finally {
+    clearTimeout(minuterie);
+    if (!termine) controleur.abort();
   }
-  if (estRedirection(reponse)) return refus("redirection");
-  if (origineDeLaReponseEtrangere(reponse, origine)) return refus("origine-tierce");
-  const type = reponse.headers?.get?.("Content-Type") ?? "";
-  if (TYPES_EXECUTABLES.test(type)) return refus("type-executable");
-  return Object.freeze({ ok: true, reponse });
 }

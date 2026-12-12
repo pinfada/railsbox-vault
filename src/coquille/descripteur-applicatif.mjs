@@ -524,6 +524,11 @@ async function corpsDuDescripteur(reponse, distribution) {
 /** Le suffixe du bundle Sigstore, servi à côté du descripteur qu'il signe (#347, ADR 0059 § 9). */
 export const SUFFIXE_DU_BUNDLE = ".sigstore.json";
 
+const TAILLE_MAX_JSON_DISTRIBUTION = 1024 * 1024;
+const TAILLE_MAX_BUNDLE_DISTRIBUTION = 2 * TAILLE_MAX_JSON_DISTRIBUTION;
+const jsonDeDistribution = (octets) =>
+  JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(octets));
+
 /**
  * Le bundle Sigstore voisin du descripteur, ou `null` : absent, redirigé, en erreur, injoignable ou
  * qui n'est pas un OBJET JSON. Le verdict est celui de la vérification, jamais d'ici.
@@ -550,7 +555,12 @@ async function lireLeBundle(recuperer, adresseDuDescripteur) {
  * exécutable.
  */
 async function lireLePointeurLatest({ lien, recuperer, origine }) {
-  const recu = await recupererParRelais({ chemin: lien.adresseLatest, origine, recuperer });
+  const recu = await recupererParRelais({
+    chemin: lien.adresseLatest,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_JSON_DISTRIBUTION,
+  });
   if (!recu.ok) {
     if (recu.raison === "reseau") return { ok: false, erreur: recu.erreur };
     return { ok: false, motif: `pointeur latest.json refusé (${recu.raison})` };
@@ -559,7 +569,7 @@ async function lireLePointeurLatest({ lien, recuperer, origine }) {
     return { ok: false, motif: `pointeur latest.json indisponible (${recu.reponse.status})` };
   }
   try {
-    const objet = JSON.parse(await recu.reponse.text());
+    const objet = jsonDeDistribution(recu.octets);
     if (!estUnTagValide(objet?.tag)) {
       return { ok: false, motif: "pointeur latest.json invalide" };
     }
@@ -602,7 +612,12 @@ async function lireLeDescripteurDeDistribution({
     }
     tag = pointeur.tag;
   }
-  const recu = await recupererParRelais({ chemin: lien.adresseDescripteur, origine, recuperer });
+  const recu = await recupererParRelais({
+    chemin: lien.adresseDescripteur,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_JSON_DISTRIBUTION,
+  });
   if (!recu.ok) {
     if (recu.raison === "reseau") {
       return repliPourDistribution(recu.erreur, repliHorsConnexion, lien.prefixeRelais);
@@ -612,17 +627,26 @@ async function lireLeDescripteurDeDistribution({
   if (!recu.reponse.ok) {
     return { present: false, motif: `aucun descripteur servi (${recu.reponse.status})` };
   }
-  const corps = await corpsDuDescripteur(recu.reponse, distribution);
-  if (corps === null) return { present: false, motif: "descripteur de distribution illisible" };
-  const { descripteur, octets } = corps;
+  const { octets } = recu;
+  let descripteur;
+  try {
+    descripteur = jsonDeDistribution(octets);
+  } catch {
+    return { present: false, motif: "descripteur de distribution illisible" };
+  }
   const forme = formeDuDescripteur(descripteur, { prefixeAttendu: lien.prefixeRelais });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur, tag, lien };
-  const bundleRecu = await recupererParRelais({ chemin: lien.adresseBundle, origine, recuperer });
+  const bundleRecu = await recupererParRelais({
+    chemin: lien.adresseBundle,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_BUNDLE_DISTRIBUTION,
+  });
   let bundle = null;
   if (bundleRecu.ok && bundleRecu.reponse.ok) {
     try {
-      const lu = JSON.parse(await bundleRecu.reponse.text());
+      const lu = jsonDeDistribution(bundleRecu.octets);
       bundle = typeof lu === "object" && !Array.isArray(lu) ? lu : null;
     } catch {
       bundle = null;

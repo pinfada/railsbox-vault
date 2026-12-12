@@ -43,16 +43,8 @@ function reponseJson(
   { status = 200, type = "basic", contentType = "application/json" } = {},
 ) {
   const texte = typeof corps === "string" ? corps : JSON.stringify(corps);
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    type,
-    url: "",
-    headers: new Headers({ "Content-Type": contentType }),
-    json: async () => JSON.parse(texte),
-    text: async () => texte,
-    arrayBuffer: async () => new TextEncoder().encode(texte).buffer,
-  };
+  const reponse = new Response(texte, { status, headers: { "Content-Type": contentType } });
+  return Object.defineProperty(reponse, "type", { value: type });
 }
 
 function descripteurDeDistribution(depot, { version = "1.4.0", prefixe } = {}) {
@@ -63,6 +55,47 @@ function descripteurDeDistribution(depot, { version = "1.4.0", prefixe } = {}) {
     prefixeDesArtefacts: prefixe ?? `${PREFIXE_RELAIS_DISTRIBUTION}${depot}/`,
   };
 }
+
+test("les JSON du relais sont bornés avant le décodage, y compris le bundle", async () => {
+  const depot = "acme/appli";
+  const descripteur = descripteurDeDistribution(depot);
+  const fichiers = {
+    "latest.json": { tag: "v1.4.0" },
+    "application.json": descripteur,
+    "application.json.sigstore.json": BUNDLE,
+  };
+  for (const [fichier, tailleMax] of [
+    ["latest.json", 1024 * 1024],
+    ["application.json", 1024 * 1024],
+    ["application.json.sigstore.json", 2 * 1024 * 1024],
+  ]) {
+    const appels = [];
+    const lire = (depassement) =>
+      lireLeDescripteur({
+        fragment: `#ouvrir=github.com/${depot}`,
+        distribution: true,
+        recuperer: async (chemin) => {
+          const nom = chemin.split("/").at(-1);
+          appels.push(nom);
+          const corps = JSON.stringify(fichiers[nom]);
+          return reponseJson(nom === fichier ? corps.padEnd(tailleMax + depassement) : corps);
+        },
+      });
+
+    const admis = await lire(0);
+    assert.equal(admis.present, true);
+    assert.deepEqual(admis.bundle, BUNDLE);
+    appels.length = 0;
+    const refuse = await lire(1);
+    assert.equal(appels.at(-1), fichier, "le relais s'arrête sur le premier fichier démesuré");
+    if (fichier === "application.json.sigstore.json") {
+      assert.equal(refuse.bundle, null);
+    } else {
+      assert.equal(refuse.present, false);
+      assert.match(refuse.motif, /taille-depassee/);
+    }
+  }
+});
 
 // --- 1. Parseur pur ADR 0059 § 6 -----------------------------------------------------------------
 

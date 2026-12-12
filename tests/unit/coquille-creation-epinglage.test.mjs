@@ -32,6 +32,7 @@ import {
 } from "../../src/coquille/distribution-du-demarrage.mjs";
 import {
   EMETTEUR_GITHUB_ACTIONS,
+  IDENTITE_REFERENCE,
   RUNNER_GITHUB_HEBERGE,
   WORKFLOW_APPLICATION_TIERCE,
 } from "../../src/coquille/identite-editeur.mjs";
@@ -52,16 +53,10 @@ const sha256 = (octets) => createHash("sha256").update(octets).digest("hex");
 
 function reponseJson(corps, status = 200) {
   const texte = typeof corps === "string" ? corps : JSON.stringify(corps);
-  return {
-    ok: status >= 200 && status < 300,
+  return new Response(texte, {
     status,
-    type: "basic",
-    url: "",
-    headers: new Headers({ "Content-Type": "application/json" }),
-    text: async () => texte,
-    json: async () => JSON.parse(texte),
-    arrayBuffer: async () => new TextEncoder().encode(texte).buffer,
-  };
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 function descripteurRelais(depot, { version = "1.4.0", plancher } = {}) {
@@ -372,11 +367,32 @@ test("tous les refus à la création renvoient le code typé et interdisent le s
       magasin: { ...magasin, ecrireLEpinglageScelle: async () => false },
       cleDeVolume,
     }),
-    { code: C.distributionNonSignee },
+    { code: C.gesteRompu, message: /écriture locale/i },
   );
 });
 
 // --- 4. Projection canal privilégié & textes affichés (ADR 0059 §§ 2, 5) -------------------------
+
+test("le dépôt de référence exige son identifiant numérique connu dès la création", async () => {
+  const { depot, workflow, idDepot } = IDENTITE_REFERENCE;
+  const tag = "v1.4.0";
+  const corps = JSON.stringify(descripteurRelais(depot));
+  for (const idCertifie of [idDepot, "424242"]) {
+    const creation = await verifierDistributionPourCreation({
+      fragment: `#ouvrir=github.com/${depot}&tag=${tag}`,
+      recuperer: async (chemin) =>
+        chemin.endsWith(".sigstore.json") ? reponseJson(BUNDLE) : reponseJson(corps),
+      racine: RACINE,
+      verifierBundle: async () => ({
+        ok: true,
+        certificat: certificatPour(depot, tag, { workflow, idDepot: idCertifie }),
+        sujets: [{ nom: "application.json", digest: { sha256: sha256(corps) } }],
+      }),
+    });
+    assert.equal(creation.ok, idCertifie === idDepot);
+    if (idCertifie !== idDepot) assert.equal(creation.code, C.editeurInattendu);
+  }
+});
 
 test("projection du résumé de création passe `sansCapacite` et les textes exposent dépôt, n°, tag, workflow et origine", () => {
   const resume = resumeDeCreationPublie({

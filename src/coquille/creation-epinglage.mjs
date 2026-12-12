@@ -17,6 +17,7 @@ import { chargerLaRacine, rangerLEpinglage } from "./distribution-du-demarrage.m
 import { unSujetNommeCesOctets } from "./distribution-signee.mjs";
 import {
   EMETTEUR_GITHUB_ACTIONS,
+  IDENTITE_REFERENCE,
   RUNNER_GITHUB_HEBERGE,
   estUnDepotValide,
   estUnIdentifiantDeDepot,
@@ -46,6 +47,13 @@ async function chargerRacine(racine) {
 function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu }) {
   const idDepot = crypto.certificat?.idDepot;
   if (!estUnIdentifiantDeDepot(idDepot)) {
+    return refusCreation(C.editeurInattendu, "idDepot");
+  }
+  if (
+    resolu.lien.depot === IDENTITE_REFERENCE.depot &&
+    IDENTITE_REFERENCE.idDepot &&
+    idDepot !== IDENTITE_REFERENCE.idDepot
+  ) {
     return refusCreation(C.editeurInattendu, "idDepot");
   }
   const epinglage = Object.freeze({
@@ -150,10 +158,12 @@ export async function scellerEpinglageDeCreation({
     maintenant,
   });
   if (resultat !== "range") {
-    const code = C.distributionNonSignee;
-    throw Object.assign(new Error(`Impossible de sceller l'épinglage éditeur (${resultat}).`), {
-      code,
-    });
+    throw Object.assign(
+      new Error(`Échec de l'écriture locale de l'épinglage éditeur (${resultat}).`),
+      {
+        code: C.gesteRompu,
+      },
+    );
   }
   return Object.freeze({
     scelle: true,

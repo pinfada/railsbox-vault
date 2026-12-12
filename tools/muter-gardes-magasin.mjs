@@ -236,12 +236,12 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_ANNULATION],
   },
   {
-    nom: "le jeton est testé de NOUVEAU après la suppression de l'ancien descripteur, avant de renommer",
-    garde: "ecrireLeDescripteurScelle — jeton après supprimer(ancien)",
+    nom: "l'annulation après le retrait de l'ancien fichier efface le remplacement",
+    garde: "ecrireUnFichierScelle — terminer le remplacement après supprimer(ancien)",
     fichier: MAGASIN,
-    avant:
-      "  // La suppression de l'ancien a pu durer : le jeton est testé DE NOUVEAU avant de renommer. Un\n  // renommage déjà lancé n'est pas annulable ; celui-ci ne part pas (revue de #298, constat 4).\n  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.renommer(partiel, nom);\n",
-    apres: "  await primitives.renommer(partiel, nom);\n",
+    avant: "  await primitives.supprimer(nom);\n  await primitives.renommer(partiel, nom);\n",
+    apres:
+      "  await primitives.supprimer(nom);\n  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.renommer(partiel, nom);\n",
     epreuves: [EPREUVE_ANNULATION],
   },
   {

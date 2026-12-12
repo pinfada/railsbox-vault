@@ -18,6 +18,7 @@ import { expect, test } from "../support/test.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
 import { ETATS_DU_VOLUME } from "../../src/coquille/etat-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
+import { VOLUME_DIRECTORY, enveloppeSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
 import { contraste } from "../apparence/outils-d-apparence.mjs";
 
@@ -143,6 +144,20 @@ test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refus�
     .toBeGreaterThanOrEqual(1);
   expect((await releve(page)).etat).not.toBe(ETATS_DU_VOLUME.ouvert);
   expect(await lireEpinglageOpfs(page)).toBeNull();
+  const enveloppePresente = await page.evaluate(
+    async ({ dossier, nom }) => {
+      try {
+        const racine = await navigator.storage.getDirectory();
+        await (await racine.getDirectoryHandle(dossier)).getFileHandle(nom);
+        return true;
+      } catch (erreur) {
+        if (erreur.name === "NotFoundError") return false;
+        throw erreur;
+      }
+    },
+    { dossier: VOLUME_DIRECTORY, nom: enveloppeSidecarName("coquille") },
+  );
+  expect(enveloppePresente).toBe(false);
 });
 
 test("distribution signée de conformité : éditeur affiché, épinglé et retrouvé à la réouverture", async ({

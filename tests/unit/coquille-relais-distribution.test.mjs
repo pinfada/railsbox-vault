@@ -117,7 +117,9 @@ test("`recupererParRelais` exige un chemin de relais valide, même origine, sans
   });
   assert.equal(ok.ok, true);
   assert.equal(appels.length, 1);
-  assert.deepEqual(appels[0].options, {
+  const { signal, ...options } = appels[0].options;
+  assert.ok(signal instanceof AbortSignal);
+  assert.deepEqual(options, {
     cache: "no-store",
     credentials: "omit",
     redirect: "manual",
@@ -182,6 +184,70 @@ test("`recupererParRelais` exige un chemin de relais valide, même origine, sans
     });
     assert.equal(exec.ok, false, type);
     assert.equal(exec.raison, "type-executable");
+  }
+});
+
+test(
+  "le délai du relais borne les en-têtes et la lecture du corps",
+  { timeout: 1000 },
+  async () => {
+    const chemin = "/distributions/github.com/acme/appli/application.json";
+    for (const attendreLeCorps of [false, true]) {
+      let signalRecu;
+      const verdict = await recupererParRelais({
+        chemin,
+        delaiMs: 10,
+        tailleMax: 10,
+        recuperer: async (_url, { signal }) => {
+          signalRecu = signal;
+          if (attendreLeCorps) {
+            return new Response(
+              new ReadableStream({
+                start(controleur) {
+                  controleur.enqueue(new Uint8Array([1]));
+                  signal.addEventListener("abort", () => controleur.error(signal.reason), {
+                    once: true,
+                  });
+                },
+              }),
+            );
+          }
+          return new Promise((_resoudre, rejeter) =>
+            signal.addEventListener("abort", () => rejeter(signal.reason), { once: true }),
+          );
+        },
+      });
+      assert.deepEqual(verdict, { ok: false, raison: "delai-depasse" });
+      assert.equal(signalRecu.aborted, true);
+    }
+  },
+);
+
+test("le relais compte les octets du flux même avec un Content-Length sous-déclaré", async () => {
+  const chemin = "/distributions/github.com/acme/appli/application.json";
+  for (const longueur of [4, 5]) {
+    let annule = false;
+    const flux = new ReadableStream({
+      start(controleur) {
+        controleur.enqueue(new Uint8Array([1, 2]));
+        controleur.enqueue(new Uint8Array(longueur - 2).fill(3));
+        if (longueur === 4) controleur.close();
+      },
+      cancel() {
+        annule = true;
+      },
+    });
+    const verdict = await recupererParRelais({
+      chemin,
+      tailleMax: 4,
+      recuperer: async () => new Response(flux, { headers: { "Content-Length": "2" } }),
+    });
+    if (longueur === 4) {
+      assert.deepEqual(verdict.octets, new Uint8Array([1, 2, 3, 3]));
+    } else {
+      assert.deepEqual(verdict, { ok: false, raison: "taille-depassee" });
+      assert.equal(annule, true);
+    }
   }
 });
 

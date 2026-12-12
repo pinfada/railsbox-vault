@@ -34,7 +34,7 @@ export function refusDeDemarrage(code, prepare) {
 
 /**
  * Résout le fragment effectif d'un démarrage/constat :
- *  - un fragment de distribution mal formé refuse immédiatement (sans réseau) ;
+ *  - un lien de distribution mal formé ou présenté sans épinglage refuse avant toute lecture réseau ;
  *  - un coffre déjà épinglé sur un dépôt tiers, rouvert sans fragment (car le fragment a été effacé
  *    de l'URL à la création, ADR 0059 § 6), lit le relais de son dépôt épinglé ;
  *  - si un `&tag=` explicite était demandé dans le lien, il est exigé à la vérification.
@@ -43,6 +43,7 @@ function fragmentEtTagEffectifs(fragment, etat) {
   const resolu = resoudreFragment(fragment);
   if (resolu.mode === "refus") return { refus: C.distributionNonSignee };
   if (resolu.mode === "distribution") {
+    if (etat === null) return { refus: C.distributionNonSignee };
     return { fragmentEffectif: fragment, tagAttendu: resolu.lien.tag };
   }
   if (
@@ -86,6 +87,37 @@ async function distributionVerifiee({
     : { refus: verdict.code };
 }
 
+/** Lit le descripteur sous l'épinglage du coffre avant toute décision ou reprise. */
+export async function lireLeDescripteurVerifie({
+  cleDeVolume,
+  fragment = "",
+  distribution = {},
+  magasin = ouvrirLeMagasinOpfs(),
+  lire = lireLeDescripteur,
+  persister = false,
+}) {
+  const etat =
+    cleDeVolume === undefined ? null : await lireLEtatDEpinglage({ magasin, cleDeVolume });
+  if (etat?.refus !== undefined) return { refus: etat.refus };
+  const lien = fragmentEtTagEffectifs(fragment, etat);
+  if (lien.refus !== undefined) return { refus: lien.refus };
+  const surDemande = etat === null ? {} : { distribution: true };
+  const lu = await lire({
+    cleDeVolume,
+    ...(lien.fragmentEffectif === "" ? {} : { fragment: lien.fragmentEffectif }),
+    ...surDemande,
+  });
+  return distributionVerifiee({
+    lu,
+    etat,
+    tagAttendu: lien.tagAttendu,
+    distribution,
+    cleDeVolume,
+    magasin,
+    persister,
+  });
+}
+
 /**
  * LIT le descripteur et PRÉPARE le démarrage. Rend `{ lu, prepare }` pour poursuivre, ou `{ rendu }` :
  * la réponse d'un démarrage refusé avant tout boot, qui n'a écrit aucun octet du volume.
@@ -115,34 +147,19 @@ export async function lireEtPreparer({
   fragment = "",
   distribution = {},
 }) {
-  // L'ÉPINGLAGE est lu d'abord : il décide si la lecture réclame les octets signés et le bundle.
-  const magasin = distribution.magasin === undefined ? ouvrirLeMagasinOpfs() : distribution.magasin;
-  const etat = await lireLEtatDEpinglage({ magasin, cleDeVolume });
-  if (etat?.refus !== undefined) return { rendu: refusDeDemarrage(etat.refus, {}) };
-  const lien = fragmentEtTagEffectifs(fragment, etat);
-  if (lien.refus !== undefined) return { rendu: refusDeDemarrage(lien.refus, {}) };
-  // L'origine d'abord ; le descripteur rangé et scellé seulement si elle est INJOIGNABLE (#247, D1g).
-  const lue = await lire({
+  const verifiee = await lireLeDescripteurVerifie({
     cleDeVolume,
-    ...(lien.fragmentEffectif === "" ? {} : { fragment: lien.fragmentEffectif }),
-    ...(etat === null ? {} : { distribution: true }),
-  });
-  if (lue.horsConnexion === true && lue.present === false) {
-    return { rendu: refusDeDemarrage(lue.code, {}) };
-  }
-  // La SIGNATURE précède le déphasage (#347) : un descripteur non signé par l'éditeur épinglé n'est pas
-  // décidé, il est refusé — sans qu'un octet du volume n'ait été lu.
-  const verifiee = await distributionVerifiee({
-    lu: lue,
-    etat,
-    tagAttendu: lien.tagAttendu,
+    fragment,
     distribution,
-    cleDeVolume,
-    magasin,
+    magasin: distribution.magasin,
+    lire,
     persister: true,
   });
   if (verifiee.refus !== undefined) return { rendu: refusDeDemarrage(verifiee.refus, {}) };
   const { lu } = verifiee;
+  if (lu.horsConnexion === true && lu.present === false) {
+    return { rendu: refusDeDemarrage(lu.code, {}) };
+  }
   // Le DÉPHASAGE est décidé ICI, avant toute installation et tout boot (#236 T2, ADR 0042) : le
   // manifeste du coffre est lu, confronté au descripteur, et un refus rend la main sans qu'un octet
   // du volume ait été écrit.
@@ -192,29 +209,14 @@ function lireLePourLaPage({ lire, cleDeVolume, recuperer, magasin, fragment, sur
  */
 export async function constaterPourLaPage(entrees) {
   const { nom, cleDeVolume, magasin, lireManifeste, fragment = "", distribution = {} } = entrees;
-  const magasinDePin = distribution.magasin ?? magasin;
-  // Sans clé du coffre, l'épinglage — scellé sous elle — ne se lit pas : la page ne vérifie rien, et le
-  // démarrage REDÉCIDE de lui-même (#347).
-  const etat =
-    cleDeVolume === undefined
-      ? null
-      : await lireLEtatDEpinglage({
-          cleDeVolume,
-          ...(magasinDePin === undefined ? {} : { magasin: magasinDePin }),
-        });
-  if (etat?.refus !== undefined) return refusPublieHorsConnexion(etat.refus);
-  const lien = fragmentEtTagEffectifs(fragment, etat);
-  if (lien.refus !== undefined) return refusPublieHorsConnexion(lien.refus);
-  const surDemande = etat === null ? {} : { distribution: true };
-  const lue = await lireLePourLaPage({ ...entrees, fragment: lien.fragmentEffectif, surDemande });
   // Le constat NE PERSISTE RIEN : seul le démarrage écrit le plancher.
-  const verifiee = await distributionVerifiee({
-    lu: lue,
-    etat,
-    tagAttendu: lien.tagAttendu,
-    distribution,
+  const verifiee = await lireLeDescripteurVerifie({
     cleDeVolume,
-    magasin: magasinDePin,
+    fragment,
+    distribution,
+    magasin: distribution.magasin ?? magasin,
+    lire: ({ fragment = "", cleDeVolume, ...surDemande }) =>
+      lireLePourLaPage({ ...entrees, fragment, cleDeVolume, surDemande }),
     persister: false,
   });
   if (verifiee.refus !== undefined) return refusPublieHorsConnexion(verifiee.refus);
