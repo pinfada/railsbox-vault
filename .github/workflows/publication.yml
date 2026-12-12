@@ -8,7 +8,8 @@ name: Publication
 # mais INERTE : il ne part que sur `envoyer: true`, derrière l'environnement `production` (approbation
 # manuelle, créé par le mainteneur), et seulement si les secrets existent. Sans eux, ou sans la demande,
 # c'est la RÉPÉTITION À BLANC : elle affiche les vérifications R2 et les envois Pages qui seraient faits.
-# Pour la bêta, `docs/release-policy.md` liste les réglages de compte Pages et R2.
+# Pour la bêta, `docs/release-policy.md` liste les réglages de compte Pages et R2. L'option séparée
+# `distribution-signee` sert les données de référence sur GitHub Pages depuis une étiquette.
 #
 # `workflow_dispatch` SEULEMENT, et c'est délibéré. Une chaîne de publication qui se déclenche sur
 # `push` publie sans que personne l'ait décidé. `docs/release-policy.md` fait de la publication un
@@ -35,6 +36,12 @@ on:
         description: "Commit ou étiquette à publier (défaut : le commit courant)"
         required: false
         type: string
+      distribution-signee:
+        description:
+          "Publier aussi la distribution signée de référence sur GitHub Pages. Lancer sur
+          l'étiquette vX.Y.Z qui correspond à la version de référence, sans saisir de commit."
+        default: false
+        type: boolean
       origine-coquille:
         description: "Origine de confiance servie en production"
         required: false
@@ -67,8 +74,8 @@ on:
           - netlify
       envoyer:
         description:
-          "Envoyer chez l'hébergeur (job `deployer`, environnement `production`). Sans cela, ou sans
-          les secrets : répétition à blanc, rien n'est envoyé."
+          "Envoyer vers Cloudflare (job `deployer`, environnement `production`). Sans cela, ou sans
+          les secrets : répétition à blanc de l'envoi Cloudflare."
         required: false
         default: false
         type: boolean
@@ -95,6 +102,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  distribution-signee:
+    name: Attester et vérifier la distribution de référence
+    if: inputs.distribution-signee
+    needs: [audits, image, publier]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Exiger l'étiquette du dépôt de référence
+        env:
+          COMMIT_DEMANDE: ${{ inputs.commit }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "pinfada/railsbox-vault" ||
+                "$GITHUB_REF_TYPE" != tag || -n "$COMMIT_DEMANDE" ]]; then
+            echo "Lancer Publication sur l'étiquette, sans saisir de commit." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-de-reference
+          path: artifacts
+
+      - name: Préparer les octets définitifs de la distribution
+        run: node tools/publier-distribution-signee.mjs preparer
+
+      - name: Attester le descripteur
+        id: attestation
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: site-distribution/artifacts/application.json
+
+      - name: Vérifier le bundle DSSE avec la racine embarquée
+        env:
+          BUNDLE: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          cp -- "$BUNDLE" site-distribution/artifacts/application.json.sigstore.json
+          node tools/publier-distribution-signee.mjs verifier
+
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: site-distribution
+
+  pages-distribution:
+    name: Servir la distribution de référence sur GitHub Pages
+    needs: distribution-signee
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: pages-distribution
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
   audits:
     uses: ./.github/workflows/security.yml
     with:
@@ -113,6 +191,16 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Refuser un commit explicite pour la distribution signée
+        if: inputs.distribution-signee
+        env:
+          COMMIT_DEMANDE: ${{ inputs.commit }}
+        run: |
+          if [[ -n "$COMMIT_DEMANDE" ]]; then
+            echo "Lancer Publication sur l'étiquette, sans saisir de commit." >&2
+            exit 1
+          fi
+
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -10,7 +10,7 @@ import { copierLImage } from "./publier-image.mjs";
 import { CONTRAT_INVENTAIRE, verifierArbre } from "./publier-inventaire.mjs";
 
 // Recette de `image:build`, sources du guest et de Rails (le précédent est épinglé par SHA dans
-// sources.json), contexte Docker, environnement Node/npm et quatre imports partagés. Une extension
+// sources.json), contexte Docker, environnement Node/npm et imports partagés. Une extension
 // de la recette à d'autres entrées doit compléter ce périmètre.
 const ENTREES = [
   ".gitattributes",
@@ -22,6 +22,7 @@ const ENTREES = [
   "tools/build-reference-image",
   "tools/paquet",
   "src/coquille/dephasage.mjs",
+  "src/coquille/identite-editeur.mjs",
   "src/coquille/refus-de-coquille.mjs",
   "src/vm/magasin-d-artefacts.mjs",
   "src/vm/sha256-stream.mjs",

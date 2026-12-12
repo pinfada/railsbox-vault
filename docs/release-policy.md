@@ -422,8 +422,8 @@ le code **7**. Profils (valeurs du 26/11/2026, à revérifier le jour du choix) 
 > Le profil `netlify` ne vaut que pour `--verifier`, à titre **informatif** : aucun envoi Netlify
 > n'existe. L'outil d'envoi n'accepte aucun profil (`cloudflare-pages` seul).
 
-**L'envoi est écrit et inerte.** `publication.yml` (déclenchement `workflow_dispatch` seul) a deux
-jobs après `publier` :
+**L'envoi Cloudflare est inerte par défaut.** `publication.yml` (déclenchement `workflow_dispatch`
+seul) a deux jobs après `publier` :
 
 - `repetition` (si `envoyer` est faux, le défaut) relit les inventaires, prépare la distribution
   Pages et R2, puis affiche les objets à vérifier et les deux commandes Pages. Elle s'exécute sans
@@ -551,10 +551,46 @@ Une fois le transfert effectué, approuver le job de ce run. Il recalcule les ta
 depuis R2 avant d'envoyer les deux sites. Sur les origines réelles, vérifier ensuite les octets et
 les en-têtes, puis démarrer l'application jusqu'au premier formulaire Rails.
 
+### Distribution signée sur GitHub Pages (#347)
+
+- **Référence.** Lancer `Publication` sur l'étiquette `vX.Y.Z` avec `distribution-signee` et laisser
+  `commit` vide. La version déclarée dans `apps/reference/vault-invariant.json` doit être `X.Y.Z`.
+  La signature attend la preuve de démarrage sur l'arbre publié. L'option `envoyer` commande
+  séparément l'envoi Cloudflare.
+- **Démo tierce.** Activer Actions dans un fork public, puis pousser une étiquette `vX.Y.Z` sur un
+  commit qui contient `.github/workflows/ouvrir-dans-un-coffre.yml`. Le workflow construit le paquet
+  Rails `demo` et son instantané depuis ce commit. Le job de fabrication fonctionne en lecture seule
+  et transmet la distribution au job qui l'atteste, la vérifie et la déploie. La coquille de
+  qualification doit utiliser le même v86 pour restaurer cet instantané.
+- **Hébergement.** Choisir GitHub Actions comme source Pages dans le dépôt de l'éditeur et autoriser
+  les étiquettes dans l'environnement `github-pages`. Garder l'adresse de projet
+  `https://<owner>.github.io/<repo>/` accessible directement. Le job Pages remplace le site de ce
+  projet par les données de la version courante. `latest.json` pointe sur cette version.
+
+Le dépôt de l'éditeur doit être **public** pour que GitHub utilise l'instance publique de Sigstore,
+requise par la racine de confiance embarquée. Dans le lien `#ouvrir=github.com/<owner>/<repo>`,
+respecter la **casse exacte** de `owner/repo` telle qu'elle figure dans le dépôt GitHub.
+[Attestations d'artefacts GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+
+Les deux workflows préparent `application.json` avec le préfixe du relais
+`/distributions/github.com/<owner>/<repo>/`. Ils vérifient le bundle DSSE, les octets du
+descripteur, le dépôt, le workflow et l'étiquette contre la racine embarquée avant de déposer
+l'arbre Pages. Les trois JSON et les artefacts nommés sont servis côte à côte sous
+`https://<owner>.github.io/<repo>/artifacts/`. La coquille de démonstration doit être déployée avec
+le relais de même origine de l'ADR 0059 et ses artefacts v86. Vérifier les réponses réelles sans
+redirection avant de mesurer le parcours de Marie.
+
+GitHub Pages prend officiellement en charge un site jusqu'à 1 Go. La route de l'éditeur doit livrer
+les fichiers entiers, dont le rootfs compressé. La limite de 25 Mio par fichier concerne les actifs
+de **Cloudflare** Pages. Côté coquille, le chemin Cloudflare Pages + R2 décrit plus haut sert les
+gros fichiers en conservant leurs octets.
+[Limites de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+· [Limites de Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/).
+
 ### Ce que la chaîne ne fait pas encore
 
-Aucun déploiement réel (l'envoi est écrit et inerte, voir ci-dessus), aucune signature, aucun SBOM.
-Un Service Worker sert la réserve hors ligne depuis D1h-b
+La signature de la coquille et le SBOM restent à faire. Un Service Worker sert la réserve hors ligne
+depuis D1h-b
 ([ADR 0048](decisions/0048-le-service-worker-de-la-coquille-sert-la-reserve-hors-connexion.md)) ;
 `publier.mjs` le génère (séquence monotone : par défaut le nombre de commits, `--sequence <n>` la
 fixe). La politique de cache, en revanche, n'est plus héritée :

@@ -12,6 +12,10 @@ import test from "node:test";
 import { gzipSync } from "node:zlib";
 
 import { liaisonPresente } from "../../src/vm/instantane-distribue/liaison.mjs";
+import {
+  preparerDistribution,
+  verifierDistribution,
+} from "../../tools/publier-distribution-signee.mjs";
 import * as image from "../../tools/publier-image.mjs";
 import { CONTRAT_INVENTAIRE, empreinteDeRacine, relever } from "../../tools/publier-inventaire.mjs";
 import { reprendreImage } from "../../tools/reemployer-image-publiee.mjs";
@@ -119,6 +123,54 @@ test("copierLImage copie le descripteur et ce qu'il nomme à l'adresse annoncée
     !presents.some((chemin) => chemin.includes("intrus")),
     "un fichier non nommé n'est pas publié",
   );
+});
+
+test("GitHub Pages reçoit les artefacts vérifiés et les métadonnées côte à côte", async (t) => {
+  const { racine, destination } = await copier(t);
+  const source = join(racine, "artifacts");
+  const site = join(destination, "site");
+  const depot = "Un-Editeur/rails-demo";
+  const tag = "v1.1.0";
+  const contexte = { source, site, depot, tag };
+  await assert.rejects(preparerDistribution({ ...contexte, tag: "v1.2.0" }), /application.version/);
+  await preparerDistribution(contexte);
+
+  const original = JSON.parse(await readFile(join(source, "application.json"), "utf8"));
+  const dossier = join(site, "artifacts");
+  assert.deepEqual(JSON.parse(await readFile(join(dossier, "application.json"), "utf8")), {
+    ...original,
+    prefixeDesArtefacts: `/distributions/github.com/${depot}/`,
+  });
+  assert.equal(await readFile(join(dossier, "latest.json"), "utf8"), '{"tag":"v1.1.0"}\n');
+  const noms = image.fichiersDeLImage(original).map(({ nom }) => nom);
+  assert.deepEqual(
+    (await readdir(dossier)).sort(),
+    ["application.json", "latest.json", ...noms].sort(),
+  );
+  for (const nom of noms) {
+    assert.deepEqual(
+      await readFile(join(dossier, nom)),
+      await readFile(join(source, "reference-image", nom)),
+    );
+  }
+  await assert.rejects(verifierDistribution(contexte), /application\.json\.sigstore\.json/);
+  await writeFile(join(dossier, "application.json.sigstore.json"), "{}");
+  await assert.rejects(verifierDistribution(contexte), /Vérification Sigstore refusée/);
+});
+
+test("une image altérée bloque la préparation avant l'écriture du descripteur à signer", async (t) => {
+  const { racine, destination } = await copier(t, { alterer: "rootfs" });
+  const site = join(destination, "site");
+  await assert.rejects(
+    preparerDistribution({
+      source: join(racine, "artifacts"),
+      site,
+      depot: "alice/demo",
+      tag: "v1.1.0",
+    }),
+    /empreinte décompressée/,
+  );
+  await assert.rejects(readFile(join(site, "artifacts", "application.json")), { code: "ENOENT" });
 });
 
 test("l'état et le delta de l'instantané font partie de l'image publiée (#349)", async (t) => {

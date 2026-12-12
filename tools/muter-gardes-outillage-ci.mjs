@@ -26,6 +26,10 @@ const GARDE_ENV = "tools/publier-garde-environnement.mjs";
 const E_WORKFLOW_ENVOI = "tests/unit/workflows-publication-envoi.test.mjs";
 const E_GARDE_ENV = "tests/unit/publication-garde-environnement.test.mjs";
 const E_REPARTITION = "tests/unit/campagnes-de-mutation-repartition.test.mjs";
+const DISTRIBUTION = "tools/publier-distribution-signee.mjs";
+const WORKFLOW_TIERS = ".github/workflows/ouvrir-dans-un-coffre.yml";
+const E_DISTRIBUTION = "tests/unit/publication-distribution-signee.test.mjs";
+const E_WORKFLOWS_SIGNES = "tests/unit/workflows-distribution-signee.test.mjs";
 
 /** `avant` doit apparaître EXACTEMENT UNE FOIS dans le fichier (le moteur refuse sinon). */
 export const MUTATIONS = Object.freeze([
@@ -575,6 +579,137 @@ export const MUTATIONS = Object.freeze([
     avant: "JSON.stringify([fichier.octets, fichier.sha256, fichier.decompresse])",
     apres: "JSON.stringify([fichier.sha256, fichier.decompresse])",
     epreuves: [E_IMAGE],
+  },
+  {
+    nom: "distribution — la signature attend la preuve de démarrage",
+    garde: "distribution-signee — dépendance publier",
+    fichier: PUBLICATION,
+    avant: "    needs: [audits, image, publier]\n",
+    apres: "    needs: [audits, image]\n",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — la signature refuse un dépôt tiers",
+    garde: "distribution-signee — dépôt de référence",
+    fichier: PUBLICATION,
+    avant: '"$GITHUB_REPOSITORY" != "pinfada/railsbox-vault" ||\n                ',
+    apres: "",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — la signature refuse une branche",
+    garde: "distribution-signee — type de ref",
+    fichier: PUBLICATION,
+    avant: '"$GITHUB_REF_TYPE" != tag || ',
+    apres: "",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — la signature refuse un commit explicite",
+    garde: "distribution-signee — commit vide",
+    fichier: PUBLICATION,
+    avant: ' || -n "$COMMIT_DEMANDE" ]]; then',
+    apres: " ]]; then",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — un commit explicite fait échouer le job image",
+    garde: "image — statut de la garde",
+    fichier: PUBLICATION,
+    avant:
+      '          if [[ -n "$COMMIT_DEMANDE" ]]; then\n            echo "Lancer Publication sur l\'étiquette, sans saisir de commit." >&2\n            exit 1',
+    apres:
+      '          if [[ -n "$COMMIT_DEMANDE" ]]; then\n            echo "Lancer Publication sur l\'étiquette, sans saisir de commit." >&2\n            exit 0',
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — le workflow des forks exclut le dépôt de référence",
+    garde: "fabrication — dépôt tiers",
+    fichier: WORKFLOW_TIERS,
+    avant: "    if: github.repository != 'pinfada/railsbox-vault'\n",
+    apres: "",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — les permissions de signature sont fermées",
+    garde: "distribution — permissions",
+    fichier: WORKFLOW_TIERS,
+    avant: "      attestations: write\n      pages: write\n",
+    apres: "      attestations: write\n      pages: write\n      actions: write\n",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — les octets vérifiés sont déposés sans écriture intermédiaire",
+    garde: "distribution — continuité jusqu'à Pages",
+    fichier: WORKFLOW_TIERS,
+    avant: "          node tools/publier-distribution-signee.mjs verifier\n",
+    apres:
+      '          node tools/publier-distribution-signee.mjs verifier\n          echo "{}" > site-distribution/artifacts/application.json\n',
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
+    nom: "distribution — le contexte exige un dépôt admis par le relais",
+    garde: "contexteDePublication — dépôt",
+    fichier: DISTRIBUTION,
+    avant: "    !estUnDepotDeDistribution(depot) ||\n",
+    apres: "",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — le contexte exige un idDepot valable",
+    garde: "contexteDePublication — grammaire idDepot",
+    fichier: DISTRIBUTION,
+    avant: "    !estUnIdentifiantDeDepot(env.GITHUB_REPOSITORY_ID) ||\n",
+    apres: "",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — le contexte exige l'idDepot épinglé de référence",
+    garde: "contexteDePublication — égalité idDepot",
+    fichier: DISTRIBUTION,
+    avant: "    env.GITHUB_REPOSITORY_ID !== epinglage.idDepot ||\n",
+    apres: "",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — le contexte exige un tag SemVer",
+    garde: "contexteDePublication — tag",
+    fichier: DISTRIBUTION,
+    avant: "    !estUnTagValide(tag) ||\n",
+    apres: "",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — le contexte exige une ref qui désigne ce tag",
+    garde: "contexteDePublication — ref",
+    fichier: DISTRIBUTION,
+    avant: "    reference !== `refs/tags/${tag}` ||\n",
+    apres: "",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — le contexte exige le workflow prévu pour ce dépôt et ce tag",
+    garde: "contexteDePublication — workflow ref",
+    fichier: DISTRIBUTION,
+    avant: "    env.GITHUB_WORKFLOW_REF !== `${depot}/${epinglage.workflow}@${reference}`\n",
+    apres: "    false\n",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — la vérification exige le préfixe du dépôt signé",
+    garde: "verifierDistribution — préfixe du relais",
+    fichier: DISTRIBUTION,
+    avant: "{ prefixeAttendu: prefixeDuDepot(depot) }",
+    apres: "{ prefixeAttendu: descripteur.prefixeDesArtefacts }",
+    epreuves: [E_DISTRIBUTION],
+  },
+  {
+    nom: "distribution — latest.json doit correspondre à la version signée",
+    garde: "verifierDistribution — cohérence du pointeur",
+    fichier: DISTRIBUTION,
+    avant: "  if (latest !== `${JSON.stringify(pointeurLatest(verdict.version, tag))}\\n`) {",
+    apres: "  if (false) {",
+    epreuves: [E_DISTRIBUTION],
   },
 ]);
 
