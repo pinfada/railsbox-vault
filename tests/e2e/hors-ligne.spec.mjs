@@ -564,9 +564,8 @@ const CAS = [
       ),
   },
   {
-    nom: "version-perimee",
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "plancher",
+    nom: "plancher-en-attente",
+    annonceSeulement: true,
     prepare: async (contexte, page) => {
       imposee = script(scriptPublie().replace('"plancher":0', '"plancher":99'));
       await page.evaluate(async () =>
@@ -585,9 +584,8 @@ const CAS = [
     },
   },
   {
-    nom: "retrait",
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "retrait",
+    nom: "retrait-en-attente",
+    annonceSeulement: true,
     prepare: async (contexte, page) => {
       imposee = script(fabriquerLeScriptDeRetrait());
       await page.evaluate(async () =>
@@ -632,9 +630,10 @@ const CAS = [
 ];
 
 for (const cas of CAS) {
-  test(`REFUS typé « ${cas.nom} » : ${cas.code} (${cas.cause}), aucun Worker, aucune clé, zéro requête de boot`, async ({
-    browserName,
-  }, testInfo) => {
+  const titre = cas.annonceSeulement
+    ? `Annonce « ${cas.nom} » : un nouvel onglet reste utilisable avec le contrôleur actif`
+    : `REFUS typé « ${cas.nom} » : ${cas.code} (${cas.cause}), aucun Worker, aucune clé, zéro requête de boot`;
+  test(titre, async ({ browserName }, testInfo) => {
     void browserName;
     exigerLesPrealables(raison, "hors-ligne.spec.mjs");
     test.setTimeout(180_000);
@@ -659,6 +658,19 @@ for (const cas of CAS) {
         page = await visiter(contexte);
         expect(await page.locator("html").getAttribute("data-coquille")).toBe("prete");
         await cas.prepare(contexte, page);
+        if (cas.annonceSeulement) {
+          // Tant que la première page reste ouverte, le Worker en attente ne peut pas révoquer.
+          const neuve = await visiter(contexte);
+          await expect(neuve.locator("html")).toHaveAttribute("data-coquille", "prete");
+          await expect
+            .poll(async () => (await releve(neuve)).reserve.fraicheur)
+            .toBe("revocation-connue");
+          const etat = await releve(neuve);
+          expect(etat.reserve.refus).toBeNull();
+          expect(etat.reserve.revocation).toBeNull();
+          expect(etat.canalPrivilegie).toBe("etabli");
+          return;
+        }
         if (cas.memePage) {
           await expect
             .poll(async () => (await releve(page)).reserve.refus?.cause ?? null, {
