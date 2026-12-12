@@ -593,6 +593,23 @@ async function repliPourDistribution(erreur, repliHorsConnexion, prefixeAttendu)
   return { present: false, motif: `descripteur inatteignable : ${erreur?.message ?? "erreur"}` };
 }
 
+/** Lit le bundle Sigstore d'une distribution via le relais, ou rend `null` s'il est absent/illisible. */
+async function lireLeBundleDeDistribution({ lien, origine, recuperer }) {
+  const bundleRecu = await recupererParRelais({
+    chemin: lien.adresseBundle,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_BUNDLE_DISTRIBUTION,
+  });
+  if (!bundleRecu.ok || !bundleRecu.reponse.ok) return null;
+  try {
+    const lu = jsonDeDistribution(bundleRecu.octets);
+    return typeof lu === "object" && !Array.isArray(lu) ? lu : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Lit `latest.json` (si sans `&tag`), `application.json` et son bundle via le relais de même origine. */
 async function lireLeDescripteurDeDistribution({
   lien,
@@ -637,20 +654,6 @@ async function lireLeDescripteurDeDistribution({
   const forme = formeDuDescripteur(descripteur, { prefixeAttendu: lien.prefixeRelais });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur, tag, lien };
-  const bundleRecu = await recupererParRelais({
-    chemin: lien.adresseBundle,
-    origine,
-    recuperer,
-    tailleMax: TAILLE_MAX_BUNDLE_DISTRIBUTION,
-  });
-  let bundle = null;
-  if (bundleRecu.ok && bundleRecu.reponse.ok) {
-    try {
-      const lu = jsonDeDistribution(bundleRecu.octets);
-      bundle = typeof lu === "object" && !Array.isArray(lu) ? lu : null;
-    } catch {
-      bundle = null;
-    }
-  }
+  const bundle = await lireLeBundleDeDistribution({ lien, origine, recuperer });
   return { present: true, descripteur, octets, bundle, tag, lien };
 }
