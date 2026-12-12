@@ -75,7 +75,17 @@ function validerLePlancher(plancher, version) {
  * @returns {string | null}
  */
 export function plancherDesArguments(argv) {
-  return valeurDOption(argv, "--plancher", "une version X.Y.Z");
+  const valeurs = [];
+  argv.forEach((argument, index) => {
+    if (argument === "--plancher") valeurs.push(argv[index + 1]);
+    else if (argument.startsWith("--plancher=")) valeurs.push(argument.slice("--plancher=".length));
+  });
+  if (valeurs.length > 1) throw new Error("plancher refusé : --plancher est donné plusieurs fois.");
+  if (valeurs.length === 0) return null;
+  if (valeurs[0] === undefined || valeurs[0] === "" || valeurs[0].startsWith("--")) {
+    throw new Error("plancher refusé : --plancher demande une version X.Y.Z.");
+  }
+  return valeurs[0];
 }
 
 function valeurDOption(argv, option, attendu) {
