@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import prettier from "prettier";
 
 import { annonceDAttente } from "../src/coquille/attente-annoncee.mjs";
+import { textesEditeurVerifie } from "../src/coquille/creation-epinglage.mjs";
 import { CONSEIL_DE_REOUVERTURE } from "../src/coquille/interface-de-deverrouillage.mjs";
 import { dureeDeLaPhrase } from "../src/coquille/durees-annoncees.mjs";
 import { LIMITES } from "../src/coquille/limites-de-cette-version.mjs";
@@ -372,6 +373,21 @@ function sectionDEcran(id, libelles) {
   if (ecran.blocs.includes("phrase")) {
     morceaux.push("", "Sous le champ « Votre phrase », selon ce qui est tapé :", "");
     morceaux.push(...textesSousLeChamp(id).map((texte) => `- ${texte}`));
+  }
+  if (id === "creer") {
+    const editeur = textesEditeurVerifie({
+      depot: "owner/repo",
+      idDepot: "N",
+      tag: "vX.Y.Z",
+      workflow: ".github/workflows/ouvrir-dans-un-coffre.yml",
+      origine: "https://origine-du-coffre",
+    });
+    morceaux.push(
+      "",
+      `Lorsque le coffre est créé depuis un lien de distribution signée (« ${editeur.titre} ») :`,
+      "",
+      citation([editeur.identite, editeur.publication, editeur.epinglage, editeur.origineCoquille]),
+    );
   }
   if (id === "travailler" || id === "accueil") {
     morceaux.push(

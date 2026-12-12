@@ -17,6 +17,7 @@
 // (scission du 19/09/2026, #250) ; ce module garde l'écran, la progression et les gestes.
 
 import { relierLesChamps } from "./refus-du-champ.mjs";
+import { afficherEditeurDeCreation } from "./editeur-de-la-creation.mjs";
 import { ecrireLaPromesse } from "./promesse-de-l-entree.mjs";
 import { limitesAffichees } from "/src/coquille/limites-de-cette-version.mjs";
 import { annonceDAttente, moteurProbable } from "/src/coquille/attente-annoncee.mjs";
@@ -453,6 +454,7 @@ export function creerParcoursDeLaPage({
     noeud("demarrer-application").hidden = !vueComplete && !accueil.demarrerEstPossible(rapport);
     const limite = moteur === "firefox" && (ecranId === "creer" || ecranId === "choisir");
     dire("parcours-limite", limite ? LIMITE_DE_FIREFOX : "");
+    afficherEditeurDeCreation(noeud, ecranId, rapport.distributionCreation, loc.origin, dire);
     const attente =
       (surLApplication ? accueil.attenteDuDephasage(rapport.dephasage) : null) ??
       ecran.attente ??

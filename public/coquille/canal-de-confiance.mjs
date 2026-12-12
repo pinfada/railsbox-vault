@@ -20,6 +20,7 @@ import {
 import { chargeUtileDEtat } from "/src/coquille/etat-de-la-coquille.mjs";
 import { CAUSES_DE_MORT } from "/src/coquille/mort-du-worker.mjs";
 import { DELAI_WORKER_MORT_MS } from "/src/coquille/moyens-de-deverrouillage.mjs";
+import { fragmentAEffacer } from "/src/coquille/lien-distribution.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { DELAI_RELAIS_COQUILLE_MS } from "/src/coquille/relais-http.mjs";
 
@@ -107,12 +108,20 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   privilegie.port1.start();
   relais.port1.addEventListener("message", (event) => surMessageDeRelais(event.data));
   relais.port1.start();
-  // Le fragment de la page (`location.hash`, #368) est transmis une fois au Worker : c'est lui qui
-  // le parse (`adresseDuDescripteur`), jamais la page, et il n'est jamais déplacé en query string.
-  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal, { fragment: location.hash }), [
+  // Le fragment de la page (`location.hash`, #368 et #347) est transmis une fois au Worker : c'est
+  // lui qui le parse, jamais la page, et il n'est jamais déplacé en query string. Un lien de
+  // distribution signée est ensuite effacé de l'URL (ADR 0059 § 6) pour ne pas rester dans
+  // l'historique ni dans un signet ; le catalogue `#ouvrir=<id>` (#368) reste intact.
+  const fragmentInitial = location.hash;
+  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal, { fragment: fragmentInitial }), [
     privilegie.port2,
     relais.port2,
   ]);
+  if (fragmentAEffacer(fragmentInitial) && typeof history?.replaceState === "function") {
+    const urlSansFragment = new URL(location.href);
+    urlSansFragment.hash = "";
+    history.replaceState(history.state, "", urlSansFragment);
+  }
 
   /**
    * RELÈVE un battement : son rang, le retard de sa lecture, et les rangs manqués.
