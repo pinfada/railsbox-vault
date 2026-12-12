@@ -19,6 +19,7 @@
 // implémenté : sa garde sera ajoutée ici avec lui. Que le magasin serve réellement au démarrage
 // relève de `tests/e2e/magasin-d-artefacts.spec.mjs`.
 
+import { MUTATIONS_PAQUET_DIFFERE } from "./mutations-paquet-differe.mjs";
 import { fileURLToPath } from "node:url";
 
 import { campagneDeMutation } from "./moteur-de-mutation.mjs";
@@ -39,6 +40,7 @@ const EPREUVE_DECISION = "tests/unit/coquille-telechargement-anticipe.test.mjs";
 
 /** `avant` doit apparaître EXACTEMENT UNE FOIS dans son fichier. */
 export const MUTATIONS = Object.freeze([
+  ...MUTATIONS_PAQUET_DIFFERE,
   {
     nom: "aucun octet n'est servi avant vérification",
     garde: "servir — le verdict de verserEtVerifier",
