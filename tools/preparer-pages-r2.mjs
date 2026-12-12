@@ -24,9 +24,11 @@ const FICHIER_REDIRECTIONS = "_redirects";
 const REDIRECTIONS_APPLICATION = `${CHEMIN_DU_COURTIER} ${CHEMIN_DU_COURTIER.replace(/\.html$/u, "")} 200\n`;
 const MAX_ROUTES = 100;
 const MAX_CARACTERES_PAR_ROUTE = 100;
+const ROUTE_DISTRIBUTIONS = "/distributions/github.com/*";
 const ARTEFACT = /^artifacts\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)+[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PUBLIEUR = fileURLToPath(new URL("./publier.mjs", import.meta.url));
 const MODELE_DE_ROUTE = new URL("./pages-r2-route.mjs", import.meta.url);
+const MODELE_DE_ROUTE_DISTRIBUTIONS = new URL("./pages-distributions-route.mjs", import.meta.url);
 const json = (valeur) => `${JSON.stringify(valeur, null, 2)}\n`;
 
 async function lireArbre(racine, nom) {
@@ -72,8 +74,8 @@ async function planifierLesObjets(coquille, inventaire, regles) {
     }
     objets[url] = { cle: `sha256/${sha256}`, octets, sha256, enTetes: enTetesPour(regles, url) };
   }
-  if (Object.keys(objets).length > MAX_ROUTES) {
-    throw new Error(`Le nombre de routes R2 dépasse la limite Pages de ${MAX_ROUTES}.`);
+  if (Object.keys(objets).length + 1 > MAX_ROUTES) {
+    throw new Error(`Le nombre de routes Pages dépasse la limite de ${MAX_ROUTES}.`);
   }
   return objets;
 }
@@ -102,11 +104,18 @@ export async function ecrireLaDistribution(source, sortie, inventaires, objets) 
   for (const [url, { cle }] of Object.entries(objets)) {
     await copierFichier(join(source, "coquille", url), join(sortie, "r2", cle));
   }
+  await writeFile(
+    join(sortie, "coquille", FICHIER_ROUTES),
+    json({ version: 1, include: [...routes, ROUTE_DISTRIBUTIONS], exclude: [] }),
+  );
+  const fonctionsDistributions = join(sortie, "functions", "distributions");
+  await mkdir(fonctionsDistributions, { recursive: true });
+  const modeleDistributions = await readFile(MODELE_DE_ROUTE_DISTRIBUTIONS, "utf8");
+  await writeFile(
+    join(fonctionsDistributions, "[[chemin]].js"),
+    `${modeleDistributions}\nexport const onRequest = routeDesDistributions();\n`,
+  );
   if (routes.length > 0) {
-    await writeFile(
-      join(sortie, "coquille", FICHIER_ROUTES),
-      json({ version: 1, include: routes, exclude: [] }),
-    );
     const fonctions = join(sortie, "functions", "artifacts");
     await mkdir(fonctions, { recursive: true });
     const modele = await readFile(MODELE_DE_ROUTE, "utf8");

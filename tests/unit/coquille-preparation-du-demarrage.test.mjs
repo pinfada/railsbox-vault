@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  constaterPourLaPage,
   lireEtPreparer,
   rangementAvantLIntention,
   refusDeDemarrage,
@@ -41,6 +42,26 @@ const preparer = ({ lu, lireManifeste }) => {
     }),
   };
 };
+
+test("un lien de distribution sur un coffre sans épinglage refuse avant le réseau ou le déphasage", async () => {
+  const entrees = {
+    fragment: "#ouvrir=github.com/acme/appli&tag=v1.4.0",
+    cleDeVolume: async () => new Uint8Array(32),
+    nom: "application",
+    lire: () => assert.fail("le refus précède la lecture du descripteur"),
+    lireManifeste: () => assert.fail("le refus précède la lecture du volume"),
+    distribution: { magasin: null },
+  };
+  const { rendu } = await lireEtPreparer(entrees);
+  assert.equal(rendu.demarree, false);
+  assert.equal(rendu.code, C.distributionNonSignee);
+
+  for (const cleDeVolume of [entrees.cleDeVolume, undefined]) {
+    const constat = await constaterPourLaPage({ ...entrees, cleDeVolume, magasin: null });
+    assert.equal(constat.issue, "refus");
+    assert.equal(constat.code, C.distributionNonSignee);
+  }
+});
 
 test("injoignable sans rangé accepté : refus typé AVANT toute lecture du volume", async () => {
   const lu = { present: false, horsConnexion: true, code: C.horsLigneSansCopie, motif: "x" };

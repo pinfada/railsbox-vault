@@ -165,53 +165,36 @@ test("admettre, l'ancienne entrée est oubliée AVANT l'écriture : annulée pen
 
 // --- ecrireLeDescripteurScelle ---------------------------------------------------------------------
 
-test("ecrireLeDescripteurScelle : annulée pendant N'IMPORTE quelle attente, ni renommage ni écriture ne part après ; seule la suppression de SON partiel est permise", async () => {
+test("ecrireLeDescripteurScelle : vérifie l'annulation jusqu'au retrait de l'ancien fichier", async () => {
   await balayer({
     preparer: (memoire) => memoire.fichiers.set("descripteur.scelle", new Uint8Array(5).fill(1)),
     lancer: (magasin, jeton) =>
       magasin.ecrireLeDescripteurScelle(new Uint8Array(100).fill(2), jeton),
-    autorise: partielDe("descripteur.scelle.partiel"),
+    autorise: (appel) =>
+      partielDe("descripteur.scelle.partiel")(appel) ||
+      (appel.nom === "renommer" &&
+        appel.cible === "descripteur.scelle.partiel" &&
+        appel.rang === 4),
   });
 });
 
-test("ecrireLeDescripteurScelle : annulée pendant la suppression de l'ancien, le renommage n'a PAS lieu et le retour est `false`", async () => {
-  // La reproduction de la revue : suspendre `supprimer(descripteur.scelle)`, annuler, reprendre.
+test("ecrireLEpinglageScelle : une annulation pendant le retrait de l'ancien termine le renommage", async () => {
+  // L'ancien contrat retirait aussi le partiel et effaçait ainsi l'épinglage sans le remplacer.
   const jeton = { annule: false };
   const memoire = primitivesEnMemoire();
-  memoire.fichiers.set("descripteur.scelle", new Uint8Array(5).fill(1));
-  const appels = [];
-  let suspendre;
-  const reprise = new Promise((resoudre) => (suspendre = resoudre));
-  let atteint;
-  const enSuspens = new Promise((resoudre) => (atteint = resoudre));
+  memoire.fichiers.set("epinglage.scelle", new Uint8Array(5).fill(1));
+  const remplacement = new Uint8Array(100).fill(2);
   const primitives = {
     ...memoire,
     async supprimer(nom) {
-      appels.push(`supprimer ${nom}`);
-      if (nom === "descripteur.scelle") {
-        atteint();
-        await reprise;
-      }
-      return memoire.supprimer(nom);
-    },
-    async renommer(de, vers) {
-      appels.push(`renommer ${de}`);
-      return memoire.renommer(de, vers);
+      await memoire.supprimer(nom);
+      if (nom === "epinglage.scelle") jeton.annule = true;
     },
   };
   const magasin = creerMagasinDArtefacts({ primitives });
-  const operation = magasin.ecrireLeDescripteurScelle(new Uint8Array(100).fill(2), jeton);
-  await enSuspens;
-  jeton.annule = true;
-  suspendre();
-
-  assert.equal(await operation, false, "l'opération abandonnée n'annonce pas un rangement");
-  assert.ok(!appels.some((appel) => appel.startsWith("renommer")), appels.join(" ; "));
-  assert.equal(
-    memoire.fichiers.has("descripteur.scelle"),
-    false,
-    "aucun descripteur, jamais un demi-neuf",
-  );
+  assert.equal(await magasin.ecrireLEpinglageScelle(remplacement, jeton), true);
+  assert.deepEqual(await magasin.lireLEpinglageScelle(), remplacement);
+  assert.deepEqual(await memoire.lister(), ["epinglage.scelle"]);
 });
 
 // --- servir ----------------------------------------------------------------------------------------
