@@ -1,8 +1,9 @@
 // Prépare les données de l'éditeur pour GitHub Pages, puis relit la distribution signée
 // avec le même vérificateur hors ligne que la coquille (ADR 0059).
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { formeDuDescripteur } from "../src/coquille/descripteur-applicatif.mjs";
 import { verifierDistributionSignee } from "../src/coquille/distribution-signee.mjs";
 import {
@@ -13,45 +14,33 @@ import {
   RUNNER_GITHUB_HEBERGE,
   WORKFLOW_APPLICATION_TIERCE,
 } from "../src/coquille/identite-editeur.mjs";
-import {
-  pointeurLatest,
-  PREFIXE_REFERENCE,
-  validerLePrefixe,
-} from "./build-reference-image/manifest.mjs";
+import { estUnDepotDeDistribution, prefixeDuRelais } from "../src/coquille/lien-distribution.mjs";
+import { estUnFichierDuRelais } from "../src/coquille/relais-distribution.mjs";
+import { pointeurLatest, PREFIXE_REFERENCE } from "./build-reference-image/manifest.mjs";
 import { copierArtefactDeLImage, fichiersDeLImage } from "./publier-image.mjs";
 
 const DESCRIPTEUR = "application.json";
 const BUNDLE = "application.json.sigstore.json";
 const LATEST = "latest.json";
-const NOM_RELAIS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const RACINE_TUF = new URL("../vendor/sigstore/trusted_root.json", import.meta.url);
 
 function prefixeDuDepot(depot) {
-  const prefixe = `/distributions/github.com/${depot}/`;
-  validerLePrefixe(prefixe);
+  const prefixe = prefixeDuRelais(depot);
+  if (prefixe === null) throw new Error("Dépôt de publication invalide.");
   return prefixe;
 }
 
 export async function preparerDistribution({ source, site, depot, tag }) {
   const prefixe = prefixeDuDepot(depot);
   const descripteur = JSON.parse(await readFile(join(source, DESCRIPTEUR), "utf8"));
-  if (
-    descripteur.prefixeDesArtefacts !== PREFIXE_REFERENCE &&
-    descripteur.prefixeDesArtefacts !== prefixe
-  ) {
-    throw new Error("Préfixe du descripteur incompatible avec le dépôt de publication.");
-  }
-  // La forme des champs v3 est la même pour l'image locale et pour le relais.
-  const forme = formeDuDescripteur({ ...descripteur, prefixeDesArtefacts: PREFIXE_REFERENCE });
+  const prefixeAttendu =
+    descripteur?.prefixeDesArtefacts === PREFIXE_REFERENCE ? PREFIXE_REFERENCE : prefixe;
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
   if (!forme.valide) throw new Error(`Descripteur refusé (${forme.motif}).`);
   const latest = pointeurLatest(descripteur.application.version, tag);
   const fichiers = fichiersDeLImage(descripteur);
   for (const { nom } of fichiers) {
-    if (
-      !NOM_RELAIS.test(nom) ||
-      nom.includes("..") ||
-      [DESCRIPTEUR, BUNDLE, LATEST].includes(nom)
-    ) {
+    if (!estUnFichierDuRelais(nom) || [DESCRIPTEUR, BUNDLE, LATEST].includes(nom)) {
       throw new Error(`Nom d'artefact refusé par le relais : ${nom}.`);
     }
   }
@@ -67,25 +56,30 @@ export async function preparerDistribution({ source, site, depot, tag }) {
   await writeFile(join(destination, LATEST), `${JSON.stringify(latest)}\n`);
 }
 
-export async function verifierDistribution({ site, depot, tag, epinglage }) {
+export async function verifierDistribution(
+  { site, depot, tag, epinglage },
+  { verifierBundle } = {},
+) {
   const dossier = join(site, "artifacts");
   const octets = await readFile(join(dossier, DESCRIPTEUR));
   const bundle = await readFile(join(dossier, BUNDLE));
   const racine = JSON.parse(await readFile(RACINE_TUF, "utf8"));
-  const verdict = await verifierDistributionSignee({ bundle, octets, racine, epinglage, tag });
+  const verdict = await verifierDistributionSignee(
+    { bundle, octets, racine, epinglage, tag },
+    { verifierBundle },
+  );
   if (!verdict.ok)
     throw new Error(`Vérification Sigstore refusée (${verdict.code}, ${verdict.raison}).`);
   const descripteur = JSON.parse(octets);
-  if (descripteur.prefixeDesArtefacts !== prefixeDuDepot(depot)) {
-    throw new Error("Préfixe signé différent du préfixe du relais.");
-  }
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu: prefixeDuDepot(depot) });
+  if (!forme.valide) throw new Error(`Descripteur signé refusé (${forme.motif}).`);
   const latest = await readFile(join(dossier, LATEST), "utf8");
   if (latest !== `${JSON.stringify(pointeurLatest(verdict.version, tag))}\n`) {
     throw new Error("latest.json diverge de la version signée.");
   }
 }
 
-function contexteDePublication(env) {
+export function contexteDePublication(env) {
   const depot = env.GITHUB_REPOSITORY;
   const reference = env.GITHUB_REF;
   const tag = env.GITHUB_REF_NAME;
@@ -100,6 +94,7 @@ function contexteDePublication(env) {
           runner: RUNNER_GITHUB_HEBERGE,
         };
   if (
+    !estUnDepotDeDistribution(depot) ||
     !estUnIdentifiantDeDepot(env.GITHUB_REPOSITORY_ID) ||
     env.GITHUB_REPOSITORY_ID !== epinglage.idDepot ||
     !estUnTagValide(tag) ||
@@ -111,7 +106,11 @@ function contexteDePublication(env) {
   return { source: "artifacts", site: "site-distribution", depot, tag, epinglage };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   const contexte = contexteDePublication(process.env);
   if (process.argv[2] === "preparer") await preparerDistribution(contexte);
   else if (process.argv[2] === "verifier") await verifierDistribution(contexte);

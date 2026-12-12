@@ -13,7 +13,8 @@ import { ARTEFACTS_ATTENDUS, construireManifeste, validerManifeste } from "./man
 import { validerPaquet } from "../paquet/contrat-du-paquet.mjs";
 import { nomServi } from "../paquet/compression.mjs";
 import { comparerVersions, estUneVersion } from "../../src/coquille/dephasage.mjs";
-import { estUnDepotValide, estUnTagValide } from "../../src/coquille/identite-editeur.mjs";
+import { estUnTagValide } from "../../src/coquille/identite-editeur.mjs";
+import { estUnPrefixeDeDistribution } from "../../src/coquille/lien-distribution.mjs";
 import { racineDeFichier } from "../paquet/racine-des-tranches.mjs";
 
 const dossierOutils = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,6 @@ export const RACINE_DEPOT = resolve(dossierOutils, "..", "..");
 export const DOSSIER_ARTEFACTS = join(RACINE_DEPOT, "artifacts", "reference-image");
 export const CHEMIN_MANIFESTE = join(dossierOutils, "manifest.json");
 export const PREFIXE_REFERENCE = "/artifacts/reference-image/";
-const PREFIXE_RELAIS = "/distributions/github.com/";
 
 /**
  * Le DESCRIPTEUR D'APPLICATION, servi par l'origine de confiance (#163, ADR 0030).
@@ -113,12 +113,7 @@ export function optionsDuManifeste(argv) {
 }
 
 export function validerLePrefixe(prefixe) {
-  if (prefixe === PREFIXE_REFERENCE) return;
-  if (typeof prefixe === "string" && prefixe.startsWith(PREFIXE_RELAIS) && prefixe.endsWith("/")) {
-    const depot = prefixe.slice(PREFIXE_RELAIS.length, -1);
-    const [owner] = depot.split("/");
-    if (estUnDepotValide(depot) && !owner.startsWith("-") && !owner.endsWith("-")) return;
-  }
+  if (prefixe === PREFIXE_REFERENCE || estUnPrefixeDeDistribution(prefixe)) return;
   throw new Error("préfixe refusé : attendu /distributions/github.com/<owner>/<repo>/.");
 }
 

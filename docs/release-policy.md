@@ -555,15 +555,22 @@ les en-têtes, puis démarrer l'application jusqu'au premier formulaire Rails.
 
 - **Référence.** Lancer `Publication` sur l'étiquette `vX.Y.Z` avec `distribution-signee` et laisser
   `commit` vide. La version déclarée dans `apps/reference/vault-invariant.json` doit être `X.Y.Z`.
-  L'option `envoyer` commande séparément l'envoi Cloudflare.
+  La signature attend la preuve de démarrage sur l'arbre publié. L'option `envoyer` commande
+  séparément l'envoi Cloudflare.
 - **Démo tierce.** Activer Actions dans un fork public, puis pousser une étiquette `vX.Y.Z` sur un
   commit qui contient `.github/workflows/ouvrir-dans-un-coffre.yml`. Le workflow construit le paquet
-  Rails `demo` et son instantané depuis ce commit. La coquille de qualification doit utiliser le
-  même v86 pour restaurer cet instantané.
+  Rails `demo` et son instantané depuis ce commit. Le job de fabrication fonctionne en lecture seule
+  et transmet la distribution au job qui l'atteste, la vérifie et la déploie. La coquille de
+  qualification doit utiliser le même v86 pour restaurer cet instantané.
 - **Hébergement.** Choisir GitHub Actions comme source Pages dans le dépôt de l'éditeur et autoriser
   les étiquettes dans l'environnement `github-pages`. Garder l'adresse de projet
   `https://<owner>.github.io/<repo>/` accessible directement. Le job Pages remplace le site de ce
   projet par les données de la version courante. `latest.json` pointe sur cette version.
+
+Le dépôt de l'éditeur doit être **public** pour que GitHub utilise l'instance publique de Sigstore,
+requise par la racine de confiance embarquée. Dans le lien `#ouvrir=github.com/<owner>/<repo>`,
+respecter la **casse exacte** de `owner/repo` telle qu'elle figure dans le dépôt GitHub.
+[Attestations d'artefacts GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
 
 Les deux workflows préparent `application.json` avec le préfixe du relais
 `/distributions/github.com/<owner>/<repo>/`. Ils vérifient le bundle DSSE, les octets du

@@ -105,7 +105,7 @@ jobs:
   distribution-signee:
     name: Attester et vérifier la distribution de référence
     if: inputs.distribution-signee
-    needs: [audits, image]
+    needs: [audits, image, publier]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -191,6 +191,16 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Refuser un commit explicite pour la distribution signée
+        if: inputs.distribution-signee
+        env:
+          COMMIT_DEMANDE: ${{ inputs.commit }}
+        run: |
+          if [[ -n "$COMMIT_DEMANDE" ]]; then
+            echo "Lancer Publication sur l'étiquette, sans saisir de commit." >&2
+            exit 1
+          fi
+
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
