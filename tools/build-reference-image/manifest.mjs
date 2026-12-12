@@ -13,12 +13,15 @@ import { ARTEFACTS_ATTENDUS, construireManifeste, validerManifeste } from "./man
 import { validerPaquet } from "../paquet/contrat-du-paquet.mjs";
 import { nomServi } from "../paquet/compression.mjs";
 import { comparerVersions, estUneVersion } from "../../src/coquille/dephasage.mjs";
+import { estUnDepotValide, estUnTagValide } from "../../src/coquille/identite-editeur.mjs";
 import { racineDeFichier } from "../paquet/racine-des-tranches.mjs";
 
 const dossierOutils = dirname(fileURLToPath(import.meta.url));
 export const RACINE_DEPOT = resolve(dossierOutils, "..", "..");
 export const DOSSIER_ARTEFACTS = join(RACINE_DEPOT, "artifacts", "reference-image");
 export const CHEMIN_MANIFESTE = join(dossierOutils, "manifest.json");
+export const PREFIXE_REFERENCE = "/artifacts/reference-image/";
+const PREFIXE_RELAIS = "/distributions/github.com/";
 
 /**
  * Le DESCRIPTEUR D'APPLICATION, servi par l'origine de confiance (#163, ADR 0030).
@@ -72,17 +75,82 @@ function validerLePlancher(plancher, version) {
  * @returns {string | null}
  */
 export function plancherDesArguments(argv) {
+  return valeurDOption(argv, "--plancher", "une version X.Y.Z");
+}
+
+function valeurDOption(argv, option, attendu) {
   const valeurs = [];
   argv.forEach((argument, index) => {
-    if (argument === "--plancher") valeurs.push(argv[index + 1]);
-    else if (argument.startsWith("--plancher=")) valeurs.push(argument.slice("--plancher=".length));
+    if (argument === option) valeurs.push(argv[index + 1]);
+    else if (argument.startsWith(`${option}=`)) valeurs.push(argument.slice(option.length + 1));
   });
-  if (valeurs.length > 1) throw new Error("plancher refusé : --plancher est donné plusieurs fois.");
+  if (valeurs.length > 1) throw new Error(`${option} est donné plusieurs fois.`);
   if (valeurs.length === 0) return null;
-  if (valeurs[0] === undefined || valeurs[0] === "" || valeurs[0].startsWith("--")) {
-    throw new Error("plancher refusé : --plancher demande une version X.Y.Z.");
+  const [valeur] = valeurs;
+  if (valeur === undefined || valeur === "" || valeur.startsWith("--")) {
+    throw new Error(`${option} demande ${attendu}.`);
   }
-  return valeurs[0];
+  return valeur;
+}
+
+export function optionsDuManifeste(argv) {
+  return {
+    plancher: plancherDesArguments(argv),
+    prefixe: valeurDOption(argv, "--prefixe", "un chemin servi") ?? PREFIXE_REFERENCE,
+    latest: valeurDOption(argv, "--latest", "un chemin de sortie"),
+    tag: valeurDOption(argv, "--tag", "une étiquette vX.Y.Z"),
+  };
+}
+
+export function validerLePrefixe(prefixe) {
+  if (prefixe === PREFIXE_REFERENCE) return;
+  if (typeof prefixe === "string" && prefixe.startsWith(PREFIXE_RELAIS) && prefixe.endsWith("/")) {
+    const depot = prefixe.slice(PREFIXE_RELAIS.length, -1);
+    const [owner] = depot.split("/");
+    if (estUnDepotValide(depot) && !owner.startsWith("-") && !owner.endsWith("-")) return;
+  }
+  throw new Error("préfixe refusé : attendu /distributions/github.com/<owner>/<repo>/.");
+}
+
+/** Pointeur déduit de la version, avec égalité exacte si l'étiquette vient de la CI. */
+export function pointeurLatest(version, tag = `v${version}`) {
+  if (!estUnTagValide(tag) || tag !== `v${version}`) {
+    throw new Error("étiquette refusée : le tag vX.Y.Z doit correspondre à application.version.");
+  }
+  return { tag };
+}
+
+function lireLesArtefactsDuDescripteur(manifeste) {
+  const trouver = (nom, role) => {
+    const trouve = manifeste.artifacts.find((candidat) => candidat.name === nom);
+    if (trouve === undefined) {
+      throw new Error(`Aucun artefact « ${nom} » dans le manifeste : rien à servir pour ${role}.`);
+    }
+    return trouve;
+  };
+  // Pour un morceau gzip, l'empreinte et la taille d'image portent sur les octets décompressés.
+  const morceau = (nomImage, nomServi, role) => {
+    const image = trouver(nomImage, role);
+    const racine = image.racine === undefined ? {} : { racine: image.racine };
+    if (nomServi === undefined || nomServi === null) {
+      return { nom: nomImage, octets: image.byteSize, sha256: image.sha256, ...racine };
+    }
+    return {
+      nom: nomServi,
+      octets: image.byteSize,
+      sha256: image.sha256,
+      ...racine,
+      compression: "gzip",
+      transfertOctets: trouver(nomServi, role).byteSize,
+    };
+  };
+  const artefact = (role) => morceau(manifeste.boot[role], manifeste.boot.servis?.[role], role);
+  const empreintes = {};
+  for (const role of ["kernel", "initrd", "bios", "vgaBios"]) {
+    const trouve = trouver(manifeste.boot[role], `l'empreinte du boot (${role})`);
+    empreintes[role] = { sha256: trouve.sha256, octets: trouve.byteSize };
+  }
+  return { morceau, artefact, empreintes };
 }
 
 /**
@@ -99,44 +167,16 @@ export function plancherDesArguments(argv) {
  *
  * @param {Record<string, any>} manifeste
  * @param {string} versionRuntime
- * @param {{ plancher?: string | null }} [options]
+ * @param {{ plancher?: string | null, prefixe?: string }} [options]
  */
-export function descripteurApplicatif(manifeste, versionRuntime, { plancher = null } = {}) {
+export function descripteurApplicatif(
+  manifeste,
+  versionRuntime,
+  { plancher = null, prefixe = PREFIXE_REFERENCE } = {},
+) {
   validerLePlancher(plancher, manifeste.application.version);
-  const trouver = (nom, role) => {
-    const trouve = manifeste.artifacts.find((candidat) => candidat.name === nom);
-    if (trouve === undefined) {
-      throw new Error(`Aucun artefact « ${nom} » dans le manifeste : rien à servir pour ${role}.`);
-    }
-    return trouve;
-  };
-  // Un MORCEAU servi (#236 T2) : son nom et sa taille transférée sont ceux du fichier gzip ; `octets`
-  // et `sha256` restent ceux de l'image DÉCOMPRESSÉE, que l'empreinte d'image et la datation lisent.
-  const morceau = (nomImage, nomServi, role) => {
-    const image = trouver(nomImage, role);
-    // La RACINE des tranches de 8 Mio (#247), calculée à la fabrication sur l'image décompressée.
-    const racine = image.racine === undefined ? {} : { racine: image.racine };
-    if (nomServi === undefined || nomServi === null) {
-      return { nom: nomImage, octets: image.byteSize, sha256: image.sha256, ...racine };
-    }
-    return {
-      nom: nomServi,
-      octets: image.byteSize,
-      sha256: image.sha256,
-      ...racine,
-      compression: "gzip",
-      transfertOctets: trouver(nomServi, role).byteSize,
-    };
-  };
-  const artefact = (role) => morceau(manifeste.boot[role], manifeste.boot.servis?.[role], role);
-  // Les EMPREINTES du noyau, de l'initrd et des deux BIOS (#247, D1g) : OBLIGATOIRES. Un manifeste qui
-  // n'en décrit pas un seul des quatre ne produit PAS un descripteur dégradé — il échoue ici, à la
-  // fabrication, plutôt que de laisser booter des octets sans épingle (revue de #298, constat 2).
-  const empreintes = {};
-  for (const role of ["kernel", "initrd", "bios", "vgaBios"]) {
-    const trouve = trouver(manifeste.boot[role], `l'empreinte du boot (${role})`);
-    empreintes[role] = { sha256: trouve.sha256, octets: trouve.byteSize };
-  }
+  validerLePrefixe(prefixe);
+  const { morceau, artefact, empreintes } = lireLesArtefactsDuDescripteur(manifeste);
   return {
     descripteurVersion: DESCRIPTEUR_APPLICATIF_VERSION,
     application: {
@@ -157,8 +197,7 @@ export function descripteurApplicatif(manifeste, versionRuntime, { plancher = nu
       vgaBios: manifeste.boot.vgaBios,
       empreintes,
     },
-    /** Où les artefacts ci-dessus sont servis. Le chemin est celui de `tools/serve.mjs`. */
-    prefixeDesArtefacts: "/artifacts/reference-image/",
+    prefixeDesArtefacts: prefixe,
     ...(plancher === null ? {} : { plancher }),
     ...(manifeste.precedent === undefined
       ? {}
@@ -456,7 +495,9 @@ export function environnementCourant() {
 }
 
 /**
- * @param {{ dossierArtefacts?: string, chemin?: string, environnement?: Record<string, string> }} [options]
+ * @param {{ dossierArtefacts?: string, chemin?: string, cheminDescripteur?: string,
+ *           environnement?: Record<string, string>, versionRuntime?: string, plancher?: string | null,
+ *           prefixe?: string, latest?: string | null, tag?: string | null }} [options]
  * @returns {{ chemin: string, manifeste: Record<string, any> }}
  */
 export function ecrireManifeste(options = {}) {
@@ -474,31 +515,37 @@ export function ecrireManifeste(options = {}) {
     JSON.parse(readFileSync(join(RACINE_DEPOT, "package.json"), "utf8")).version;
   const descripteur = descripteurApplicatif(manifeste, versionRuntime, {
     plancher: options.plancher ?? null,
+    prefixe: options.prefixe,
   });
   const chemin = options.chemin ?? CHEMIN_MANIFESTE;
-  mkdirSync(dirname(chemin), { recursive: true });
-  writeFileSync(chemin, `${JSON.stringify(manifeste, null, 2)}\n`, "utf8");
-  // Le DESCRIPTEUR SERVI naît du MÊME GESTE que le manifeste, et c'est la décision (#163, ADR 0030).
-  //
-  // Deux fichiers dérivés du même manifeste doivent naître ensemble, sans quoi l'un des deux finit
-  // par décrire une image que l'autre a remplacée. Surtout, un descripteur écrit par un outil DE
-  // PLUS serait un outil que la recette d'intégration continue peut oublier d'appeler — et elle
-  // l'a oublié : la première rédaction de cette tranche définissait `descripteurApplicatif` sans
-  // que personne ne l'appelle, si bien que `reprise.yml` a SAUTÉ le scénario de la coquille et rendu
-  // « 8 passed, 1 skipped ». Un vert par vacuité, sur le scénario même que la tranche livrait.
   const cheminDescripteur = options.cheminDescripteur ?? CHEMIN_DESCRIPTEUR_APPLICATIF;
-  mkdirSync(dirname(cheminDescripteur), { recursive: true });
-  writeFileSync(cheminDescripteur, `${JSON.stringify(descripteur, null, 2)}\n`, "utf8");
+  const { latest, tag } = options;
+  const pointeur =
+    latest != null || tag != null
+      ? pointeurLatest(descripteur.application.version, tag ?? undefined)
+      : null;
+  if (
+    latest != null &&
+    [chemin, cheminDescripteur].some((autre) => resolve(autre) === resolve(latest))
+  ) {
+    throw new Error("--latest demande un chemin distinct du manifeste et du descripteur.");
+  }
+  ecrireJson(chemin, manifeste, 2);
+  ecrireJson(cheminDescripteur, descripteur, 2);
+  if (latest != null) ecrireJson(latest, pointeur);
   return { chemin, manifeste, cheminDescripteur };
+}
+
+function ecrireJson(chemin, objet, indentation) {
+  mkdirSync(dirname(chemin), { recursive: true });
+  writeFileSync(chemin, `${JSON.stringify(objet, null, indentation)}\n`, "utf8");
 }
 
 const executeDirectement =
   process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (executeDirectement) {
   try {
-    const { chemin, manifeste } = ecrireManifeste({
-      plancher: plancherDesArguments(process.argv.slice(2)),
-    });
+    const { chemin, manifeste } = ecrireManifeste(optionsDuManifeste(process.argv.slice(2)));
     const mib = (manifeste.totals.byteSize / 1024 / 1024).toFixed(1);
     console.log(`Manifeste écrit : ${chemin}`);
     console.log(`Descripteur applicatif écrit : ${CHEMIN_DESCRIPTEUR_APPLICATIF}`);

@@ -146,49 +146,54 @@ export async function copierLImage({ racine, destination }) {
 
   for (const fichier of fichiersDeLImage(descripteur)) {
     const depuis = join(racine, "artifacts", dossier, fichier.nom);
-    const metadonnees = await stat(depuis).catch(() => null);
-    if (!metadonnees?.isFile()) {
-      throw sourceAbsente(
-        `Artefact de l'image absent : ${depuis}, nommé par le descripteur. « npm run image:build » le produit.`,
-      );
-    }
-    if (metadonnees.size !== fichier.octets) {
-      throw sourceAbsente(
-        `Artefact de l'image ${fichier.nom} : ${metadonnees.size} octets sur le disque, ` +
-          `le descripteur en annonce ${fichier.octets}. Le descripteur et l'image ne sont pas de la même fabrication.`,
-      );
-    }
-    if (fichier.sha256 !== null) {
-      const mesure = createHash("sha256")
-        .update(await readFile(depuis))
-        .digest("hex");
-      if (mesure !== fichier.sha256) {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : empreinte ${mesure}, le descripteur déclare ${fichier.sha256}.`,
-        );
-      }
-    }
-    if (fichier.decompresse !== null) {
-      const mesure = await empreinteDecompressee(depuis).catch((erreur) => {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : gzip illisible (${erreur.message}).`,
-        );
-      });
-      if (
-        mesure.octets !== fichier.decompresse.octets ||
-        mesure.sha256 !== fichier.decompresse.sha256
-      ) {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : empreinte décompressée ${mesure.sha256} (${mesure.octets} octets), ` +
-            `le descripteur déclare ${fichier.decompresse.sha256} (${fichier.decompresse.octets} octets).`,
-        );
-      }
-    }
     const vers = join(destination, "artifacts", dossier, fichier.nom);
-    await mkdir(dirname(vers), { recursive: true });
-    await copyFile(depuis, vers);
+    octets += await copierArtefactDeLImage(fichier, depuis, vers);
     chemins.push(`artifacts/${dossier}${fichier.nom}`);
-    octets += metadonnees.size;
   }
   return { chemins, octets };
+}
+
+/** Vérifie la taille et l'empreinte annoncées avant de copier les octets servis. */
+export async function copierArtefactDeLImage(fichier, depuis, vers) {
+  const metadonnees = await stat(depuis).catch(() => null);
+  if (!metadonnees?.isFile()) {
+    throw sourceAbsente(
+      `Artefact de l'image absent : ${depuis}, nommé par le descripteur. « npm run image:build » le produit.`,
+    );
+  }
+  if (metadonnees.size !== fichier.octets) {
+    throw sourceAbsente(
+      `Artefact de l'image ${fichier.nom} : ${metadonnees.size} octets sur le disque, ` +
+        `le descripteur en annonce ${fichier.octets}. Le descripteur et l'image ne sont pas de la même fabrication.`,
+    );
+  }
+  if (fichier.sha256 !== null) {
+    const mesure = createHash("sha256")
+      .update(await readFile(depuis))
+      .digest("hex");
+    if (mesure !== fichier.sha256) {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : empreinte ${mesure}, le descripteur déclare ${fichier.sha256}.`,
+      );
+    }
+  }
+  if (fichier.decompresse !== null) {
+    const mesure = await empreinteDecompressee(depuis).catch((erreur) => {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : gzip illisible (${erreur.message}).`,
+      );
+    });
+    if (
+      mesure.octets !== fichier.decompresse.octets ||
+      mesure.sha256 !== fichier.decompresse.sha256
+    ) {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : empreinte décompressée ${mesure.sha256} (${mesure.octets} octets), ` +
+          `le descripteur déclare ${fichier.decompresse.sha256} (${fichier.decompresse.octets} octets).`,
+      );
+    }
+  }
+  await mkdir(dirname(vers), { recursive: true });
+  await copyFile(depuis, vers);
+  return metadonnees.size;
 }

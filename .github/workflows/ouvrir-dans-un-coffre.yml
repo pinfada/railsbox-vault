@@ -1,0 +1,74 @@
+name: Ouvrir dans un coffre
+
+# Démonstration de l'éditeur tiers dans un fork public (ADR 0059 § 2).
+# Dans le dépôt de référence, l'identité admise est celle de publication.yml.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    if: github.repository != 'pinfada/railsbox-vault'
+    # PROVISOIRE (#295) : Docker sous Ubuntu 26.04 échoue sur les étapes i386 du guest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Fabriquer la distribution de démonstration
+        run: |
+          npm ci
+          npm run vm:fetch
+          npm run image:build
+          npm run app:paquet -- --source tests/fixtures/application-rails-new --id demo --version "${GITHUB_REF_NAME#v}"
+          npm run image:manifest -- --tag "$GITHUB_REF_NAME"
+          node tools/instantane-distribue/fabriquer-l-instantane.mjs \
+            --descripteur artifacts/application.json --sortie artifacts/application.json
+          node tools/publier-distribution-signee.mjs preparer
+
+      - name: Attester le descripteur
+        id: attestation
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: site-distribution/artifacts/application.json
+
+      - name: Vérifier le bundle DSSE avec la racine embarquée
+        env:
+          BUNDLE: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          cp -- "$BUNDLE" site-distribution/artifacts/application.json.sigstore.json
+          node tools/publier-distribution-signee.mjs verifier
+
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: site-distribution
+
+  pages:
+    needs: distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: pages-distribution
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
