@@ -141,7 +141,7 @@ test("COLLISION : même séquence, contenu différent, clients ouverts — le ca
   expect(verdict.ok, "l'actif est intact").toBe(true);
 });
 
-test("MÊME CONTENU, plancher relevé : même cache, rien n'est réinstallé (critère 8b) ; et un plancher supérieur est une révocation CONNUE, annoncée sans interrompre la session (critère 5)", async ({
+test("MÊME CONTENU, plancher relevé : même cache, rien n'est réinstallé (critère 8b) ; et un plancher supérieur en attente reste une annonce sans effet sur la session (#347)", async ({
   browserName,
 }) => {
   navigateur = await ouvrirUnNavigateur(browserName);
@@ -157,7 +157,7 @@ test("MÊME CONTENU, plancher relevé : même cache, rien n'est réinstallé (cr
   ).toBe(true);
   const apres = await etatDeLInscription(page);
   expect(apres.caches, "même identité, même cache").toEqual(avant.caches);
-  // Plancher SUPÉRIEUR à la séquence courante : révocation connue, annoncée, session ininterrompue.
+  // Plancher supérieur annoncé par le Worker en attente : la session continue.
   origine.publier(
     fabriquerGeneration({
       sequence: 3,
@@ -179,19 +179,20 @@ test("MÊME CONTENU, plancher relevé : même cache, rien n'est réinstallé (cr
   await expect(page.locator("#reserve-etat")).toContainText("n'est pas vérifiée");
   await expect(page.locator("#reserve-etat")).not.toContainText("Fermez");
   const apresRev = await lireLeReleve(page);
-  expect(apresRev.rapport.reserve.revocation).toBe("plancher");
+  expect(apresRev.rapport.reserve.revocation).toBeNull();
   expect(apresRev.rapport.canalPrivilegie, "la session n'est pas interrompue").toBe(
     releve.rapport.canalPrivilegie,
   );
   expect(apresRev.workers).toBe(releve.workers);
   expect((await etatDeLInscription(page)).changements).toBe(0);
-  // Un onglet NEUF refuse : RESERVE_PERIMEE, aucun Worker.
+  // Un onglet neuf voit la même annonce et démarre sur le contrôleur actif.
   const neuf = await navigateur.page();
   await neuf.goto(`${origine.origine}/index.html`);
-  const refus = await attendreLaCoquille(neuf);
-  expect(refus.rapport.reserve.refus).toEqual({
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "plancher",
-  });
-  expect(refus.workers).toBe(0);
+  const accueil = await attendreLaCoquille(neuf);
+  expect(accueil.coquille).toBe("prete");
+  expect(accueil.bandeau).toBe("revocation-connue");
+  expect(accueil.rapport.reserve.refus).toBeNull();
+  expect(accueil.rapport.reserve.revocation).toBeNull();
+  expect(accueil.rapport.reserve.sequence).toBe(releve.rapport.reserve.sequence);
+  expect(accueil.workers).toBeGreaterThanOrEqual(1);
 });

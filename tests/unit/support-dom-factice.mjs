@@ -38,6 +38,19 @@ class Noeud {
   get children() {
     return this.childNodes.filter((n) => n.estElement);
   }
+  *descendants() {
+    for (const enfant of this.children) {
+      yield enfant;
+      yield* enfant.descendants();
+    }
+  }
+  querySelectorAll(selecteur) {
+    const groupes = selecteur.split(",").map(motif);
+    return [...this.descendants()].filter((e) => groupes.some((g) => correspond(e, g, this)));
+  }
+  querySelector(selecteur) {
+    return this.querySelectorAll(selecteur)[0] ?? null;
+  }
   _inserer(noeuds, avant = null) {
     for (const n of noeuds) {
       const cible = typeof n === "string" ? this.ownerDocument.createTextNode(n) : n;
@@ -209,19 +222,6 @@ class Element extends Noeud {
   }
   set className(valeur) {
     this.setAttribute("class", valeur);
-  }
-  *descendants() {
-    for (const enfant of this.children) {
-      yield enfant;
-      yield* enfant.descendants();
-    }
-  }
-  querySelectorAll(selecteur) {
-    const groupes = selecteur.split(",").map(motif);
-    return [...this.descendants()].filter((e) => groupes.some((g) => correspond(e, g, this)));
-  }
-  querySelector(selecteur) {
-    return this.querySelectorAll(selecteur)[0] ?? null;
   }
   closest(selecteur) {
     const groupes = selecteur.split(",").map(motif);

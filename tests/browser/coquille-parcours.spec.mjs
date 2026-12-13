@@ -21,6 +21,7 @@
 // enregistreur posé par l'ÉPREUVE (`addInitScript`) et tenu dans `sessionStorage` pour survivre aux
 // rechargements : le produit n'en tient aucun.
 
+import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
@@ -230,15 +231,6 @@ test("« je n'ai plus cette feuille » affiche un SECOND code, et les DEUX ouvre
   }
 });
 
-/** Relit `parcours.json` dans l'OPFS de l'origine de confiance, comme la page l'y écrit. */
-async function lireLaProgression(page) {
-  return page.evaluate(async () => {
-    const racine = await navigator.storage.getDirectory();
-    const fichier = await (await racine.getFileHandle("parcours.json")).getFile();
-    return JSON.parse(await fichier.text());
-  });
-}
-
 /**
  * ROUVRE le coffre par le code présenté — le chemin de l'étape 8.
  *
@@ -377,6 +369,9 @@ test("#239 : un coffre d'avant la correction demande son code UNE fois, puis la 
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+
+  // L'écran précède l'écriture de l'indice qui choisit le formulaire au prochain chargement.
+  await expect.poll(async () => (await lireLaProgression(page)).feuilleEprouvee).toBe(true);
 
   // Puis plus : verrouillé, le coffre se rouvre par la phrase, et la preuve tient.
   await ouvrirLaCoquille(page);
@@ -535,4 +530,68 @@ test("contre-recette de #244 : l'avertissement de révocation dépend du moyen d
   await expect(avertissement).toContainText(
     "votre feuille de récupération ne servira plus à rien, créez-en une nouvelle ensuite",
   );
+});
+
+test("#245 : après une révocation d'urgence, l'accueil permet de redonner une phrase qui rouvre le coffre", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  const NOUVELLE_PHRASE = "nouvelle-phrase-245-apres-revocation-cheval-batterie";
+  await ouvrirLaCoquille(page);
+  const code = await creerEtAfficherLeCode(page);
+  await eprouverLaFeuille(page, code);
+  // Ouvrir par le code, aller à l'étape 9 et révoquer l'ancienne phrase.
+  await expect.poll(async () => (await lireLaProgression(page)).feuilleEprouvee).toBe(true);
+  await ecrireLaProgression(page, {
+    version: 2,
+    etapeAtteinte: 9,
+    origine: "creation",
+    code: { rendu: true, version: 2 },
+    feuilleEprouvee: true,
+    visiteTerminee: false,
+  });
+  await ouvrirLaCoquille(page, "?etape=8");
+  await page.getByLabel("Code de récupération", { exact: true }).fill(code);
+  await bouton(page, "Ouvrir mon coffre avec le code").click();
+  await expect(ecran(page, "Révoquer en urgence")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
+  await bouton(page, "Oui, révoquer les autres moyens").click();
+  await expect(ecran(page, "Parcours terminé")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Revenir à mon application").click();
+
+  const accueil = browserName === "firefox" ? "Travailler dans l'application" : "Votre application";
+  await expect(ecran(page, accueil)).toBeVisible({ timeout: DELAI });
+  if (browserName === "firefox") return;
+
+  // Après révocation, la phrase manque : l'accueil propose « Choisir une nouvelle phrase ».
+  const champ = page.getByLabel("Nouvelle phrase", { exact: true });
+  const ajouter = bouton(page, "Choisir une nouvelle phrase");
+  await expect(champ).toBeVisible({ timeout: DELAI });
+  await expect(ajouter).toBeVisible();
+
+  // Politique de création (#225, #240) : une phrase trop courte est refusée sans rien modifier.
+  await champ.fill("courte");
+  await ajouter.click();
+  await expect(page.locator("#parcours-refus")).toContainText("12 caractères");
+
+  // Nouvelle phrase valide : enregistrée, puis le bloc se referme dès que la phrase existe.
+  await champ.fill(NOUVELLE_PHRASE);
+  await ajouter.click();
+  await expect(page.locator("#parcours-reussite")).toContainText("Nouvelle phrase enregistrée", {
+    timeout: DELAI,
+  });
+  await expect(ajouter).toBeHidden({ timeout: DELAI });
+
+  // Verrouiller puis vérifier que l'ancienne phrase échoue et que la nouvelle ouvre le coffre.
+  await verrouillerEtRecharger(page);
+  await expect(page.getByLabel("Votre phrase", { exact: true })).toBeVisible({ timeout: DELAI });
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Ouvrir mon coffre").click();
+  await expect(page.locator("#parcours-refus")).not.toBeEmpty({ timeout: DELAI });
+
+  await page.getByLabel("Votre phrase", { exact: true }).fill(NOUVELLE_PHRASE);
+  await bouton(page, "Ouvrir mon coffre").click();
+  await expect(ecran(page, "Votre application")).toBeVisible({ timeout: DELAI });
+  await expect(ajouter).toBeHidden();
 });

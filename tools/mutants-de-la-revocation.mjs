@@ -228,6 +228,18 @@ const REPONSES = [
     "(V × refus-type) → I",
   ],
   [
+    '"refus-avant-effet": Object.freeze({ V: aller("SL", "relire") }),',
+    '"refus-avant-effet": ECHEC_DE_L_ENVOI,',
+    "un refus avant effet est rangé dans le doute (V → I, #319)",
+    "(V × refus-avant-effet) → SL [relire]",
+  ],
+  [
+    '"refus-avant-effet": Object.freeze({ V: aller("SL", "relire") }),',
+    '"refus-avant-effet": Object.freeze({ V: aller("P") }),',
+    "un refus avant effet saute la relecture (V → P, #319)",
+    "(V × refus-avant-effet) → SL [relire]",
+  ],
+  [
     '"worker-rompu": ECHEC_DE_L_ENVOI,',
     '"worker-rompu": Object.freeze({ V: aller("P") }),',
     "un Worker rompu après l'envoi est dit « rien n'a changé »",
@@ -1700,6 +1712,14 @@ const AUTRES = [
     "",
     "un geste rompu est classé « refus typé »",
     "classerLErreur — worker-rompu",
+    [REP],
+  ],
+  [
+    REPONSE,
+    'if (code === CODES_REFUS_COQUILLE.gesteEnCours) return "refus-avant-effet";',
+    "",
+    "un geste long en cours est classé « refus typé » (#319)",
+    "classerLErreur — refus-avant-effet",
     [REP],
   ],
   [

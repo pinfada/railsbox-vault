@@ -76,7 +76,7 @@ test("GESTE « Retirer la copie » : l'inscription de la coquille et les `reserv
   expect(apres.caches, "le cache d'un autre nom survit").toEqual(["autre-cache"]);
 });
 
-test("SCRIPT DE RETRAIT par l'origine : onglet actif non interrompu, onglet neuf REFUSÉ (PERIMEE/retrait), puis tous clients fermés → caches vidés, désinscription, témoins intacts (critère 7)", async ({
+test("SCRIPT DE RETRAIT par l'origine : session et onglet neuf autorisés pendant l’attente, puis fermeture de tous les clients → retrait effectif (critère 7, #347)", async ({
   browserName,
 }) => {
   navigateur = await ouvrirUnNavigateur(browserName);
@@ -94,15 +94,15 @@ test("SCRIPT DE RETRAIT par l'origine : onglet actif non interrompu, onglet neuf
   const enSession = await lireLeReleve(page);
   expect(enSession.rapport.canalPrivilegie).toBe(avant.rapport.canalPrivilegie);
   expect((await etatDeLInscription(page)).changements).toBe(0);
-  // Un onglet neuf voit « révocation connue » et refuse.
+  // L'annonce de retrait ne bloque pas un nouvel onglet tant que le script est en attente.
   const neuf = await navigateur.page();
   await neuf.goto(`${origine.origine}/index.html`);
-  const refus = await attendreLaCoquille(neuf);
-  expect(refus.rapport.reserve.refus).toEqual({
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "retrait",
-  });
-  expect(refus.workers).toBe(0);
+  const accueil = await attendreLaCoquille(neuf);
+  expect(accueil.coquille).toBe("prete");
+  expect(accueil.bandeau).toBe("revocation-connue");
+  expect(accueil.rapport.reserve.refus).toBeNull();
+  expect(accueil.rapport.reserve.revocation).toBeNull();
+  expect(accueil.workers).toBeGreaterThanOrEqual(1);
   // Tous les clients disparaissent : le retrait s'applique.
   await page.close();
   await neuf.close();
@@ -112,14 +112,18 @@ test("SCRIPT DE RETRAIT par l'origine : onglet actif non interrompu, onglet neuf
       await sonde?.close();
       sonde = await navigateur.page();
       await sonde.goto(`${origine.origine}/autre/vide`).catch(() => {});
-      const etat = await sonde.evaluate(async () => ({
-        caches: (await caches.keys()).filter((n) => n.startsWith("reserve-")),
-      }));
-      return etat.caches.length === 0;
+      return sonde.evaluate(async () => {
+        const cachesDeReserve = (await caches.keys()).filter((n) => n.startsWith("reserve-"));
+        const inscriptions = await navigator.serviceWorker.getRegistrations();
+        return (
+          cachesDeReserve.length === 0 &&
+          !inscriptions.some((i) => new URL(i.scope).pathname === "/")
+        );
+      });
     },
     { delaiMs: 40_000, pasMs: 500 },
   );
-  expect(retire, "les caches `reserve-*` sont supprimés").toBe(true);
+  expect(retire, "les caches de réserve et leur inscription sont supprimés").toBe(true);
   const temoins = await temoinsVivants(sonde);
   expect(temoins.caches, "un cache d'un autre nom survit").toEqual(["autre-cache"]);
   expect(temoins.inscriptions, "l'inscription distincte survit").toContain("/autre/");

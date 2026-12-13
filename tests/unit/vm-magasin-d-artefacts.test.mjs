@@ -326,6 +326,15 @@ test("la purge garde un partiel dont l'empreinte est gardée, retire les autres 
   assert.deepEqual(await primitives.lister(), [`${garde}.partiel`]);
 });
 
+test("la rétention garde aussi le remplacement en cours de l'épinglage", async () => {
+  const primitives = primitivesEnMemoire();
+  const magasin = creerMagasinDArtefacts({ primitives });
+  primitives.fichiers.set("epinglage.scelle", new Uint8Array(3));
+  primitives.fichiers.set("epinglage.scelle.partiel", new Uint8Array(4));
+  await magasin.purger([]);
+  assert.deepEqual(await primitives.lister(), ["epinglage.scelle", "epinglage.scelle.partiel"]);
+});
+
 test("la purge s'arrête au jeton annulé : plus rien n'est oublié après l'échéance (revue de #292)", async () => {
   const primitives = primitivesEnMemoire();
   const magasin = creerMagasinDArtefacts({ primitives });

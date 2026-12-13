@@ -42,13 +42,14 @@ test("les sept états et le nominal existent, avec un identifiant et un texte qu
   for (const etat of Object.values(E)) assert.ok(etat.texte.length > 20, etat.id);
 });
 
-test("1 · un Worker en attente IDENTIFIÉ au plancher supérieur à la séquence courante : révocation connue, le portail REFUSE", () => {
+test("1 · un Worker en attente IDENTIFIÉ au plancher supérieur : annonce non vérifiée, le portail AUTORISE (#347, ADR 0059 § 5)", () => {
   const etat = etatDeFraicheur({ ...base, attente: attente({ plancher: COURANTE + 1 }) });
   assert.equal(etat, E.REVOCATION_CONNUE);
-  assert.equal(etat.effet, "refuse");
+  assert.equal(etat.effet, "autorise");
   assert.equal(causeDeLaRevocation(attente({ plancher: COURANTE + 1 }), COURANTE), "plancher");
   assert.match(etat.texte, /annonce que celle-ci est retirée/);
-  assert.match(etat.texte, /le coffre ne s'ouvrira plus avec cette version/);
+  assert.match(etat.texte, /n'est pas vérifiée/);
+  assert.doesNotMatch(etat.texte, /le coffre ne s'ouvrira plus avec cette version/);
 });
 
 test("1 · un script de RETRAIT en attente : révocation connue, cause `retrait`", () => {
@@ -160,9 +161,9 @@ test("PRIORITÉ : le fait connu avant l'incertitude — une révocation l'emport
   );
 });
 
-test("seul l'état 1 refuse ; les autres autorisent ou attendent", () => {
+test("aucun état venu du Worker en attente ne refuse : tous autorisent ou attendent (#347, ADR 0059 § 5)", () => {
   const refus = Object.values(E).filter((etat) => etat.effet === "refuse");
-  assert.deepEqual(refus, [E.REVOCATION_CONNUE]);
+  assert.deepEqual(refus, []);
 });
 
 // --- #347 : les états qui viennent du Service Worker EN ATTENTE ---------------------------------------

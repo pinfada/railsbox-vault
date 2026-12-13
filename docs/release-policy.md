@@ -415,31 +415,30 @@ le code **7**. Profils (valeurs du 26/11/2026, à revérifier le jour du choix) 
 | `cloudflare-pages` | 25 Mio                                            | 20 000   | 100 (lignes ≤ 2000 c) |
 | `netlify`          | aucune limite publiée ; avertit au-delà de 10 Mio | —        | —                     |
 
-> **État au 26/11/2026 : l'image réelle dépasse 25 Mio, pour TROIS fichiers** : le rootfs `.gz`
-> (128,5 Mio), le paquet courant (49,1 Mio) et le paquet **précédent** (48,5 Mio, rétention 1). Sous
-> `cloudflare-pages`, la mesure rend 7 et nomme ces trois fichiers. Les découper change le format du
-> descripteur (ADR 0046) : c'est une décision du mainteneur, **non prise** (#334). Tant qu'elle ne
-> l'est pas, l'envoi vers Cloudflare Pages est refusé par construction.
+> Une image complète peut dépasser 25 Mio par fichier. Le profil `cloudflare-pages` rend 7 et nomme
+> les fichiers concernés. L'envoi direct de cet arbre à Pages est refusé. Pour la bêta, le
+> mainteneur a retenu Pages + R2 (#334) et les gros fichiers restent entiers.
 >
 > Le profil `netlify` ne vaut que pour `--verifier`, à titre **informatif** : aucun envoi Netlify
 > n'existe. L'outil d'envoi n'accepte aucun profil (`cloudflare-pages` seul).
 
-**L'envoi est écrit et inerte.** `publication.yml` (déclenchement `workflow_dispatch` seul) a deux
-jobs après `publier` :
+**L'envoi Cloudflare est inerte par défaut.** `publication.yml` (déclenchement `workflow_dispatch`
+seul) a deux jobs après `publier` :
 
-- `repetition` (si `envoyer` est faux, le défaut) : aucun secret, aucun environnement. Elle relit
-  l'inventaire des arbres, mesure les limites et affiche, pour chaque origine, le projet, la
-  commande exacte `npx --yes wrangler@<version épinglée> pages deploy …` et les dépassements. Elle
-  n'envoie rien (`RIEN N'A ÉTÉ ENVOYÉ.`). Un dépassement y est **rapporté**, pas masqué.
+- `repetition` (si `envoyer` est faux, le défaut) relit les inventaires, prépare la distribution
+  Pages et R2, puis affiche les objets à vérifier et les deux commandes Pages. Elle s'exécute sans
+  secret ni environnement et affiche `RIEN N'A ÉTÉ ENVOYÉ.`.
 - `deployer` (si `envoyer` est vrai) : `environment: production`, puis une **garde** exécutée avant
   l'étape qui reçoit les secrets (`tools/publier-garde-environnement.mjs`, jeton du workflow,
   `contents: read` suffit : mesuré le 26/11/2026). Elle exige (a) un **relecteur requis** dans la
   configuration de l'environnement et (b) une approbation `approved` pour `production` **de ce run**
   (`GET /actions/runs/{run_id}/approvals`) : une règle ajoutée après le démarrage du job satisfait
   (a) sans que ce run ait attendu quiconque, seul (b) le voit. Elle échoue fermée. Puis **un seul
-  appel** d'envoi pour les deux arbres : noms de projet et limites des DEUX sont contrôlés avant le
-  premier envoi (un échec sur l'un donne zéro appel), puis l'application part avant la coquille.
-  Sans les secrets, l'étape d'envoi s'arrête en répétition à blanc et le dit.
+  appel** contrôle les deux projets et la liaison de production de la coquille, puis relit les
+  objets de R2 et vérifie leur taille et leur SHA-256. Une divergence bloque les deux envois.
+  L'application part avant la coquille. La validation des objets utilise AWS CLI v2, fourni par
+  l'image GitHub Actions Ubuntu 24.04, en lecture seule. Sans les secrets, l'étape d'envoi s'arrête
+  en répétition à blanc et le dit.
 
 **`environment: production` ne protège rien par lui-même.** GitHub **crée** un environnement absent,
 sans aucune règle : le job partirait sans approbation. La protection humaine tient à la
@@ -465,30 +464,136 @@ environnement protégé réel (la sonde n'a rendu que `[]` ; elle lit la forme d
    les branches de déploiement à `main`. **À vérifier avant toute activation** : (a) la page de
    l'environnement affiche les relecteurs requis ; (b) un lancement de `Publication` avec `envoyer`
    et **sans secrets** demande bien l'approbation, puis s'arrête en répétition à blanc.
-4. **Deux secrets, au niveau de l'environnement `production`** (pas du dépôt), et **aucun secret de
-   dépôt ni d'organisation du même nom** (Settings → Secrets : à vérifier, la garde ne le voit pas)
-   :
+4. **Les secrets de l'environnement `production`** (pas du dépôt), et **aucun secret de dépôt ni
+   d'organisation du même nom** (Settings → Secrets : à vérifier, la garde ne le voit pas) :
    - `CLOUDFLARE_API_TOKEN` : un jeton d'API **à permission unique** « Account → Cloudflare Pages →
      Edit », restreint à ce compte. Aucune autre permission (ni Workers, ni DNS, ni Zone) ;
-   - `CLOUDFLARE_ACCOUNT_ID` : l'identifiant de compte (un identifiant, pas un secret fort, mais
-     rangé avec le jeton).
+   - `CLOUDFLARE_ACCOUNT_ID` pour identifier ce compte.
+   - `R2_ACCESS_KEY_ID` et `R2_SECRET_ACCESS_KEY`, les identifiants S3 d'un jeton R2 **Object Read
+     only**, limité au seul bucket de la bêta. Ce jeton sert à la vérification des objets.
 5. **HSTS et le relevé des en-têtes réels** restent des obligations d'exploitant à la mise en
    service (ci-dessus, #124, #125).
 
-Lancer ensuite `Publication` avec `envoyer` coché. Rien d'autre à configurer. Le jeton n'est lu que
-par l'étape d'envoi, par `env:`, jamais dans un `run:` ; l'outil n'imprime que sa **présence**.
+Les secrets sont fournis par `env:` à l'étape protégée qui en a besoin. Leur valeur n'apparaît pas
+dans les commandes affichées.
 
 **Limites écrites.** `wrangler` est épinglé par version, pas par empreinte (`npx` récupère le paquet
 npm de cette version). Le dépôt n'a pas éprouvé un envoi réel : la répétition à blanc ne prouve ni
-les droits du jeton, ni l'existence des projets. L'image publiée est celle du run qui la construit
-(fabrication non reproductible au bit près, `reprise.yml`) : l'épreuve de retour arrière reste faite
-**sans** `--avec-image`. `/artifacts/` suit la politique de cache `no-cache` de la coquille
-(ADR 0023) ; une politique propre aux grosses images est une décision ultérieure.
+les droits du jeton, ni l'existence des projets. La fabrication n'est pas reproductible au bit près,
+et l'épreuve de retour arrière reste faite **sans** `--avec-image`. Les fichiers statiques de
+`/artifacts/` suivent la politique de cache `no-cache` de la coquille (ADR 0023).
+
+#### Réemploi de l'image de référence publiée (#403)
+
+Le job image compare l'empreinte Git des entrées de fabrication du commit demandé à celle du commit
+indiqué par l'inventaire de l'origine de confiance. Il reprend l'image si les entrées sont
+identiques et si cet inventaire concorde avec l'inventaire archivé séparément d'un run `Publication`
+réussi sur `main`, dont l'envoi a réussi. Le job vérifie ensuite chaque fichier de la coquille
+archivée avant de reprendre le descripteur et uniquement les artefacts qu'il nomme. Le numéro du run
+source figure dans le résumé GitHub et la publication vérifie de nouveau le descripteur et ses
+artefacts.
+
+Les octets servis restent identiques. Les objets déjà présents sous les mêmes clés dans le bucket de
+production peuvent rester en place. Avant d'approuver, examiner `publication-objets-r2` et déposer
+uniquement les fichiers dont la clé est absente. Le job d'envoi vérifie toujours taille et SHA-256
+de chaque objet avec le jeton R2 en lecture seule.
+
+La fabrication reprend si les entrées changent, si l'origine ne fournit pas d'inventaire concordant
+ou si les archives nécessaires sont indisponibles ou expirées (rétention de 90 jours). Une archive
+identifiée dont les octets divergent fait échouer le run. Pour rafraîchir le guest (par exemple pour
+un correctif Debian), mettre à jour ses entrées dans `tools/build-reference-image/` avant la
+publication. Les paquets Debian suivent toujours le miroir courant lors d'une fabrication.
+
+#### Préparer la bêta sur Pages et R2
+
+Construire une publication complète avec `publier --avec-image` pour les deux origines retenues,
+puis répartir son contenu dans un dossier neuf.
+
+```sh
+node tools/preparer-pages-r2.mjs artifacts/publication artifacts/beta-pages-r2
+```
+
+- `coquille/` et `application/` contiennent les fichiers statiques pour les deux projets Pages.
+- `r2/` contient les artefacts déclarés qui dépassent 25 Mio, entiers et nommés par le SHA-256 du
+  fichier servi. `r2.json` associe chaque URL à sa clé, à sa taille et à son empreinte.
+- `functions/` accompagne `coquille/` pour un envoi par Wrangler lancé à la racine du dossier
+  préparé. `coquille/_routes.json` réserve la fonction aux URL exactes de `r2.json`.
+
+Les inventaires décrivent toujours les deux origines logiques. La préparation les vérifie avant la
+copie, puis contrôle les limites Pages et recompose l'inventaire de chaque origine à partir des
+fichiers statiques et des objets R2. Pour un retour arrière, conserver la distribution complète et
+les objets de la version précédente.
+
+Pour la coquille, la préparation compile `_headers` selon les règles de Pages. Le bloc v86 hérite
+des en-têtes communs. Il retire le `Cache-Control` général avant de poser sa valeur immuable. La
+préparation vérifie le fichier compilé et garde le fichier source dans l'inventaire logique.
+
+La coquille lit les gros fichiers sur ses URL habituelles. La fonction utilise la liaison
+`VAULT_ARTEFACTS` vers un bucket privé et applique les en-têtes de sécurité prévus par `_headers`
+pour ces URL. Elle sert les octets gzip tels quels en `application/octet-stream`, sans
+`Content-Encoding`, avec `Cache-Control: no-store, no-transform`. Les fichiers statiques conservent
+leurs règles `_headers`. Le parcours actuel télécharge chaque fichier entier.
+
+Le mainteneur crée les deux projets Pages et choisit leurs origines HTTPS comme indiqué plus haut.
+Dans R2, il crée un bucket privé en laissant l'accès public désactivé. Dans les réglages de la
+coquille, il ajoute une liaison de type R2 nommée `VAULT_ARTEFACTS` vers ce bucket pour la
+production et, si elle est utilisée, pour la prévisualisation. La coquille accède à R2 par cette
+liaison interne, sans domaine public R2 ni règle CORS.
+
+Pour une publication autorisée, lancer `Publication` sur `main` avec `envoyer`, les deux origines et
+projets Pages et `bucket-r2`. Lorsque le job attend l'approbation, télécharger l'artefact
+`publication-objets-r2` **de ce run**. Transférer chaque fichier entier dans le bucket à la clé
+`sha256/…` de `r2.json`. Le dossier `r2/` est local et ne fait pas partie des clés. Conserver les
+objets des versions encore servies. Effectuer le transfert depuis le tableau de bord R2 ou avec un
+accès opérateur distinct qui autorise l'écriture sur ce bucket.
+
+Une fois le transfert effectué, approuver le job de ce run. Il recalcule les tailles et empreintes
+depuis R2 avant d'envoyer les deux sites. Sur les origines réelles, vérifier ensuite les octets et
+les en-têtes, puis démarrer l'application jusqu'au premier formulaire Rails.
+
+### Distribution signée sur GitHub Pages (#347)
+
+- **Référence.** Lancer `Publication` sur l'étiquette `vX.Y.Z` avec `distribution-signee` et laisser
+  `commit` vide. La version déclarée dans `apps/reference/vault-invariant.json` doit être `X.Y.Z`.
+  La signature attend la preuve de démarrage sur l'arbre publié. Avant toute attestation Sigstore,
+  le job `distribution-signee` demande l'approbation humaine de `pinfada` via l'environnement
+  protégé `distribution-signee`, réservé aux étiquettes `v*`. Deux rulesets protègent ces étiquettes
+  en réservant leur création et en interdisant leur suppression et leur déplacement. L'option
+  `envoyer` commande séparément l'envoi Cloudflare.
+- **Démo tierce.** Activer Actions dans un fork public, puis pousser une étiquette `vX.Y.Z` sur un
+  commit qui contient `.github/workflows/ouvrir-dans-un-coffre.yml`. Le workflow construit le paquet
+  Rails `demo` et son instantané depuis ce commit. Le job de fabrication fonctionne en lecture seule
+  et transmet la distribution au job qui l'atteste, la vérifie et la déploie. La coquille de
+  qualification doit utiliser le même v86 pour restaurer cet instantané.
+- **Hébergement.** Choisir GitHub Actions comme source Pages dans le dépôt de l'éditeur et autoriser
+  les étiquettes dans l'environnement `github-pages`. Garder l'adresse de projet
+  `https://<owner>.github.io/<repo>/` accessible directement. Le job Pages remplace le site de ce
+  projet par les données de la version courante. `latest.json` pointe sur cette version.
+
+Le dépôt de l'éditeur doit être **public** pour que GitHub utilise l'instance publique de Sigstore,
+requise par la racine de confiance embarquée. Dans le lien `#ouvrir=github.com/<owner>/<repo>`,
+respecter la **casse exacte** de `owner/repo` telle qu'elle figure dans le dépôt GitHub.
+[Attestations d'artefacts GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+
+Les deux workflows préparent `application.json` avec le préfixe du relais
+`/distributions/github.com/<owner>/<repo>/`. Ils vérifient le bundle DSSE, les octets du
+descripteur, le dépôt, le workflow et l'étiquette contre la racine embarquée avant de déposer
+l'arbre Pages. Les trois JSON et les artefacts nommés sont servis côte à côte sous
+`https://<owner>.github.io/<repo>/artifacts/`. La coquille de démonstration doit être déployée avec
+le relais de même origine de l'ADR 0059 et ses artefacts v86. Vérifier les réponses réelles sans
+redirection avant de mesurer le parcours de Marie.
+
+GitHub Pages prend officiellement en charge un site jusqu'à 1 Go. La route de l'éditeur doit livrer
+les fichiers entiers, dont le rootfs compressé. La limite de 25 Mio par fichier concerne les actifs
+de **Cloudflare** Pages. Côté coquille, le chemin Cloudflare Pages + R2 décrit plus haut sert les
+gros fichiers en conservant leurs octets.
+[Limites de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+· [Limites de Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/).
 
 ### Ce que la chaîne ne fait pas encore
 
-Aucun déploiement réel (l'envoi est écrit et inerte, voir ci-dessus), aucune signature, aucun SBOM.
-Un Service Worker sert la réserve hors ligne depuis D1h-b
+La signature de la coquille et le SBOM restent à faire. Un Service Worker sert la réserve hors ligne
+depuis D1h-b
 ([ADR 0048](decisions/0048-le-service-worker-de-la-coquille-sert-la-reserve-hors-connexion.md)) ;
 `publier.mjs` le génère (séquence monotone : par défaut le nombre de commits, `--sequence <n>` la
 fixe). La politique de cache, en revanche, n'est plus héritée :

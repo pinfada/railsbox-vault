@@ -79,6 +79,8 @@ async function arbreVendu({ sans = [], sansArtefacts = [] } = {}) {
 }
 
 const LES_DEUX = Object.freeze({ v86: true, argon2: true });
+/** Ce que `epinglagesAttendus` déduit de l'arbre de la coquille : Sigstore (#347) s'y ajoute. */
+const TOUS = Object.freeze({ ...LES_DEUX, sigstore: true });
 
 test("un arbre qui porte les deux manifestes conformes rend un épinglage vérifié", async () => {
   const racine = await arbreVendu();
@@ -172,15 +174,24 @@ test("un arbre qui n'attend aucun épinglage n'en rend aucun motif", async () =>
 
 test("l'épinglage attendu est déduit artefact par artefact, jamais de la présence de v86", async () => {
   const coquille = ARBRES.find(({ nom }) => nom === "coquille");
-  assert.deepEqual(epinglagesAttendus(coquille), LES_DEUX, "la coquille publie les deux artefacts");
+  assert.deepEqual(
+    epinglagesAttendus(coquille),
+    TOUS,
+    "la coquille publie les trois artefacts vendus",
+  );
 
   const application = ARBRES.find(({ nom }) => nom === "application");
-  assert.deepEqual(epinglagesAttendus(application), { v86: false, argon2: false });
+  assert.deepEqual(epinglagesAttendus(application), {
+    v86: false,
+    argon2: false,
+    sigstore: false,
+  });
 
   // Le cœur du constat : un arbre qui publierait Argon2id SANS l'émulateur doit voir l'épinglage
   // d'Argon2id vérifié. Il ne l'était pas — la vérification entière était conditionnée à `vendor/v86`.
   assert.deepEqual(epinglagesAttendus({ sources: [{ depuis: "vendor/argon2/argon2.wasm" }] }), {
     v86: false,
     argon2: true,
+    sigstore: false,
   });
 });

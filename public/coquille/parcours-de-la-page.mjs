@@ -17,6 +17,7 @@
 // (scission du 19/09/2026, #250) ; ce module garde l'écran, la progression et les gestes.
 
 import { relierLesChamps } from "./refus-du-champ.mjs";
+import { afficherEditeurDeCreation } from "./editeur-de-la-creation.mjs";
 import { ecrireLaPromesse } from "./promesse-de-l-entree.mjs";
 import { limitesAffichees } from "/src/coquille/limites-de-cette-version.mjs";
 import { annonceDAttente, moteurProbable } from "/src/coquille/attente-annoncee.mjs";
@@ -62,18 +63,21 @@ import { etatDeLaSaisie } from "/src/coquille/saisie-du-code.mjs";
 import { ecranImposeDeLEtat, observationDeLEtat } from "/src/coquille/ecran-de-la-revocation.mjs";
 
 /** Les sections qui regroupent des blocs : cachées quand aucun de leurs blocs n'est montré. */
-const SECTIONS = ["deverrouillage", "feuille", "cycle", "portabilite"];
+const SECTIONS = ["deverrouillage", "feuille", "cycle", "portabilite", "moyens-d-ouverture"];
 
 /** Entrée dans un champ vaut le clic sur le bouton qu'il sert (revue de la PR #213, constat 12). */
 const ENTREE_VAUT = Object.freeze({
   "saisie-phrase": ["ouvrir-par-phrase"],
+  "saisie-nouvelle-phrase": ["ajouter-phrase"],
   "saisie-code": ["ouvrir-par-code"],
+  "saisie-code-garde": ["demander-retrait-codes"],
   "ancre-version": ["ouvrir-par-code", "ouvrir-par-phrase"],
 });
 
 /**
  * @param {{ document: Document, location: Location, history: History, navigateur: Navigator,
- *           revocation: object }} hote `revocation` : le câblage de la révocation (ses portes et ses gestes)
+ *           revocation: object, surLaProgression?: (progression: object) => void }} hote
+ *   `revocation` : le câblage de la révocation ; `surLaProgression` : appelé une fois, progression lue
  */
 export function creerParcoursDeLaPage({
   document: doc,
@@ -81,6 +85,7 @@ export function creerParcoursDeLaPage({
   history: hist,
   navigateur,
   revocation,
+  surLaProgression = () => {},
 }) {
   const noeud = (id) => doc.getElementById(id);
   const parametres = new URL(loc.href).searchParams;
@@ -239,9 +244,12 @@ export function creerParcoursDeLaPage({
       if (ecranId === "code-annonce" && (bloc === "feuille-revenir" || bloc === "revocation")) {
         return (observation.nombreDeCodes ?? 0) > 0;
       }
+      if (bloc === "retirer-codes") return (observation.nombreDeCodes ?? 0) >= 2;
       if (bloc === "passkey") {
         return ecranId === "choisir" ? passkeyConnue : moyens.includes("webauthn-prf");
       }
+      if (bloc === "ajouter-phrase") return !moyens.includes("phrase");
+      if (bloc === "ajouter-passkey") return passkeyConnue && !moyens.includes("webauthn-prf");
       return true;
     });
   }
@@ -271,6 +279,7 @@ export function creerParcoursDeLaPage({
       creation ? "Créer mon coffre avec une passkey" : "Ouvrir mon coffre avec ma passkey",
     );
     dire("parcours-passkey", creation ? MESSAGES.passkeyALaCreation : MESSAGES.passkeyALOuverture);
+    dire("parcours-ajouter-passkey", MESSAGES.passkeyALAjout);
     dire("parcours-continuer", MESSAGES.continuer(etapeAContinuer(ecranId)?.titre ?? null));
   }
 
@@ -412,6 +421,7 @@ export function creerParcoursDeLaPage({
     }
     const precedent = etat.ecran;
     etat.ecran = ecranId;
+    revocation.definirRepliSecurite?.(ecranId === "accueil" && !vueComplete);
     // Une réussite ne reste pas affichée hors contexte (#266 m6) : elle accompagne l'écran où son
     // geste mène, puis s'efface au changement d'écran suivant.
     // Les écrans que l'ÉTAT impose (lecture, modification, révocation en vol) sont des passages, pas des
@@ -444,6 +454,7 @@ export function creerParcoursDeLaPage({
     noeud("demarrer-application").hidden = !vueComplete && !accueil.demarrerEstPossible(rapport);
     const limite = moteur === "firefox" && (ecranId === "creer" || ecranId === "choisir");
     dire("parcours-limite", limite ? LIMITE_DE_FIREFOX : "");
+    afficherEditeurDeCreation(noeud, ecranId, rapport.distributionCreation, loc.origin, dire);
     const attente =
       (surLApplication ? accueil.attenteDuDephasage(rapport.dephasage) : null) ??
       ecran.attente ??
@@ -675,6 +686,7 @@ export function creerParcoursDeLaPage({
     // Une étape demandée au-delà de la progression est RAMENÉE, et l'URL le dit.
     if (demandee !== null && demandee !== etat.pointeur) reecrireLURL(etat.pointeur);
     rendre({ deplacerLeFocus: false });
+    surLaProgression(progression);
   });
   return Object.freeze({
     rendre,

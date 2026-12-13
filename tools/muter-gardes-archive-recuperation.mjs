@@ -69,7 +69,7 @@ const VECTEURS = "tests/unit/vm-archive-vecteurs.test.mjs";
 const IMPORT_EPREUVE = "tests/unit/vm-volume-import.test.mjs";
 const MELANGE = "tests/unit/vm-archive-melange-etats.test.mjs";
 const GENERATION = "tests/unit/vm-generation-store.test.mjs";
-const COQUILLE = "tests/unit/coquille-application.test.mjs";
+const DATATION = "tests/unit/vm-dater-la-creation.test.mjs";
 const MIGRATION_RACINE = "tests/unit/vm-migration-racine-initiale.test.mjs";
 
 /**
@@ -325,7 +325,7 @@ export const MUTATIONS = Object.freeze([
     fichier: RACINE,
     avant: "  if (empreinte !== empreinteVersee) {",
     apres: "  if (false) {",
-    epreuves: [COQUILLE],
+    epreuves: [DATATION],
   },
   {
     nom: "un journal SANS racine n'est pas une création à dater : c'est une restauration",

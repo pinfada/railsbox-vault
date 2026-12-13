@@ -687,6 +687,30 @@ coquille propose une sauvegarde avant la mise à jour, et c'est elle qui rouvre 
 l'ancien paquet) ; tenir dans une transaction SQLite (le DDL de SQLite est transactionnel, une
 migration coupée s'annule entière) ; ne rien écrire hors de `/app/var`.
 
+### Servir deux applications côte à côte en local (`#ouvrir=<id>`, #368)
+
+`tools/serve.mjs` sert tout ce qui vit sous `artifacts/`. Pour disposer de deux applications sur la
+même origine locale sans écraser `artifacts/application.json` :
+
+1. placez les artefacts et le descripteur de chaque application dans son propre sous-dossier sous
+   `artifacts/<id>/`, où `<id>` suit `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` sans `..` :
+   - `artifacts/app-a/application.json` (avec `"prefixeDesArtefacts": "/artifacts/app-a/"`) et ses
+     images (`rootfs`, `paquet`, `graine`, `kernel`, `initrd`, `seabios.bin`, `vgabios.bin`) ;
+   - `artifacts/app-b/application.json` (avec `"prefixeDesArtefacts": "/artifacts/app-b/"`) et ses
+     images ;
+2. démarrez les deux origines locales
+   (`node tools/serve.mjs --role shell --host 127.0.0.1 --port 4173` et
+   `--role app --host localhost --port 4174`) ;
+3. ouvrez la première sur `http://127.0.0.1:4173/#ouvrir=app-a` et la seconde sur
+   `http://127.0.0.1:4173/#ouvrir=app-b`.
+
+Le fragment survit aux rechargements (verrouillage, reprise) et n'est jamais déplacé en query
+string. Un descripteur chargé via `#ouvrir=<id>` dont `prefixeDesArtefacts` n'est pas exactement
+`/artifacts/<id>/` est refusé avant tout boot. Si le coffre du navigateur contient déjà `app-a` et
+que vous ouvrez `#ouvrir=app-b`, la coquille refuse (`VAULT_COQUILLE_APPLICATION_ETRANGERE`) sans
+rien toucher et indique de rouvrir avec `#ouvrir=app-a`. Sans fragment,
+`/artifacts/application.json` reste servi comme avant.
+
 ### Boot réel
 
 ```sh

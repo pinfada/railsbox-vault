@@ -121,13 +121,13 @@ de programmation est une `TypeError`, les entrées du Worker ne lèvent jamais.
 
 ## La table de transitions (normative)
 
-Seize phases (colonnes), vingt-deux événements (vingt-quatre lignes : les deux événements de lecture
-ont chacun une ligne « courante » et une ligne « non courante »), **384 cellules**. `→X` :
+Seize phases (colonnes), vingt-trois événements (vingt-cinq lignes : les deux événements de lecture
+ont chacun une ligne « courante » et une ligne « non courante »), **400 cellules**. `→X` :
 transition vers X ; `=` : accepté, état inchangé (sauf e21 : `indice`) ; `✗` : interdit (état
 inchangé, aucun effet) ; `—` : sans objet (la lecture « courante » n'existe pas : aucune lecture en
 vol), éprouvé comme `✗`. Entre crochets : les effets MÉTIER, dans l'ordre. Les effets calculés par
 règle (`masquer`, `consigner`, `vue-a-rendre`) ne sont pas répétés ici : ils sont éprouvés sur les
-384 cellules (I20, R-AFF″).
+400 cellules (I20, R-AFF″).
 
 <!-- table-de-transitions:debut -->
 
@@ -157,6 +157,7 @@ règle (`masquer`, `consigner`, `vue-a-rendre`) ne sont pas répétés ici : ils
 | e20 `modification-terminee`          | ✗            | ✗             | ✗            | ✗   | →FL [relire] | ✗            | ✗   | →SL [relire] | ✗            | ✗   | →RL [relire] | ✗            | ✗                      | ✗                   | ✗            | ✗           |
 | e21 `indice-change`                  | =            | =             | =            | =   | =            | =            | =   | =            | =            | =   | =            | =            | =                      | =                   | =            | =           |
 | e22 `masquage-impossible`            | ✗            | →FE           | →FE          | ✗   | ✗            | →SE          | ✗   | ✗            | →RE          | ✗   | ✗            | →SE          | →SE [oublier]          | ✗                   | →RE          | ✗           |
+| e23 `refus-avant-effet`              | ✗            | ✗             | ✗            | ✗   | ✗            | ✗            | ✗   | ✗            | ✗            | ✗   | ✗            | ✗            | ✗                      | →SL [relire]        | ✗            | ✗           |
 
 <!-- table-de-transitions:fin -->
 
@@ -421,9 +422,17 @@ Fermés par C1 seul : 2, 4, 7, 8, 11 ; 6 est un processus.
 - **C2-L7.** Un geste LONG en cours (sauvegarde, démarrage, restauration) ne ferme plus « Révoquer…
   » : la table ne le connaît pas, et la page ne ferme pas à la main un bouton que la vue écrit. Une
   demande faite pendant un geste long reçoit du Worker le refus typé `gesteEnCours`
-  (`refusPendantUnGesteLong`) ; la table de C1 range tout refus reçu après l'envoi dans le doute
-  (L4), et la page dit alors « peut-être » à tort — **sur-prudent, jamais faux dans l'autre sens**.
-  Suivi : #319.
+  (`refusPendantUnGesteLong`). **Note datée du 2026-12-04 (#319) — refus typé d'avant-effet (`e23`
+  `refus-avant-effet`).** La piste C1 est retenue plutôt que le passage par `modifier` (qui
+  imposerait l'écran « Modification en cours » pendant un démarrage ou une sauvegarde). Le Worker
+  juge `refusALArrivee` (`VAULT_COQUILLE_GESTE_EN_COURS`) hors de la file avant tout effet sur
+  l'enveloppe (`public/runtime-worker.mjs`). `evenementDeLaReponse` classe ce seul code en
+  `refus-avant-effet` (`e23`), et la table fait transiter `(V × refus-avant-effet) → SL [relire]` :
+  la page ne range plus ce refus dans le doute (`I`), n'affirme pas « rien n'a été révoqué » (D4
+  intacte), relit l'inventaire réel depuis le Worker, et revient en `P` où la révocation reste
+  disponible. L'invariant **I4** admet cette unique sortie de `{V, I, RL, RE, RM, K}` depuis `V` ;
+  tout autre refus typé, erreur sans code, réponse malformée, `worker-mort` ou `worker-rompu` reste
+  rangé dans le doute (`I`, L4 inchangée).
 - **C2-L8 (revue de #321).** Deux liaisons de la page, qui n'étaient mutées par personne, vivent
   désormais dans `src/` : `brancherLeCycleSurLaRevocation` (le verrouillage consulte la table ;
   `brancherLesGestesDuCycle` REFUSE de se brancher sans cette décision, et seul un `true` franc

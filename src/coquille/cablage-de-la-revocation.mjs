@@ -18,6 +18,7 @@
 import { construireLaVue } from "./construction-de-la-vue.mjs";
 import { creerLAffichage } from "./affichage-de-la-revocation.mjs";
 import { tailleDeSauvegardeDuMessage } from "./contrat-de-messages.mjs";
+import { distributionCreationDuMessage } from "./creation-epinglage.mjs";
 import { creerLaRevocation } from "./magasin-de-la-revocation.mjs";
 import { projeter } from "./projection-de-la-revocation.mjs";
 import { creerLeRendeur } from "./rendeur-de-la-vue.mjs";
@@ -40,6 +41,7 @@ function creerLesExecuteurs(ctx) {
       liaison.demander("inventaire", {}).then((reponse) => {
         lectures.set(lecture, {
           taille: tailleDeSauvegardeDuMessage(reponse),
+          distributionCreation: distributionCreationDuMessage(reponse),
           identifiantVolume:
             typeof reponse?.identifiantVolume === "string" ? reponse.identifiantVolume : null,
         });
@@ -76,6 +78,7 @@ function publierLeMiroir(ctx, lecture, donnees) {
   lectures.delete(lecture);
   liaison.rapport.feuilleEprouvee = donnees.constat?.feuilleEprouvee === true;
   liaison.rapport.tailleDeSauvegarde = brute?.taille ?? null;
+  liaison.rapport.distributionCreation = brute?.distributionCreation ?? null;
   ctx.identifiantVolume = brute?.identifiantVolume ?? ctx.identifiantVolume;
   liaison.refleter(donnees, ctx.identifiantVolume);
   liaison.publierLeRapport();
@@ -121,10 +124,12 @@ function creerLeRendeurDeLaPage(ctx) {
   const { liaison, affichage } = ctx;
   return creerLeRendeur({
     occurrence: () => ctx.revocation.occurrence(),
+    variante: () => ctx.repliSecurite,
     nouveauFragment: affichage.nouveauFragment,
     rendre: (occurrence, fragment) => {
       const projection = projeter(ctx.revocation.etat());
-      fragment.append(construireLaVue(liaison.doc, projection));
+      const enRepli = ctx.repliSecurite;
+      fragment.append(construireLaVue(liaison.doc, projection, { enRepli }));
       return { empreinte: projection.empreinte };
     },
     effets: affichage.effets,
@@ -134,6 +139,13 @@ function creerLeRendeurDeLaPage(ctx) {
       liaison.rapport.rendeur = { dernier: code, detail: String(detail ?? "").slice(0, 120) };
     },
   });
+}
+
+/** Le choix de l'écran affecte la présentation ; l'occurrence vient toujours du magasin. */
+function definirRepliSecurite(ctx, actif) {
+  if (ctx.repliSecurite === actif) return;
+  ctx.repliSecurite = actif;
+  ctx.rendeur.reveiller();
 }
 
 /**
@@ -163,6 +175,8 @@ export function creerLeCablage(liaison) {
     identifiantVolume: null,
     /** La dernière réponse de révocation ; lue par `noter`, appelé à l'acquit de CETTE demande. */
     derniere: { reponse: null },
+    /** Sur l'accueil uniquement (#317), la révocation vit dans `<details id="revocation-securite">`. */
+    repliSecurite: false,
     revocation: null,
     abonnes: new Set(),
     affichage: creerLAffichage({
@@ -189,6 +203,7 @@ export function creerLeCablage(liaison) {
     coffreOuvert: (moyen) => dire(ctx, revocation.appliquer({ type: "coffre-ouvert", moyen })),
     modifier: (lanceur) => dire(ctx, revocation.modifier(lanceur)),
     definirLIndice: (valeur) => revocation.definirLIndice(valeur),
+    definirRepliSecurite: (actif) => definirRepliSecurite(ctx, actif),
     abonner: (abonne) => ctx.abonnes.add(abonne),
     attendre: (predicat) => attendre(ctx, predicat),
     etat: () => revocation.etat(),

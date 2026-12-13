@@ -125,7 +125,9 @@ async function ouvrirLePortail(ctx, branchement) {
   // 3 et 4 — Observer, décider, réparer.
   const { decision, fraiche } = await observerEtDecider(ctx, conteneur, controleur);
   if (!decision.autorise) {
-    if (decision.cause === "retrait") etatPartage.noter("retrait");
+    if (decision.cause === "retrait" || decision.cause === "plancher") {
+      etatPartage.noter(decision.cause);
+    }
     return { ...decision, fraicheur: fraiche.etat };
   }
   // 5 — DERNIÈRE GARDE. Aucun `await` entre ces lectures et `creerLeTravailleur()` : ce qui a été observé

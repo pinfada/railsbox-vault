@@ -48,7 +48,9 @@ const INSTALLATION = "src/coquille/installation-interrompue.mjs";
 const ACQUISITION = "src/vm/acquisition-des-artefacts.mjs";
 const REPRISE = "src/coquille/reprise-installation.mjs";
 const ACCUEIL = "src/coquille/accueil-de-la-mise-a-jour.mjs";
+const CAUSE = "src/coquille/cause-du-demarrage.mjs";
 const EPREUVE_INSTALLATION = "tests/unit/coquille-installation-interrompue.test.mjs";
+const EPREUVE_CATALOGUE = "tests/unit/coquille-catalogue-ouvrir.test.mjs";
 
 /**
  * Les gardes de #163, et la façon exacte de les retirer.
@@ -58,6 +60,86 @@ const EPREUVE_INSTALLATION = "tests/unit/coquille-installation-interrompue.test.
  * hasard.
  */
 export const MUTATIONS = Object.freeze([
+  {
+    nom: "#408 : la datation attend effectivement la barrière",
+    garde: "daterCreationContinue — attente du flush",
+    fichier: "src/vm/opfs-creation-continue.mjs",
+    avant: "  await backend.flush();",
+    apres: "  backend.flush();",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le handle reste tenu avant la datation",
+    garde: "    await dater({ backend });",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await dater({ backend });",
+    apres: "    await backend.close();\n    await dater({ backend });",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le handle reste tenu jusqu’au manifeste",
+    garde: "    await inscrireLeManifeste({",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await inscrireLeManifeste({",
+    apres: "    await backend.close();\n    await inscrireLeManifeste({",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la racine précède le manifeste",
+    garde: "    await dater({ backend });",
+    fichier: "src/coquille/application-de-reference.mjs",
+    avant: "    await dater({ backend });",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la barrière précède le retrait de racine",
+    garde: "  await backend.flush();",
+    fichier: "src/vm/opfs-creation-continue.mjs",
+    avant: "  await backend.flush();",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : une capacité ne se consomme qu’une fois",
+    garde: "  creationsContinues.delete(backend);",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "  creationsContinues.delete(backend);",
+    apres: "",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : une réouverture ne reçoit jamais la capacité",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "clotureParDatation && datationContinue",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la capacité exige la clôture par datation",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "saisi.naissance && datationContinue",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : la voie historique conserve son attestation",
+    garde: "saisi.naissance && clotureParDatation && datationContinue",
+    fichier: "src/vm/opfs-volume-ouverture.mjs",
+    avant: "saisi.naissance && clotureParDatation && datationContinue",
+    apres: "saisi.naissance && clotureParDatation",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
+  {
+    nom: "#408 : le versement continu ne relit pas le fichier entier",
+    garde: "!creationContinue(backend) && typeof backend.empreinteDuFichier",
+    fichier: "src/vm/versement-de-disque.mjs",
+    avant: "!creationContinue(backend) && typeof backend.empreinteDuFichier",
+    apres: "typeof backend.empreinteDuFichier",
+    epreuves: ["tests/unit/coquille-installation-exclusive.test.mjs"],
+  },
   {
     nom: "une étape inconnue du cycle est refusée plutôt qu'inscrite",
     garde: "exigerLOrdre — la table des étapes connues",
@@ -327,12 +409,12 @@ export const MUTATIONS = Object.freeze([
     garde: "installerSiNecessaire — la confrontation des octets reçus à la taille annoncée",
     fichier: APPLICATION,
     avant:
-      "  if (verse.ecrits !== descripteur.graine.octets) {\n" +
-      "    throw refus(\n" +
-      "      CODES_REFUS_COQUILLE.applicationAbsente,\n" +
-      "      `Graine tronquée : ${verse.ecrits} octets reçus sur ${descripteur.graine.octets}.`,\n" +
-      "    );\n" +
-      "  }\n",
+      "    if (ecrits !== descripteur.graine.octets) {\n" +
+      "      throw refus(\n" +
+      "        CODES_REFUS_COQUILLE.applicationAbsente,\n" +
+      "        `Graine tronquée : ${ecrits} octets reçus sur ${descripteur.graine.octets}.`,\n" +
+      "      );\n" +
+      "    }\n",
     apres: "",
     epreuves: [EPREUVE_APPLICATION],
   },
@@ -340,8 +422,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la clé de volume ne survit pas à l'ouverture, même quand l'ouverture échoue",
     garde: "ouvrirLeVolumeNeuf — le `finally` qui efface la clé",
     fichier: APPLICATION,
-    avant: "  } finally {\n    cle.fill(0);\n  }\n}\n\n/**\n * DATE la création",
-    apres: "  } finally {\n  }\n}\n\n/**\n * DATE la création",
+    avant: "  } finally {\n    cle.fill(0);\n  }\n}\n\n/**\n * L'OUVREUR du volume applicatif",
+    apres: "  } finally {\n  }\n}\n\n/**\n * L'OUVREUR du volume applicatif",
     epreuves: [EPREUVE_APPLICATION],
   },
   {
@@ -496,6 +578,64 @@ export const MUTATIONS = Object.freeze([
     avant: "  if (application?.installationInterrompue === true) return C.installationInachevee;\n",
     apres: "",
     epreuves: [EPREUVE_INSTALLATION],
+  },
+  // --- #368 : le catalogue `#ouvrir=<id>` et la liaison de son préfixe -----------------------------
+  {
+    nom: "un identifiant `#ouvrir=<id>` contenant `..` est refusé (#368)",
+    garde: "estIdentifiantDuCatalogue — le refus de la remontée `..`",
+    fichier: DESCRIPTEUR,
+    avant:
+      '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur) && !valeur.includes("..");',
+    apres: '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur);',
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "un identifiant `#ouvrir=<id>` hors de l'alphabet clos ou de la borne est refusé (#368)",
+    garde: "estIdentifiantDuCatalogue — la règle `NOM_DARTEFACT`",
+    fichier: DESCRIPTEUR,
+    avant:
+      '  return typeof valeur === "string" && NOM_DARTEFACT.test(valeur) && !valeur.includes("..");\n}',
+    apres: '  return typeof valeur === "string" && valeur.length > 0 && !valeur.includes("..");\n}',
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "un descripteur chargé par `#ouvrir=<id>` exige `prefixeDesArtefacts === /artifacts/<id>/` (#368)",
+    garde: "formeDuDescripteur — la liaison du préfixe au catalogue",
+    fichier: DESCRIPTEUR,
+    avant:
+      "  if (prefixeAttendu !== null && descripteur.prefixeDesArtefacts !== prefixeAttendu) {\n" +
+      "    return refus(\n" +
+      "      `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,\n" +
+      "    );\n" +
+      "  }\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "le repli hors connexion sous `#ouvrir=<id>` refuse un descripteur scellé d'un autre préfixe (#368)",
+    garde: "lireLeDescripteur — la liaison du préfixe sur le repli hors connexion",
+    fichier: DESCRIPTEUR,
+    avant:
+      "      if (\n" +
+      "        repli.present === true &&\n" +
+      "        prefixeAttendu !== null &&\n" +
+      "        repli.descripteur?.prefixeDesArtefacts !== prefixeAttendu\n" +
+      "      ) {\n" +
+      "        return {\n" +
+      "          present: false,\n" +
+      "          motif: `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${repli.descripteur?.prefixeDesArtefacts} »`,\n" +
+      "        };\n" +
+      "      }\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
+  },
+  {
+    nom: "la conduite « application étrangère » n'affiche `#ouvrir=` que pour un identifiant valide (#368)",
+    garde: "conduiteApplicationEtrangere — le filtrage de l'identifiant du coffre",
+    fichier: CAUSE,
+    avant: "  if (!estIdentifiantDuCatalogue(idDuCoffre)) return conduite;\n",
+    apres: "",
+    epreuves: [EPREUVE_CATALOGUE],
   },
 ]);
 

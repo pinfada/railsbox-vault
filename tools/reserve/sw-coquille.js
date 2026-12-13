@@ -81,7 +81,9 @@ async function lireVerifiee(cache, chemin) {
 }
 async function telechargerVerifie(chemin) {
   const entree = CONFIG.liste[chemin];
-  const reponse = await fetch(chemin, {
+  // Pages redirige /index.html vers /. Seul l'alias déclaré change l'adresse réseau.
+  const adresse = CONFIG.alias["/"] === chemin ? "/" : chemin;
+  const reponse = await fetch(adresse, {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
@@ -184,7 +186,8 @@ function cheminSuspect(chemin) {
   return /%2e|%2f|%5c|%00/i.test(chemin);
 }
 async function passer(requete, url) {
-  const donnees = url.pathname.startsWith("/artifacts/");
+  const donnees =
+    url.pathname.startsWith("/artifacts/") || url.pathname.startsWith("/distributions/github.com/");
   if (DESTINATIONS_EXECUTABLES.has(requete.destination)) {
     return refus("PASSAGE_DESTINATION_EXECUTABLE", requete.destination + " " + url.pathname);
   }
@@ -204,7 +207,11 @@ async function passer(requete, url) {
   return reponse;
 }
 function enPassage(chemin) {
-  return chemin.startsWith("/artifacts/") || PASSAGES_NOMMES.some((motif) => motif.test(chemin));
+  return (
+    chemin.startsWith("/artifacts/") ||
+    chemin.startsWith("/distributions/github.com/") ||
+    PASSAGES_NOMMES.some((motif) => motif.test(chemin))
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

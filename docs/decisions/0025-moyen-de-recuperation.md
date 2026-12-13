@@ -619,3 +619,9 @@ Aucun ADR n'est réécrit.
 - **Si le canal auxiliaire élargi devenait inacceptable** pour un usage donné, la sortie n'est pas
   de masquer le type : ce serait de ne pas créer d'emplacement de récupération sur ce volume, ce que
   rien n'oblige à faire.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+La seconde moitié de la limite 10 (retirer les autres feuilles sans détruire la phrase ni la
+passkey) est levée par `revoquerCodesSauf` et le bloc `retirer-codes` à l'accueil de la coquille.
+Voir l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

@@ -11,8 +11,18 @@ import {
   poserUneEnveloppeV1,
   workerDeverrouillage,
 } from "./support-worker-deverrouillage.mjs";
-import { installerLeDisque, poserLeVolumeCoquille } from "./support-coffre-de-la-coquille.mjs";
+import {
+  descripteurDEpreuve,
+  installerLeDisque,
+  poserLeVolumeCoquille,
+} from "./support-coffre-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
+import { lireEtPreparer } from "../../src/coquille/preparation-du-demarrage.mjs";
+import {
+  EMETTEUR_GITHUB_ACTIONS,
+  RUNNER_GITHUB_HEBERGE,
+  WORKFLOW_APPLICATION_TIERCE,
+} from "../../src/coquille/identite-editeur.mjs";
 import { manifestSidecarName, voisinsDunVolume } from "../../src/vm/opfs-sync-access.mjs";
 import { IDENTIFIANT_DU_VOLUME_COQUILLE } from "../../src/coquille/identites-du-coffre.mjs";
 import { revoquerToutSauf } from "../../src/vm/enveloppe-de-cle.mjs";
@@ -32,7 +42,91 @@ test.afterEach(fermerLesBancs);
 
 const ENVELOPPE = "coquille.cles";
 const VOLUME = "coquille";
+const FRAGMENT_SIGNE = "#ouvrir=github.com/acme/appli&tag=v1.0.0";
 const octets = (banc, nom) => Buffer.from(banc.store.snapshot(nom));
+
+test("création signée refusée : ni handle de volume ni enveloppe créés", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const w = await workerDeverrouillage({ fragment: FRAGMENT_SIGNE });
+  await assert.rejects(w.deverrouiller(await messageDePhrase()), {
+    code: CODES_REFUS_COQUILLE.distributionNonSignee,
+  });
+  assert.deepEqual(w.ouvertures, []);
+  assert.equal((await w.banc.stat(ENVELOPPE)).present, false);
+  assert.equal(w.interne.etat, ETATS_DU_VOLUME.verrouille);
+});
+
+test("échec local du scellement : rend le handle, garde le coffre et refuse son installation", async () => {
+  let ecritures = 0;
+  const magasinDePin = {
+    lireLEpinglageScelle: async () => null,
+    ecrireLEpinglageScelle: async () => {
+      ecritures += 1;
+      throw new DOMException("Quota dépassé", "QuotaExceededError");
+    },
+  };
+  const w = await workerDeverrouillage({
+    fragment: FRAGMENT_SIGNE,
+    magasinDEpinglage: () => magasinDePin,
+  });
+  w.interne.distributionCreation = {
+    present: true,
+    ok: true,
+    epinglage: {
+      depot: "acme/appli",
+      idDepot: "123",
+      workflow: WORKFLOW_APPLICATION_TIERCE,
+      emetteur: EMETTEUR_GITHUB_ACTIONS,
+      runner: RUNNER_GITHUB_HEBERGE,
+    },
+  };
+
+  const message = await messageDePhrase();
+  await assert.rejects(w.deverrouiller(message), { code: CODES_REFUS_COQUILLE.gesteRompu });
+  assert.equal(ecritures, 1);
+  assert.equal(w.interne.etat, ETATS_DU_VOLUME.verrouille);
+  assert.equal(w.interne.backend, null);
+  assert.deepEqual(w.interne.eprouves, []);
+  assert.equal(w.banc.store.isOpen(VOLUME), false);
+  assert.equal((await w.banc.stat(VOLUME)).present, true);
+  const enveloppe = octets(w.banc, ENVELOPPE);
+  assert.ok(enveloppe.byteLength > 0);
+
+  await w.deverrouiller(message);
+  const { rendu } = await lireEtPreparer({
+    cleDeVolume: w.cleDeVolume,
+    fragment: FRAGMENT_SIGNE,
+    distribution: { magasin: magasinDePin },
+    lire: () => assert.fail("le refus précède la lecture réseau"),
+  });
+  assert.equal(rendu.code, CODES_REFUS_COQUILLE.distributionNonSignee);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), enveloppe);
+  assert.equal(ecritures, 1);
+});
+
+test("la vérification de création retente le relais après une coupure réseau", async (t) => {
+  const descripteur = {
+    ...descripteurDEpreuve(),
+    prefixeDesArtefacts: "/distributions/github.com/acme/appli/",
+  };
+  const appels = [];
+  t.mock.method(globalThis, "fetch", async (chemin) => {
+    appels.push(chemin);
+    if (appels.length === 1) throw new TypeError("réseau indisponible");
+    if (chemin.endsWith(".sigstore.json")) return new Response(null, { status: 404 });
+    return Response.json(descripteur);
+  });
+  const w = await workerDeverrouillage({ fragment: FRAGMENT_SIGNE });
+  const premier = await w.verifierCreationDistribution();
+  assert.equal(premier.raison, "descripteur-indisponible");
+  const second = await w.verifierCreationDistribution();
+  assert.equal(second.raison, "bundle-absent");
+  assert.deepEqual(appels, [
+    "/distributions/github.com/acme/appli/application.json",
+    "/distributions/github.com/acme/appli/application.json",
+    "/distributions/github.com/acme/appli/application.json.sigstore.json",
+  ]);
+});
 
 /** Un coffre dont l'enveloppe est en page v1, et dont le petit volume existe déjà. */
 async function coffreEnV1(options = {}) {

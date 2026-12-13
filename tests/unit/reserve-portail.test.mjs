@@ -272,16 +272,16 @@ test("la RÉPARATION n'est tentée qu'une fois : une réserve qui reste abîmée
   assert.equal(p.actif.questions.filter((q) => q === "reparer").length, 1);
 });
 
-test("RÉVOCATION CONNUE au portail : un Worker en attente au plancher supérieur → RESERVE_PERIMEE (plancher), sans Worker ni clé (garde 21)", async () => {
+test("un Worker en attente au plancher supérieur : annonce non vérifiée, le portail AUTORISE et n'écrit pas l'état de révocation (#347, ADR 0059 § 5)", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const reg = new FausseInscription({ active: actif });
   enAttente(reg, reponsesSaines({ sequence: SEQUENCE + 1, plancher: SEQUENCE + 1 }));
   const p = page({ controleur: actif, inscription: reg });
   const issue = await p.ouvrir();
-  assert.equal(issue.code, C.reservePerimee);
-  assert.equal(issue.cause, "plancher");
-  assert.equal(p.fabrique.crees, 0);
-  assert.equal(p.reserve.revocation.connue(), true);
+  assert.equal(issue.autorise, true);
+  assert.equal(issue.fraicheur, E.REVOCATION_CONNUE);
+  assert.equal(p.fabrique.crees, 1);
+  assert.equal(p.reserve.revocation.connue(), false);
 });
 
 test("un contrôleur ACTIF dont le plancher dépasse la séquence de la page : cette page est révoquée → RESERVE_PERIMEE (plancher), sans Worker", async () => {
@@ -291,6 +291,7 @@ test("un contrôleur ACTIF dont le plancher dépasse la séquence de la page : c
   assert.equal(issue.code, C.reservePerimee);
   assert.equal(issue.cause, "plancher");
   assert.equal(p.fabrique.crees, 0);
+  assert.equal(p.reserve.revocation.connue(), true);
 });
 
 test("un plancher ÉGAL à la séquence de la page n'est pas une révocation (seul le supérieur l'est)", async () => {
@@ -298,16 +299,18 @@ test("un plancher ÉGAL à la séquence de la page n'est pas une révocation (se
   assert.equal((await page({ controleur }).ouvrir()).autorise, true);
 });
 
-test("un script de RETRAIT en attente → RESERVE_PERIMEE (retrait)", async () => {
+test("un script de RETRAIT en attente : annonce non vérifiée, le portail AUTORISE (#347, ADR 0059 § 5)", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const reg = new FausseInscription({ active: actif });
   enAttente(reg, reponsesSaines({ retrait: true, sequence: 0 }));
-  const issue = await page({ controleur: actif, inscription: reg }).ouvrir();
-  assert.equal(issue.code, C.reservePerimee);
-  assert.equal(issue.cause, "retrait");
+  const p = page({ controleur: actif, inscription: reg });
+  const issue = await p.ouvrir();
+  assert.equal(issue.autorise, true);
+  assert.equal(issue.fraicheur, E.REVOCATION_CONNUE);
+  assert.equal(p.reserve.revocation.connue(), false);
 });
 
-test("le portail ATTEND l'installation, pas seulement `update()` : `update()` résout avant la fin, la révocation arrive pendant l'installation → refus (garde 20)", async () => {
+test("le portail ATTEND l'installation, pas seulement `update()` : `update()` résout avant la fin, l'annonce arrive pendant l'installation → observée avant la décision (garde 20)", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const installation = new FauxSW({
     etat: "installing",
@@ -329,11 +332,11 @@ test("le portail ATTEND l'installation, pas seulement `update()` : `update()` r�
   const p = page({ controleur: actif, inscription: reg });
   const issue = await p.ouvrir();
   assert.equal(
-    issue.code,
-    C.reservePerimee,
+    issue.fraicheur,
+    E.REVOCATION_CONNUE,
     "le portail a attendu l'état `installed` avant de décider",
   );
-  assert.equal(p.fabrique.crees, 0);
+  assert.equal(issue.autorise, true);
 });
 
 test("ATTENTE MUETTE : un Worker en attente qui ne répond pas à `version` → autorisé, état 2 « non vérifiable », JAMAIS « plus récente » (garde 24)", async () => {
@@ -490,49 +493,34 @@ test("COURSE à la création : vérification SUSPENDUE, révocation connue avant
   await attendre(15);
   assert.equal(
     p.reserve.revocation.connue(),
-    true,
-    "l'observateur a écrit l'état PARTAGÉ pendant l'attente",
+    false,
+    "l'observateur n'écrit PAS une annonce du Worker en attente dans l'état partagé (#347)",
   );
   lenteur.reprendre(sain.verifier());
   const issue = await encours;
-  assert.equal(issue.autorise, false);
-  assert.equal(issue.code, C.reservePerimee);
-  assert.equal(p.fabrique.crees, 0, "zéro Worker");
+  assert.equal(issue.autorise, true);
+  assert.equal(p.fabrique.crees, 1);
+  assert.ok(p.etats.includes(E.REVOCATION_CONNUE));
 });
 
-test("SECOND PORTAIL de la même page (verrouillage, réouverture) : la révocation connue entre-temps le REFUSE ; l'état n'a pas reculé même si le Worker en attente a disparu (garde 22, 32)", async () => {
+test("SECOND PORTAIL de la même page (verrouillage, réouverture) : une révocation ÉTABLIE le REFUSE et reste monotone (garde 22, 32)", async () => {
+  const etat = creerEtatPartage();
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const reg = new FausseInscription({ active: actif });
-  const p = page({ controleur: actif, inscription: reg });
+  const p = page({ controleur: actif, inscription: reg, etatPartage: etat });
   const premier = await p.ouvrir();
   assert.equal(premier.autorise, true);
   assert.equal(p.fabrique.crees, 1);
-  // Session ouverte ; une révocation est observée, puis le Worker en attente disparaît (redondant).
-  const revocateur = new FauxSW({
-    etat: "installing",
-    reponses: reponsesSaines({ sequence: SEQUENCE + 1, plancher: SEQUENCE + 1 }),
-  });
-  reg.installing = revocateur;
-  reg.emettre("updatefound");
-  reg.installing = null;
-  reg.waiting = revocateur;
-  revocateur.changerEtat("installed");
-  await attendre(15);
-  reg.waiting = null;
-  revocateur.changerEtat("redundant");
-  await attendre(15);
-  assert.equal(
-    p.reserve.revocation.connue(),
-    true,
-    "ne revient jamais en arrière : ni recalcul de fraîcheur, ni disparition du Worker",
-  );
+  // Une révocation établie est notée (ex. contrôleur actif révoqué).
+  etat.noter("plancher");
+  assert.equal(p.reserve.revocation.connue(), true);
   const second = await p.ouvrir();
   assert.equal(second.autorise, false);
   assert.equal(second.code, C.reservePerimee);
   assert.equal(p.fabrique.crees, 1, "aucun second Worker");
 });
 
-test("OBSERVATION TARDIVE : l'observateur reste branché APRÈS la décision du portail ; une révocation connue ensuite est ANNONCÉE, sans interrompre la session (garde 23, 34, critère 5)", async () => {
+test("OBSERVATION TARDIVE : l'observateur reste branché APRÈS la décision du portail ; une annonce du Worker en attente met à jour le bandeau sans écrire l'état partagé ni interrompre la session (garde 23, 34)", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const reg = new FausseInscription({ active: actif });
   const p = page({ controleur: actif, inscription: reg });
@@ -557,8 +545,8 @@ test("OBSERVATION TARDIVE : l'observateur reste branché APRÈS la décision du 
   assert.equal(p.etats.at(-1), E.REVOCATION_CONNUE);
   assert.equal(
     p.reserve.revocation.connue(),
-    true,
-    "ET l'état partagé : le bandeau change, l'état aussi",
+    false,
+    "une annonce du Worker en attente n'écrit plus l'état de révocation monotone (#347)",
   );
   assert.equal(
     p.fabrique.termines,
@@ -568,7 +556,7 @@ test("OBSERVATION TARDIVE : l'observateur reste branché APRÈS la décision du 
   assert.equal(p.cont.controller, actif, "aucun `controllerchange`");
 });
 
-test("RÉVOCATION APRÈS LE DÉLAI du portail (installation lente) : état 6 d'abord, puis annonce, sans interrompre la session", async () => {
+test("ANNONCE TARDIVE APRÈS LE DÉLAI du portail (installation lente) : état 6 d'abord, puis annonce non vérifiée au bandeau, sans refuser ni interrompre", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const lent = new FauxSW({
     etat: "installing",
@@ -593,7 +581,7 @@ test("RÉVOCATION APRÈS LE DÉLAI du portail (installation lente) : état 6 d'a
   assert.equal(issue.fraicheur, E.NON_VERIFIABLE);
   await attendre(DELAIS.delaiVerificationMs + 150);
   assert.equal(p.etats.at(-1), E.REVOCATION_CONNUE);
-  assert.equal(p.reserve.revocation.connue(), true);
+  assert.equal(p.reserve.revocation.connue(), false);
   assert.equal(p.fabrique.termines, 0);
 });
 
@@ -683,24 +671,25 @@ test("le changement de contrôleur pendant la session est une ANOMALIE : aucun n
   assert.equal(p.reserve.revocation.controleurChange(), true);
 });
 
-// CONSTAT #347 — ce n'est PAS une garantie. Le plancher et le retrait d'un Worker EN ATTENTE sont ce que ce
-// Worker DÉCLARE ; l'hébergeur le sert, et rien ne l'authentifie. Une origine hostile obtient donc à volonté,
-// sur la page légitime, le bandeau « révocation connue » et le refus du déverrouillage. L'épreuve fixe le
-// comportement actuel pour que tout changement soit délibéré : ne pas tenir ce plancher pour une révocation
-// établie toucherait la logique de révocation (ADR 0048 § 9), et reste une décision du mainteneur.
-test("CONSTAT #347 : un Worker en attente NON AUTHENTIFIÉ, de même séquence, qui annonce un plancher arbitraire fait refuser la page légitime — et l'état reste connu après son départ", async () => {
+// CORRECTIF #347 (ADR 0059 § 5) : un plancher annoncé par un Worker EN ATTENTE non authentifié
+// n'est plus une révocation établie. Il reste affiché au bandeau comme annonce non vérifiée, ne
+// bloque plus le déverrouillage et ne fige plus l'état monotone de la page.
+test("CORRECTIF #347 (ADR 0059 § 5) : un Worker en attente NON AUTHENTIFIÉ qui annonce un plancher arbitraire ne refuse plus la page légitime", async () => {
   const actif = new FauxSW({ reponses: reponsesSaines() });
   const reg = new FausseInscription({ active: actif });
   enAttente(reg, reponsesSaines({ sequence: SEQUENCE, plancher: 2 ** 31 }));
   const p = page({ controleur: actif, inscription: reg });
   const issue = await p.ouvrir();
-  assert.equal(issue.code, C.reservePerimee, "le déverrouillage est refusé");
-  assert.equal(issue.cause, "plancher");
-  assert.equal(p.fabrique.crees, 0, "aucun Worker de confiance");
-  assert.ok(p.etats.includes(E.REVOCATION_CONNUE), "le bandeau dit « révocation connue »");
-  // Le Worker en attente disparaît : l'état reste « connu » pour la vie de la page (monotone, § 9).
+  assert.equal(
+    issue.autorise,
+    true,
+    "le déverrouillage n'est plus bloqué par le Worker en attente",
+  );
+  assert.equal(p.fabrique.crees, 1);
+  assert.ok(p.etats.includes(E.REVOCATION_CONNUE), "le bandeau affiche l'annonce non vérifiée");
+  assert.equal(p.reserve.revocation.connue(), false, "l'état monotone n'est pas écrit");
   reg.waiting = null;
   const second = await p.ouvrir();
-  assert.equal(second.code, C.reservePerimee);
-  assert.equal(p.fabrique.crees, 0);
+  assert.equal(second.autorise, true);
+  assert.equal(p.fabrique.crees, 2);
 });

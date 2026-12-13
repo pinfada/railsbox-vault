@@ -51,6 +51,7 @@ const ENVELOPPE = "src/vm/enveloppe-de-cle.mjs";
 const ETAT = "src/vm/enveloppe/etat-de-lenveloppe.mjs";
 
 const EPREUVE = "tests/unit/vm-enveloppe-revocation-urgence.test.mjs";
+const EPREUVE_RETRAIT = "tests/unit/vm-enveloppe-retrait-des-codes.test.mjs";
 const MATRICE = "tests/unit/vm-enveloppe-coupures.test.mjs";
 const RECUPERATION = "tests/unit/vm-derivation-recuperation.test.mjs";
 
@@ -152,6 +153,73 @@ export const MUTATIONS = Object.freeze([
       "    identifiantVolume,\n    kek,\n    aleas,\n    retire: true,\n    transformer: async (etat, sources) => {\n" +
       "      if (etat.page.emplacements.length >= EMPLACEMENTS_MAX) {",
     epreuves: [EPREUVE],
+  },
+  // --- #218 (ADR 0061) : revoquerCodesSauf ---
+  {
+    nom: "#218 : le code gardé est celui que la KEK a ouvert",
+    garde: "revoquerCodesSauf — le filtre sur `etat.identifiantEmplacement`",
+    fichier: ENVELOPPE,
+    avant:
+      "          existant.typeKek !== TYPES_KEK.recuperation ||\n" +
+      "          existant.identifiantEmplacement === etat.identifiantEmplacement,",
+    apres:
+      "          existant.typeKek !== TYPES_KEK.recuperation ||\n" +
+      "          existant.identifiantEmplacement !== etat.identifiantEmplacement,",
+    epreuves: [EPREUVE_RETRAIT],
+  },
+  {
+    nom: "#218 : les emplacements non-type-4 (phrase, passkey) ne sont JAMAIS retirés",
+    garde: "revoquerCodesSauf — la conservation de `typeKek !== TYPES_KEK.recuperation`",
+    fichier: ENVELOPPE,
+    avant:
+      "        (existant) =>\n" +
+      "          existant.typeKek !== TYPES_KEK.recuperation ||\n" +
+      "          existant.identifiantEmplacement === etat.identifiantEmplacement,",
+    apres: "        (existant) => existant.identifiantEmplacement === etat.identifiantEmplacement,",
+    epreuves: [EPREUVE_RETRAIT],
+  },
+  {
+    nom: "#218 : revoquerCodesSauf efface la page libérée",
+    garde: "revoquerCodesSauf — `retire: true`",
+    fichier: ENVELOPPE,
+    avant:
+      "    versionMinimale,\n" +
+      "    aleas,\n" +
+      "    retire: true,\n" +
+      "    transformer: async (etat) => {\n" +
+      "      const ouvert = etat.page.emplacements.find(",
+    apres:
+      "    versionMinimale,\n" +
+      "    aleas,\n" +
+      "    retire: false,\n" +
+      "    transformer: async (etat) => {\n" +
+      "      const ouvert = etat.page.emplacements.find(",
+    epreuves: [EPREUVE_RETRAIT, MATRICE],
+  },
+  {
+    nom: "#218 : une KEK non-récupération ne peut pas vider les codes",
+    garde: "revoquerCodesSauf — refus si `ouvert?.typeKek !== TYPES_KEK.recuperation`",
+    fichier: ENVELOPPE,
+    avant:
+      "      if (ouvert?.typeKek !== TYPES_KEK.recuperation) {\n" +
+      "        throw cleRefusee({ volume: identifiantVolume });\n" +
+      "      }",
+    apres: "      if (false) { throw cleRefusee({ volume: identifiantVolume }); }",
+    epreuves: [EPREUVE_RETRAIT],
+  },
+  {
+    nom: "#218 : le plancher `versionMinimale` est transmis à `lireEtat`",
+    garde: "muter — passage de `versionMinimale`",
+    fichier: ENVELOPPE,
+    avant:
+      "  const sources = exigerAleasAdmis(aleas);\n" +
+      "  const cleKek = await importerCleDeDeverrouillage(kek);\n" +
+      "  const etat = await lireEtat({ support, identifiantVolume, kek: cleKek, versionMinimale });",
+    apres:
+      "  const sources = exigerAleasAdmis(aleas);\n" +
+      "  const cleKek = await importerCleDeDeverrouillage(kek);\n" +
+      "  const etat = await lireEtat({ support, identifiantVolume, kek: cleKek });",
+    epreuves: [EPREUVE_RETRAIT],
   },
 ]);
 

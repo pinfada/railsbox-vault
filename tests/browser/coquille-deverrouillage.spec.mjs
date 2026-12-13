@@ -1016,6 +1016,41 @@ test("une PASSKEY crée le coffre et le rouvre ; sans authentificateur, le refus
   expect(envois).not.toContain("extractable=true");
 });
 
+test("#245 : ajouter une PASSKEY à un coffre ouvert par phrase, puis rouvrir avec elle", async ({
+  page,
+}, info) => {
+  const authentificateur = await authentificateurVirtuel(page);
+  if (authentificateur === null || authentificateur.cdp === null) return;
+  test.setTimeout(30000);
+  await ouvrirLaCoquille(page, {}, HOTE_WEBAUTHN);
+
+  await ouvrirParLaPhrase(page, PHRASE);
+  if (await exigerLaLimiteDuMoteur(page, info, "ajout-passkey")) return;
+  expect((await releve(page)).etat).toBe(ETATS_DU_VOLUME.ouvert);
+  await expect(page.locator("#affichage")).toHaveAttribute("data-vue", /.+/, { timeout: 10000 });
+
+  // Ajout de la passkey depuis le coffre ouvert : seule une CryptoKey non extractible franchit le port.
+  await page.locator("#ajouter-passkey").click();
+  await expect(page.locator("#ajout-moyen-etat")).toContainText("ajout:ajoute:webauthn-prf:", {
+    timeout: 15000,
+  });
+  await expect
+    .poll(async () => (await releveDeLInterface(page)).moyensProposes, { timeout: 10000 })
+    .toContain("webauthn-prf");
+
+  // Recharger puis rouvrir avec la passkey nouvellement ajoutée.
+  await rouvrirLaCoquille(page);
+  await page.locator("#ouvrir-par-passkey").click();
+  await expect
+    .poll(async () => (await releve(page)).etat, { timeout: 15000 })
+    .toBe(ETATS_DU_VOLUME.ouvert);
+
+  const envois = await page.evaluate(() => globalThis.__traficDesPorts.envois.join("\n"));
+  expect(envois).toContain("[CryptoKey extractable=false]");
+  expect(envois).not.toContain("extractable=true");
+  expect(envois).not.toContain(PHRASE);
+});
+
 // --- Ce que la coquille refuse encore --------------------------------------------------------------
 
 test("créer un moyen de récupération sur un coffre VERROUILLÉ est refusé, sous son code", async ({

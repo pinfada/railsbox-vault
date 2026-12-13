@@ -52,6 +52,11 @@ ni modale, ni téléchargement.
 | Hébergement statique    | les deux    | distribution d'artefacts publics vérifiables                       |
 | Relais optionnel        | —           | transport de ciphertext et métadonnées minimales                   |
 
+Pour la bêta, la Pages Function de la coquille possède une liaison vers le bucket R2 privé qui porte
+les gros artefacts publics. Elle ne sert que les URL et les clés prévues par la publication. Le
+bucket est dédié à ces artefacts. La liaison ne transporte aucune donnée de coffre vers R2 et
+l'accès depuis le navigateur reste sur l'origine de la coquille.
+
 La partition d'origine sépare OPFS, IndexedDB, Web Locks, `BroadcastChannel`, stockage clé-valeur,
 cookies et portée des Service Workers. C'est ce que le spike #35 a mesuré : en même origine, onze
 tentatives sur dix-neuf aboutissent, dont la lecture de l'OPFS de la coquille, la capture d'un jeton
@@ -84,6 +89,11 @@ canal privilégié coquille ↔ Worker n'est atteignable par aucun message, **m�
 jeton du harnais** — qui est public, que la fixture lit chez elle, et qu'elle tente ensuite
 d'employer par tous les chemins qu'elle a ; et l'origine EST l'identité — aucun champ du contrat ne
 nomme une application (ADR 0018 § 4).
+
+Pour un arbre publié, le couple d'origines déclaré à la construction détermine la CSP et l'origine
+du cadre. La réserve épingle ce couple dans le module de page. La coquille vérifie qu'elle se trouve
+elle-même sur l'origine déclarée avant de créer le cadre, puis compare l'origine de l'annonce et sa
+fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-de-la-publication.md)
 
 **Ce qu'elle ne défend pas**, et qui compte autant :
 
@@ -396,6 +406,15 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   l'ADR 0014 — et les vecteurs figés `tests/vectors/format-chiffre-v1.json`, que #18 devra
   reproduire octet pour octet. La borne de forgerie est calculée, pas qualifiée : ≈ 2^-122,6 par
   tentative ;
+- **Installation, note du 7 décembre 2026 (#408)** : la coquille garde le même handle OPFS exclusif
+  de la création au manifeste, versement et datation compris. La capacité de datation appartient à
+  cette naissance et se consomme une seule fois. La barrière du volume précède le retrait du journal
+  de naissance ; la même session de scellement publie ses compteurs dans la nouvelle racine. Aucune
+  fenêtre de substitution n'est ouverte pour économiser les empreintes. Le chemin historique qui
+  ferme et rouvre conserve ses deux contrôles d'empreinte ; celui qui tient le handle conserve le
+  contrôle SHA-256 de la graine et les barrières de durabilité. Voir le
+  [complément de l'ADR 0034](docs/decisions/0034-archive-authentifiee-et-racine-initiale.md) et
+  `tests/unit/coquille-installation-exclusive.test.mjs`.
 - `SEC-GEN-001` — rejeu, troncature et mélange de générations sont refusés, **y compris sur un
   volume RESTAURÉ depuis une archive, depuis le 10 septembre 2026**
   ([#181](https://github.com/pinfada/railsbox-vault/issues/181), CRITICAL corrigé,
@@ -697,6 +716,16 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
   exactement UN appel de plus qu'un refus, l'ouverture de la racine, que seul un succès atteint ; la
   première ouverture d'une page v1 y ajoute sa migration et sa relecture (mesuré : 11 decrypt au
   succès, 6 au refus, une seule migration quel que soit le rang).
+
+  **Retirer les autres feuilles sans détruire la phrase ni la passkey** (#218, 4 décembre 2026,
+  [ADR 0061](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)). L'opération
+  `revoquerCodesSauf` conserve tous les emplacements non-type-4 (phrase, passkey…) et l'unique code
+  de récupération prouvé par la saisie, en une version, une barrière et l'effacement entier de la
+  page libérée (quatre gestes, matrice de coupures dans
+  `tests/unit/vm-enveloppe-coupures.test.mjs`). Une séance ouverte par un code de récupération ne
+  peut garder que ce même code (aucune autorité nouvelle sur un onglet ouvert) ; une copie
+  résiduelle `coquille-sauvegarde` et un lien `blob:` ouvert sur la page sont retirés ; une copie
+  d'archive prise avant le retrait reste ouvrable par les codes qu'elle emportait (ADR 0026 d.3).
 
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
@@ -1254,17 +1283,47 @@ relu **dans le même tour**, sans `await`, juste avant la création du Worker de
 révocation observée pendant une vérification suspendue n'est pas contournée. Une révocation **non
 encore observée** reste hors de portée.
 
-**Le Worker en attente n'est pas vérifié, et le bandeau le dit (#347).** Révocation connue, attente
-muette, mise à jour prête et version différente viennent de ce que DÉCLARE le Worker en attente : sa
-séquence, son plancher, son retrait. L'hébergeur le sert, et rien ne l'authentifie. Le bandeau et le
-refus `RESERVE_PERIMEE` n'invitent donc pas à l'adopter et ne l'attribuent pas à l'éditeur : ils
-disent que la version n'est pas vérifiée, et qu'elle s'appliquera à la prochaine ouverture du
-coffre, une fois toutes ses fenêtres fermées. **Constat, non tranché** : un Worker en attente qui
-annonce un plancher supérieur, même sans séquence plus récente, fait afficher « révocation connue »
-à la page légitime et refuser le déverrouillage, pour toute la vie de la page
-(`tests/unit/reserve-portail.test.mjs`, « CONSTAT #347 »). Une origine hostile l'obtient à volonté.
-C'est un déni, et une pression vers la version en attente ; le texte ne pousse plus à l'adopter,
-mais la logique de révocation ne change pas : c'est une décision du mainteneur (#347).
+**Le Worker en attente n'est pas vérifié, et il ne révoque plus (#347, ADR 0059 § 5, tranche 1 du
+04/12/2026).** Révocation connue, attente muette, mise à jour prête et version différente viennent
+de ce que DÉCLARE le Worker en attente : sa séquence, son plancher, son retrait. L'hébergeur le
+sert, et rien ne l'authentifie. Le bandeau dit que l'annonce n'est pas vérifiée, n'invite pas à
+adopter la version en attente, et **ne refuse plus le déverrouillage** ni n'écrit l'état monotone
+partagé (`tests/unit/reserve-portail.test.mjs`, « CORRECTIF #347 »). Seul un **contrôleur actif**
+qui est un script de retrait ou qui porte lui-même un plancher supérieur refuse encore
+(`VAULT_COQUILLE_RESERVE_PERIMEE`). La tranche 1 de l'ADR 0059 livre également le noyau pur de
+politique d'identité stricte et de plancher signé (`src/coquille/identite-editeur.mjs`) ainsi que
+l'épinglage scellé sous clé du coffre (`src/coquille/epinglage-editeur.mjs`).
+
+**Le vérificateur cryptographique de la distribution signée (#347, ADR 0059, tranche 2 du
+07/12/2026).** `src/coquille/verificateur-sigstore.mjs` vérifie hors connexion un bundle Sigstore
+sans clé — chaîne Fulcio, SCT, entrée Rekor (SET **et** preuve d'inclusion exigés), signature DSSE —
+contre la racine embarquée `vendor/sigstore/trusted_root.json`, avec un module vendu
+(`vendor/sigstore/`, reconstruit et épinglé par empreinte). `src/coquille/distribution-signee.mjs`
+le compose avec l'identité stricte, le sujet lié aux octets reçus et le plancher signé monotone ;
+une racine qui ne connaît pas l'AC ou le journal rend `RACINE_DE_CONFIANCE_DEPASSEE`, distinct d'une
+signature invalide. **Branché par la tranche 3 (07/12/2026), pour un coffre à éditeur épinglé
+seulement** : `application.json` et son bundle `application.json.sigstore.json` sont vérifiés
+**avant** la décision de déphasage (donc avant toute admission, installation ou migration), au
+démarrage, à la mise à jour et hors connexion (le bundle est rangé avec le descripteur scellé) ;
+l'épinglage est un fichier scellé du magasin (`epinglage.scelle`), et un fichier d'épinglage abîmé
+**refuse** au lieu de valer « non épinglé » ; le plancher signé est persisté et ne recule jamais ;
+`image:manifest --plancher` le publie. **Tranche 4 (07/12/2026)** : schéma d'URL à grammaire fermée
+`#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]` (effacé de l'URL après lecture, `latest.json` non
+signé si `&tag` omis, compatibilité `#ouvrir=<id>` préservée), relais de même origine
+`/distributions/github.com/<owner>/<repo>/…` sans changement de CSP
+(`pages-distributions-route.mjs`, `_routes.json`, garde SW identique à `/artifacts/**`, refus strict
+des redirections et origines tierces), vérification Sigstore avant création avec affichage de
+l'identité vérifiée (`idDepot` OID 1.15 et note TOFU sur l'origine de la coquille) et scellement
+d'`epinglage.scelle` à la création. **Ce qui ne l'est pas encore** : la CI ne signe pas encore la
+publication (`.github/workflows/`), le rafraîchissement TUF en CI et la migration des coffres
+anciens non épinglés restent à livrer, et **l'absence du fichier d'épinglage vaut « non épinglé »**
+— qui supprime ce fichier de l'OPFS de l'origine défait l'épinglage. **La coquille elle-même reste
+non authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
+doivent surveiller (ADR 0059, « Ce que cet ADR ne résout PAS »). **La racine est un fait daté** (TUF
+du 06/12/2026, `root` expire le 22/04/2027) : une coquille plus ancienne qu'une rotation Sigstore
+refuse l'installation (`RACINE_DE_CONFIANCE_DEPASSEE`) et garde la version installée. Dépendances
+ajoutées, toutes de développement et à version exacte : `@sigstore/verify`, `@noble/curves`,
+`@noble/hashes`, `buffer`, `esbuild` (construction seulement).
 
 **Le refus sans Service Worker est un coût d'accès, assumé.** Sans l'API, sans contrôleur ou sans
 réserve installable (navigation privée de certains navigateurs, modes ou politiques qui désactivent
@@ -1380,6 +1439,13 @@ CycloneDX npm décrit le verrou, toutes catégories de dépendances incluses, et
 échec d'audit npm. Cet inventaire partiel n'est pas le SBOM de la distribution : les images VM
 publiées devront encore fournir empreinte, provenance de build et SBOM complet. Aucun secret de
 signature ne réside dans un artefact servi au navigateur.
+
+Le réemploi de l'image de référence (#403) traite l'inventaire public comme un index. Le job compare
+cet inventaire à l'archive GitHub séparée d'une publication réussie sur `main`, contrôle l'empreinte
+des entrées de fabrication et vérifie les octets servis avant toute reprise. Un écart dans la
+coquille archivée bloque la publication. Le job de préparation reçoit le jeton GitHub en lecture
+`contents` et `actions`. La garde de production puis la taille et le SHA-256 des objets R2 sont
+contrôlés à nouveau avant l'envoi. Voir l'[ADR 0017](docs/decisions/0017-chaine-de-publication.md).
 
 Les artefacts de la machine virtuelle ne sont pas versionnés mais **épinglés** :
 `vendor/v86/MANIFEST.json` fixe pour chacun son nom, sa taille, son empreinte SHA-256, sa licence et
@@ -1895,6 +1961,31 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
   `libv86` garde la confiance de l'origine, comme tout le code de la coquille. **En production, le
   démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé par l'E2E sur
   l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
+
+## Le catalogue d'applications sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille lit par défaut `/artifacts/application.json`. Pour ouvrir une application précise du
+catalogue servi par **la même origine**, le fragment `#ouvrir=<id>` sélectionne
+`/artifacts/<id>/application.json` (`adresseDuDescripteur`,
+`src/coquille/descripteur-applicatif.mjs`).
+
+- **Identifiant clos** : `<id>` suit la règle exacte du segment de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`). Aucune URL complète, aucune autre origine,
+  aucune barre oblique, aucun encodage pourcent et aucune remontée de chemin ne sont admis ; tout
+  fragment absent, autre ou hors règle retombe sur `/artifacts/application.json`.
+- **Liaison stricte du préfixe** : un descripteur chargé par `#ouvrir=<id>` est **refusé** par
+  `formeDuDescripteur` (et sur le repli hors connexion) si son `prefixeDesArtefacts` n'est pas
+  exactement `/artifacts/<id>/`. Un descripteur servi sous `<id>` ne peut donc pas faire charger des
+  artefacts d'un autre sous-répertoire.
+- **Un coffre n'est jamais basculé d'application** : ouvrir un coffre contenant l'application `A`
+  avec `#ouvrir=B` déclenche le refus existant `VAULT_COQUILLE_APPLICATION_ETRANGERE` avant toute
+  installation, migration ou écriture sur le volume ; la conduite indique comment rouvrir `A`
+  (`#ouvrir=A`) uniquement si l'identifiant du coffre passe la règle du catalogue.
+- **Fragment conservé, jamais en query string** : la page transmet `location.hash` au Worker sur le
+  canal privilégié à son établissement ; le Worker le parse lui-même. Le fragment survit aux
+  rechargements (`location.reload()`) et aux réécritures d'étape (`history.replaceState`) et n'est
+  jamais déplacé dans une query string. La CSP (`connect-src 'self'`) et l'absence de fetch
+  inter-origine ne changent pas.
 
 ## Le modèle d'état de la révocation d'urgence : ce qu'il garantit, ce qu'il ne garantit pas (#310, ADR 0049)
 

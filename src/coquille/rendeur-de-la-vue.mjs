@@ -10,8 +10,8 @@
 //  - `enVol` reste occupé pendant TOUT le bloc des effets visibles, et n'est libéré qu'UNE fois, dans un
 //    `finally`, suivi de `converger()` : aucune exception (publication, repli, journal, désarmement)
 //    n'empêche le successeur ;
-//  - au plus UNE tentative par occurrence : une occurrence traitée (publiée, en erreur ou jetée) n'est
-//    jamais relancée, donc aucune boucle.
+//  - au plus UNE tentative par occurrence et variante de présentation tant que leur couple ne change
+//    pas : une tentative traitée (publiée, en erreur ou jetée) n'est pas relancée en boucle.
 //
 // Ce module ne touche ni DOM, ni horloge : tout passe par des dépendances injectées. Il ne sait pas ce
 // qu'est une vue.
@@ -33,17 +33,25 @@ function noter(ctx, code, detail) {
 }
 
 /** L'autorisation : l'identité d'objet ET l'occurrence courante, relues À CET INSTANT. */
-const autorise = (ctx, t, occ) => ctx.enVol === t && ctx.occurrence() === occ;
+const autorise = (ctx, t, occ) =>
+  ctx.enVol === t && ctx.occurrence() === occ && ctx.variante() === t.variante;
 
 function converger(ctx) {
   if (ctx.enVol !== null) return;
-  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee) return;
+  if (ctx.occurrence() === ctx.derniereOccurrenceTraitee && ctx.variante() === ctx.varianteTraitee)
+    return;
   lancer(ctx);
 }
 
 function lancer(ctx) {
   const occ = ctx.occurrence();
-  const t = { rang: (ctx.compteur += 1), occurrence: occ, fragment: null, delai: null };
+  const t = {
+    rang: (ctx.compteur += 1),
+    occurrence: occ,
+    variante: ctx.variante(),
+    fragment: null,
+    delai: null,
+  };
   ctx.enVol = t;
   try {
     t.fragment = ctx.nouveauFragment();
@@ -84,14 +92,15 @@ function liberer(ctx, t) {
   } catch (erreur) {
     noter(ctx, "repli-en-echec", erreur);
   } finally {
-    clore(ctx, t.occurrence);
+    clore(ctx, t);
   }
 }
 
 /** La libération UNIQUE, APRÈS tous les effets visibles, puis le successeur, même si tout a levé. */
-function clore(ctx, occ) {
+function clore(ctx, t) {
   ctx.enVol = null;
-  ctx.derniereOccurrenceTraitee = occ;
+  ctx.varianteTraitee = t.variante;
+  ctx.derniereOccurrenceTraitee = t.occurrence;
   converger(ctx);
 }
 
@@ -115,7 +124,7 @@ function regler(ctx, t, resultat) {
       noter(ctx, "repli-en-echec", repli);
     }
   } finally {
-    clore(ctx, occ);
+    clore(ctx, t);
   }
 }
 
@@ -141,7 +150,7 @@ function echouer(ctx, t, occ) {
 }
 
 /**
- * @param {{ occurrence: () => number, nouveauFragment: () => object,
+ * @param {{ occurrence: () => number, variante?: () => boolean, nouveauFragment: () => object,
  *           rendre: (occurrence: number, fragment: object) => unknown,
  *           effets: { remplacerLeContenu: Function, retirerLaRegionDErreur: Function,
  *                     demasquer: Function, estamper: (occurrence: number, valeur: unknown) => void,
@@ -151,10 +160,12 @@ function echouer(ctx, t, occ) {
  */
 export function creerLeRendeur(dependances) {
   const ctx = {
+    variante: () => null,
     ...dependances,
     /** La tentative AUTORISÉE, ou `null`. */
     enVol: null,
     derniereOccurrenceTraitee: null,
+    varianteTraitee: null,
     occurrencePubliee: null,
     compteur: 0,
   };

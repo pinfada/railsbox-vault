@@ -15,8 +15,9 @@
 // `--commit` : c'est la même exception nommée que `vendor/v86/artefacts` (`publier-sources.mjs`).
 // Leur IDENTITÉ est vérifiée AVANT d'être publiée : la taille de chaque fichier, l'empreinte du noyau, de
 // l'initrd et des deux BIOS, et l'empreinte DÉCOMPRESSÉE du rootfs, du paquet, de la graine et du paquet
-// précédent (`precedent.paquet`), recalculée en flux. Un fichier de même taille et d'un autre contenu est
-// refusé (code 4). L'E2E `tests/e2e/publie-seul.spec.mjs` le prouve ensuite de bout en bout.
+// précédent (`precedent.paquet`), ainsi que celle de l’état et du delta de l’instantané distribué.
+// Le calcul se fait en flux. Un fichier de même taille et d’un autre contenu est refusé (code 4).
+// L'E2E `tests/e2e/publie-seul.spec.mjs` éprouve l’arbre publié.
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -90,6 +91,9 @@ export function fichiersDeLImage(descripteur) {
     brut("vgaBios"),
   ];
   if (descripteur.precedent !== undefined) liste.push(servi(descripteur.precedent.paquet));
+  if (descripteur.instantane !== undefined) {
+    liste.push(servi(descripteur.instantane.etat), servi(descripteur.instantane.delta));
+  }
   // Un NOM désigne UN fichier : deux déclarations du même nom doivent être IDENTIQUES (taille servie, empreinte,
   // taille et empreinte décompressées). Le dédoublonnage par le seul nom laissait un paquet courant et un
   // paquet précédent de même nom, d'empreintes différentes, ne vérifier que le premier — alors que le
@@ -142,49 +146,54 @@ export async function copierLImage({ racine, destination }) {
 
   for (const fichier of fichiersDeLImage(descripteur)) {
     const depuis = join(racine, "artifacts", dossier, fichier.nom);
-    const metadonnees = await stat(depuis).catch(() => null);
-    if (!metadonnees?.isFile()) {
-      throw sourceAbsente(
-        `Artefact de l'image absent : ${depuis}, nommé par le descripteur. « npm run image:build » le produit.`,
-      );
-    }
-    if (metadonnees.size !== fichier.octets) {
-      throw sourceAbsente(
-        `Artefact de l'image ${fichier.nom} : ${metadonnees.size} octets sur le disque, ` +
-          `le descripteur en annonce ${fichier.octets}. Le descripteur et l'image ne sont pas de la même fabrication.`,
-      );
-    }
-    if (fichier.sha256 !== null) {
-      const mesure = createHash("sha256")
-        .update(await readFile(depuis))
-        .digest("hex");
-      if (mesure !== fichier.sha256) {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : empreinte ${mesure}, le descripteur déclare ${fichier.sha256}.`,
-        );
-      }
-    }
-    if (fichier.decompresse !== null) {
-      const mesure = await empreinteDecompressee(depuis).catch((erreur) => {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : gzip illisible (${erreur.message}).`,
-        );
-      });
-      if (
-        mesure.octets !== fichier.decompresse.octets ||
-        mesure.sha256 !== fichier.decompresse.sha256
-      ) {
-        throw sourceAbsente(
-          `Artefact de l'image ${fichier.nom} : empreinte décompressée ${mesure.sha256} (${mesure.octets} octets), ` +
-            `le descripteur déclare ${fichier.decompresse.sha256} (${fichier.decompresse.octets} octets).`,
-        );
-      }
-    }
     const vers = join(destination, "artifacts", dossier, fichier.nom);
-    await mkdir(dirname(vers), { recursive: true });
-    await copyFile(depuis, vers);
+    octets += await copierArtefactDeLImage(fichier, depuis, vers);
     chemins.push(`artifacts/${dossier}${fichier.nom}`);
-    octets += metadonnees.size;
   }
   return { chemins, octets };
+}
+
+/** Vérifie la taille et l'empreinte annoncées avant de copier les octets servis. */
+export async function copierArtefactDeLImage(fichier, depuis, vers) {
+  const metadonnees = await stat(depuis).catch(() => null);
+  if (!metadonnees?.isFile()) {
+    throw sourceAbsente(
+      `Artefact de l'image absent : ${depuis}, nommé par le descripteur. « npm run image:build » le produit.`,
+    );
+  }
+  if (metadonnees.size !== fichier.octets) {
+    throw sourceAbsente(
+      `Artefact de l'image ${fichier.nom} : ${metadonnees.size} octets sur le disque, ` +
+        `le descripteur en annonce ${fichier.octets}. Le descripteur et l'image ne sont pas de la même fabrication.`,
+    );
+  }
+  if (fichier.sha256 !== null) {
+    const mesure = createHash("sha256")
+      .update(await readFile(depuis))
+      .digest("hex");
+    if (mesure !== fichier.sha256) {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : empreinte ${mesure}, le descripteur déclare ${fichier.sha256}.`,
+      );
+    }
+  }
+  if (fichier.decompresse !== null) {
+    const mesure = await empreinteDecompressee(depuis).catch((erreur) => {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : gzip illisible (${erreur.message}).`,
+      );
+    });
+    if (
+      mesure.octets !== fichier.decompresse.octets ||
+      mesure.sha256 !== fichier.decompresse.sha256
+    ) {
+      throw sourceAbsente(
+        `Artefact de l'image ${fichier.nom} : empreinte décompressée ${mesure.sha256} (${mesure.octets} octets), ` +
+          `le descripteur déclare ${fichier.decompresse.sha256} (${fichier.decompresse.octets} octets).`,
+      );
+    }
+  }
+  await mkdir(dirname(vers), { recursive: true });
+  await copyFile(depuis, vers);
+  return metadonnees.size;
 }

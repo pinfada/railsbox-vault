@@ -109,6 +109,9 @@ export const BLOCS = Object.freeze([
   "espace-de-travail",
   "sauvegarde",
   "restauration",
+  "retirer-codes",
+  "ajouter-phrase",
+  "ajouter-passkey",
   // Les blocs de la VUE (#265) : écrits dans le conteneur d'affichage, dans l'ordre où la vue les écrit.
   "impose",
   "fin",
@@ -586,6 +589,8 @@ export const GESTES_LONGS = Object.freeze([
   "verrouiller-le-coffre",
   "sauvegarder-le-coffre",
   "restaurer-le-coffre",
+  "ajouter-phrase",
+  "ajouter-passkey",
   // « Révoquer… » n'y est plus (#265) : ses boutons sont écrits par la VUE, que la page ne ferme pas à la
   // main — fermer c'est dériver `aria-disabled` de la table (C2-2), jamais poser `disabled`.
 ]);
@@ -656,9 +661,13 @@ export function annonceDeLaSaisie({ symbolesLus, envoyable, code }) {
  */
 const SYMBOLES_DE_LA_FEUILLE = GROUPES * 4;
 
-/** Ce que la page dit des deux phases d'un démarrage ORDINAIRE ; « données » ne s'y produit pas. */
+/**
+ * Ce que la page dit des trois phases d'un démarrage ORDINAIRE ; « données » ne s'y produit pas. Le
+ * téléchargement n'est dit que lorsque des octets viennent réellement du réseau (#348).
+ */
 const PHASES_D_UN_DEMARRAGE = Object.freeze({
-  telechargement: MESSAGES.phasePreparation,
+  preparation: MESSAGES.phasePreparation,
+  telechargement: MESSAGES.phaseTelechargement,
   demarrage: MESSAGES.phaseDemarrage,
 });
 

@@ -44,6 +44,10 @@ import {
   refusPendantUnGesteLong,
 } from "/src/coquille/portabilite-du-coffre.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
+import {
+  executerRetraitDesCodes,
+  retirerCopieResiduelle,
+} from "/src/coquille/retrait-des-codes.mjs";
 import { inventorierEnveloppe, revoquerToutSauf } from "/src/vm/enveloppe-de-cle.mjs";
 import {
   construireEnveloppeDeRecuperation,
@@ -219,6 +223,9 @@ export function brancherLaPortabilite(dependances) {
       if (type === TYPES_PRIVILEGIES.sauvegarder) return sauvegarder(contexte, correlation);
       if (type === TYPES_PRIVILEGIES.restaurer) return restaurer(contexte, message, correlation);
       if (type === TYPES_PRIVILEGIES.revoquerEnUrgence) return revoquer(contexte, correlation);
+      if (type === TYPES_PRIVILEGIES.retirerAutresCodes) {
+        return executerRetraitDesCodes(contexte, message, correlation);
+      }
       return null;
     },
   });
@@ -421,6 +428,8 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     });
     interne.etat = ETATS_DU_VOLUME.verrouille;
     interne.kek = null;
+    interne.identifiantEmplacement = null;
+    interne.typeEmplacement = null;
     contexte.oublierLeMoyenRetenu();
     contexte.repondre(TYPES_PRIVILEGIES.restaurerReponse, correlation, {
       restauree: true,
@@ -474,8 +483,7 @@ async function revoquer(contexte, correlation) {
   const apres = await inventorierEnveloppe({ support, identifiantVolume: IDENTIFIANT_DU_COFFRE });
   // Une copie de sauvegarde RÉSIDUELLE porte l'ancienne page de récupération : le code révoqué
   // l'ouvrirait encore. Elle part AVANT l'acquittement (revue de la PR #208, constat 4).
-  const copieDeSauvegardeRetiree = (await prim.observer(FICHIER_DE_SAUVEGARDE)).present;
-  if (copieDeSauvegardeRetiree) await prim.retirer(FICHIER_DE_SAUVEGARDE);
+  const copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);
   const bilan = Object.freeze({
     ...bilanDeRevocation({ avant, apres }),
     copieDeSauvegardeRetiree,

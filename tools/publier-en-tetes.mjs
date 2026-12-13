@@ -85,8 +85,8 @@ export const DIMENSION_NON_UNIFORME = "Cache-Control";
  *
  * `motif` est le motif du format `_headers` ; `cheminRepresentatif` est un chemin que ce motif
  * attrape, et par lequel `securityHeaders()` est INTERROGÉE — la valeur n'est jamais recopiée ici.
- * L'ordre compte : la règle la plus générale d'abord, la plus précise ensuite, la dernière
- * l'emportant chez les hébergeurs qui cumulent.
+ * La règle la plus générale vient d'abord. La préparation Pages explicite les remplacements pour
+ * un hébergeur qui concatène les valeurs.
  *
  * @type {readonly { arbre: string, motif: string, cheminRepresentatif: string, nature: string,
  *                   justification: string }[]}
@@ -374,12 +374,33 @@ export function rendreFichierHeaders(arbre, options = {}) {
     // dire pourquoi deux blocs, sans avoir le dépôt sous les yeux. La justification, elle, reste
     // dans `REGLES_DE_CACHE` — c'est un argument, pas une ligne de configuration.
     lignes.push(`# nature: ${regle.nature}`, regle.motif);
-    // Chaque bloc porte TOUS les en-têtes, pas seulement celui qui change. Cloudflare Pages et
-    // Netlify cumulent les règles qui correspondent, la dernière l'emportant ; rien ne garantit
-    // qu'un troisième hébergeur le fasse, et un bloc précis réduit à `Cache-Control` retirerait
-    // alors la CSP aux artefacts v86 chez celui-là. Le fichier rend le même résultat sous les deux
-    // sémantiques, au prix de quelques lignes répétées.
+    // Chaque bloc porte tous les en-têtes dans l'arbre logique. Un hébergeur qui remplace le bloc
+    // entier conserve ainsi la CSP. La préparation Pages adapte ce fichier à la concaténation.
     lignes.push(...Object.entries(enTetes).map(([nom, valeur]) => `  ${nom}: ${valeur}`));
+  }
+  return `${lignes.join("\n")}\n`;
+}
+
+/** Compile les deux blocs de la coquille selon la sémantique de Cloudflare Pages. */
+export function rendreHeadersPourPages(texte) {
+  const [generale, epinglage, ...autres] = analyserHeaders(texte);
+  if (generale?.motif === "/*" && epinglage === undefined) return texte;
+  if (
+    generale?.motif !== "/*" ||
+    epinglage?.motif !== `${PREFIXE_EPINGLAGE_V86}*` ||
+    autres.length
+  ) {
+    throw new Error("Règles _headers inattendues pour la coquille Pages.");
+  }
+  const source = texte.split(/\r?\n/u);
+  const limite = source.findIndex((ligne) => ligne.trimEnd() === epinglage.motif);
+  const lignes = source.slice(0, limite + 1);
+  const communs = new Map(generale.enTetes.map(([nom, valeur]) => [nom.toLowerCase(), valeur]));
+  for (const [nom, valeur] of epinglage.enTetes) {
+    const commune = communs.get(nom.toLowerCase());
+    if (commune === valeur) continue;
+    if (commune !== undefined) lignes.push(`  ! ${nom}`);
+    lignes.push(`  ${nom}: ${valeur}`);
   }
   return `${lignes.join("\n")}\n`;
 }

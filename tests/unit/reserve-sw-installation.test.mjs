@@ -44,6 +44,40 @@ test("l'installation télécharge chaque fichier en no-store, sans identifiants,
   }
 });
 
+test("l'accueil est téléchargé par son alias et vérifié sous sa clé d'inventaire", async () => {
+  const sw = instancier(configurer(FICHIERS), {
+    reseau: {
+      ...reseauDe(FICHIERS),
+      "/": { corps: FICHIERS["/index.html"] },
+      "/index.html": new TypeError("redirect mode is set to error"),
+    },
+  });
+  assert.equal(await sw.installer(), null);
+  assert.equal(sw.appels.find((appel) => appel.chemin === "/")?.redirect, "error");
+  assert.equal(
+    sw.appels.some((appel) => appel.chemin === "/index.html"),
+    false,
+  );
+  assert.equal(
+    sw.caches
+      .get(sw.nomDuCache)
+      .get(ORIGINE + "/index.html")
+      ?.toString(),
+    FICHIERS["/index.html"],
+  );
+});
+
+test("l'accueil servi par l'alias est refusé si ses octets ne correspondent pas", async () => {
+  const sw = instancier(configurer(FICHIERS), {
+    reseau: {
+      ...reseauDe(FICHIERS),
+      "/": { corps: "!".repeat(FICHIERS["/index.html"].length) },
+    },
+  });
+  assert.match((await sw.installer())?.message ?? "", /empreinte différente pour \/index\.html/);
+  assert.equal(sw.caches.has(sw.nomDuCache), false);
+});
+
 test("un écart d'EMPREINTE à l'installation la fait échouer, et rien n'est gardé (garde 3)", async () => {
   const config = configurer(FICHIERS);
   const trompe = { ...reseauDe(FICHIERS), "/main.mjs": { corps: "export const MAIN = 2;\n" } };

@@ -9,14 +9,17 @@
 import { ISSUES_DETAPE, journalDuCycle } from "/src/coquille/cycle-de-vie.mjs";
 import { brancherLeCycleSurLaRevocation } from "/src/coquille/cycle-sur-la-revocation.mjs";
 import { brancherLesGestesDePortabilite } from "/src/coquille/gestes-de-portabilite.mjs";
+import { monterLeRetraitDesCodes } from "/src/coquille/retrait-des-codes-page.mjs";
 import { brancherLeGesteDeMiseAJour } from "/src/coquille/geste-de-mise-a-jour.mjs";
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
 import { mesurerLesCapacites } from "/src/coquille/capacites-de-la-coquille.mjs";
 import { conduiteApresLaMort } from "/src/coquille/mort-du-worker.mjs";
+import { monterLAjoutDeMoyen } from "/src/coquille/ajout-de-moyen.mjs";
 import { monterLInterface } from "/src/coquille/interface-de-deverrouillage.mjs";
 import { cadreApplicatif } from "/src/coquille/origines-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { derivationsDeLaPage } from "/src/coquille/derivation-dans-la-page.mjs";
+import { RESERVE_PUBLIEE } from "./reserve-publiee.mjs";
 
 /** Paramètre du CHEMIN encadré (voir le raisonnement dans l'historique de `main.mjs` avant #175). */
 const PARAMETRE_CHEMIN = "document-applicatif";
@@ -194,7 +197,11 @@ export function creerCycle({
         `coquille:capacite-manquante:${capacites.manquantes.join(",")}`,
       );
     }
-    const cible = cadreApplicatif(location.origin, parametres.get(PARAMETRE_CHEMIN));
+    const cible = cadreApplicatif(
+      location.origin,
+      parametres.get(PARAMETRE_CHEMIN),
+      RESERVE_PUBLIEE?.origines,
+    );
     rapport.origineApplicative = cible?.origineApplicative ?? null;
 
     const premierEtat = await pont.canal.demanderLEtatPrivilegie();
@@ -242,6 +249,14 @@ export function creerCycle({
       },
     });
     pont.interface = interfaceDeDeverrouillage;
+    monterLAjoutDeMoyen({
+      racine: document,
+      demander: pont.canal.demanderAuWorker,
+      deriverNouvellePhrase: (appel) => siVivant(() => derivations.deriverNouvellePhrase(appel)),
+      deriverNouvellePasskey: () => siVivant(() => derivations.deriverNouvellePasskey()),
+      portes: pont.revocation,
+      agent: navigator.userAgent,
+    });
     // La première lecture de l'inventaire est celle du MAGASIN : rien n'est publié avant qu'il l'ait acceptée.
     pont.revocation.demarrer();
     await pont.revocation.attendre((etat) => etat.phase !== "F0" && etat.phase !== "FL");
@@ -276,6 +291,16 @@ export function creerCycle({
       lirePublic: pont.revocation.lirePublic,
       relireLInventaire: pont.revocation.relireLInventaire,
       causeDeLEchec: pont.revocation.causeDeLEchec,
+    });
+    // Retirer les autres codes de récupération (#218) : confirmation en deux temps, passe par
+    // `modifier` (C2-3), ferme le lien `blob:` de sauvegarde (MEDIUM-1).
+    monterLeRetraitDesCodes({
+      racine: document,
+      demander: pont.canal.demanderAuWorker,
+      portes: pont.revocation,
+      retirerLeLien: () => pont.portabilite?.retirerLeLien(),
+      rapport,
+      publier,
     });
 
     inscrire("backendPuisVm", ISSUES_DETAPE.differee, "volume-verrouille");

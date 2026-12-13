@@ -433,6 +433,67 @@ export function verifierEpinglageArgon2(destination, empreinte) {
 }
 
 /**
+ * Même vérification, sur le **vérificateur Sigstore** vendu par #347 (ADR 0059 § 9) : le module et la
+ * racine de confiance embarquée, confrontés aux empreintes de `vendor/sigstore/MANIFEST.json`.
+ *
+ * Deux octets décident ici de ce que la coquille croit signé : le module qui vérifie et la racine
+ * contre laquelle il vérifie. Les deux sont VERSIONNÉS (aucune récupération à la construction) : leur
+ * absence de l'arbre est donc un DÉFAUT, jamais une incomplétude tolérée. La même confrontation est
+ * rejouée par `tests/unit/vendor-sigstore.test.mjs` sur le dépôt, et par la réserve du Service Worker
+ * (ADR 0048 § 3), qui épingle ces deux fichiers par empreinte pour le hors connexion.
+ *
+ * Elle ne défend pas contre un hébergeur qui réécrit l'arbre servi (voir `verifierEpinglageArgon2`) :
+ * la défense est celle de la publication, depuis un commit.
+ */
+export async function verifierEpinglageSigstore(destination, empreinte) {
+  const manifeste = join(destination, "vendor", "sigstore", "MANIFEST.json");
+  if (!(await existe(manifeste))) {
+    return {
+      verifie: false,
+      situation: SITUATIONS_EPINGLAGE.manifesteAbsent,
+      motif: "manifeste absent",
+      ecarts: [],
+    };
+  }
+  const declares = await declaresDeSigstore(manifeste);
+  if (declares === null) {
+    return {
+      verifie: false,
+      situation: SITUATIONS_EPINGLAGE.manifesteAbsent,
+      motif: "manifeste illisible",
+      ecarts: [],
+    };
+  }
+  const dossier = join(destination, "vendor", "sigstore");
+  const presents = new Set(await readdir(dossier));
+  const ecarts = await ecartsDesDeclares(
+    declares.map(({ nom, sha256 }) => ({ name: nom, sha256 })),
+    dossier,
+    presents,
+    empreinte,
+  );
+  return { verifie: true, situation: SITUATIONS_EPINGLAGE.verifie, motif: null, ecarts };
+}
+
+/** Ce que `vendor/sigstore/MANIFEST.json` épingle : le module et la racine, ou `null` s'il est illisible. */
+async function declaresDeSigstore(manifeste) {
+  let lu;
+  try {
+    lu = JSON.parse(await readFile(manifeste, "utf8"));
+  } catch {
+    return null;
+  }
+  const empreinte = (valeur) => typeof valeur === "string" && /^[0-9a-f]{64}$/.test(valeur);
+  const module = Array.isArray(lu?.artefacts) ? lu.artefacts[0] : undefined;
+  if (!empreinte(module?.sha256) || typeof module?.name !== "string") return null;
+  if (!empreinte(lu?.racine?.sha256) || typeof lu.racine.fichier !== "string") return null;
+  return [
+    { nom: module.name, sha256: module.sha256 },
+    { nom: lu.racine.fichier.split("/").pop(), sha256: lu.racine.sha256 },
+  ];
+}
+
+/**
  * Les trois issues d'une vérification d'épinglage, et elles ne se diagnostiquent PAS pareil.
  *
  * Un manifeste absent est un DÉFAUT : les deux manifestes vendus sont versionnés, et leur absence

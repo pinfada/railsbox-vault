@@ -11,16 +11,12 @@
 // Le prototype calculait l'état une fois puis retirait son écouteur : c'était un écart du banc à la
 // décision. Il n'existe ICI aucun `removeEventListener`.
 
-import {
-  ETATS_DE_FRAICHEUR as E,
-  causeDeLaRevocation,
-  etatDeFraicheur,
-} from "./reserve-fraicheur.mjs";
+import { ETATS_DE_FRAICHEUR as E, etatDeFraicheur } from "./reserve-fraicheur.mjs";
 import { apresUnDelai, interroger } from "./reserve-questions.mjs";
 
 const REGLE = new Set(["installed", "redundant", "activated"]);
 
-/** L'état affiché : une révocation connue ne se défait pas, le bandeau non plus. */
+/** L'état affiché : une révocation établie (contrôleur actif) ne se défait pas, le bandeau non plus. */
 function etatAffiche(ctx) {
   return ctx.etatPartage.connue()
     ? E.REVOCATION_CONNUE
@@ -31,9 +27,11 @@ function etatAffiche(ctx) {
       });
 }
 
-/** Recalcule l'état, ÉCRIT l'état partagé si c'est une révocation connue, et prévient le bandeau. */
+/**
+ * Recalcule l'état et prévient le bandeau. ADR 0059 § 5 (#347) : une annonce du Worker EN ATTENTE
+ * n'est pas authentifiée et n'écrit plus l'état de révocation monotone partagé.
+ */
 function recalculer(ctx) {
-  ctx.etatPartage.noter(causeDeLaRevocation(ctx.attente, ctx.sequenceCourante));
   const etat = etatAffiche(ctx);
   ctx.surEtat(etat);
   return etat;

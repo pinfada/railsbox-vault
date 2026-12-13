@@ -3362,52 +3362,59 @@ sont deux remèdes distincts.
 | `VAULT_COQUILLE_RESERVE_INCOMPLETE`            | au démarrage : des entrées de la réserve du Service Worker manquent (`entrees-manquantes` : éviction, installation interrompue). En ligne, la réserve est refaite (`reparer`, chaque entrée vérifiée avant d'être écrite) puis le portail réessaie                                                                                     | se reconnecter une fois ; les données sont intactes                                                                       |
 | `VAULT_COQUILLE_RESERVE_ALTEREE`               | au démarrage : une entrée de la réserve a une taille ou une empreinte différente de la liste épinglée (`entrees-alterees`). L'entrée abîmée n'est jamais servie ; même conduite que `RESERVE_INCOMPLETE`                                                                                                                               | se reconnecter une fois ; les données sont intactes                                                                       |
 | `VAULT_COQUILLE_RESERVE_DIVERGENTE`            | au démarrage : le contrôleur, la page ou le Worker de confiance ne sont pas de la même séquence de publication (`sequence`, `controleur-change`, `worker-d-une-autre-version`), ou `libv86` de la réserve diffère du manifeste v86 scellé. Aucun Worker ne garde la session                                                            | recharger la page                                                                                                         |
-| `VAULT_COQUILLE_RESERVE_PERIMEE`               | au démarrage : une révocation est CONNUE — un Service Worker en attente porte un plancher supérieur à la séquence courante (`plancher`), ou est un script de retrait (`retrait`). Non signée : elle ne borne que les révocations connues (ADR 0048 § 9)                                                                                | fermer toutes les fenêtres du coffre, puis le rouvrir                                                                     |
+| `VAULT_COQUILLE_RESERVE_PERIMEE`               | au démarrage : une révocation est ÉTABLIE — le contrôleur ACTIF porte un plancher supérieur à la séquence courante (`plancher`) ou est un script de retrait (`retrait`). Une annonce venue d'un Service Worker EN ATTENTE non signé ne refuse plus le déverrouillage (ADR 0048 § 9, amendé par ADR 0059 § 5)                           | recharger ou rouvrir une fois les fenêtres fermées                                                                        |
+| `VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE`       | distribution signée (#347, ADR 0059 § 3) : aucun bundle, bundle illisible, signature invalide, ou version/plancher malformé pour un coffre dont l'éditeur est épinglé. Refusé avant installation ou mise à jour                                                                                                                        | la version actuelle et les données ne sont pas touchées                                                                   |
+| `VAULT_COQUILLE_EDITEUR_INATTENDU`             | distribution signée (#347, ADR 0059 § 2 & § 3) : identité du signataire différente de l'épinglage (égalité stricte sur émetteur, runner, dépôt, `idDepot`, `refs/tags/<tag>`, SAN, Build Signer URI), version ≠ étiquette, ou épinglage scellé altéré / substitué / plancher en recul                                                  | la version actuelle et les données ne sont pas touchées                                                                   |
+| `VAULT_COQUILLE_RACINE_DE_CONFIANCE_DEPASSEE`  | distribution signée (#347, ADR 0059 § 3 & § 7) : la racine de confiance embarquée ne connaît pas l'AC ou le journal du bundle, ou sa période de validité est dépassée                                                                                                                                                                  | mettre à jour la coquille, puis recommencer ; la version actuelle continue de fonctionner                                 |
 
 **Les TYPES de la coquille, par canal.** `tests/unit/coquille-types-documentes.test.mjs` exige que
 chacun figure ici : un type ne naît pas dans le contrat sans qu'un relecteur en soit prévenu.
 
-| Canal                              | Type                                            | Sens                                                             | ADR              |
-| ---------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------- | ---------------- |
-| privilégié (page ↔ Worker)         | `vault.coquille.canal-privilegie`               | page → Worker, sur `self`                                        | 0028, 0038       |
-| privilégié                         | `vault.coquille.deverrouiller`                  | demande                                                          | 0029             |
-| privilégié                         | `vault.coquille.deverrouillage-reponse`         | réponse (porte `feuilleEprouvee`, #239)                          | 0029, 0040       |
-| privilégié                         | `vault.coquille.inventaire-prive`               | demande                                                          | 0029, 0039       |
-| privilégié                         | `vault.coquille.inventaire-prive-reponse`       | réponse (porte `refus`, #207 ; `feuilleEprouvee`, #239)          | 0029, 0039, 0040 |
-| privilégié                         | `vault.coquille.preparer-emplacement`           | demande                                                          | 0029             |
-| privilégié                         | `vault.coquille.preparer-emplacement-reponse`   | réponse                                                          | 0029             |
-| privilégié                         | `vault.coquille.creer-recuperation`             | demande                                                          | 0029             |
-| privilégié                         | `vault.coquille.recuperation-rendue`            | réponse, rendue une fois                                         | 0025, 0029       |
-| privilégié                         | `vault.coquille.etat-prive`                     | demande, hors file                                               | 0029             |
-| privilégié                         | `vault.coquille.etat-prive-reponse`             | réponse (porte `revocation`)                                     | 0029, 0039       |
-| privilégié                         | `vault.coquille.demarrer-application`           | demande, geste long                                              | 0030             |
-| privilégié                         | `vault.coquille.demarrer-application-reponse`   | réponse                                                          | 0030             |
-| privilégié                         | `vault.coquille.reprendre-installation`         | demande, geste long                                              | 0037             |
-| privilégié                         | `vault.coquille.reprendre-installation-reponse` | réponse                                                          | 0037             |
-| privilégié                         | `vault.coquille.constater-le-dephasage`         | demande, lecture seule après le déverrouillage (#236 T2)         | 0042             |
-| privilégié                         | `vault.coquille.constater-le-dephasage-reponse` | réponse : la décision publiée (issue, code, versions et schémas) | 0042             |
-| privilégié                         | `vault.coquille.sauvegarder-le-coffre`          | demande, geste long                                              | 0039             |
-| privilégié                         | `vault.coquille.sauvegarder-le-coffre-reponse`  | réponse, porte un `File`                                         | 0039             |
-| privilégié                         | `vault.coquille.restaurer-le-coffre`            | demande, geste long, porte un `File`                             | 0039             |
-| privilégié                         | `vault.coquille.restaurer-le-coffre-reponse`    | réponse                                                          | 0039             |
-| privilégié                         | `vault.coquille.revoquer-en-urgence`            | demande                                                          | 0026, 0039       |
-| privilégié                         | `vault.coquille.revoquer-en-urgence-reponse`    | réponse, des noms et des nombres                                 | 0026, 0039       |
-| privilégié                         | `vault.coquille.fermer-le-coffre`               | demande, le verrouillage                                         | 0030, 0031       |
-| privilégié                         | `vault.coquille.fermer-le-coffre-reponse`       | réponse                                                          | 0030, 0031       |
-| privilégié                         | `vault.coquille.battement-prive`                | poussée du Worker                                                | 0030             |
-| privilégié                         | `vault.coquille.barriere-privee`                | poussée du Worker                                                | 0028             |
-| privilégié                         | `vault.coquille.refus-prive`                    | réponse de tout refus                                            | 0028             |
-| restreint (coquille ↔ application) | `vault.coquille.annonce`                        | application → coquille, sur `window`                             | 0028             |
-| restreint                          | `vault.coquille.octroi`                         | coquille → application, sur `window`                             | 0028             |
-| restreint                          | `vault.coquille.etat`                           | demande admise                                                   | 0028             |
-| restreint                          | `vault.coquille.etat-reponse`                   | réponse                                                          | 0028             |
-| restreint                          | `vault.coquille.requete-http`                   | demande admise                                                   | 0038             |
-| restreint                          | `vault.coquille.requete-http-reponse`           | réponse                                                          | 0038             |
-| restreint                          | `vault.coquille.barriere`                       | poussée de la coquille                                           | 0028             |
-| restreint                          | `vault.coquille.refus`                          | réponse de tout refus                                            | 0028             |
-| relais (coquille ↔ Worker)         | `vault.relais.requete`                          | coquille → Worker                                                | 0038             |
-| relais                             | `vault.relais.reponse`                          | Worker → coquille                                                | 0038             |
-| relais                             | `vault.relais.refus`                            | Worker → coquille                                                | 0038             |
+| Canal                              | Type                                              | Sens                                                             | ADR              |
+| ---------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------- | ---------------- |
+| privilégié (page ↔ Worker)         | `vault.coquille.canal-privilegie`                 | page → Worker, sur `self`                                        | 0028, 0038       |
+| privilégié                         | `vault.coquille.deverrouiller`                    | demande                                                          | 0029             |
+| privilégié                         | `vault.coquille.deverrouillage-reponse`           | réponse (porte `feuilleEprouvee`, #239)                          | 0029, 0040       |
+| privilégié                         | `vault.coquille.inventaire-prive`                 | demande                                                          | 0029, 0039       |
+| privilégié                         | `vault.coquille.inventaire-prive-reponse`         | réponse (porte `refus`, #207 ; `feuilleEprouvee`, #239)          | 0029, 0039, 0040 |
+| privilégié                         | `vault.coquille.preparer-emplacement`             | demande                                                          | 0029             |
+| privilégié                         | `vault.coquille.preparer-emplacement-reponse`     | réponse                                                          | 0029             |
+| privilégié                         | `vault.coquille.creer-recuperation`               | demande                                                          | 0029             |
+| privilégié                         | `vault.coquille.recuperation-rendue`              | réponse, rendue une fois                                         | 0025, 0029       |
+| privilégié                         | `vault.coquille.ajouter-moyen`                    | demande, porte une KEK non extractible (phrase ou passkey, #245) | 0020, 0028       |
+| privilégié                         | `vault.coquille.ajouter-moyen-reponse`            | réponse : moyen ajouté et nouvelle version d'enveloppe           | 0020, 0028       |
+| privilégié                         | `vault.coquille.etat-prive`                       | demande, hors file                                               | 0029             |
+| privilégié                         | `vault.coquille.etat-prive-reponse`               | réponse (porte `revocation`)                                     | 0029, 0039       |
+| privilégié                         | `vault.coquille.demarrer-application`             | demande, geste long                                              | 0030             |
+| privilégié                         | `vault.coquille.demarrer-application-reponse`     | réponse                                                          | 0030             |
+| privilégié                         | `vault.coquille.reprendre-installation`           | demande, geste long                                              | 0037             |
+| privilégié                         | `vault.coquille.reprendre-installation-reponse`   | réponse                                                          | 0037             |
+| privilégié                         | `vault.coquille.constater-le-dephasage`           | demande, lecture seule après le déverrouillage (#236 T2)         | 0042             |
+| privilégié                         | `vault.coquille.constater-le-dephasage-reponse`   | réponse : la décision publiée (issue, code, versions et schémas) | 0042             |
+| privilégié                         | `vault.coquille.sauvegarder-le-coffre`            | demande, geste long                                              | 0039             |
+| privilégié                         | `vault.coquille.sauvegarder-le-coffre-reponse`    | réponse, porte un `File`                                         | 0039             |
+| privilégié                         | `vault.coquille.restaurer-le-coffre`              | demande, geste long, porte un `File`                             | 0039             |
+| privilégié                         | `vault.coquille.restaurer-le-coffre-reponse`      | réponse                                                          | 0039             |
+| privilégié                         | `vault.coquille.revoquer-en-urgence`              | demande                                                          | 0026, 0039       |
+| privilégié                         | `vault.coquille.revoquer-en-urgence-reponse`      | réponse, des noms et des nombres                                 | 0026, 0039       |
+| privilégié                         | `vault.coquille.retirer-les-autres-codes`         | demande (code gardé seul, sans identifiant ni clé)               | 0026, 0039, 0061 |
+| privilégié                         | `vault.coquille.retirer-les-autres-codes-reponse` | réponse, des noms et des nombres                                 | 0026, 0039, 0061 |
+| privilégié                         | `vault.coquille.fermer-le-coffre`                 | demande, le verrouillage                                         | 0030, 0031       |
+| privilégié                         | `vault.coquille.fermer-le-coffre-reponse`         | réponse                                                          | 0030, 0031       |
+| privilégié                         | `vault.coquille.battement-prive`                  | poussée du Worker                                                | 0030             |
+| privilégié                         | `vault.coquille.barriere-privee`                  | poussée du Worker                                                | 0028             |
+| privilégié                         | `vault.coquille.refus-prive`                      | réponse de tout refus                                            | 0028             |
+| restreint (coquille ↔ application) | `vault.coquille.annonce`                          | application → coquille, sur `window`                             | 0028             |
+| restreint                          | `vault.coquille.octroi`                           | coquille → application, sur `window`                             | 0028             |
+| restreint                          | `vault.coquille.etat`                             | demande admise                                                   | 0028             |
+| restreint                          | `vault.coquille.etat-reponse`                     | réponse                                                          | 0028             |
+| restreint                          | `vault.coquille.requete-http`                     | demande admise                                                   | 0038             |
+| restreint                          | `vault.coquille.requete-http-reponse`             | réponse                                                          | 0038             |
+| restreint                          | `vault.coquille.barriere`                         | poussée de la coquille                                           | 0028             |
+| restreint                          | `vault.coquille.refus`                            | réponse de tout refus                                            | 0028             |
+| relais (coquille ↔ Worker)         | `vault.relais.requete`                            | coquille → Worker                                                | 0038             |
+| relais                             | `vault.relais.reponse`                            | Worker → coquille                                                | 0038             |
+| relais                             | `vault.relais.refus`                              | Worker → coquille                                                | 0038             |
 
 Deux champs, et deux seulement, portent autre chose que des données, et seulement sur le canal
 privilégié : `kek` (une `CryptoKey` NON EXTRACTIBLE, ADR 0021) et `archive` (un `File` ou un `Blob`,

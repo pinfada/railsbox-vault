@@ -102,12 +102,19 @@ test("[I1] un seul envoi : V n'est atteint que par (C × oui), l'effet `envoyer`
   assert.ok(ACCEPTEES.some((a) => a.de === "C" && a.evenement.type === "oui"));
 });
 
-test("[I4] après un envoi : l'ensemble {V, I, RL, RE, RM, K} est FERMÉ, et rien n'y entre que (C × oui)", () => {
+test("[I4] après un envoi : {V, I, RL, RE, RM, K} n'entre que par (C × oui) et ne sort que par (V × refus-avant-effet → SL)", () => {
   grapheNonTrivial();
   for (const arete of ACCEPTEES) {
     const dedans = APRES_ENVOI.includes(arete.de);
     const arrive = APRES_ENVOI.includes(arete.etat.phase);
-    if (dedans) assert.ok(arrive, `[I4] une arête QUITTE l'ensemble : ${nom(arete)}`);
+    if (dedans && !arrive) {
+      assert.ok(
+        arete.de === "V" &&
+          arete.evenement.type === "refus-avant-effet" &&
+          arete.etat.phase === "SL",
+        `[I4] une arête QUITTE l'ensemble hors refus avant effet : ${nom(arete)}`,
+      );
+    }
     if (!dedans && arrive) {
       assert.ok(
         arete.de === "C" && arete.evenement.type === "oui",

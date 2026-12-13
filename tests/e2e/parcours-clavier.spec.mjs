@@ -124,6 +124,9 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(
     rails.getByRole("heading", { name: "Une note écrite au clavier", exact: true }),
   ).toBeVisible({ timeout: 120_000 });
+  // #370 : les gestes du coffre sont réunis dans le panneau du menu « Coffre ».
+  await activer(a, menu);
+  await expect(a.locator("#menu-du-coffre")).toHaveAttribute("open", "");
   await activer(a, bouton(a, "Continuer : Verrouiller et rouvrir"));
   await attendre(a, "Verrouiller votre coffre");
   chronologie.etape("5-verrouillage-clavier");

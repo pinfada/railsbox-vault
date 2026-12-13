@@ -40,6 +40,9 @@ export function derivationsDeLaPage({ demanderAuWorker, urlDuWorker }) {
   return Object.freeze({
     deriverPhrase: (appel) => deriverPhrase({ ...appel, demanderAuWorker, urlDuWorker }),
     deriverPasskey: (appel) => deriverPasskey({ ...appel, demanderAuWorker }),
+    deriverNouvellePhrase: (appel) =>
+      deriverNouvellePhrase({ ...appel, demanderAuWorker, urlDuWorker }),
+    deriverNouvellePasskey: () => deriverNouvellePasskey({ demanderAuWorker }),
   });
 }
 
@@ -71,7 +74,7 @@ export function derivationsDeLaPage({ demanderAuWorker, urlDuWorker }) {
  * et dite une fois de plus.
  */
 async function deriverPhrase({ inventaire, phrase, demanderAuWorker, urlDuWorker }) {
-  if (!inventaire?.present) exigerPhraseDeCreation(phrase);
+  if (!inventaire?.present) return deriverNouvellePhrase({ phrase, demanderAuWorker, urlDuWorker });
   const existant = (inventaire?.emplacements ?? []).find(
     (emplacement) => emplacement.typeKek === TYPES_KEK.phrase,
   );
@@ -83,6 +86,21 @@ async function deriverPhrase({ inventaire, phrase, demanderAuWorker, urlDuWorker
           identifiantEmplacement: existant.identifiantEmplacement,
           parametresHex: existant.parametresHex,
         };
+  const rendu = await dansLeWorkerDeDerivation(urlDuWorker, { ...identite, phrase });
+  return {
+    kek: rendu.kek,
+    parametresHex: rendu.parametresHex,
+    identifiantEmplacement: identite.identifiantEmplacement,
+  };
+}
+
+/**
+ * Dérive une NOUVELLE phrase pour un emplacement neuf (création ou ajout après révocation, #245) :
+ * applique toujours la politique de création et demande un sel calibré neuf au Worker.
+ */
+async function deriverNouvellePhrase({ phrase, demanderAuWorker, urlDuWorker }) {
+  exigerPhraseDeCreation(phrase);
+  const identite = await demanderAuWorker("preparation", { moyen: "phrase" });
   const rendu = await dansLeWorkerDeDerivation(urlDuWorker, { ...identite, phrase });
   return {
     kek: rendu.kek,
@@ -167,6 +185,12 @@ async function deriverPasskey({ inventaire, demanderAuWorker }) {
     });
     return { kek };
   }
+  return deriverNouvellePasskey({ demanderAuWorker });
+}
+
+/** Enregistre et dérive une NOUVELLE passkey pour un emplacement neuf (création ou ajout, #245). */
+async function deriverNouvellePasskey({ demanderAuWorker }) {
+  const derivateur = derivateurWebauthnPrf();
   const enregistre = await enregistrerEmplacementPrf({
     rpId: location.hostname,
     nomUtilisateur: "vault",

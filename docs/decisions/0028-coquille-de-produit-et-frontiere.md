@@ -156,12 +156,12 @@ Cinq conditions, contrôlées dans cet ordre :
 5. **l'unicité**, en dernier : un second appel bien formé doit être refusé POUR CE MOTIF, et l'ordre
    inverse ferait rendre « origine inattendue » à un second cadre légitime.
 
-L'origine attendue n'est jamais lue d'un message — « une origine annoncée par celui qu'on vérifie ne
-vérifie rien » — ni d'un stockage, ni de l'URL. Elle est DÉRIVÉE de l'origine de la coquille
-(`src/coquille/origines-de-la-coquille.mjs`) : hôte préfixé de `app.` sur un domaine propre, schéma
-de l'ADR 0002 et de l'ADR 0018 ; et, par exception déclarée, le couple local `127.0.0.1` /
-`localhost` sur le port suivant, que le dépôt emploie depuis le spike #35. Une origine que ni la
-règle ni l'exception ne savent traduire rend `null` : la coquille n'invente alors aucun cadre.
+L'origine attendue provient du couple déclaré par la publication, épinglé par la réserve
+([ADR 0063](0063-origines-applicatives-de-la-publication.md)). La comparaison reste indépendante du
+message reçu, du stockage et de l'URL. Sans couple déclaré, elle est dérivée de l'origine de la
+coquille (`src/coquille/origines-de-la-coquille.mjs`) par la convention `app.` de l'ADR 0002 et de
+l'ADR 0018 ou par le couple de bouclage `127.0.0.1` et `localhost` sur le port suivant. Si la
+configuration ou cette règle ne permet pas de choisir une origine, la coquille ferme le cadre.
 
 Le CHEMIN encadré, lui, est un paramètre — en production, ce que la coquille encadre est ce que
 l'utilisateur demande à l'application, `/commandes/42` aussi bien que `/`. L'origine ne l'est

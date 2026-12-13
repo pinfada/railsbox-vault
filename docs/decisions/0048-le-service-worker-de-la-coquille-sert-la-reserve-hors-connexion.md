@@ -46,6 +46,25 @@ connu pour la vie de la page. Une origine hostile l'obtient à volonté. Épreuv
 pas tenir ce plancher pour une révocation établie la toucherait, et c'est une décision du
 mainteneur.
 
+## Note datée du 04/12/2026 — amendement ADR 0059 § 5 : le Worker en attente ne révoque plus (#347, tranche 1)
+
+En application de l'[ADR 0059](0059-la-distribution-signee-sans-cle-par-l-editeur.md) § 5, un
+plancher supérieur ou un script de retrait annoncé par un Service Worker **EN ATTENTE** non signé ne
+compte plus comme une révocation établie :
+
+- `reserve-fraicheur.mjs` garde l'état `REVOCATION_CONNUE` pour le bandeau (« Une autre version de
+  la coquille annonce que celle-ci est retirée. Cette annonce n'est pas vérifiée. »), avec
+  `effet: "autorise"` ;
+- `reserve-decision.mjs` ne refuse plus sur `fraicheur === E.REVOCATION_CONNUE` ;
+- `reserve-observateur.mjs` n'écrit plus l'état de révocation monotone partagé depuis le Worker en
+  attente.
+
+Restent des révocations établies qui refusent (`VAULT_COQUILLE_RESERVE_PERIMEE`) et écrivent l'état
+partagé : un **contrôleur actif** qui est un script de retrait (`retrait: true`), ou qui porte
+lui-même un plancher supérieur à la séquence de la page (`identite.plancher > sequencePage`). Les
+épreuves (`reserve-fraicheur.test.mjs`, `reserve-decision.test.mjs`, `reserve-portail.test.mjs`) et
+la campagne `reserve` (`tools/muter-gardes-reserve.mjs`) sont alignées.
+
 ## Contexte
 
 La PR #298 (ADR 0046) a rendu le démarrage hors connexion décidable : un descripteur scellé, un

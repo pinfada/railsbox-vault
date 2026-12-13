@@ -60,9 +60,11 @@ import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
 import {
+  ajouterUnMoyen,
   brancherLeDeverrouillage,
   cleDeVolume,
   deverrouiller,
+  distributionDeLInventaireVide,
   oublierLeMoyenRetenu,
   preparerUnEmplacement,
   rendreUnMoyenDeRecuperation,
@@ -71,8 +73,8 @@ import {
   compteRenduPublie,
   demarrerLaVm,
   dephasagePourLaPage,
-  lireLeDescripteur,
 } from "/src/coquille/application-de-reference.mjs";
+import { lireLeDescripteurVerifie } from "/src/coquille/preparation-du-demarrage.mjs";
 import { reponseDeDemarrageRefuse } from "/src/coquille/mise-a-jour-applicative.mjs";
 import { reprendreSiSignatureConfirmee } from "/src/coquille/reprise-installation.mjs";
 import { constaterLExclusivite } from "/src/coquille/exclusivite-du-volume.mjs";
@@ -126,6 +128,9 @@ const interne = {
   backend: null,
   /** La KEK de la session, retenue pour les gestes qui exigent un volume ouvert. Voir l'en-tête. */
   kek: null,
+  /** L'emplacement qui a ouvert cette séance, et son type (#218, HIGH-1). Jamais postés. */
+  identifiantEmplacement: null,
+  typeEmplacement: null,
   /** La version d'enveloppe observée à la dernière ouverture ou au dernier ajout. */
   version: null,
   /**
@@ -138,6 +143,10 @@ const interne = {
   revocation: null,
   /** Les emplacements dont le CODE a ouvert ce coffre, lus au secteur 1 de `coquille` (#239). */
   eprouves: [],
+  /** Le fragment `location.hash` reçu de la page à l'établissement du canal (#368). */
+  fragment: "",
+  /** Distribution signée vérifiée à la création du coffre (#347, ADR 0059 § 2), mise en cache. */
+  distributionCreation: undefined,
 };
 
 /**
@@ -180,6 +189,7 @@ self.addEventListener("message", (event) => {
   // rendre, et c'est le même raisonnement que l'ordre « canal avant cadre » de l'ADR 0028.
   const [port, portRelais] = event.ports;
   if (!port || !portRelais) return refuserSurLeGlobal(CODES_REFUS_COQUILLE.messageMalforme);
+  interne.fragment = typeof decode.message.fragment === "string" ? decode.message.fragment : "";
   portPrivilegie = port;
   relais = brancherLeRelaisDuWorker({
     port: portRelais,
@@ -276,6 +286,9 @@ async function surMessagePrivilegie(event) {
   }
   if (decode.type === TYPES_PRIVILEGIES.creerRecuperation) {
     return rendreUnMoyenDeRecuperation(correlation);
+  }
+  if (decode.type === TYPES_PRIVILEGIES.ajouterMoyen) {
+    return ajouterUnMoyen(decode.message, correlation);
   }
   if (decode.type === TYPES_PRIVILEGIES.application) {
     return demarrerLApplication(decode.message, correlation);
@@ -406,7 +419,7 @@ async function lireLInventaire() {
     return { ...vide, refus: { code: refusDuCoffre, message: messageDeRefus(refusDuCoffre) } };
   }
   const observe = await support().etat();
-  if (!observe.present) return vide;
+  if (!observe.present) return { ...vide, ...(await distributionDeLInventaireVide()) };
   const inventaire = await inventorierEnveloppe({
     support: support(),
     identifiantVolume: IDENTIFIANT_VOLUME,
@@ -496,6 +509,7 @@ async function demarrerLApplication(message, correlation) {
       cleDeVolume,
       reprendreParInstantane: message?.reprendreParInstantane !== false,
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
+      fragment: interne.fragment,
     }),
   );
   if (!demarrage.demarree) {
@@ -527,17 +541,13 @@ async function constaterLeDephasage(correlation) {
   return repondre(
     TYPES_PRIVILEGIES.dephasageReponse,
     correlation,
-    await dephasagePourLaPage({ cleDeVolume }),
+    await dephasagePourLaPage({ cleDeVolume, fragment: interne.fragment }),
   );
 }
 
 /**
- * REPREND une installation interrompue (#173, ADR 0037) : un SEUL point d'entrée depuis le canal
- * privilégié, qui REVÉRIFIE la signature lui-même avant d'agir — `reprendreSiSignatureConfirmee`
- * refuse SANS rien retirer si un manifeste est apparu entre-temps ou si la signature ne tient plus.
- *
- * Même garde d'ordre que le démarrage : ce geste ne s'exécute que sur un backend OUVERT, et jamais
- * pendant que l'application tourne déjà — reprendre sous elle détruirait un volume EN SERVICE.
+ * Reprend une installation sur un backend ouvert, application à l'arrêt. Le descripteur est soumis
+ * à l'épinglage avant de vérifier si le volume porte toujours la signature d'une interruption.
  */
 async function reprendreLInstallationGeste(correlation) {
   exigerLeBackend({ etatDuVolume: interne.etat });
@@ -546,17 +556,17 @@ async function reprendreLInstallationGeste(correlation) {
     erreur.code = CODES_REFUS_COQUILLE.etapeHorsOrdre;
     throw erreur;
   }
-  const lu = await lireLeDescripteur();
-  if (!lu.present) {
-    return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, {
-      reprise: false,
-      motif: lu.motif,
+  return enBattant(correlation, async () => {
+    const { lu, refus } = await lireLeDescripteurVerifie({
+      cleDeVolume,
+      fragment: interne.fragment,
     });
-  }
-  const resultat = await enBattant(correlation, () =>
-    reprendreSiSignatureConfirmee({ descripteur: lu.descripteur, cleDeVolume }),
-  );
-  return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, resultat);
+    if (refus !== undefined) return repondreCode(refus, correlation);
+    const resultat = lu.present
+      ? await reprendreSiSignatureConfirmee({ descripteur: lu.descripteur, cleDeVolume })
+      : { reprise: false, motif: lu.motif };
+    return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, resultat);
+  });
 }
 
 // --- Étape 7 : la fermeture propre ----------------------------------------------------------------
@@ -633,6 +643,8 @@ async function relacherTout(capturer) {
     // ouvert — c'est un défaut de support, que le refus typé remonte — mais elle ne doit jamais
     // laisser derrière elle de quoi l'ouvrir.
     interne.kek = null;
+    interne.identifiantEmplacement = null;
+    interne.typeEmplacement = null;
     oublierLeMoyenRetenu();
     interne.revocation = null;
     interne.etat = capaciteDuWorker.etatPublie();
@@ -650,7 +662,16 @@ brancherLeDeverrouillage({
 
 /** Les trois gestes, branchés sur ce Worker. Voir `portabilite-du-worker.mjs`. */
 const portabilite = brancherLaPortabilite({
-  ...{ interne, support, cleDeVolume, enBattant, repondre, exigerUnVolumeAtteignable },
+  ...{
+    interne,
+    support,
+    cleDeVolume,
+    enBattant,
+    repondre,
+    repondreRefus,
+    annoncerLaBarriere,
+    exigerUnVolumeAtteignable,
+  },
   // L'archive est un `File` : elle passe par la seule dérogation écrite du contrat.
   repondreAvecArchive: (type, correlation, corps) =>
     portPrivilegie.postMessage(enveloppePrivilegiee(type, { ...corps, ...correlee(correlation) })),

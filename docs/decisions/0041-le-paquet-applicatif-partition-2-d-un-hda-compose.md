@@ -228,3 +228,21 @@ La fabrication examinait le NOM des fichiers et rien d'autre. Trois manques sont
 
 Le refus rapporte toutes les anomalies d'un coup (`tools/paquet/rapport-de-refus.mjs`). La référence
 passe sans changement : aucune anomalie, et la même liste de fichiers retenus.
+
+## Note du 04/12/2026 — catalogue sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille peut désormais ouvrir une application nommée dans un catalogue servi par **sa propre
+origine**, via le fragment `#ouvrir=<id>` :
+
+- `adresseDuDescripteur(hash)` (`src/coquille/descripteur-applicatif.mjs`) rend
+  `/artifacts/<id>/application.json` lorsque `<id>` satisfait la règle de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`), et `/artifacts/application.json` dans tous les
+  autres cas (sans fragment, autre fragment, URL complète, autre origine ou remontée) ;
+- `formeDuDescripteur` exige alors `prefixeDesArtefacts === "/artifacts/<id>/"` (en ligne comme sur
+  le repli hors connexion de l'ADR 0046) ;
+- un coffre déjà habité par une application `A` ouvert par `#ouvrir=B` reste refusé par
+  `VAULT_COQUILLE_APPLICATION_ETRANGERE` sans rien installer, migrer ni écrire, avec une conduite
+  indiquant `#ouvrir=A` ;
+- la page transmet `location.hash` au Worker de confiance sur le canal privilégié ; le fragment
+  survit aux rechargements et n'est jamais déplacé dans une query string. La CSP
+  (`connect-src 'self'`) reste inchangée.

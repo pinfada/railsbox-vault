@@ -552,3 +552,11 @@ donc coûté aucun emplacement.
 
 Voir l'[ADR 0036](0036-page-d-enveloppe-v2-et-budgets-exhaustifs.md) et le § 6.11 de la
 spécification.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+Septième opération d'enveloppe ajoutée dans `src/vm/enveloppe-de-cle.mjs` : `revoquerCodesSauf`,
+sœur de `revoquerToutSauf` (une version, une barrière, page libérée effacée à zéros). Elle conserve
+tous les emplacements non-type-4 et l'unique code de récupération que la KEK présentée ouvre. Aucun
+changement de format ni du plafond de huit emplacements. Voir
+l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

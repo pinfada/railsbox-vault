@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// LE LANCEUR des dix-neuf campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
+// LE LANCEUR des vingt campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
 // code de sortie non nul, et publie une table (campagne, mutants, tués, survivants, durée).
 //
 //     npm run check:mutations                          # TOUT, en séquence (poste de développement)
@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 const RACINE = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * Les dix-neuf campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
+ * Les vingt campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
  * une ligne ici ET la placer dans un lot de `LOTS` — le lanceur ne connaît rien d'autre du contrat que le nom du script et `--json`.
  */
 export const CAMPAGNES = Object.freeze([
@@ -51,6 +51,7 @@ export const CAMPAGNES = Object.freeze([
   { nom: "coquille", script: "tools/muter-gardes-coquille.mjs" },
   { nom: "cycle-de-vie", script: "tools/muter-gardes-cycle-de-vie.mjs" },
   { nom: "dephasage", script: "tools/muter-gardes-dephasage.mjs" },
+  { nom: "distribution-signee", script: "tools/muter-gardes-distribution-signee.mjs" },
   { nom: "enveloppe-v2", script: "tools/muter-gardes-enveloppe-v2.mjs" },
   { nom: "environnement-hebergeur", script: "tools/muter-gardes-environnement-hebergeur.mjs" },
   { nom: "fins-d-onglet", script: "tools/muter-gardes-fins-d-onglet.mjs" },
@@ -89,6 +90,7 @@ export const LOTS = Object.freeze([
   Object.freeze([
     "coquille@4/4",
     "dephasage",
+    "distribution-signee",
     "enveloppe-v2",
     "environnement-hebergeur",
     "fins-d-onglet",
