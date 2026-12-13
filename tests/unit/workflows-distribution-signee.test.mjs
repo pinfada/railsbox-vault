@@ -72,6 +72,7 @@ const distribution = job(tierce, "distribution");
 test("la référence attend la preuve de démarrage et dépose les octets attestés et vérifiés", () => {
   assert.match(signatureReference, /^ {4}needs: \[audits, image, publier\]$/mu);
   assert.match(signatureReference, /^ {4}if: inputs\.distribution-signee$/mu);
+  assert.match(signatureReference, /^ {4}environment: distribution-signee$/mu);
   const publier = job(reference, "publier");
   const preuve = etapesDuJob(publier).find((etape) =>
     /^ {10}tests\/e2e\/publie-seul\.spec\.mjs$/mu.test(etape),
