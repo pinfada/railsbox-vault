@@ -1,4 +1,4 @@
-﻿name: Distribuer une application
+name: Distribuer une application
 
 on:
   workflow_call:
@@ -19,8 +19,12 @@ on:
         required: true
         type: string
       version:
-        required: true
+        description: Version X.Y.Z, déduite de l'étiquette vX.Y.Z si omise
         type: string
+    outputs:
+      lien:
+        description: Adresse « Ouvrir dans un coffre » de la distribution
+        value: ${{ jobs.fabrication.outputs.lien }}
   workflow_dispatch:
     inputs:
       source:
@@ -39,100 +43,150 @@ on:
         required: true
         type: string
       version:
-        required: true
+        description: Version X.Y.Z, déduite de l'étiquette vX.Y.Z si omise
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  distribution:
+  fabrication:
+    # PROVISOIRE (#295) : Docker sous Ubuntu 26.04 échoue sur les étapes i386 du guest.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      lien: ${{ steps.lien.outputs.url }}
+    defaults:
+      run:
+        working-directory: outillage
     steps:
+      - name: Récupérer l’outillage à la révision du workflow appelé
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: outillage
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Installer Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: outillage/.node-version
+          cache: npm
+          cache-dependency-path: outillage/package-lock.json
+
       - name: Valider les entrées
         env:
           APP_ID: ${{ inputs.id }}
           APP_SOURCE: ${{ inputs.source }}
           APP_GIT_URL: ${{ inputs.git_url }}
           APP_GIT_REF: ${{ inputs.git_ref }}
+          APP_VERSION: ${{ inputs.version }}
         run: |
           if [[ ! "$APP_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ || "$APP_ID" == *..* ]]; then
             echo "Identifiant refusé" >&2
             exit 1
           fi
-          if [[ -n "$APP_SOURCE" && -z "$APP_GIT_URL" && -z "$APP_GIT_REF" ]]; then
+          if [[ -n "$APP_SOURCE" && "$APP_SOURCE" != /* && -z "$APP_GIT_URL" && -z "$APP_GIT_REF" ]]; then
             :
           elif [[ -z "$APP_SOURCE" && -n "$APP_GIT_URL" && -n "$APP_GIT_REF" ]]; then
             :
           else
-            echo "Fournir un chemin ou une URL Git et sa révision" >&2
+            echo "Fournir un chemin relatif ou une URL Git et sa révision" >&2
             exit 1
           fi
-      - name: Récupérer le dépôt
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            APP_VERSION="${APP_VERSION:-${GITHUB_REF_NAME#v}}"
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$APP_VERSION"
+          fi
+          node --input-type=module - "$APP_VERSION" "$TAG" <<'JS'
+          import { pointeurLatest } from "./tools/build-reference-image/manifest.mjs";
+          pointeurLatest(...process.argv.slice(2));
+          JS
+          printf 'APP_VERSION=%s\nTAG=%s\n' "$APP_VERSION" "$TAG" >> "$GITHUB_ENV"
+
+      - name: Récupérer le dépôt appelant
+        if: inputs.source != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          path: application
+          persist-credentials: false
+
       - name: Récupérer la source distante
         if: inputs.git_url != ''
         env:
           APP_GIT_URL: ${{ inputs.git_url }}
           APP_GIT_REF: ${{ inputs.git_ref }}
         run: |
-          git init "$RUNNER_TEMP/application"
-          git -C "$RUNNER_TEMP/application" remote add origin "$APP_GIT_URL"
-          git -C "$RUNNER_TEMP/application" fetch --depth 1 origin "$APP_GIT_REF"
-          git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
-      - name: Installer Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Installer les dépendances
-        run: npm ci
-      - name: Vérifier et récupérer les artefacts v86
-        run: npm run vm:fetch
-      - name: Construire le runtime
-        run: npm run image:build
-      - name: Construire le paquet
+          git init "$GITHUB_WORKSPACE/application"
+          git -C "$GITHUB_WORKSPACE/application" remote add origin "$APP_GIT_URL"
+          git -C "$GITHUB_WORKSPACE/application" fetch --depth 1 -- origin "$APP_GIT_REF"
+          git -C "$GITHUB_WORKSPACE/application" checkout --detach FETCH_HEAD
+
+      - name: Fabriquer le runtime et le paquet
         env:
           APP_SOURCE: ${{ inputs.source }}
-          APP_GIT_URL: ${{ inputs.git_url }}
-          APP_ID: ${{ inputs.id }}
-          APP_VERSION: ${{ inputs.version }}
-        run: |
-          if [[ -n "$APP_GIT_URL" ]]; then APP_SOURCE="$RUNNER_TEMP/application"; fi
-          npm run app:paquet -- --source "$APP_SOURCE" --id "$APP_ID" --version "$APP_VERSION"
-      - name: Écrire le descripteur
-        env:
           APP_ID: ${{ inputs.id }}
         run: |
-          npm run image:manifest
-          python3 - <<'PY'
-          import json, os, pathlib, shutil
-          racine = pathlib.Path('artifacts')
-          chemin = racine / 'application.json'
-          d = json.loads(chemin.read_text())
-          d.pop('precedent', None)
-          d['prefixeDesArtefacts'] = '/artifacts/' + os.environ['APP_ID'] + '/'
-          destination = racine / os.environ['APP_ID']
-          destination.mkdir(exist_ok=True)
-          noms = [d[cle]['nom'] for cle in ('rootfs', 'paquet', 'graine')]
-          noms += [d['boot'][cle] for cle in ('kernel', 'initrd', 'bios', 'vgaBios')]
-          for nom in set(noms):
-              shutil.copyfile(racine / 'reference-image' / nom, destination / nom)
-          chemin.write_text(json.dumps(d, indent=2) + '\n')
-          PY
-      - name: Construire l’instantané
-        env:
-          APP_ID: ${{ inputs.id }}
-        run:
-          node tools/instantane-distribue/fabriquer-l-instantane.mjs --descripteur
-          artifacts/application.json --sortie "artifacts/$APP_ID/application.json"
+          DOSSIER_APP="$GITHUB_WORKSPACE/application"
+          SOURCE="$(realpath -e -- "$DOSSIER_APP/${APP_SOURCE:-.}")"
+          if [[ ! -d "$SOURCE" || ( "$SOURCE" != "$DOSSIER_APP" && "$SOURCE" != "$DOSSIER_APP/"* ) ]]; then
+            echo "La source doit être un dossier du dépôt de l’application" >&2
+            exit 1
+          fi
+
+          npm ci
+          npm run vm:fetch
+          npm run image:build
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source "$SOURCE" --id "$APP_ID" --version "$APP_VERSION"
+
+      - name: Fabriquer l’instantané et assembler la distribution
+        run: |
+          # La capture locale résout les fichiers dans artifacts/reference-image.
+          npm run image:manifest -- --prefixe /artifacts/reference-image/ --tag "$TAG" \
+            --latest artifacts/latest.json
+          node tools/instantane-distribue/fabriquer-l-instantane.mjs \
+            --descripteur artifacts/application.json --sortie artifacts/application.json
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import { preparerDistribution } from "./tools/publier-distribution-signee.mjs";
+
+          const { tag } = JSON.parse(await readFile("artifacts/latest.json", "utf8"));
+          await preparerDistribution({
+            source: "artifacts",
+            site: "site-distribution",
+            depot: process.env.GITHUB_REPOSITORY,
+            tag,
+          });
+          JS
+
       - name: Déposer la distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distribution-${{ inputs.id }}
-          path: artifacts/${{ inputs.id }}/
+          path: outillage/site-distribution/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Afficher le lien de la distribution
+        id: lien
+        env:
+          COQUILLE_URL: ${{ vars.COFFRE_URL || 'https://railsbox-vault-coquille.pages.dev/' }}
+        run: |
+          URL="$(node --input-type=module <<'JS'
+          const url = new URL(process.env.COQUILLE_URL);
+          if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+            throw new Error("COFFRE_URL doit être une URL HTTPS sans identifiants, requête ni fragment.");
+          }
+          url.hash = `ouvrir=github.com/${process.env.GITHUB_REPOSITORY}`;
+          console.log(url.href);
+          JS
+          )"
+          printf 'url=%s\n' "$URL" >> "$GITHUB_OUTPUT"
+          printf 'Lien à partager après publication signée\n\n[Ouvrir dans un coffre](<%s>)\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
