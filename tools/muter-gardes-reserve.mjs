@@ -58,6 +58,7 @@ const T = {
   generateur: "tests/unit/reserve-generateur.test.mjs",
   bandeau: "tests/unit/reserve-bandeau.test.mjs",
   liste: "tests/unit/coquille-sans-service-worker.test.mjs",
+  relais: "tests/unit/coquille-relais-distribution.test.mjs",
 };
 
 /** `avant` doit apparaître EXACTEMENT UNE FOIS dans son fichier. Le numéro est celui de l'annexe A. */
@@ -250,6 +251,23 @@ export const MUTATIONS = Object.freeze([
     avant: "const TYPES_REFUSES_SOUS_ARTIFACTS = /(javascript|ecmascript|wasm|html|xml|css)/i;",
     apres: "const TYPES_REFUSES_SOUS_ARTIFACTS = /(javascript|ecmascript|html|xml|css)/i;",
     epreuves: [T.garde],
+  },
+  {
+    nom: "12i · `/distributions/github.com/` n'est plus soumis à `TYPES_REFUSES_SOUS_ARTIFACTS` (wasm admis)",
+    garde: "passer — donnees distributions",
+    fichier: SW,
+    avant:
+      '  const donnees =\n    url.pathname.startsWith("/artifacts/") || url.pathname.startsWith("/distributions/github.com/");',
+    apres: '  const donnees = url.pathname.startsWith("/artifacts/");',
+    epreuves: [T.relais],
+  },
+  {
+    nom: "12j · `/distributions/github.com/` n'est plus reconnu en passage",
+    garde: "enPassage — distributions",
+    fichier: SW,
+    avant: '    chemin.startsWith("/distributions/github.com/") ||\n',
+    apres: "",
+    epreuves: [T.relais],
   },
   {
     nom: "12g · le passage nommé refuse aussi le wasm (v86.wasm n'est plus servi)",

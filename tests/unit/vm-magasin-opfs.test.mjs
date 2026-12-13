@@ -264,20 +264,37 @@ test("le magasin cède au volume : une réservation à court purge le magasin, p
   assert.equal((await vide.reserve(5000)).sufficient, false, "rien à purger : le refus reste");
 });
 
-test("purgerToutLeMagasin retire le dossier, et ne lève jamais", async () => {
-  const retraits = [];
-  const stockage = {
-    getDirectory: async () => ({
-      removeEntry: async (nom, options) => retraits.push([nom, options]),
-    }),
-  };
+test("purgerToutLeMagasin retire les artefacts et garde l'épinglage et son partiel", async () => {
+  const { stockage, fichiers } = fauxStockage({ synchrone: false });
+  const sceau = new Uint8Array([1, 2, 3]);
+  const partiel = new Uint8Array([4, 5]);
+  fichiers.set("epinglage.scelle", sceau);
+  fichiers.set("epinglage.scelle.partiel", partiel);
+  fichiers.set("descripteur.scelle", new Uint8Array(1));
+  fichiers.set("a".repeat(64), new Uint8Array(2));
+  fichiers.set(`${"a".repeat(64)}.partiel`, new Uint8Array(3));
   assert.equal(await purgerToutLeMagasin(stockage), true);
-  assert.deepEqual(retraits, [["vault-artefacts", { recursive: true }]]);
+  assert.deepEqual(
+    [...fichiers],
+    [
+      ["epinglage.scelle", sceau],
+      ["epinglage.scelle.partiel", partiel],
+    ],
+  );
+  assert.equal(await purgerToutLeMagasin(stockage), false, "il ne reste rien à libérer");
+});
+
+test("purgerToutLeMagasin compte et signale une erreur réelle sans lever", async () => {
   const tenu = {
     getDirectory: async () => ({
-      removeEntry: async () => {
-        throw Object.assign(new Error("tenu"), { name: "NoModificationAllowedError" });
-      },
+      getDirectoryHandle: async () => ({
+        async *entries() {
+          yield ["fichier-tenu", { kind: "file" }];
+        },
+        async removeEntry() {
+          throw new DOMException("tenu", "NoModificationAllowedError");
+        },
+      }),
     }),
   };
   const signaux = [];
@@ -311,7 +328,7 @@ test("libererPourLeVolume : purge seulement si la place manque, et ne lève jama
 test("purgerToutLeMagasin : un dossier déjà absent n'est ni compté ni signalé", async () => {
   const absent = {
     getDirectory: async () => ({
-      removeEntry: async () => {
+      getDirectoryHandle: async () => {
         throw Object.assign(new Error("absent"), { name: "NotFoundError" });
       },
     }),

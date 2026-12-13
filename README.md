@@ -347,6 +347,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0059 — la distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé (proposé, #347)](docs/decisions/0059-la-distribution-signee-sans-cle-par-l-editeur.md)
 - [ADR 0061 — retirer les codes de récupération que l'on n'a plus sans détruire la phrase ni la passkey (#218)](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)
 - [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
+- [ADR 0063 — origines du cadre et de la CSP issues de la publication (#401)](docs/decisions/0063-origines-applicatives-de-la-publication.md)
 
 </details>
 

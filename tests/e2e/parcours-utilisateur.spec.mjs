@@ -380,7 +380,8 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
 
   // --- 9. Révoquer en urgence ----------------------------------------------------------------------
   await chrono("9-revoquer", async () => {
-    await expect(b.getByText(/sauvegardes déjà faites restent ouvrables/)).toBeVisible();
+    const etape = b.getByRole("region", { name: "Révoquer en urgence" });
+    await expect(etape.getByText(/sauvegardes déjà faites restent ouvrables/)).toBeVisible();
     await bouton(b, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
     // Deux temps (#265) : la confirmation dit l'irréversible, puis « Oui » envoie.
     await expect(b.getByText(/Révoquer est irréversible/)).toBeVisible();

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import {
   ARTEFACTS_ATTENDUS,
@@ -11,6 +14,12 @@ import {
   construireManifeste,
   validerManifeste,
 } from "../../tools/build-reference-image/manifest-contract.mjs";
+import {
+  descripteurApplicatif,
+  ecrireManifeste,
+  optionsDuManifeste,
+} from "../../tools/build-reference-image/manifest.mjs";
+import { nomServi } from "../../tools/paquet/compression.mjs";
 
 const racineDepot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sources = JSON.parse(
@@ -73,6 +82,110 @@ const manifesteDEssai = () =>
     environnement: { os: "linux", node: "22.0.0", docker: "29.0.0" },
     genereLe: "2026-08-23T12:00:00.000Z",
   });
+
+const PREFIXE_SIGNE = "/distributions/github.com/Un-Editeur/mon.app_1/";
+
+test("--prefixe choisit le préfixe du relais dans le descripteur v3", () => {
+  const normal = descripteurApplicatif(manifesteDEssai(), "3.0.0");
+  assert.equal(normal.prefixeDesArtefacts, "/artifacts/reference-image/");
+  const options = optionsDuManifeste(["--prefixe", PREFIXE_SIGNE]);
+  const signe = descripteurApplicatif(manifesteDEssai(), "3.0.0", options);
+  assert.deepEqual(signe, { ...normal, descripteurVersion: 3, prefixeDesArtefacts: PREFIXE_SIGNE });
+});
+
+test("--prefixe refuse tout chemin hors grammaire et toute option ambiguë", () => {
+  for (const prefixe of [
+    "https://github.com/alice/app/",
+    "//distributions/github.com/alice/app/",
+    "/artifacts/demo/",
+    "/distributions/example.com/alice/app/",
+    "/distributions/github.com/alice/app",
+    "/distributions/github.com/alice/../",
+    "/distributions/github.com/alice/%2e%2e/",
+    "/distributions/github.com/alice/a/b/",
+    "/distributions/github.com/-alice/app/",
+    "/distributions/github.com/alice-/app/",
+    "/distributions/github.com/alice/app?query/",
+    "/distributions/github.com/alice/app\n/",
+  ]) {
+    assert.throws(
+      () =>
+        descripteurApplicatif(
+          manifesteDEssai(),
+          "3.0.0",
+          optionsDuManifeste([`--prefixe=${prefixe}`]),
+        ),
+      /préfixe refusé/,
+      prefixe,
+    );
+  }
+  for (const option of ["--prefixe", "--latest", "--tag"]) {
+    for (const argv of [
+      [option],
+      [`${option}=`],
+      [option, "--autre"],
+      [option, "x", `${option}=y`],
+    ]) {
+      assert.throws(() => optionsDuManifeste(argv), new RegExp(option));
+    }
+  }
+});
+
+function fabricationDEssai(t) {
+  const dossierArtefacts = mkdtempSync(join(tmpdir(), "manifest-distribution-"));
+  t.after(() => rmSync(dossierArtefacts, { recursive: true, force: true }));
+  const octets = Buffer.alloc(4096, 1);
+  const sha256 = createHash("sha256").update(octets).digest("hex");
+  const images = ["reference-rootfs.ext4", paquet.image.name, paquet.graine.name];
+  for (const nom of [...ARTEFACTS_ATTENDUS, ...images])
+    writeFileSync(join(dossierArtefacts, nom), octets);
+  for (const nom of images)
+    writeFileSync(join(dossierArtefacts, nomServi(nom, sha256)), gzipSync(octets));
+  const avecCompression = (image) => ({ ...image, servi: { name: nomServi(image.name, sha256) } });
+  return {
+    dossierArtefacts,
+    chemin: join(dossierArtefacts, "manifest.json"),
+    cheminDescripteur: join(dossierArtefacts, "application.json"),
+    paquet: {
+      ...paquet,
+      image: avecCompression(paquet.image),
+      graine: avecCompression(paquet.graine),
+    },
+  };
+}
+
+test("--latest écrit uniquement le tag, dérivé de la version si --tag est omis", (t) => {
+  const fabrication = fabricationDEssai(t);
+  const latest = join(fabrication.dossierArtefacts, "site", "latest.json");
+  const tag = `v${paquet.application.version}`;
+  for (const choix of [[], ["--tag", tag]]) {
+    ecrireManifeste({
+      ...fabrication,
+      ...optionsDuManifeste(["--prefixe", PREFIXE_SIGNE, "--latest", latest, ...choix]),
+    });
+    const descripteur = JSON.parse(readFileSync(fabrication.cheminDescripteur, "utf8"));
+    assert.equal(descripteur.prefixeDesArtefacts, PREFIXE_SIGNE);
+    assert.equal(
+      readFileSync(latest, "utf8"),
+      `${JSON.stringify({ tag: `v${descripteur.application.version}` })}\n`,
+    );
+  }
+});
+
+test("un tag invalide ou divergent ne modifie aucun des trois fichiers", (t) => {
+  const fabrication = fabricationDEssai(t);
+  const latest = join(fabrication.dossierArtefacts, "latest.json");
+  const chemins = [fabrication.chemin, fabrication.cheminDescripteur, latest];
+  for (const chemin of chemins) writeFileSync(chemin, "avant");
+  for (const tag of ["v999.0.0", "v01.1.0", "1.1.0", "v1.1.0-rc.1"]) {
+    assert.throws(() => ecrireManifeste({ ...fabrication, latest, tag }), /application.version/);
+    for (const chemin of chemins) assert.equal(readFileSync(chemin, "utf8"), "avant");
+  }
+  assert.throws(
+    () => ecrireManifeste({ ...fabrication, latest: fabrication.cheminDescripteur }),
+    /chemin distinct/,
+  );
+});
 
 test("le manifeste construit décrit l'application, la chaîne et le boot", () => {
   const manifeste = manifesteDEssai();

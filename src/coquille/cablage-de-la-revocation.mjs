@@ -18,6 +18,7 @@
 import { construireLaVue } from "./construction-de-la-vue.mjs";
 import { creerLAffichage } from "./affichage-de-la-revocation.mjs";
 import { tailleDeSauvegardeDuMessage } from "./contrat-de-messages.mjs";
+import { distributionCreationDuMessage } from "./creation-epinglage.mjs";
 import { creerLaRevocation } from "./magasin-de-la-revocation.mjs";
 import { projeter } from "./projection-de-la-revocation.mjs";
 import { creerLeRendeur } from "./rendeur-de-la-vue.mjs";
@@ -40,6 +41,7 @@ function creerLesExecuteurs(ctx) {
       liaison.demander("inventaire", {}).then((reponse) => {
         lectures.set(lecture, {
           taille: tailleDeSauvegardeDuMessage(reponse),
+          distributionCreation: distributionCreationDuMessage(reponse),
           identifiantVolume:
             typeof reponse?.identifiantVolume === "string" ? reponse.identifiantVolume : null,
         });
@@ -76,6 +78,7 @@ function publierLeMiroir(ctx, lecture, donnees) {
   lectures.delete(lecture);
   liaison.rapport.feuilleEprouvee = donnees.constat?.feuilleEprouvee === true;
   liaison.rapport.tailleDeSauvegarde = brute?.taille ?? null;
+  liaison.rapport.distributionCreation = brute?.distributionCreation ?? null;
   ctx.identifiantVolume = brute?.identifiantVolume ?? ctx.identifiantVolume;
   liaison.refleter(donnees, ctx.identifiantVolume);
   liaison.publierLeRapport();

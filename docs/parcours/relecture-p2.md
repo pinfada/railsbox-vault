@@ -112,6 +112,18 @@ Boutons et champs : « Réessayer ».
 
 Boutons et champs : « Commencer », « J'ai déjà une sauvegarde ».
 
+Lorsque le coffre est créé depuis un lien de distribution signée (« Éditeur vérifié ») :
+
+> Éditeur : github.com/owner/repo (dépôt n° N).
+>
+> Version : vX.Y.Z — publiée par .github/workflows/ouvrir-dans-un-coffre.yml.
+>
+> Ce coffre n'acceptera que les versions publiées par ce dépôt. Vérifiez que c'est bien celui de
+> l'application que vous voulez.
+>
+> La coquille de ce coffre vient de https://origine-du-coffre. Ce coffre fait confiance à cette
+> origine pour son code ; il ne lui fait plus confiance pour les versions de l'application.
+
 Messages qui peuvent s'afficher sur cet écran :
 
 - Dans cette version de RailsBox Vault, l'application ne démarre pas dans Firefox : elle y

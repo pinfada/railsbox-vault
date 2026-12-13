@@ -123,6 +123,8 @@ const rapport = {
   feuilleEprouvee: false,
   /** La taille que fera une sauvegarde, en octets, dite avant le geste (#269) ; `null` si inconnue. */
   tailleDeSauvegarde: null,
+  /** Identité vérifiée (ou refus) d'une distribution signée à la création du coffre (#347). */
+  distributionCreation: null,
   // Ce que l'assemblage COÛTE, en millisecondes depuis l'évaluation de ce module.
   mesures: {
     canalPrivilegieMs: null,

@@ -1576,6 +1576,43 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     outline-color: Highlight;
   }
 }
+/* L'IDENTITÉ VÉRIFIÉE de l'éditeur à la création (#347, ADR 0059 §§ 2, 5) : plaque sombre à
+   contraste élevé (≥ 10:1), lisible sur la scène sombre comme sur la plaque claire. */
+#editeur-verifie {
+  margin: 0 0 20px;
+  padding: 16px 18px;
+  border: 2px solid #e7c67e;
+  border-radius: 12px;
+  background: #0e2a32;
+  color: #eef3f3;
+}
+#editeur-verifie-titre {
+  margin: 0 0 8px;
+  font: 700 16px/1.3 var(--titre);
+  color: #f0d494;
+}
+#editeur-verifie p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #eef3f3;
+}
+#editeur-verifie p:last-child {
+  margin-bottom: 0;
+}
+#editeur-verifie-epinglage,
+#editeur-verifie-origine {
+  color: #c8d9dc;
+}
+@media (forced-colors: active) {
+  #editeur-verifie,
+  #editeur-verifie-titre,
+  #editeur-verifie p {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}
 @media print {
   :root {
     color-scheme: light;

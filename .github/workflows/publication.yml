@@ -7,9 +7,9 @@ name: Publication
 # les deux arborescences comme artefacts GitHub. Son dernier maillon, l'ENVOI (`deployer`), est écrit
 # mais INERTE : il ne part que sur `envoyer: true`, derrière l'environnement `production` (approbation
 # manuelle, créé par le mainteneur), et seulement si les secrets existent. Sans eux, ou sans la demande,
-# c'est la RÉPÉTITION À BLANC : elle affiche exactement ce qui serait envoyé et n'envoie rien. L'hébergeur
-# n'est pas choisi par ce dépôt : `docs/release-policy.md` § « Envoi chez l'hébergeur » liste ce que le
-# mainteneur doit créer.
+# c'est la RÉPÉTITION À BLANC : elle affiche les vérifications R2 et les envois Pages qui seraient faits.
+# Pour la bêta, `docs/release-policy.md` liste les réglages de compte Pages et R2. L'option séparée
+# `distribution-signee` sert les données de référence sur GitHub Pages depuis une étiquette.
 #
 # `workflow_dispatch` SEULEMENT, et c'est délibéré. Une chaîne de publication qui se déclenche sur
 # `push` publie sans que personne l'ait décidé. `docs/release-policy.md` fait de la publication un
@@ -36,6 +36,12 @@ on:
         description: "Commit ou étiquette à publier (défaut : le commit courant)"
         required: false
         type: string
+      distribution-signee:
+        description:
+          "Publier aussi la distribution signée de référence sur GitHub Pages. Lancer sur
+          l'étiquette vX.Y.Z qui correspond à la version de référence, sans saisir de commit."
+        default: false
+        type: boolean
       origine-coquille:
         description: "Origine de confiance servie en production"
         required: false
@@ -68,8 +74,8 @@ on:
           - netlify
       envoyer:
         description:
-          "Envoyer chez l'hébergeur (job `deployer`, environnement `production`). Sans cela, ou sans
-          les secrets : répétition à blanc, rien n'est envoyé."
+          "Envoyer vers Cloudflare (job `deployer`, environnement `production`). Sans cela, ou sans
+          les secrets : répétition à blanc de l'envoi Cloudflare."
         required: false
         default: false
         type: boolean
@@ -83,6 +89,10 @@ on:
           "Nom du projet Cloudflare Pages de l'APPLICATION (utilisé seulement pour l'envoi)"
         required: false
         type: string
+      bucket-r2:
+        description: "Nom du bucket privé lié à VAULT_ARTEFACTS sur la coquille"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -92,6 +102,78 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  distribution-signee:
+    name: Attester et vérifier la distribution de référence
+    if: inputs.distribution-signee
+    needs: [audits, image, publier]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    environment: distribution-signee
+    steps:
+      - name: Exiger l'étiquette du dépôt de référence
+        env:
+          COMMIT_DEMANDE: ${{ inputs.commit }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "pinfada/railsbox-vault" ||
+                "$GITHUB_REF_TYPE" != tag || -n "$COMMIT_DEMANDE" ]]; then
+            echo "Lancer Publication sur l'étiquette, sans saisir de commit." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-de-reference
+          path: artifacts
+
+      - name: Préparer les octets définitifs de la distribution
+        run: node tools/publier-distribution-signee.mjs preparer
+
+      - name: Attester le descripteur
+        id: attestation
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: site-distribution/artifacts/application.json
+
+      - name: Vérifier le bundle DSSE avec la racine embarquée
+        env:
+          BUNDLE: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          cp -- "$BUNDLE" site-distribution/artifacts/application.json.sigstore.json
+          node tools/publier-distribution-signee.mjs verifier
+
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: site-distribution
+
+  pages-distribution:
+    name: Servir la distribution de référence sur GitHub Pages
+    needs: distribution-signee
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: pages-distribution
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
   audits:
     uses: ./.github/workflows/security.yml
     with:
@@ -100,12 +182,26 @@ jobs:
   # L'image de référence : le descripteur ET les artefacts qu'il nomme (rootfs, paquet, noyau, initrd,
   # BIOS). Même recette que `reprise.yml` (ubuntu-24.04 : voir le cliquet
   # `tests/unit/workflows-image-sur-ubuntu-24-04.test.mjs`). La fabrication n'est pas reproductible au bit
-  # près : l'image publiée est CELLE de ce run, et l'inventaire en porte l'empreinte.
+  # près. À entrées égales, reprendre les octets déjà publiés préserve les clés R2. L'inventaire
+  # final couvre l'image, qu'elle soit fabriquée ou reprise.
   image:
-    name: Construire l'image de référence
+    name: Préparer l'image de référence
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - name: Refuser un commit explicite pour la distribution signée
+        if: inputs.distribution-signee
+        env:
+          COMMIT_DEMANDE: ${{ inputs.commit }}
+        run: |
+          if [[ -n "$COMMIT_DEMANDE" ]]; then
+            echo "Lancer Publication sur l'étiquette, sans saisir de commit." >&2
+            exit 1
+          fi
+
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,16 +214,26 @@ jobs:
           node-version-file: .node-version
           cache: npm
 
+      - name: Recherche et vérification de l'image déjà publiée
+        id: reemploi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAULT_ORIGINE_COQUILLE: ${{ inputs.origine-coquille }}
+        run: node tools/reemployer-image-publiee.mjs
+
       - name: Installation des dépendances
+        if: steps.reemploi.outputs.run_id == ''
         run: npm ci
 
       - name: Épinglage de la chaîne de construction
+        if: steps.reemploi.outputs.run_id == ''
         run: node tools/build-reference-image/verify-pinning.mjs
 
       - name: Construction de l'image de référence
+        if: steps.reemploi.outputs.run_id == ''
         run: npm run image:build
 
-      - name: Partage de l'image construite
+      - name: Partage de l'image préparée
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-de-reference
@@ -177,7 +283,7 @@ jobs:
         run: npm run vm:fetch
 
       # `path: artifacts` : l'artefact porte `reference-image/` ET `application.json`, un SIBLING.
-      - name: Récupération de l'image construite
+      - name: Récupération de l'image préparée
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-de-reference
@@ -296,6 +402,19 @@ jobs:
           node tools/publier.mjs --verifier artifacts/publication/coquille
           node tools/publier.mjs --verifier artifacts/publication/application
 
+      - name: Préparation des objets R2 du run
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
+
+      - name: Objets attendus dans le bucket R2 avant approbation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-objets-r2
+          path: |
+            artifacts/pages-r2/r2.json
+            artifacts/pages-r2/r2/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Arborescence de l'origine de confiance
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -362,18 +481,14 @@ jobs:
           name: publication-application
           path: artifacts/publication/application
 
-      # Ce qui a traversé le dépôt d'artefacts est ce qui a été construit : l'inventaire est recalculé.
-      - name: Vérification de l'inventaire des arbres téléchargés
-        run: |
-          node tools/publier.mjs --verifier artifacts/publication/coquille
-          node tools/publier.mjs --verifier artifacts/publication/application
+      - name: Vérification des arbres téléchargés et préparation Pages + R2
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
 
       - name: Répétition à blanc
         run: |
           mkdir -p reports
-          node tools/publier-envoi.mjs --repetition \
-            --cible "artifacts/publication/application=$VAULT_PROJET_APPLICATION" \
-            --cible "artifacts/publication/coquille=$VAULT_PROJET_COQUILLE" \
+          node tools/publier-envoi-pages-r2.mjs --repetition artifacts/pages-r2 \
+            "$VAULT_PROJET_APPLICATION" "$VAULT_PROJET_COQUILLE" \
             | tee reports/repetition.txt
           {
             echo '### Répétition à blanc de l'"'"'envoi'
@@ -389,16 +504,13 @@ jobs:
           path: reports/repetition.txt
           retention-days: 90
 
-  # L'ENVOI. Inerte tant que `envoyer` n'est pas vrai ; derrière l'environnement `production` (approbation
-  # manuelle — à créer par le mainteneur, avec ses secrets). Sans les secrets, il s'arrête en répétition à
-  # blanc ET LE DIT ; avec eux, il REFUSE un dépassement de limite (code 7) avant d'appeler wrangler.
-  # Les secrets ne sont lus que par l'étape d'envoi, par `env:` — jamais dans un `run:` — et l'outil n'imprime
-  # que leur présence.
   deployer:
+    # L'envoi attend l'approbation de production. Il contrôle les projets, la liaison et R2 avant
+    # tout envoi. Seule l'étape d'envoi reçoit les secrets.
     name: Envoyer chez l'hébergeur
     needs: publier
     if: ${{ inputs.envoyer }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # AWS CLI v2 fournie par l'image pour relire les objets R2.
     timeout-minutes: 30
     environment: production
     steps:
@@ -422,10 +534,8 @@ jobs:
           name: publication-application
           path: artifacts/publication/application
 
-      - name: Vérification de l'inventaire des arbres téléchargés
-        run: |
-          node tools/publier.mjs --verifier artifacts/publication/coquille
-          node tools/publier.mjs --verifier artifacts/publication/application
+      - name: Vérification des arbres téléchargés et préparation Pages + R2
+        run: node tools/preparer-pages-r2.mjs artifacts/publication artifacts/pages-r2
 
       # La GARDE de l'environnement, AVANT l'étape qui reçoit les secrets : `environment: production` ne
       # protège rien en soi (GitHub crée un environnement absent, sans règle). Elle exige (1) un relecteur
@@ -443,17 +553,15 @@ jobs:
           gh api "repos/$VAULT_DEPOT/actions/runs/$VAULT_RUN/approvals" > approbations.json || echo '[]' > approbations.json
           node tools/publier-garde-environnement.mjs environnement.json approbations.json
 
-      # UN seul appel pour les DEUX arbres : tous deux et leurs projets sont contrôlés AVANT le premier
-      # envoi, et un échec sur l'un donne zéro appel. L'application d'abord : la coquille la cadre, et une
-      # coquille servie avant son territoire applicatif pointerait vers rien. Le profil d'envoi est
-      # cloudflare-pages, seul envoi qui existe : `VAULT_PROFIL` ne le choisit pas.
-      - name: Envoi (ou répétition à blanc si les secrets manquent)
+      - name: Vérification de R2 et envoi Pages (répétition à blanc si les secrets manquent)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           VAULT_PROJET_COQUILLE: ${{ inputs.projet-pages-coquille }}
           VAULT_PROJET_APPLICATION: ${{ inputs.projet-pages-application }}
+          VAULT_BUCKET_R2: ${{ inputs.bucket-r2 }}
         run: |
-          node tools/publier-envoi.mjs --envoyer \
-            --cible "artifacts/publication/application=$VAULT_PROJET_APPLICATION" \
-            --cible "artifacts/publication/coquille=$VAULT_PROJET_COQUILLE"
+          node tools/publier-envoi-pages-r2.mjs --envoyer artifacts/pages-r2 \
+            "$VAULT_PROJET_APPLICATION" "$VAULT_PROJET_COQUILLE" "$VAULT_BUCKET_R2"

@@ -10,6 +10,7 @@
 // L'atomicité de la création — « un volume naît ANONYME, son manifeste n'est inscrit qu'une fois le
 // disque écrit et flushé » — appartient à l'appelant, des deux côtés.
 
+import { creationContinue } from "./opfs-volume-ouverture.mjs";
 import { creerCederLaMain } from "./ceder-la-main.mjs";
 import { ouvrirLeFluxDArtefact } from "./flux-d-artefact.mjs";
 import { createSha256Stream } from "./sha256-stream.mjs";
@@ -49,7 +50,7 @@ function alignementSuivant(position) {
  *
  * ## Et l'EMPREINTE de ce qui a été écrit (#181, revue de sécurité de la PR #184)
  *
- * Le versement RELÂCHE le fichier, et la datation de création le rouvre : entre les deux, personne
+ * Le chemin historique RELÂCHE le fichier, et la datation le rouvre : entre les deux, personne
  * ne le tient. L'empreinte est prise ICI, c'est-à-dire **encore sous l'exclusivité du versement**, et
  * c'est tout ce qui la distingue d'une relecture quelconque — elle constate ce que CE geste a laissé,
  * à un instant où aucun tiers n'a pu écrire. `daterLaCreation` la confronte à ce qu'il trouve avant
@@ -62,6 +63,11 @@ function alignementSuivant(position) {
  * La fermeture du backend n'est PAS faite ici : elle appartient au `finally` de l'appelant, qui doit
  * fermer même quand le flux échoue. L'empreinte, elle, doit être prise AVANT cette fermeture, et
  * c'est pourquoi elle est prise ici plutôt que laissée à l'appelant.
+ *
+ * Depuis #408, une naissance explicitement continue conserve son handle jusqu'au manifeste.
+ * Sa capacité, attribuée par l'ouvreur, dispense de cette empreinte de liaison ; ni l'empreinte
+ * de la SOURCE, ni la barrière, ni les compteurs ne sont dispensés. Sans cette capacité, le
+ * comportement historique reste obligatoire.
  *
  * ## Et l'EMPREINTE de la SOURCE (#236)
  *
@@ -111,7 +117,9 @@ export async function verserFluxDansVolume(backend, url, options = {}) {
   }
   await backend.flush();
   const empreinte =
-    typeof backend.empreinteDuFichier === "function" ? await backend.empreinteDuFichier() : null;
+    !creationContinue(backend) && typeof backend.empreinteDuFichier === "function"
+      ? await backend.empreinteDuFichier()
+      : null;
   // Le COMPTE des scellements, rendu pour la même raison que l'empreinte : cette session se ferme
   // sans écrire de racine, et ce qu'elle a consommé sous la clé du volume ne vit nulle part
   // ailleurs. La datation le REPORTE ; sans lui, elle ne reprendrait que le compteur de la

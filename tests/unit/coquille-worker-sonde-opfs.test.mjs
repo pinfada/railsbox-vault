@@ -2,8 +2,28 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import test, { after } from "node:test";
 
-import { TYPES_PRIVILEGIES, enveloppeDeMessage } from "../../src/coquille/contrat-de-messages.mjs";
+import {
+  TYPES_PRIVILEGIES,
+  enveloppeDeMessage,
+  enveloppePrivilegiee,
+} from "../../src/coquille/contrat-de-messages.mjs";
+import { rangerLEpinglage } from "../../src/coquille/distribution-du-demarrage.mjs";
+import { IDENTIFIANT_DU_VOLUME_COQUILLE } from "../../src/coquille/identites-du-coffre.mjs";
+import {
+  EMETTEUR_GITHUB_ACTIONS,
+  RUNNER_GITHUB_HEBERGE,
+  WORKFLOW_APPLICATION_TIERCE,
+} from "../../src/coquille/identite-editeur.mjs";
+import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
 import { STORAGE_ERROR_CODES } from "../../src/vm/storage-errors.mjs";
+import { messageDePhrase } from "./support-worker-deverrouillage.mjs";
+import {
+  DEK,
+  descripteurDEpreuve,
+  magasin,
+  poserLEnveloppe,
+  poserLeVolumeCoquille,
+} from "./support-coffre-de-la-coquille.mjs";
 
 // Le Worker de confiance, CHARGÉ TEL QUEL (#231, revues de la PR #305). WebKit 26.6+ expose
 // `navigator.storage.getDirectory` mais le REJETTE (`UnknownError`, message « … unknown transient
@@ -39,7 +59,7 @@ let numero = 0;
  * Monte UN Worker neuf (une instance de module par cas). `getDirectory()` suit `comportement(n)`, où
  * `n` compte les appels depuis 1 : il rend une promesse, que l'épreuve tient en main si elle le veut.
  */
-async function monterLeWorker(comportement) {
+async function monterLeWorker(comportement, { fragment = "" } = {}) {
   const appels = { getDirectory: 0, racine: 0, lecture: null };
   const ecouteurs = new Map();
   class FichierDouble {
@@ -77,7 +97,7 @@ async function monterLeWorker(comportement) {
   const relais = new MessageChannel();
   aFermer.push(privilegie.port1, privilegie.port2, relais.port1, relais.port2);
   ecouteurs.get("message")({
-    data: enveloppeDeMessage(TYPES_PRIVILEGIES.canal),
+    data: enveloppeDeMessage(TYPES_PRIVILEGIES.canal, { fragment }),
     ports: [privilegie.port2, relais.port2],
   });
   const recus = [];
@@ -86,14 +106,124 @@ async function monterLeWorker(comportement) {
   relais.port1.unref();
 
   const envoyer = (type, correlation, corps = {}) =>
-    privilegie.port1.postMessage(enveloppeDeMessage(type, { correlation, ...corps }));
+    privilegie.port1.postMessage(enveloppePrivilegiee(type, { correlation, ...corps }));
+  let demandes = 0;
+  const demander = (type, corps) =>
+    new Promise((resoudre) => {
+      demandes += 1;
+      const correlation = `demande-${demandes}`;
+      const ecouter = (message) => {
+        if (message.correlation !== correlation || message.type === TYPES_PRIVILEGIES.battement)
+          return;
+        privilegie.port1.off("message", ecouter);
+        resoudre(message);
+      };
+      privilegie.port1.on("message", ecouter);
+      envoyer(type, correlation, corps);
+    });
   return {
     appels,
     recus,
     envoyer,
+    demander,
     parCorrelation: (correlation) => recus.find((message) => message.correlation === correlation),
   };
 }
+
+test(
+  "reprendre l'installation lit l'épinglage et refuse avant d'examiner le volume applicatif",
+  {
+    timeout: 3000,
+  },
+  async (t) => {
+    const reseau = [];
+    const descripteur = {
+      ...descripteurDEpreuve(),
+      prefixeDesArtefacts: "/distributions/github.com/acme/appli/",
+    };
+    t.mock.method(globalThis, "fetch", async (adresse) => {
+      reseau.push(adresse);
+      if (adresse.endsWith("/latest.json")) return Response.json({ tag: "v1.0.0" });
+      if (adresse.endsWith("/application.json")) return Response.json(descripteur);
+      if (adresse.endsWith("/application.json.sigstore.json"))
+        return Response.json({ invalide: true });
+      if (adresse.endsWith("/trusted_root.json")) return Response.json({});
+      assert.fail(`requête inattendue : ${adresse}`);
+    });
+
+    for (const epingle of [false, true]) {
+      const banc = magasin();
+      await poserLEnveloppe(banc, { avecRecuperation: false });
+      await poserLeVolumeCoquille(banc, IDENTIFIANT_DU_VOLUME_COQUILLE);
+      if (epingle) {
+        const resultat = await rangerLEpinglage({
+          magasin: {
+            lireLEpinglageScelle: async () => banc.lire("epinglage.scelle"),
+            ecrireLEpinglageScelle: async (octets) => {
+              await banc.ecrire("epinglage.scelle", octets);
+              return true;
+            },
+          },
+          cleDeVolume: async () => DEK.slice(),
+          epinglage: {
+            depot: "acme/appli",
+            idDepot: "123",
+            workflow: WORKFLOW_APPLICATION_TIERCE,
+            emetteur: EMETTEUR_GITHUB_ACTIONS,
+            runner: RUNNER_GITHUB_HEBERGE,
+          },
+        });
+        assert.equal(resultat, "range");
+      }
+
+      const lectures = [];
+      const dossier = {
+        async getFileHandle(nom, { create } = {}) {
+          lectures.push(nom);
+          if (!create && !(await banc.stat(nom)).present) throw rejet("NotFoundError");
+          return {
+            getFile: async () => new Blob([banc.lire(nom)]),
+            createSyncAccessHandle: () => banc.store.openHandle(nom),
+          };
+        },
+      };
+      const worker = await monterLeWorker(
+        async () => ({ getDirectoryHandle: async () => dossier }),
+        { fragment: epingle ? "" : "#ouvrir=github.com/acme/appli&tag=v1.0.0" },
+      );
+      const ouverture = await worker.demander(
+        TYPES_PRIVILEGIES.deverrouiller,
+        await messageDePhrase(),
+      );
+      assert.equal(ouverture.etat, "ouvert", JSON.stringify(ouverture));
+      try {
+        lectures.length = 0;
+        reseau.length = 0;
+        const reprise = await worker.demander(TYPES_PRIVILEGIES.reprendreInstallation);
+        assert.equal(reprise.type, TYPES_PRIVILEGIES.refus);
+        assert.equal(reprise.code, CODES_REFUS_COQUILLE.distributionNonSignee);
+        assert.ok(lectures.includes("epinglage.scelle"));
+        assert.equal(
+          lectures.some((nom) => nom.startsWith("application")),
+          false,
+        );
+        assert.deepEqual(
+          reseau.map((adresse) => adresse.split("/").at(-1)),
+          epingle
+            ? [
+                "latest.json",
+                "application.json",
+                "application.json.sigstore.json",
+                "trusted_root.json",
+              ]
+            : [],
+        );
+      } finally {
+        await worker.demander(TYPES_PRIVILEGIES.fermeture);
+      }
+    }
+  },
+);
 
 const toujoursRejete = (nom) => () => Promise.reject(rejet(nom));
 

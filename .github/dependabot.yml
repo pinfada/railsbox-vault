@@ -34,6 +34,13 @@ updates:
           - "@playwright/*"
           - "playwright*"
           - "v86"
+          # Le vérificateur Sigstore VENDU (#347, ADR 0059 § 9) : une montée change les octets servis,
+          # et `tests/unit/vendor-sigstore.test.mjs` exige la reconstruction
+          # (`node tools/vendre-sigstore/construire.mjs`) dans la même PR. Un lot à part.
+          - "@sigstore/*"
+          - "@noble/*"
+          - "esbuild"
+          - "buffer"
       playwright:
         patterns:
           - "@playwright/*"
@@ -41,6 +48,12 @@ updates:
       v86:
         patterns:
           - "v86"
+      sigstore-vendu:
+        patterns:
+          - "@sigstore/*"
+          - "@noble/*"
+          - "esbuild"
+          - "buffer"
     ignore:
       # Playwright 1.65.x embarque Firefox 159 (build 1572) : le processus de contenu plante
       # (SIGSEGV, « Page crashed ») quand le moteur de rôles de Playwright puis axe s'exécutent sur la

@@ -1,11 +1,18 @@
 # ADR 0059 — La distribution signée sans clé par l'éditeur : une identité épinglée, un refus, un plancher signé
 
-- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04** (sans nouvelle dépendance
-  npm : correctif § 5 sur le Worker en attente, noyau pur d'identité stricte et plancher signé
-  `src/coquille/identite-editeur.mjs`, épinglage scellé `src/coquille/epinglage-editeur.mjs`, trois
-  codes de refus et conduites ; **tranche 2 à venir** : intégration du vérificateur Sigstore vendu
-  `@sigstore/verify` / `@noble/*` et de la racine embarquée `trusted_root.json` après validation de
-  dépendance).
+- Statut : **en cours d'implémentation — tranche 1 livrée le 2026-12-04, tranches 2 et 3 le
+  2026-12-07**. Tranche 1 (sans dépendance npm) : correctif § 5 sur le Worker en attente, noyau pur
+  d'identité stricte et plancher signé `src/coquille/identite-editeur.mjs`, épinglage scellé
+  `src/coquille/epinglage-editeur.mjs`, trois codes de refus et conduites. Tranche 2 : le
+  **vérificateur cryptographique** vendu, la racine embarquée et leur composition avec la tranche 1
+  (voir la première note du 2026-12-07, ci-dessous). Tranche 3 : le **câblage** — vérification avant
+  le déphasage, plancher persisté, bundle rangé avec le descripteur scellé, `plancher` dans
+  `image:manifest`, publication et réserve du Service Worker, épreuve Chromium (deuxième note du
+  2026-12-07). Tranche 4 en qualification : **schéma d'URL
+  `#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]`** et `latest.json`, **relais de même origine**
+  (`/distributions/github.com/...` + Pages Function + garde SW), **épinglage à la création** et
+  affichage de l'éditeur vérifié (troisième note du 2026-12-07). **Reste à livrer** : signature dans
+  `.github/workflows/`, rafraîchissement TUF en CI, parcours de migration des coffres anciens.
 - Date : 2026-11-29
 - Numéro : 0059 (0057 et 0058 sont pris par #363 et #364). Le 0053 est porté par la PR #352. Le 0054
   n'existe sur aucune branche, mais les ADR 0055 et 0056 l'ont sauté : il est laissé libre plutôt
@@ -51,6 +58,245 @@ transforme son résultat en proposition.
 empreintes, les images qu'il nomme. Il ne signe pas la **coquille**. Le vérificateur est servi par
 l'hébergeur même qu'il doit surveiller. Une coquille piégée peut sauter la vérification. La section
 « Ce que cet ADR ne résout PAS » en tire les conséquences.
+
+## Note du 2026-12-07 — tranche 2 : le vérificateur cryptographique, ce qui est livré et ce qui change (#347)
+
+**Livré.** Une vérification **hors connexion** d'un bundle Sigstore sans clé, contre la racine
+`vendor/sigstore/trusted_root.json`, et sa composition avec la tranche 1 :
+
+- `vendor/sigstore/verificateur-sigstore.mjs` : un module ESM **unique et autonome** (aucun
+  `import`, aucun `require`, aucun module `node:` ; interface : `Verifier`, `toSignedEntity`,
+  `toTrustMaterial`, `bundleFromJSON`, `TrustedRoot`). Il est **construit** par
+  `tools/vendre-sigstore/construire.mjs` (esbuild, déterministe) à partir de `@sigstore/verify`, de
+  ses dépendances et de `@noble/*`. Le manifeste `vendor/sigstore/MANIFEST.json` épingle chaque
+  paquet embarqué à sa version et à son intégrité npm, le module à son SHA-256, la racine à son
+  empreinte et à la date de son obtention. `tests/unit/vendor-sigstore.test.mjs` reconstruit le
+  module et exige l'octet.
+- `src/coquille/crypto-sigstore-synchrone.mjs` : le substitut synchrone de `node:crypto` (fait 7),
+  ECDSA P-256/P-384, Ed25519 (RFC 8032 strict, pas ZIP-215), SHA-256/384/512. **RSA échoue fermé.**
+  Jugé contre `node:crypto` comme oracle. `src/coquille/egalite-profonde-sigstore.mjs` remplace
+  `util.isDeepStrictEqual`.
+- `src/coquille/verificateur-sigstore.mjs` : `verifierBundleSigstore({ bundle, racine })` rend
+  l'identité du certificat **vérifié** sous la forme que `verifierIdentiteEditeur` compare (émetteur
+  1.8, runner 1.11, URL du dépôt 1.12, référence 1.14, **identifiant numérique 1.15**, SAN, Build
+  Signer URI 1.9) et les sujets de l'énoncé. Aucune politique n'est passée à la bibliothèque (fait
+  6), et `tests/unit/vendor-sigstore.test.mjs` échoue si `subjectAlternativeName:` ou `policy`
+  apparaît dans `src/`.
+- `src/coquille/racine-sigstore.mjs` : **pourquoi** une vérification a échoué. La bibliothèque rend
+  la même erreur pour une AC absente, une AC close et une chaîne rompue ; le classement est donc
+  fait **après l'échec**, sur la racine et le bundle : AC, puis Rekor, puis journal CT, à l'instant
+  signé par Rekor. Il rend `RACINE_DE_CONFIANCE_DEPASSEE` (§ 7), distinct de
+  `DISTRIBUTION_NON_SIGNEE`.
+- `src/coquille/distribution-signee.mjs` : `verifierDistributionSignee(...)` joue, dans cet ordre,
+  cryptographie → **sujet lié aux octets reçus** → identité stricte (+ version = étiquette) →
+  plancher signé. La version et le plancher sont lus dans les octets **signés**, jamais d'un
+  paramètre.
+
+**Ce qui s'écarte de la lettre de l'ADR, et pourquoi.**
+
+1. **`@sigstore/verify` 4.1.4**, et non la 3.1.1 mesurée par P2. La 4.x est la ligne maintenue et
+   son `@sigstore/core` 4.x ajoute des contrôles Ed25519 stricts (point d'ordre faible, encodage non
+   canonique). Elle exige un substitut un peu plus riche (`KeyObject`, `asymmetricKeyType`,
+   `export`), couvert par les épreuves. **Poids : 277 Kio bruts, 65,8 Kio gzip** pour ≈ 54 Kio
+   mesurés en P2 : le bundle n'est pas minifié au niveau des identifiants (relisible) et embarque le
+   paquet `buffer`. Budget gardé : 80 Kio gzip.
+2. **Le SET ET la preuve d'inclusion sont exigés**, là où la bibliothèque se contente de l'un OU de
+   l'autre. Le SET date la signature (§ 7), la preuve la range dans le journal. Un bundle qui n'en
+   porte qu'un est refusé avant toute cryptographie (`preuve-de-journal-incomplete`).
+3. **Le sujet accepte SHA-256 et SHA-512** (toutes les empreintes connues du sujet doivent
+   concorder). Les provenances npm réelles qui servent de fixtures nomment du SHA-512 ;
+   `attest-build-provenance` nomme du SHA-256. Le sujet est lu dans l'énoncé in-toto **v1**
+   seulement.
+4. **`SUJET_ABSENT` rend `DISTRIBUTION_NON_SIGNEE`** (raison `sujet-absent`) : aucun refus «
+   artefact altéré » n'existe au registre pour un **descripteur**, et le texte (« pas signée par
+   l'éditeur ») est exact. À revoir si la tranche 3 préfère un code propre.
+5. **La racine est obtenue à la main, une fois** (client TUF complet `@sigstore/tuf` 5.0.2, cache
+   vide, le 2026-12-06 ; métadonnées TUF datées dans le manifeste), et non par la CI de publication
+   de la coquille (§ 7). Ce rafraîchissement en CI, qui demande `@sigstore/tuf` comme dépendance de
+   l'outillage, est reporté à la tranche 3.
+
+**Ce que les épreuves prouvent, et ce qu'elles ne prouvent pas.**
+
+- **Prouvé, sur de vrais bundles** : quatre provenances npm émises par GitHub Actions et consignées
+  dans Rekor (`npm/node-semver`, `sigstore/sigstore-js`, `evanw/esbuild`, et `pnpm/pnpm` signé
+  depuis `refs/tags/v12.26.0`) se vérifient hors connexion et rendent l'identité attendue, champ par
+  champ ; signature, énoncé, certificat, SET, chemin et point de contrôle altérés, certificat
+  greffé, chaîne rompue, clé publique à la place d'un certificat sont refusés ; une racine sans AC,
+  à AC close, sans Rekor ou sans journal CT rend `RACINE_DEPASSEE`.
+- **Non prouvé** : le chemin **positif complet** pour `pinfada/railsbox-vault` ou une application
+  tierce. Aucun bundle réel n'est signé par `publication.yml` ni par `ouvrir-dans-un-coffre.yml`
+  (annexe A, « jamais jouée »). Le positif de la composition est donc éprouvé avec un vérificateur
+  injecté qui ne rend que ce que la vraie fonction rend ; la cryptographie et la liaison d'identité
+  sont éprouvées séparément, sur les vrais bundles et sur les tables de la tranche 1. Restent non
+  prouvés : Firefox et WebKit, Rekor v2, le relais (§ 8). Le verdict ne dépend pas de l'horloge de
+  la machine (épreuvé : il est identique à l'an 1970 et à l'an 2100).
+- **Campagne de mutation** `tools/muter-gardes-distribution-signee.mjs` : 69 mutants, tous tués.
+- **Durcissements de revue (2026-12-07)** : `null` n'est pas « présent » en JSON protobuf (promesse,
+  preuve d'inclusion et certificat exigent un objet non nul) ; le BIT STRING d'un SPKI exige 0 bit
+  inutilisé ; un OID à arc tronqué, non minimal ou supérieur à 2³² − 1 est refusé, et son premier
+  sous-identifiant multi-octets se décode (2.x).
+
+**Ce qui restait (tranche 3).** Appeler `verifierDistributionSignee` avant `deciderLeDephasage` ;
+ranger le bundle avec le descripteur scellé ; le champ `plancher` dans `image:manifest` ; l'écran de
+création et la migration ; le schéma d'URL et `latest.json` ; le relais (§ 8) ; l'empreinte du
+module vendu et de la racine dans la liste épinglée du Service Worker et l'inventaire (ADR 0017,
+0048 § 3) ; le rafraîchissement TUF en CI. **Livré : le câblage, le plancher et la publication**
+(note suivante) ; **reste : l'écran de création, la migration, le schéma d'URL, le relais et le
+rafraîchissement TUF**, tranche 4.
+
+## Note du 2026-12-07 — tranche 3 : le câblage, ce qui est livré et ce qui reste (#347)
+
+La tranche 3 branche le vérificateur de la tranche 2 sur la décision de déphasage (ADR 0042), sans
+dépendance npm nouvelle et **sans toucher à `.github/workflows/`**. Un coffre qui n'a pas d'éditeur
+épinglé ne voit aucune différence : ni octets exacts demandés, ni bundle lu, ni racine chargée.
+
+**Ce qui est livré.**
+
+1. **Un seul ordre : signature, puis déphasage.** `src/coquille/distribution-du-demarrage.mjs` est
+   appelé par `lireEtPreparer` (démarrage et mise à jour) et par `constaterPourLaPage`, **avant**
+   `deciderLeDephasage` : un descripteur non signé par l'éditeur épinglé est refusé avant que le
+   manifeste du volume ne soit lu, donc avant toute admission, installation ou migration. Les codes
+   sont ceux de la tranche 1 : `DISTRIBUTION_NON_SIGNEE` (avec une raison nommée : `bundle-absent`,
+   `sujet-absent`, `descripteur-illisible`, `descripteur-different`, `racine-illisible`,
+   `epinglage-*`…), `EDITEUR_INATTENDU`, `RACINE_DE_CONFIANCE_DEPASSEE`, `applicationAnterieure`
+   (version sous le plancher). Aucun code nouveau.
+2. **Les octets sont ceux qui sont décidés.** `lireLeDescripteur({ distribution: true })` lit
+   `application.json` en octets, en tire l'objet (jamais d'une seconde requête) et lit le bundle
+   voisin `application.json.sigstore.json` (`redirect: "manual"`, absent = `null`). Avant de
+   vérifier, la coquille exige que l'objet à décider égale la lecture des octets signés
+   (`descripteur-different`).
+3. **L'étiquette est celle de la version signée** : `v<application.version>` lue des octets, que le
+   certificat doit porter exactement (`refs/tags/v…`, § 2). Un étiquette demandée par le lien
+   (`#ouvrir=…@v1.2.0`) est la tranche 4.
+4. **Deux formats persistants, tous deux facultatifs.**
+   - `epinglage.scelle` : un fichier du magasin d'artefacts, à côté du descripteur scellé, au format
+     de `epinglage-editeur.mjs` (magie `VLTEPN01`, HMAC sous une clé HKDF du coffre) — le **même
+     mécanisme** que le descripteur scellé, comme le § 2 le demandait, ni `localStorage` ni
+     IndexedDB. La rétention des artefacts et l'oubli du descripteur ne le touchent pas.
+   - le descripteur scellé (`VLTDSC01`, version du format inchangée) porte, **seulement** quand le
+     coffre est épinglé, `distribution: { octets: <base64>, bundle }` : les octets exacts signés et
+     le bundle. Hors connexion, le descripteur rangé **repasse par la même vérification** ; un rangé
+     sans bundle (rangé avant l'épinglage) est refusé. Un fichier d'avant s'ouvre sans ce champ ;
+     une distribution mal formée, même scellée par le bon coffre, est refusée (`contenu`).
+5. **Le plancher signé est persisté avant la décision et ne recule jamais.** Une version signée plus
+   ancienne qui porte un plancher plus haut le relève même si elle est refusée (son plancher reste
+   signé). Seul le démarrage écrit : le constat de la page ne persiste rien.
+6. **Un épinglage qui existe mais ne s'ouvre pas refuse.** Sceau faux, format, contenu, ou lecture
+   qui échoue : jamais « non épinglé ».
+7. **`image:manifest --plancher X.Y.Z`** : SemVer strict, jamais supérieur à la version publiée (il
+   revendiquerait sa propre révocation), sérialisé au premier niveau d'`application.json`, validé
+   avant toute écriture. Sans l'option, le descripteur ne change pas d'un octet.
+8. **Publication et réserve.**
+   `vendor/sigstore/{verificateur-sigstore.mjs, trusted_root.json, MANIFEST.json, LICENCES.txt}`
+   entrent dans l'arbre de la coquille (jamais dans l'arbre applicatif) ; la réserve du Service
+   Worker les épingle par empreinte (la liste est calculée) ; `publier:check` confronte les
+   empreintes du module et de la racine à `vendor/sigstore/MANIFEST.json` (un module ou une racine
+   absents ou altérés est une **rupture**).
+
+**Un défaut du module vendu, relevé par l'épreuve navigateur.** `@sigstore/protobuf-specs` écrit
+`globalThis.Buffer.from(…)` : `inject` ne réécrit pas cette forme, et un navigateur ou un Worker n'a
+pas de `Buffer` global. Sous Node, qui en a un, la tranche 2 ne le voyait pas ; sous Chromium, tout
+bundle était refusé `bundle-illisible`. `construire.mjs` lie maintenant cette forme au paquet
+`buffer` embarqué (`define`), sans poser de global. Épreuves : Node sans `Buffer` global (processus
+à part) et Chromium — page **et Worker de module** — sur de vrais bundles, la racine lue de
+`/vendor/sigstore/trusted_root.json` par le chargeur de produit.
+
+**Limites assumées.**
+
+- **L'absence du fichier d'épinglage vaut « non épinglé »** : c'est ce qui garde les coffres d'avant
+  intacts. Qui peut supprimer un fichier de l'OPFS de l'origine ramène donc un coffre épinglé à «
+  non épinglé ». Cet adversaire-là est celui qui sert déjà la coquille (§ « ne résout PAS ») ; la
+  tranche 4 devra lier l'existence de l'épinglage à la création du coffre (écran, marqueur dans le
+  manifeste du volume) pour que l'absence cesse d'être silencieuse.
+- **Rien n'épingle encore en production** : la création du coffre (écran, TOFU, § 2) est la
+  tranche 4. `rangerLEpinglage` est prêt, éprouvé, et n'a pas d'appelant produit.
+- **Non prouvé** : le chemin positif complet pour `pinfada/railsbox-vault` (aucun bundle réel n'est
+  signé par `publication.yml`) ; Firefox et WebKit ; le passage de `lu.distribution` jusqu'au
+  rangement pendant un boot réel de la VM (`tests/e2e/`, hors de portée de ce poste, sans image). Le
+  rangement lui-même, le magasin et le repli sont éprouvés.
+
+**Ce qui reste (tranche 4, explicitement hors de cette PR).** Le schéma d'URL `#ouvrir=github.com/…`
+et `latest.json` ; le relais distant (§ 8) ; l'écran de création et la migration ; la signature dans
+`publication.yml` et `ouvrir-dans-un-coffre.yml` (**`.github/workflows/`**) ; le rafraîchissement
+automatique de la racine TUF en CI (`@sigstore/tuf` comme dépendance d'outillage).
+
+## Note du 2026-12-07 — tranche 4 : schéma d'URL, relais de même origine et épinglage à la création (#347)
+
+La tranche 4 complète le chemin produit de la distribution signée côté coquille, Worker de confiance
+et hébergeur Pages, sans nouvelle dépendance npm et sans toucher `.github/workflows/`.
+
+1. **Schéma d'URL et parseur pur (`src/coquille/lien-distribution.mjs`, § 6 & annexe B).** Fragment
+   `#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]` à grammaire fermée (aucun `%`, aucun blanc ou
+   caractère de contrôle, aucune clé inconnue ou répétée, hôte strictement `github.com/`, `<owner>`
+   étiquette DNS valide sans tiret de bord, `<tag>` SemVer strict `vX.Y.Z`, refus sans requête
+   réseau et sans écho). Compatibilité 100 % conservée avec le catalogue local `#ouvrir=<id>`
+   (#368). `public/coquille/canal-de-confiance.mjs` efface le fragment de distribution via
+   `history.replaceState` dès qu'il est lu, tout en préservant `#ouvrir=<id>`. Sans `&tag`,
+   `src/coquille/descripteur-applicatif.mjs` lit `latest.json` (indication non signée, tag SemVer
+   strict exigé) puis vérifie le descripteur signé contre cette étiquette.
+2. **Relais de même origine (`src/coquille/relais-distribution.mjs`,
+   `tools/pages-distributions-route.mjs`, `tools/preparer-pages-r2.mjs`,
+   `tools/reserve/sw-coquille.js`, § 8).** Chemin de même origine
+   `/distributions/github.com/<owner>/<repo>/<fichier>`, relayé vers
+   `https://<owner>.github.io/<repo>/artifacts/<fichier>`. La Pages Function
+   (`functions/distributions/[[chemin]].js`, déclarée dans `_routes.json`) n'admet que `GET`/`HEAD`,
+   revalide `<owner>`, `<repo>`, `<fichier>`, n'envoie ni cookie ni en-tête client, exige
+   `redirect: "manual"` (3xx amont → 502) et impose `Content-Type` +
+   `Content-Security-Policy: default-src 'none'`. Côté coquille, `recupererParRelais` refuse toute
+   redirection, toute origine tierce et tout type MIME exécutable. Le Service Worker
+   (`sw-coquille.js`) applique exactement la même garde fermée qu'à `/artifacts/**`. La CSP de la
+   coquille (`connect-src 'self'`) et celle du cadre restent inchangées.
+3. **Vérification et épinglage à la création (`src/coquille/creation-epinglage.mjs`,
+   `public/runtime-worker-deverrouillage.mjs`, `public/coquille/editeur-de-la-creation.mjs`, § 2).**
+   Avant tout geste de création, le Worker de confiance vérifie le bundle Sigstore, extrait
+   l'`idDepot` numérique (OID 1.15) du certificat vérifié, vérifie l'identité stricte et le
+   plancher, et renvoie `distributionCreation` sur l'inventaire. L'écran de création affiche la
+   plaque `#editeur-verifie` (dépôt, `idDepot`, version/tag, workflow, note TOFU sur l'origine de la
+   coquille ; contraste WCAG 2.2 AA, `docs/parcours/relecture-p2.md` mis à jour). En cas de refus,
+   la création est bloquée côté Worker et côté interface. Lors de la création valide,
+   `scellerEpinglageDeCreation` scelle `epinglage.scelle` avec cette identité et le plancher signé
+   initial avant l'effacement de la DEK ; à la réouverture sans fragment d'un coffre épinglé sur un
+   dépôt tiers, `preparation-du-demarrage.mjs` relit automatiquement le relais de ce dépôt. Les
+   coffres locaux sans lien de distribution restent 100 % rétrocompatibles (aucun `epinglage.scelle`
+   écrit).
+
+**Ce qui reste hors de cette tranche.** La signature dans `.github/workflows/` (`publication.yml` et
+`ouvrir-dans-un-coffre.yml`) ; le rafraîchissement automatique de la racine TUF en CI ; le parcours
+de migration des coffres anciens non épinglés (§ 3) ; un marqueur dans le manifeste du volume
+empêchant la suppression silencieuse d'`epinglage.scelle`. La coquille elle-même reste non
+authentifiée.
+
+### Qualification de la tranche 4 et prérequis du lot CI (#347)
+
+L'épreuve Chromium affiche l'éditeur, crée le coffre et retrouve le dépôt épinglé à la réouverture
+sans fragment. Le cas nominal utilise un verdict cryptographique de conformité. Les bundles Sigstore
+réels du dépôt vérifient la cryptographie et les refus, avec d'autres sujets et identités.
+
+L'archive
+[`distribution-demo`](https://github.com/pinfada/railsbox-vault/actions/runs/47464874352/artifacts/15909047373)
+contient une image et un descripteur v3 `demo` 1.0.0, au préfixe `/artifacts/demo/`. Elle ne
+contient ni `application.json.sigstore.json` ni `latest.json`. Le descripteur et le bundle de la
+référence renvoient HTTP 404 à l'adresse GitHub Pages attendue par le relais.
+
+La démonstration signée reste à qualifier. Le lot CI doit préparer les éléments suivants.
+
+1. Construire l'application de démonstration à partir d'une étiquette `vX.Y.Z`. Générer le
+   descripteur v3 avec `application.version` égal à `X.Y.Z` et `prefixeDesArtefacts` égal à
+   `/distributions/github.com/<owner>/<repo>/` avant l'attestation. L'outil `image:manifest` produit
+   actuellement `/artifacts/reference-image/`.
+2. Attester les octets définitifs d'`application.json` depuis le workflow de l'éditeur admis au § 2,
+   sur un runner GitHub hébergé et sur la référence `refs/tags/vX.Y.Z`. Conserver le bundle DSSE
+   Sigstore à côté du JSON, sous `application.json.sigstore.json`. Vérifier le bundle et l'identité
+   avec la racine TUF embarquée dans la coquille de démonstration.
+3. Servir sur l'hébergement de démonstration le JSON, son bundle et les artefacts nommés dans le
+   descripteur sous `https://<owner>.github.io/<repo>/artifacts/`, au même niveau et sans
+   redirection. Servir aussi `latest.json` avec `{"tag":"vX.Y.Z"}` pour la réouverture sans fragment
+   d'un coffre épinglé sur un dépôt tiers. Le relais de la coquille de démonstration doit être actif
+   sur sa propre origine. Vérifier la disponibilité des artefacts v86 de la coquille et la capacité
+   de l'hébergement à servir les artefacts éditeur, dont le rootfs compressé.
+4. Sur l'environnement de référence et un profil Chromium neuf, suivre le lien réellement servi,
+   vérifier l'éditeur affiché, créer puis rouvrir le coffre, et réussir la première action Rails.
+   Mesurer du clic initial à cette action et vérifier le seuil de 60 s.
 
 ## Ce que l'expérience P2 a établi
 

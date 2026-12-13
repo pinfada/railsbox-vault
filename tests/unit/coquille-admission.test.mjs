@@ -406,3 +406,36 @@ test("le cadre applicatif joint l'origine dérivée au chemin admis, et retombe 
   });
   assert.equal(cadreApplicatif("http://localhost:4173"), null);
 });
+
+test("le cadre publié suit le couple d'origines déclaré et ne prend que le chemin demandé", () => {
+  const origineCoquille = "https://railsbox-vault-coquille.pages.dev";
+  const origineApplication = "https://railsbox-vault-app.pages.dev";
+  const origines = { origineCoquille, origineApplication };
+  assert.deepEqual(cadreApplicatif(origineCoquille, "/commandes/42", origines), {
+    origineApplicative: origineApplication,
+    url: `${origineApplication}/commandes/42`,
+  });
+  assert.deepEqual(cadreApplicatif(origineCoquille, "//ailleurs.exemple/", origines), {
+    origineApplicative: origineApplication,
+    url: origineApplication + CHEMIN_APPLICATIF_PAR_DEFAUT,
+  });
+  assert.equal(cadreApplicatif("https://autre-coquille.exemple", null, origines), null);
+});
+
+test("un couple publié invalide refuse le cadre", () => {
+  const origineCoquille = "https://coffre.exemple";
+  for (const origineApplication of [
+    origineCoquille,
+    "https://application.exemple/page",
+    "https://application.exemple?mode=1",
+    "https://application.exemple#cadre",
+    "https://identifiant@application.exemple",
+    "ftp://application.exemple",
+    "null",
+  ]) {
+    assert.equal(
+      cadreApplicatif(origineCoquille, null, { origineCoquille, origineApplication }),
+      null,
+    );
+  }
+});
