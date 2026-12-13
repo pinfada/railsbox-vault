@@ -112,6 +112,7 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    environment: distribution-signee
     steps:
       - name: Exiger l'étiquette du dépôt de référence
         env:

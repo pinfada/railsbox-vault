@@ -589,6 +589,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [E_WORKFLOWS_SIGNES],
   },
   {
+    nom: "distribution — la signature exige une approbation humaine",
+    garde: "distribution-signee — environnement protégé",
+    fichier: PUBLICATION,
+    avant: "    environment: distribution-signee\n",
+    apres: "",
+    epreuves: [E_WORKFLOWS_SIGNES],
+  },
+  {
     nom: "distribution — la signature refuse un dépôt tiers",
     garde: "distribution-signee — dépôt de référence",
     fichier: PUBLICATION,

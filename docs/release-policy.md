@@ -555,8 +555,11 @@ les en-têtes, puis démarrer l'application jusqu'au premier formulaire Rails.
 
 - **Référence.** Lancer `Publication` sur l'étiquette `vX.Y.Z` avec `distribution-signee` et laisser
   `commit` vide. La version déclarée dans `apps/reference/vault-invariant.json` doit être `X.Y.Z`.
-  La signature attend la preuve de démarrage sur l'arbre publié. L'option `envoyer` commande
-  séparément l'envoi Cloudflare.
+  La signature attend la preuve de démarrage sur l'arbre publié. Avant toute attestation Sigstore,
+  le job `distribution-signee` demande l'approbation humaine de `pinfada` via l'environnement
+  protégé `distribution-signee`, réservé aux étiquettes `v*`. Deux rulesets protègent ces étiquettes
+  en réservant leur création et en interdisant leur suppression et leur déplacement. L'option
+  `envoyer` commande séparément l'envoi Cloudflare.
 - **Démo tierce.** Activer Actions dans un fork public, puis pousser une étiquette `vX.Y.Z` sur un
   commit qui contient `.github/workflows/ouvrir-dans-un-coffre.yml`. Le workflow construit le paquet
   Rails `demo` et son instantané depuis ce commit. Le job de fabrication fonctionne en lecture seule
