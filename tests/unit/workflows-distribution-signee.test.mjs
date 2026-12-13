@@ -94,7 +94,7 @@ test("la référence attend la preuve de démarrage et dépose les octets attest
 });
 
 test("le workflow des forks fabrique en lecture seule et déploie les octets attestés et vérifiés", () => {
-  assert.match(tierce, /^on:\n {2}push:\n {4}tags: \["v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+"\]$/mu);
+  assert.match(tierce, /^on:\n {2}push:\n {4}tags: \["v\[0-9\]\*\.\[0-9\]\*\.\[0-9\]\*"\]$/mu);
   assert.match(
     tierce,
     /^concurrency:\n {2}group: ouvrir-dans-un-coffre-\$\{\{ github\.ref \}\}$/mu,
