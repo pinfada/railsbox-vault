@@ -41,14 +41,14 @@ class CanalParametres(unittest.TestCase):
         with tempfile.TemporaryDirectory() as volume:
             sortie = io.BytesIO()
             valeurs = {"CLE_LOCALE": "a" * 64, "JETON": "secret-externe"}
-            self.assertTrue(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie))
+            self.assertEqual(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie), valeurs)
             lignes = sortie.getvalue().splitlines()
             self.assertEqual(json.loads(base64.b64decode(lignes[0][6:])), ["CLE_LOCALE", "JETON"])
             self.assertEqual(lignes[1], b"@VLP2 OK")
             self.assertNotIn(b"secret-externe", sortie.getvalue())
             self.assertEqual(stockage.charger(volume), valeurs)
             sortie = io.BytesIO()
-            self.assertTrue(recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie))
+            self.assertEqual(recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie), valeurs)
             self.assertEqual(json.loads(base64.b64decode(sortie.getvalue().splitlines()[0][6:])), [])
             self.assertEqual(stockage.charger(volume), valeurs)
 
@@ -58,11 +58,31 @@ class CanalParametres(unittest.TestCase):
             self.assertTrue(recevoir(volume, DECLARATIONS, io.BytesIO(trame({"CLE_LOCALE": "a" * 64})), sortie))
             self.assertEqual(stockage.charger(volume), {"CLE_LOCALE": "a" * 64})
 
+    def test_upkeep_herite_du_secret_conserve_et_seulement_des_variables_declarees(self):
+        declarations = [{"nom": "UPKEEP_PASSWORD", "mode": "genere"}]
+        valeurs = {"UPKEEP_PASSWORD": "e" * 64}
+        with tempfile.TemporaryDirectory() as volume:
+            stockage.enregistrer(volume, {"ANCIEN_SECRET": "ancien"})
+            premier = recevoir(volume, declarations, io.BytesIO(trame(valeurs)), io.BytesIO())
+            suivant = recevoir(volume, declarations, io.BytesIO(trame({})), io.BytesIO())
+            self.assertEqual(premier, valeurs)
+            self.assertEqual(suivant, valeurs)
+            self.assertEqual(stockage.charger(volume), {"ANCIEN_SECRET": "ancien", **valeurs})
+
+    def test_une_valeur_generee_conservee_invalide_est_refusee_avant_l_annonce(self):
+        with tempfile.TemporaryDirectory() as volume:
+            valeurs = {"CLE_LOCALE": "invalide"}
+            stockage.enregistrer(volume, valeurs)
+            sortie = io.BytesIO()
+            self.assertIsNone(recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie))
+            self.assertEqual(sortie.getvalue(), b"@VLP2 REFUS\n")
+            self.assertEqual(stockage.charger(volume), valeurs)
+
     def test_trame_invalide_ou_nom_inconnu_refuse_sans_valeurs_dans_la_sortie(self):
         with tempfile.TemporaryDirectory() as volume:
             for valeurs in ({}, {"CLE_LOCALE": "court"}, {"CLE_LOCALE": "a" * 64, "AUTRE": "secret"}):
                 sortie = io.BytesIO()
-                self.assertFalse(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie))
+                self.assertIsNone(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie))
                 self.assertTrue(sortie.getvalue().endswith(b"@VLP2 REFUS\n"))
                 self.assertNotIn(b"secret", sortie.getvalue())
                 self.assertEqual(stockage.charger(volume), {})
@@ -70,7 +90,7 @@ class CanalParametres(unittest.TestCase):
     def test_le_chemin_par_defaut_refuse_un_repertoire_non_monte_sans_annoncer_pret(self):
         with tempfile.TemporaryDirectory() as volume:
             sortie = io.BytesIO()
-            self.assertFalse(canal.recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie, stockage))
+            self.assertIsNone(canal.recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie, stockage))
             self.assertEqual(sortie.getvalue(), b"@VLP2 REFUS\n")
             self.assertEqual(list(Path(volume).iterdir()), [])
 

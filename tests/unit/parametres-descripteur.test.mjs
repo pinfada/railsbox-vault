@@ -89,9 +89,21 @@ test("la fabrication expérimentale transmet la déclaration dans un descripteur
     },
     donnees: { disqueOctets: 4096 },
   };
-  const resultat = descripteurApplicatif(manifeste, "1.0.0", { autoriserParametres: true });
+  const prefixe = "/distributions/github.com/pinfada/upkeep/";
+  const resultat = descripteurApplicatif(manifeste, "1.0.0", {
+    autoriserParametres: true,
+    plancher: "1.0.0",
+    prefixe,
+  });
   assert.equal(resultat.descripteurVersion, 4);
+  assert.equal(resultat.plancher, "1.0.0");
   assert.deepEqual(resultat.parametres, declarations);
   assert.notEqual(resultat.parametres, declarations);
-  assert.equal(formeDuDescripteur(resultat, { autoriserParametres: true }).valide, true);
+  const options = { autoriserParametres: true, prefixeAttendu: prefixe };
+  assert.equal(formeDuDescripteur(resultat, options).valide, true);
+  const horsDepot = {
+    ...resultat,
+    prefixeDesArtefacts: "/distributions/github.com/pinfada/autre/",
+  };
+  assert.match(formeDuDescripteur(horsDepot, options).motif, /hors de la distribution/);
 });

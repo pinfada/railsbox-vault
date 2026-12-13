@@ -44,7 +44,7 @@ def charger(dossier):
     """Une absence initiale est distincte d'un fichier illisible ou corrompu."""
     chemin = os.path.join(dossier, ".vault-parametres.json")
     try:
-        descripteur = os.open(chemin, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descripteur = os.open(chemin, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except FileNotFoundError:
         return {}
     try:
@@ -109,7 +109,9 @@ def completer(dossier, ajouts):
         existants = charger(dossier)
         if any(nom in existants for nom in ajouts):
             raise ValueError("paramètre déjà présent")
+        valeurs = {**existants, **ajouts}
         if ajouts:
-            enregistrer(dossier, {**existants, **ajouts})
+            enregistrer(dossier, valeurs)
+        return valeurs
     finally:
         os.close(verrou)

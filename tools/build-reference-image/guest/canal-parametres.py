@@ -48,33 +48,58 @@ def valider_declarations(declarations, stockage):
     return declarations
 
 
+def secret_genere_valide(valeur):
+    return re.fullmatch(r"[0-9a-f]{64}", valeur) is not None
+
+
+def lire_ajouts(entree, manquants, stockage):
+    ligne = entree.readline(MAX_LIGNE + 1)
+    if len(ligne) > MAX_LIGNE or not ligne.startswith(PREFIXE) or not ligne.endswith(b"\n"):
+        raise ValueError("trame invalide")
+    encodage = ligne[len(PREFIXE):-1]
+    brut = base64.b64decode(encodage, validate=True)
+    if base64.b64encode(brut) != encodage:
+        raise ValueError("trame invalide")
+    valeurs = json.loads(brut.decode("utf-8"), object_pairs_hook=stockage.sans_doublons)
+    stockage.verifier(valeurs)
+    noms = {declaration["nom"] for declaration in manquants}
+    generes = {declaration["nom"] for declaration in manquants if declaration["mode"] == "genere"}
+    if not set(valeurs).issubset(noms) or not generes.issubset(valeurs):
+        raise ValueError("trame invalide")
+    if any(not secret_genere_valide(valeurs[nom]) for nom in generes):
+        raise ValueError("trame invalide")
+    return valeurs
+
+
+def valeurs_actives(declarations, valeurs):
+    """Sélectionne les seules variables déclarées pour le processus applicatif."""
+    actives = {}
+    for declaration in declarations:
+        nom = declaration["nom"]
+        if nom in valeurs:
+            valeur = valeurs[nom]
+            if declaration["mode"] == "genere" and not secret_genere_valide(valeur):
+                raise ValueError("stockage invalide")
+            actives[nom] = valeur
+    return actives
+
+
 def recevoir(dossier, declarations, entree, sortie, stockage, verifier_volume=exiger_volume_du_guest):
-    """N'annonce que les noms manquants ; ne renvoie jamais de valeur ou erreur détaillée."""
+    """Rend les variables à injecter, ou None en cas de refus. Le terminal ne reçoit aucun secret."""
     try:
         verifier_volume(dossier)
         valider_declarations(declarations, stockage)
-        existants = stockage.charger(dossier)
+        existants = valeurs_actives(declarations, stockage.charger(dossier))
         manquants = [declaration for declaration in declarations if declaration["nom"] not in existants]
         noms = [declaration["nom"] for declaration in manquants]
         sortie.write(PREFIXE + base64.b64encode(json.dumps(noms, separators=(",", ":")).encode("utf-8")) + b"\n")
         sortie.flush()
-        ligne = entree.readline(MAX_LIGNE + 1)
-        if len(ligne) > MAX_LIGNE or not ligne.startswith(PREFIXE) or not ligne.endswith(b"\n"):
-            raise ValueError("trame invalide")
-        encodage = ligne[len(PREFIXE):-1]
-        brut = base64.b64decode(encodage, validate=True)
-        if base64.b64encode(brut) != encodage:
-            raise ValueError("trame invalide")
-        valeurs = json.loads(brut.decode("utf-8"), object_pairs_hook=stockage.sans_doublons)
-        stockage.verifier(valeurs)
-        generes = {declaration["nom"] for declaration in manquants if declaration["mode"] == "genere"}
-        if not set(valeurs).issubset(noms) or not generes.issubset(valeurs) or any(not re.fullmatch(r"[0-9a-f]{64}", valeurs[nom]) for nom in generes):
-            raise ValueError("trame invalide")
-        stockage.completer(dossier, valeurs)
+        ajouts = lire_ajouts(entree, manquants, stockage)
+        valeurs = valeurs_actives(declarations, stockage.completer(dossier, ajouts))
         sortie.write(b"@VLP2 OK\n")
         sortie.flush()
-        return True
+        return valeurs
     except (OSError, ValueError, TypeError, KeyError, UnicodeError, binascii.Error, RecursionError):
         sortie.write(b"@VLP2 REFUS\n")
         sortie.flush()
-        return False
+        return None

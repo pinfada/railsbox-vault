@@ -2,7 +2,7 @@
 
 - Statut : proposé, mise en œuvre incomplète.
 - Date : 2026-11-30.
-- Contexte : #372, suite de #358 ; ADR 0055, 0056 et 0058.
+- Contexte : #372, étape 6 de #347, suite de #358 et des ADR 0055, 0056, 0058 et 0059.
 
 Une application peut utiliser un secret local ou un justificatif émis par un service extérieur. Un
 nom de variable, même terminé par `SECRET` ou `PASSWORD`, ne permet pas de savoir lequel : générer
@@ -33,14 +33,12 @@ boot à froid aux paquets concernés. Elle doit démontrer que la reprise privé
 d'une archive conservent les valeurs. Une simple demande au boot ne couvre pas la reprise
 distribuée.
 
-Le descripteur actuel est en version 3. Un ancien lecteur en ignore les champs inconnus : y ajouter
-un champ facultatif ne peut pas lui imposer cette nouvelle règle. Le chemin à étudier est une
-version 4 explicite et strictement validée pour les paquets à paramètres, refusée par les anciens
-lecteurs, avec maintien de la lecture v3 des paquets existants. La fabrication doit transmettre la
-déclaration jusqu'au descripteur et lier le choix de reprise à cette déclaration validée. Le
-scellement hors ligne couvre déjà le JSON entier, mais le descripteur servi en ligne repose
-aujourd'hui sur l'origine de confiance : la signature de l'ADR 0059 n'est pas encore livrée. Ce
-projet ne prétend donc pas authentifier une déclaration contre une origine compromise.
+Le descripteur actuel est en version 3. Un ancien lecteur en ignore les champs inconnus. Une version
+4 explicite permet d'exiger la nouvelle règle tout en maintenant la lecture v3 des paquets
+existants. La fabrication doit transmettre la déclaration jusqu'au descripteur et lier le choix de
+reprise à la déclaration du paquet retenu. Le scellement local couvre le JSON entier. Pour une
+distribution signée, l'ADR 0059 lie l'identité de l'éditeur aux octets exacts du descripteur. Un
+éventuel parcours v4 servi sans cette signature dépendrait de l'origine de confiance.
 
 Une première tranche éprouve la propagation en mémoire par les contrats paquet v2, manifeste v2 et
 descripteur v4 sous une option interne explicitement activée ; les lecteurs et outils de production
@@ -56,6 +54,32 @@ noms, fusionne avec l'existant, synchronise avant de lancer l'application, et re
 ou un échec d'écriture. Un protocole qui retransmettrait tous les secrets stockés ou accepterait une
 déclaration distincte de celle du descripteur nécessite une autre preuve de sécurité.
 
+## Cas éprouvé sur le banc Node et Python
+
+La déclaration publique `[{ "nom": "UPKEEP_PASSWORD", "mode": "genere" }]` ne déclenche aucun appel
+de saisie. Au premier échange, le guest annonce le nom manquant. L'hôte tire 32 octets avec
+`crypto.getRandomValues` et les code en 64 caractères hexadécimaux. Le guest acquitte après écriture
+atomique et synchronisation de `.vault-parametres.json` sous `/app/var`. Le fichier est créé en mode
+`0600`. Sur le banc, le processus lancé dans le guest de test hérite de la valeur via son
+environnement. Au redémarrage, l'annonce est vide, le tirage n'est pas rappelé et le nouveau
+processus hérite de la même valeur. Les valeurs d'une déclaration retirée restent sur disque et sont
+absentes de l'environnement du processus.
+
+Le banc utilise des tubes et un répertoire temporaire. En production, la protection du JSON au repos
+doit être assurée par le backend du volume chiffré sous sa clé existante. Le contrôle `/app/var` sur
+`/dev/sdb` vérifie le montage côté guest. La liaison de ce disque au backend chiffré doit être
+vérifiée côté Worker.
+
+## Accord du propriétaire avant fusion
+
+- **Format** — valider le passage paquet v2, manifeste v2, descripteur v4 et le format du registre
+  `.vault-parametres.json`, dont la validation et la conservation des valeurs retirées.
+- **Cryptographie** — valider le tirage de 256 bits et la réutilisation du chiffrement authentifié
+  du volume pour protéger les valeurs stockées.
+- **Frontière de confiance** — valider la source autorisée de la déclaration, sa liaison au paquet
+  réellement démarré, le canal Worker–guest sans écho ni journal et le démarrage à froid
+  systématique à la place de l'instantané public pour les paquets v4.
+
 ## À démontrer avant adoption
 
 Le format et l'origine de la déclaration, les champs du contrat de message, le dialogue accessible,
@@ -63,4 +87,6 @@ le canal vers le guest, l'écriture atomique et durable sur le volume chiffré, 
 cycle de mise à jour et de restauration restent à réaliser et vérifier ensemble. En particulier, un
 plan en mémoire ou un test unitaire ne prouve ni le chiffrement ni la durabilité. La présente
 décision reste proposée tant que les preuves navigateur et guest de bout en bout ne sont pas
-disponibles.
+disponibles. Le parcours de production de cette branche refuse encore la v4. L'assemblage de l'image
+guest et le parcours de démarrage réel doivent appeler les modules de paramètres avant la migration
+et le lancement de Rails.
