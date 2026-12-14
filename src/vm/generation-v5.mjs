@@ -92,6 +92,7 @@ export class GenerationV5 {
     if (!egalesEnTempsConstant(this.#region.empreinte(carte, this.#precedents), empreinteRegion)) {
       throw refuserV5(this.#volume, "La carte ou les sceaux divergent du point de contrôle.");
     }
+    this.#region.exigerSceauxAbsents(carte, this.#derniers);
     this.#scellement.reprendreDepuis({ volume: compteur, journal: 0 });
     if (temoinEnRetard) await this.#publication.dater();
     if (charge > 0) await this.#ranger();

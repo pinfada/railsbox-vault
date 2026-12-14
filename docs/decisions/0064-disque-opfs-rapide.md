@@ -147,7 +147,7 @@ de contrôle barre le support, puis la carte complète et son témoin, avant de 
 rejouable. La matrice unitaire simule la perte des écritures non barrées entre chaque geste, ainsi
 que l'arrivée prématurée d'écritures de données avant leur barrière. Les fichiers courts, les
 manipulations de la carte, le remplacement par un état antérieur au témoin et la réinstallation
-d'une racine homonyme sont refusés par un code typé. La campagne v5 tue les neuf mutants de ces
+d'une racine homonyme sont refusés par un code typé. La campagne v5 tue les dix mutants de ces
 gardes. Une coupure qui déchire le témoin provoque un refus typé. La limite du rejeu cohérent de
 tout l'OPFS décrite plus haut s'applique toujours.
 [Contrat de `flush()`](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle/flush)

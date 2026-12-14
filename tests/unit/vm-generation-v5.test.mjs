@@ -118,6 +118,16 @@ test("l'ouvreur historique refuse de recréer les données v5 sous leur témoin"
   assert.deepEqual(support.snapshot(`${NOM}.temoin`), temoin);
 });
 
+test("rejouer la carte et son témoin ne suffit pas tant que le sceau matérialisé subsiste", async () => {
+  const { support, naissance } = await preparer();
+  await remplacer(support, `${NOM}.gen`, naissance[`${NOM}.gen`]);
+  await remplacer(support, `${NOM}.temoin`, naissance[`${NOM}.temoin`]);
+  await assert.rejects(() => openOpfsVolume({ ...LIRE, openHandle: support.openHandle }), {
+    code: CODES.generationCorrupt,
+    context: { volume: NOM, raison: "Un sceau existe pour un blanc hors journal." },
+  });
+});
+
 test("troncature des données et de la carte, suppression d'un sceau ou de son chiffré", async () => {
   const disposition = dispositionDuVolume(TAILLE);
   const cas = [

@@ -135,6 +135,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [V5],
   },
   {
+    nom: "v5 refuse le rejeu partiel d'une carte et de son témoin qui laisse un sceau récent",
+    garde: "GenerationV5 — les blancs hors journal ont des sceaux vierges",
+    fichier: GENERATION_V5,
+    avant: "    this.#region.exigerSceauxAbsents(carte, this.#derniers);",
+    apres: "",
+    epreuves: [V5],
+  },
+  {
     nom: "v5 refuse une charge journalisée modifiée",
     garde: "GenerationV5 — l'empreinte du journal calculée à l'ouverture",
     fichier: GENERATION_V5,

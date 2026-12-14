@@ -64,6 +64,30 @@ export class RegionV5 {
     return this.#support.barriere();
   }
 
+  exigerSceauxAbsents(carte, journalises) {
+    // Un sceau encore écrit sous une carte plus ancienne trahit un rejeu partiel. Un point de
+    // contrôle interrompu peut en avoir posé un, mais seulement à une adresse que couvre le
+    // journal authentifié. La naissance ne parcourt pas cette région.
+    const secteursParLot = 2048;
+    for (let debut = 0; debut < this.#disposition.secteurs; debut += secteursParLot) {
+      const nombre = Math.min(secteursParLot, this.#disposition.secteurs - debut);
+      const sceaux = this.lire(
+        offsetDeSceau(this.#disposition, debut * SECTOR_SIZE),
+        nombre * SCEAU_OCTETS,
+      );
+      for (let index = 0; index < nombre; index += 1) {
+        const secteur = debut + index;
+        if (present(carte, secteur) || journalises.has(secteur)) continue;
+        const offset = index * SCEAU_OCTETS;
+        for (let octet = offset; octet < offset + SCEAU_OCTETS; octet += 1) {
+          if (sceaux[octet] !== 0) {
+            throw refuserV5(this.#volume, "Un sceau existe pour un blanc hors journal.");
+          }
+        }
+      }
+    }
+  }
+
   // Empreinte du point de contrôle, avec substitution des anciens sceaux pour les secteurs
   // que le journal authentifié permet de réécrire en place. Les blancs ne demandent aucune E/S.
   empreinte(carte, precedents = new Map()) {

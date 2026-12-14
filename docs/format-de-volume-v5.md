@@ -21,6 +21,10 @@ n'est pas couvert par le journal courant. Un bit à un exige 512 octets de chiff
 octets à leurs positions fixes, puis une ouverture AES-GCM authentifiée à l'adresse du secteur.
 L'écriture explicite d'un secteur de zéros le marque aussi présent.
 
+À la réouverture, les sceaux des blancs hors journal doivent être vierges. Un sceau encore écrit
+signale un rejeu partiel de la carte et du témoin. Un secteur journalisé peut déjà porter son
+nouveau sceau à la suite d'un point de contrôle interrompu.
+
 ## Journal, racines et témoin
 
 Le journal `<volume>.gen` commence par deux emplacements de racine. Chacun occupe
