@@ -300,7 +300,6 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   await expect(pageServie(session.page).locator("html")).toHaveAttribute("data-cadre", "attente", {
     timeout: 60_000,
   });
-
   await session.page.getByRole("button", { name: "Commencer", exact: true }).click();
   await ouvrirParLaPhrase(session.page);
   const demarrage = await demarrerLApplication(session.page);
