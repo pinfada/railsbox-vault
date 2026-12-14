@@ -128,6 +128,11 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
       enModeTravail && !menu.open
         ? noeud("cadre-applicatif").closest('[data-bloc="espace-de-travail"]')
         : noeud("parcours");
-    if (rappel.parentElement !== cible) cible.prepend(rappel);
+    // En mode travail avec le menu ouvert, placer le rappel APRÈS les gestes du panneau : le
+    // `toggle` asynchrone de `<details>` ne décale ainsi jamais les boutons sous le pointeur (#251).
+    if (rappel.parentElement !== cible) {
+      if (enModeTravail && menu.open) cible.append(rappel);
+      else cible.prepend(rappel);
+    }
   };
 }
