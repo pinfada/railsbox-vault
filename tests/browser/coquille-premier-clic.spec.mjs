@@ -6,6 +6,7 @@
 // est publié sur la ligne du cycle comme le geste de démarrage le publierait, et le cadre applicatif est
 // le vrai document d'une autre origine.
 
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
@@ -24,6 +25,7 @@ async function jusquALAccueil(page, browserName) {
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
+  await demanderLeCode(page, DELAI);
   await bouton(page, "Afficher mon code de récupération").click({ timeout: DELAI });
   const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
   await bouton(page, "J'ai recopié mon code").click();
@@ -208,7 +210,7 @@ test("#251, Chromium et WebKit : un geste long pressé pendant un rendu de la pa
     await expect(page.getByRole("alert")).toContainText("navigateur", { timeout: DELAI });
     return;
   }
-  await expect(ecran(page, "Recevoir votre code de récupération")).toBeVisible({ timeout: DELAI });
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
 });
 
 // LE CAS QUE LA MESURE A RÉVÉLÉ (#251, banc du 20/09/2026) : à l'instant où l'application s'affiche,

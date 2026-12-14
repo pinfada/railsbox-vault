@@ -1,20 +1,8 @@
 // Le PARCOURS GUIDÉ, côté page (#193, ADR 0040).
 //
-// Ce module de branchement ne décide rien : l'écran à montrer, où mène un geste, ce que la progression
-// en retient et ce qu'une personne lit sont dans `src/coquille/parcours.mjs` et
-// `src/coquille/conduites-du-parcours.mjs`. Il n'appelle AUCUN geste du Worker de confiance : les
-// boutons sont ceux de l'interface, du cycle et de la portabilité, branchés par leurs modules. Il LIT
-// ce que ces modules publient — les relevés et les lignes d'état, dont c'est l'objet — et il montre,
-// cache, nomme, ferme les boutons d'un geste en cours et annonce.
-//
-// Il écrit UNE chose hors du document : la progression, dans `parcours.json` à la racine de l'OPFS de
-// l'origine de confiance (voir `parcours.mjs`). Jamais le code, jamais la phrase. En vue complète —
-// le paramètre de HARNAIS des épreuves de frontière — il n'écrit rien : la progression y reste en
-// mémoire, parce que ces épreuves jouent les gestes dans des ordres que le parcours n'offre pas.
-//
-// Il n'importe aucun des quatre autres modules de branchement, et ne leur parle pas : le relevé
-// public suffit. Ses OBSERVATEURS de ces relevés vivent à part, dans `observateurs-du-parcours.mjs`
-// (scission du 19/09/2026, #250) ; ce module garde l'écran, la progression et les gestes.
+// Le parcours applique les observations des gestes et du magasin de révocation. Il ne parle pas
+// au Worker. Hors du document, il garde seulement la progression de la visite et le passage de
+// la première réponse Rails dans l'OPFS. La vue complète des épreuves les garde en mémoire.
 
 import { relierLesChamps } from "./refus-du-champ.mjs";
 import { afficherEditeurDeCreation } from "./editeur-de-la-creation.mjs";
@@ -57,6 +45,7 @@ import {
 } from "/src/coquille/parcours.mjs";
 import { creerLaBarreDuCoffre } from "./barre-du-coffre.mjs";
 import { brancherLesObservateurs } from "./observateurs-du-parcours.mjs";
+import { memoriserLaPremiereReponse, monterLeRappel } from "./rappel-de-recuperation.mjs";
 import { surveillerLaPression } from "./pression-du-bouton.mjs";
 import { ancreSaisie } from "/src/coquille/interface-de-deverrouillage.mjs";
 import { etatDeLaSaisie } from "/src/coquille/saisie-du-code.mjs";
@@ -109,6 +98,8 @@ export function creerParcoursDeLaPage({
     sousEtatDuCode: SOUS_ETATS_DU_CODE.annonce,
     /** « Je n'ai plus cette feuille » : vrai jusqu'au prochain code affiché (#214). */
     nouveauCodeDemande: false,
+    codeDemande: false,
+    ouvrirAutrement: false,
     /** Les blocs que l'écran courant montre : la vue les remet en place à chaque publication. */
     blocsVisibles: [],
     /** L'ouverture est DITE une fois par document, quand l'état a lu le constat de la feuille. */
@@ -163,6 +154,8 @@ export function creerParcoursDeLaPage({
   // --- La PROGRESSION : lue une fois, réécrite à chaque pas --------------------------------------------
 
   let ecritureEnCours = Promise.resolve();
+  const premiereReponse = memoriserLaPremiereReponse(navigateur, vueComplete);
+  const rendreLeRappel = monterLeRappel({ doc, noeud, dire, rendre, etat, allerA, revocation });
 
   async function fichierDeProgression(creer) {
     const racine = await navigateur.storage.getDirectory();
@@ -209,6 +202,7 @@ export function creerParcoursDeLaPage({
   }
 
   function pas(evenement, valeur = null) {
+    if (evenement === "coffre-cree" || evenement === "restauree") premiereReponse.reinitialiser();
     etat.progression = progressionApres(etat.progression, evenement, valeur);
     return persister();
   }
@@ -244,6 +238,7 @@ export function creerParcoursDeLaPage({
       if (ecranId === "code-annonce" && (bloc === "feuille-revenir" || bloc === "revocation")) {
         return (observation.nombreDeCodes ?? 0) > 0;
       }
+      if (bloc === "perdu") return moyens.includes("recuperation");
       if (bloc === "retirer-codes") return (observation.nombreDeCodes ?? 0) >= 2;
       if (bloc === "passkey") {
         return ecranId === "choisir" ? passkeyConnue : moyens.includes("webauthn-prf");
@@ -383,7 +378,7 @@ export function creerParcoursDeLaPage({
       coffre: etat.coffre,
       moyens: observation.moyens,
       nombreDeCodes: observation.nombreDeCodes,
-      // Le CONSTAT du Worker, jamais l'indice du fichier : c'est la garde des étapes 4 à 9 (#239).
+      // Seul le constat du Worker permet de tenir la feuille pour éprouvée.
       feuilleEprouvee: observation.feuilleEprouvee,
       progression: etat.progression,
       sousEtatDuCode: etat.sousEtatDuCode,
@@ -391,6 +386,9 @@ export function creerParcoursDeLaPage({
       sansRevoquer: etat.sansRevoquer,
       phrasePerdue: etat.phrasePerdue,
       nouveauCodeDemande: etat.nouveauCodeDemande,
+      codeDemande: etat.codeDemande,
+      ouvrirAutrement: etat.ouvrirAutrement,
+      premiereReponse: premiereReponse.lire(),
       refus: observation.refus,
       moteur,
     });
@@ -408,14 +406,6 @@ export function creerParcoursDeLaPage({
       etat.sousEtatDuCode = SOUS_ETATS_DU_CODE.annonce;
       dire("feuille-code", "");
     }
-    // La vérification renouvelée à chaque session suspend la reprise sans oublier sa destination.
-    // L'écran reste celui du code, même si le fichier demandait une étape ultérieure.
-    const verification =
-      ecranId === "code-verifier" ||
-      ecranId === "code-a-verifier" ||
-      ecranId === "code-a-verrouiller";
-    if (ecran.etape === 3 && !(verification && etat.pointeur > 3)) allerA(3);
-    if (ecran.etape === 4 && etat.pointeur === 3) allerA(4);
     if (ecranId === "refuse" || ecranId === "inaccessible") {
       dire("parcours-refus", conduiteHumaine(observation.refus));
     }
@@ -491,15 +481,8 @@ export function creerParcoursDeLaPage({
     // Les limites se disent avant de créer ; à la réouverture, la personne les a déjà lues.
     noeud("limites").hidden = !limitesAffichees(ecranId);
     marquerLePrincipal(ecranId);
-    // Replier seulement les conseils quand Rails DÉMARRE. Le cadre reste à sa place :
-    // le déplacer rechargerait son document et lui ferait perdre le port restreint.
-    //
-    // Le repli se fait au DÉBUT du démarrage, et non à son aboutissement (#251). La mesure du
-    // 20/09/2026 (`tools/reproduire-le-premier-clic.mjs`) a relevé, à l'instant où l'application
-    // s'affiche, un décalage de 0,187 qui remonte `#cycle` de 262 pixels et déplace `#portabilite` :
-    // « Verrouiller mon coffre » saute sous la main de qui le visait, le clic tombe à côté, et rien
-    // ne le dit. Fait au début, le repli tombe pendant que `fermerLesGestesEnCours` tient TOUS les
-    // gestes longs fermés — le seul moment où déplacer un bouton ne perd aucun geste.
+    // Replier les conseils au début du démarrage, pendant que les gestes longs sont fermés (#251).
+    // Le cadre reste à sa place afin de garder son document et son port restreint.
     const ligneDuCycle = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement ?? null;
     const demarree = ligneDuCycle === "application-demarree" && !etat.applicationArretee;
     direLEspaceDeTravail(demarree, rapport, ligneDuCycle === "demarrage-en-cours");
@@ -513,10 +496,18 @@ export function creerParcoursDeLaPage({
         doc.activeElement === noeud("demarrer-application") ||
         (doc.activeElement === doc.body && dernierFocusSurDemarrage);
       doc.documentElement.dataset.travailPret = modeTravail;
-      mettreLAideEnForme(travailPret);
       if (travailPret && focusSurDemarrage) noeud("parcours-titre").focus();
     }
+    mettreLAideEnForme(travailPret && !etat.codeDemande);
     placerLesGestes(travailPret);
+    if (!vueComplete) {
+      rendreLeRappel({
+        observation,
+        constat: revocation.lireLeConstat(),
+        premiereReponse: premiereReponse.lire(),
+        enModeTravail: travailPret,
+      });
+    }
     // Avant le démarrage, le cadre vide n'est pas un arrêt de focus invisible (R1-bis, point 4).
     const iframe = noeud("cadre-applicatif").querySelector("iframe");
     if (iframe && !vueComplete) iframe.inert = !demarree;
@@ -529,12 +520,7 @@ export function creerParcoursDeLaPage({
     }
   }
 
-  /**
-   * Ce que la page RETIENT de ce qu'elle observe, en indices de `parcours.json` (#239) : le constat du
-   * Worker sur la feuille — relu seulement coffre OUVERT, seul moment où il existe —, et la fin de la
-   * visite. Aucun des deux n'ouvre un écran : le premier choisit le formulaire d'un coffre verrouillé,
-   * le second fait de l'étape 4 l'accueil.
-   */
+  /** L'indice de la feuille suit le constat du Worker quand il est connu. */
   function retenirLesIndices(ecranId) {
     if (!etat.progressionLue) return;
     // Le constat n'est RETENU que connu : « inconnu » (lecture en cours ou en échec, coffre mort) n'est pas
@@ -604,6 +590,8 @@ export function creerParcoursDeLaPage({
   // l'annonce, où la personne prépare son papier, et c'est le bouton d'avant qui crée le code.
   geste("parcours-nouveau-code", () => {
     etat.nouveauCodeDemande = true;
+    etat.codeDemande = true;
+    allerA(3);
   });
   geste("parcours-garder-ma-feuille", () => {
     etat.nouveauCodeDemande = false;
@@ -657,13 +645,19 @@ export function creerParcoursDeLaPage({
     { capture: true },
   );
 
-  // --- Les observateurs : chaque relevé publié peut changer l'écran (`observateurs-du-parcours.mjs`) -
+  brancherLesObservateurs({
+    noeud,
+    etat,
+    dire,
+    lireJson,
+    pas,
+    allerA,
+    rendre,
+    revocation,
+    noterLaPremiereReponse: premiereReponse.noter,
+  });
 
-  brancherLesObservateurs({ noeud, etat, dire, lireJson, pas, allerA, rendre, revocation });
-
-  // --- Ce que le magasin de la révocation demande au parcours, JAMAIS dans une transition : ces
-  // fonctions sont appelées par des exécuteurs, qui ne peuvent rien appliquer (réentrance refusée).
-
+  // Ces exécuteurs du magasin reportent les changements d'étape hors de la transition.
   const noterLaRevocation = () => pas("revocation-faite");
   const terminerSansRevoquer = () => {
     etat.sansRevoquer = true;
@@ -671,11 +665,17 @@ export function creerParcoursDeLaPage({
   };
   const revenirALApplication = () =>
     queueMicrotask(() => {
-      allerA(etapeApres(etat.ecran, "retour", etat.pointeur));
+      const cible = etapeApres(etat.ecran, "retour", etat.pointeur);
+      if (cible !== null) {
+        etat.codeDemande = false;
+        etat.nouveauCodeDemande = false;
+        allerA(cible);
+      }
       rendre();
     });
 
   rendre({ deplacerLeFocus: false });
+  void premiereReponse.charger().then(() => rendre({ deplacerLeFocus: false }));
   void chargerLaProgression().then((progression) => {
     etat.progression = progression;
     etat.progressionLue = true;

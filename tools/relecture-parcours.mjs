@@ -51,6 +51,7 @@ import {
   MESSAGES,
   PROMESSE,
   STATUTS,
+  TEXTES_DE_RECUPERATION,
   texteDAttenteDeLaPhrase,
 } from "../src/coquille/textes-du-parcours.mjs";
 
@@ -199,9 +200,9 @@ export const QUESTIONS = Object.freeze({
     "La phrase sur les passkeys est-elle claire, ou vaudrait-il mieux ne pas en parler ?",
   ],
   3: [
-    "Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?",
-    "Savez-vous ce qu'il faut recopier (le code ET le numéro de feuille) et où ranger la feuille ?",
-    "Comprenez-vous qu'il faut ensuite verrouiller le coffre puis le rouvrir avec le code de votre feuille — et que, si vous vous êtes trompé en recopiant, votre phrase le rouvre et une nouvelle feuille peut être demandée ?",
+    "Quel moyen vous permet de rouvrir le coffre dès maintenant ?",
+    "Savez-vous comment passer à l'application une fois le coffre ouvert ?",
+    "À quel moment le coffre vous propose-t-il d'enregistrer un code de récupération ?",
   ],
   4: [
     "L'attente de deux minutes est-elle annoncée assez clairement pour que vous patientiez ?",
@@ -407,16 +408,37 @@ function sectionDEcran(id, libelles) {
   return morceaux.join("\n");
 }
 
-function sectionDEtape({ rang, titre }, libelles) {
-  const ecrans = Object.keys(ECRANS).filter((id) => ECRANS[id].etape === rang);
-  const questions = QUESTIONS[rang].map(
-    (question, index) => `${index + 1}. ${question}\n\n   _Votre réponse :_`,
-  );
+function lignesDeQuestions(questions) {
+  return questions.map((question, index) => `${index + 1}. ${question}\n\n   _Votre réponse :_`);
+}
+
+function sectionDuCode(libelles) {
+  const ecrans = Object.keys(ECRANS).filter((id) => id.startsWith("code-"));
   return [
-    `## ${MESSAGES.rang(rang)} — ${titre}`,
+    "## Enregistrer et vérifier le code de récupération",
+    "Après la première utilisation de l'application, le coffre propose d'enregistrer le code.",
+    citation(Object.values(TEXTES_DE_RECUPERATION)),
     ...ecrans.map((id) => sectionDEcran(id, libelles)),
     "**Questions**",
-    ...questions,
+    ...lignesDeQuestions([
+      "Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?",
+      "Savez-vous ce qu'il faut recopier (le code et le numéro de feuille) et où ranger la feuille ?",
+      "Si votre code a été mal recopié, savez-vous comment rouvrir le coffre et demander une nouvelle feuille ?",
+    ]),
+  ].join("\n\n");
+}
+
+function sectionDEtape({ rang, titre }, libelles) {
+  const ecrans = Object.keys(ECRANS).filter((id) => ECRANS[id].etape === rang);
+  return [
+    `## ${MESSAGES.rang(rang)} — ${titre}`,
+    ...(rang === 3
+      ? ["Une fois votre coffre ouvert, vous pouvez démarrer l'application à l'étape 4."]
+      : []),
+    ...ecrans.map((id) => sectionDEcran(id, libelles)),
+    "**Questions**",
+    ...lignesDeQuestions(QUESTIONS[rang]),
+    ...(rang === 4 ? [sectionDuCode(libelles)] : []),
   ].join("\n\n");
 }
 

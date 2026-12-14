@@ -48,6 +48,7 @@ import {
   progressionApres,
   progressionDuDemarrage,
   rangAffiche,
+  rappelDuCodeEstDu,
   refusDeRelaisAAnnoncer,
   texteSansCode,
   unGesteEstEnCours,
@@ -70,13 +71,13 @@ const ouvert = (reste) => ({
   ...reste,
 });
 
-test("les neuf étapes de la DoR, dans l'ordre, et chaque écran appartient à l'une d'elles", () => {
+test("les neuf étapes sont dans l'ordre et chaque écran a ses textes et ses blocs", () => {
   assert.deepEqual(
     ETAPES.map((etape) => etape.rang),
     [1, 2, 3, 4, 5, 6, 7, 8, 9],
   );
   const rangs = new Set(Object.values(ECRANS).map((ecran) => ecran.etape));
-  for (const rang of [1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.ok(rangs.has(rang), `étape ${rang}`);
+  for (const rang of [1, 2, 4, 5, 6, 7, 8, 9]) assert.ok(rangs.has(rang), `étape ${rang}`);
   for (const [id, ecran] of Object.entries(ECRANS)) {
     assert.ok(ecran.titre.length > 0, `${id} : titre`);
     assert.ok(ecran.ceQuiVaSePasser.length > 0, `${id} : ce qui va se passer`);
@@ -218,11 +219,11 @@ test("la progression écrite ne porte que ses champs : jamais le code, jamais la
 });
 
 test("chaque pas rend une NOUVELLE progression, et un coffre neuf n'hérite d'aucune feuille éprouvée", () => {
-  assert.equal(creee.etapeAtteinte, 3);
+  assert.equal(creee.etapeAtteinte, 4);
   assert.deepEqual(rendue.code, { rendu: true, version: 2 });
   assert.equal(rendue.feuilleEprouvee, false);
   assert.equal(eprouvee.feuilleEprouvee, true);
-  assert.equal(eprouvee.etapeAtteinte, 4, "une feuille éprouvée ouvre l'étape 4");
+  assert.equal(eprouvee.etapeAtteinte, 4, "la preuve laisse la progression inchangée");
   assert.ok(Object.isFrozen(eprouvee) && Object.isFrozen(eprouvee.code));
   assert.notEqual(eprouvee, rendue);
   const retiree = progressionApres(progressionApres(eprouvee, "etape", 7), "feuille", false);
@@ -232,7 +233,7 @@ test("chaque pas rend une NOUVELLE progression, et un coffre neuf n'hérite d'au
   const recommence = progressionApres(progressionApres(eprouvee, "etape", 9), "coffre-cree");
   assert.equal(recommence.feuilleEprouvee, false, "un coffre recréé exige une nouvelle preuve");
   assert.equal(recommence.visiteTerminee, false);
-  assert.equal(recommence.etapeAtteinte, 3);
+  assert.equal(recommence.etapeAtteinte, 4);
   assert.equal(progressionApres(eprouvee, "visite-terminee").visiteTerminee, true);
   assert.equal(
     progressionApres(eprouvee, "etape", 2).etapeAtteinte,
@@ -249,8 +250,8 @@ test("chaque pas rend une NOUVELLE progression, et un coffre neuf n'hérite d'au
 });
 
 test("ORDRE : vers l'avant, une étape demandée est ramenée à l'étape atteinte ; vers l'arrière, tout est admis", () => {
-  assert.equal(etapeAdmise(4, creee), 3);
-  assert.equal(etapeAdmise(9, rendue), 3);
+  assert.equal(etapeAdmise(4, creee), 4);
+  assert.equal(etapeAdmise(9, rendue), 4);
   assert.equal(etapeAdmise(2, eprouvee), 2, "revenir en arrière reste permis");
   assert.equal(etapeAdmise(4, progressionApres(eprouvee, "etape", 9)), 4);
   assert.equal(etapeAdmise(null, eprouvee), 4, "sans demande, on reprend là où on en était");
@@ -267,22 +268,23 @@ test("sans coffre : créer, choisir, ou restaurer selon l'étape atteinte", () =
   assert.equal(ecranCourant({ pointeur: null, coffre: COFFRE.inconnu }), "chargement");
 });
 
-test("un coffre ouvert SANS moyen de récupération ramène toujours à la création du code", () => {
-  for (const pointeur of [null, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-    assert.equal(
-      ecranCourant(
-        ouvert({ pointeur, moyens: ["phrase"], progression: creee, feuilleEprouvee: false }),
-      ),
-      "code-annonce",
-      `étape ${pointeur}`,
-    );
-  }
+test("un coffre neuf s'ouvre sur l'application puis crée son code sur demande", () => {
+  const neuf = ouvert({
+    pointeur: 4,
+    moyens: ["phrase"],
+    progression: creee,
+    feuilleEprouvee: false,
+  });
+  assert.equal(ecranCourant(neuf), "travailler");
+  assert.equal(ecranCourant({ ...neuf, pointeur: 8 }), "recuperer-sans-code");
+  assert.equal(ecranCourant({ ...neuf, codeDemande: true }), "code-annonce");
+  assert.equal(ecranCourant({ ...neuf, coffre: COFFRE.verrouille }), "rouvrir");
 });
 
-test("#239 : un code rendu et jamais éprouvé fait d'abord ÉPROUVER la feuille que l'on a", () => {
+test("#239 : une demande de récupération avec un code jamais éprouvé mène à l'épreuve", () => {
   for (const pointeur of [null, 3, 4, 5, 6, 7, 8, 9]) {
     const ouvertSansPreuve = ecranCourant(
-      ouvert({ pointeur, progression: rendue, feuilleEprouvee: false }),
+      ouvert({ pointeur, progression: rendue, feuilleEprouvee: false, codeDemande: true }),
     );
     assert.equal(ouvertSansPreuve, "code-a-verifier", `ouvert, étape ${pointeur}`);
     const ferme = ecranCourant({
@@ -324,23 +326,21 @@ test("#239 : un code rendu et jamais éprouvé fait d'abord ÉPROUVER la feuille
   assert.doesNotMatch(ECRANS["code-a-verifier"].attendu, /n'avez plus|nouveau code/);
 });
 
-test("#239, VULN-04 : l'indice de parcours.json ne choisit que le premier formulaire, jamais un écran de travail", () => {
-  // Un fichier falsifié qui dit « éprouvée » et « étape 9 » : verrouillé, il montre « Rouvrir »
-  // au lieu de « Vérifier » — un détour d'un écran. Ouvert, sans le constat du Worker, rien de 4 à 9.
-  const falsifiee = progressionApres(progressionApres(rendue, "etape", 9), "feuille", true);
-  const verrouille = { coffre: COFFRE.verrouille, moyens: MOYENS_DE_A, progression: falsifiee };
-  assert.equal(ecranCourant({ ...verrouille, pointeur: 9 }), "rouvrir");
-  for (const pointeur of [4, 5, 6, 7, 8, 9]) {
-    assert.equal(
-      ecranCourant(ouvert({ pointeur, progression: falsifiee, feuilleEprouvee: false })),
-      "code-a-verifier",
-      `étape ${pointeur}`,
-    );
-  }
-  // Et l'inverse : le constat du Worker suffit, quel que soit le fichier.
+test("#347, VULN-04 : seule la preuve du Worker acquitte le rappel et la demande de vérification", () => {
+  const progression = progressionApres(rendue, "feuille", true);
+  const constat = { premiereReponse: true, feuilleEprouvee: false, progression };
+  assert.equal(rappelDuCodeEstDu(constat), true);
+  assert.equal(rappelDuCodeEstDu({ ...constat, feuilleEprouvee: "true" }), true);
+  assert.equal(rappelDuCodeEstDu({ ...constat, feuilleEprouvee: true }), false);
+  assert.equal(rappelDuCodeEstDu({ ...constat, premiereReponse: false }), false);
+  assert.equal(ecranCourant(ouvert({ ...constat, pointeur: 4 })), "travailler");
   assert.equal(
-    ecranCourant(ouvert({ pointeur: 6, progression: PROGRESSION_INITIALE })),
-    "sauvegarder",
+    ecranCourant(ouvert({ ...constat, pointeur: 4, codeDemande: true })),
+    "code-a-verifier",
+  );
+  assert.equal(
+    ecranCourant(ouvert({ ...constat, pointeur: 4, codeDemande: true, feuilleEprouvee: true })),
+    "travailler",
   );
 });
 
@@ -350,6 +350,7 @@ test("« je n'ai plus cette feuille » ramène à l'annonce, et un SECOND code s
     progression: rendue,
     feuilleEprouvee: false,
     nouveauCodeDemande: true,
+    codeDemande: true,
   });
   assert.equal(ecranCourant(sansLaFeuille), "code-annonce");
   assert.equal(
@@ -393,6 +394,7 @@ test("le COMPTE des feuilles remplace « il y en a une » (#214)", () => {
     progression: rendue,
     nombreDeCodes: 2,
     feuilleEprouvee: false,
+    codeDemande: true,
   });
   assert.equal(ecranCourant(deux), "code-a-verifier");
   assert.equal(
@@ -401,6 +403,7 @@ test("le COMPTE des feuilles remplace « il y en a une » (#214)", () => {
         pointeur: 3,
         progression: creee,
         nombreDeCodes: 0,
+        codeDemande: true,
         moyens: ["phrase"],
         feuilleEprouvee: false,
       }),
@@ -426,34 +429,22 @@ test("#239 : la feuille affichée DANS la page se recopie, puis s'éprouve en ve
   assert.deepEqual(ECRANS["code-a-verrouiller"].blocs, ["revoir", "verrouiller"]);
   assert.match(ECRANS["code-a-verrouiller"].ceQuiVaSePasser, /verrouillez votre coffre/);
   assert.match(ECRANS["code-a-verrouiller"].ceQuiVaSePasser, /votre phrase le rouvre/);
-  assert.equal(ECRANS["code-a-verrouiller"].etape, 3);
+  assert.equal(ECRANS["code-a-verrouiller"].etape, null);
   assert.equal(ECRANS["code-confirmation"], undefined, "la recopie au DOM a disparu");
   assert.deepEqual(Object.keys(SOUS_ETATS_DU_CODE).sort(), ["annonce", "feuille", "recopie"]);
 });
 
-test("#239 : aucun écran de travail sans feuille éprouvée ; la récupération permet de l'éprouver", () => {
-  const ecransDeTravail = new Set(
-    Object.entries(ECRANS)
-      .filter(([id, ecran]) => id !== "recuperer" && ecran.etape !== null && ecran.etape >= 4)
-      .map(([id]) => id),
-  );
-  for (const progression of [creee, rendue, eprouvee, PROGRESSION_INITIALE]) {
-    for (const pointeur of [4, 5, 6, 7, 8, 9]) {
-      for (const coffre of [COFFRE.ouvert, COFFRE.verrouille]) {
-        const id = ecranCourant({
-          pointeur,
-          coffre,
-          moyens: MOYENS_DE_A,
-          progression,
-          feuilleEprouvee: false,
-        });
-        assert.ok(
-          !ecransDeTravail.has(id) || id === "rouvrir",
-          `${coffre}, étape ${pointeur} : ${id}`,
-        );
-      }
-    }
-  }
+test("un coffre verrouillé reste à l'ouverture et la vérification choisie survit au verrouillage", () => {
+  const ferme = {
+    coffre: COFFRE.verrouille,
+    moyens: MOYENS_DE_A,
+    progression: eprouvee,
+    premiereReponse: true,
+  };
+  assert.equal(ecranCourant({ ...ferme, pointeur: 3 }), "code-verifier");
+  assert.equal(ecranCourant({ ...ferme, pointeur: 3, ouvrirAutrement: true }), "rouvrir");
+  assert.equal(ecranCourant({ ...ferme, pointeur: 4, progression: rendue }), "rouvrir");
+  assert.equal(ecranCourant({ ...ferme, pointeur: 8, moyens: ["phrase"] }), "rouvrir");
 });
 
 test("un coffre ouvert et éprouvé suit l'étape montrée, de 4 à 9", () => {
@@ -504,10 +495,10 @@ test("#239 : les écrans 5 à 9 et « Parcours terminé » portent « Revenir à
   assert.deepEqual(avecRetour, [...ECRANS_AVEC_RETOUR].sort());
   for (const id of ECRANS_AVEC_RETOUR) {
     // « etat-du-coffre » est l'écran que l'ÉTAT impose : il n'est l'étape d'aucune visite.
-    if (id !== "etat-du-coffre") assert.ok(ECRANS[id].etape >= 5, id);
+    if (ECRANS[id].etape !== null) assert.ok(ECRANS[id].etape >= 5, id);
     assert.equal(etapeApres(id, "retour", ECRANS[id].etape, 9), 4, id);
   }
-  for (const id of ["travailler", "rouvrir", "recuperer", "code-verifier", "code-annonce"]) {
+  for (const id of ["travailler", "rouvrir", "recuperer", "code-verifier"]) {
     assert.equal(etapeApres(id, "retour", 4, 9), null, id);
   }
   // #242 (12) : le numéro de feuille est nommé sans indication de position.
@@ -559,11 +550,11 @@ test("un refus d'inventaire montre le refus ; une restauration coupée montre la
 test("où mènent les gestes : le chemin nominal, de A à B", () => {
   assert.equal(etapeApres("creer", "commencer", null), 2);
   assert.equal(etapeApres("creer", "j-ai-une-sauvegarde", null), 7);
-  assert.equal(etapeApres("choisir", "ouverture", 2), 3);
+  assert.equal(etapeApres("choisir", "ouverture", 2), 4);
   assert.equal(
     etapeApres("code-verifier", "ouverture", 3),
     4,
-    "la feuille éprouvée ouvre l'étape 4",
+    "la vérification ramène à l'application",
   );
   assert.equal(etapeApres("travailler", "continuer", 4, 4), 5);
   assert.equal(etapeApres("rouvrir", "ouverture", 5), 6, "l'exercice de l'étape 5 avance");
@@ -607,7 +598,7 @@ test("#239 : « Continuer » depuis l'application mène à la prochaine étape N
 });
 
 test("« où suis-je » ne compte plus d'écran de recopie ; l'ouverture par le code est l'affaire du Worker", () => {
-  assert.equal(ECRANS["code-verifier"].etape, 3);
+  assert.equal(ECRANS["code-verifier"].etape, null);
   // Ce que l'invariant exige est qu'aucun AUTRE moyen d'ouvrir n'y soit offert : la sortie « je
   // n'ai plus cette feuille » (#214) n'ouvre rien, elle mène à l'écran qui ouvre par la phrase.
   assert.deepEqual(ECRANS["code-verifier"].blocs, ["code", "nouveau-code"]);
