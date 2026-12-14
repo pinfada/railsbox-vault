@@ -111,6 +111,11 @@ test("#251 : un bouton fermé puis rouvert PENDANT qu'il est pressé ne perd pas
   await afficherLApplication(page, browserName);
   await page.locator("#menu-du-coffre > summary").click();
   const cible = bouton(page, "Verrouiller mon coffre");
+  // `afficherLApplication` passe par `demarrage-en-cours` (qui ferme les gestes longs) puis
+  // `application-demarree` (qui les rouvre deux images plus tard, #251). `mouse.down()` ne
+  // vérifie pas l'état activé comme `.click()` : on attend que le bouton soit rouvert avant
+  // d'appuyer dessus.
+  await expect(cible).toBeEnabled();
   const boite = await cible.boundingBox();
   await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
   await page.mouse.down();
