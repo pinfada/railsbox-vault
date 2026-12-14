@@ -22,11 +22,13 @@ import {
   bouton,
   capturer,
   contraste,
+  demanderLeCode,
   eprouverLaFeuille,
   expect,
   jusquAuTravail,
   ouvrir,
   simulerLigneDuCycle,
+  simulerPremiereReponseRails,
   test,
   titre,
   verifier,
@@ -170,6 +172,28 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+test("le rappel reste à portée pendant l'utilisation de Rails, à 320 et 1024 px", async ({
+  page,
+}, testInfo) => {
+  await ouvrir(page);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+  await simulerLigneDuCycle(page, "cycle:application-demarree");
+  await simulerPremiereReponseRails(page);
+  const rappel = page.locator("#rappel-de-recuperation");
+  await expect(
+    rappel.getByRole("button", { name: "Enregistrer mon code de récupération" }),
+  ).toBeVisible();
+  await expect(page.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
+  await verifierAux(page, testInfo, "rappel-apres-premier-service", DEUX_LARGEURS);
+  await bouton(page, "Enregistrer mon code de récupération").click();
+  await expect(titre(page, "Recevoir votre code de récupération")).toBeFocused();
+  await expect(rappel).toBeVisible();
+  await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+});
+
 test("clair et sombre : « Vérifier votre code » après un rechargement, 320 et 1024", async ({
   page,
 }, testInfo) => {
@@ -235,6 +259,7 @@ test("forced-colors : bordures et focus visibles à la création, au choix et à
   await verifier(page, testInfo, "choix");
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
+  await demanderLeCode(page);
   await bouton(page, "Afficher mon code de récupération").click({ timeout: 60_000 });
   await expect(page.locator("#feuille-code")).toHaveText(FORME_DU_CODE);
   const code = (await page.locator("#feuille-code").textContent()).trim();

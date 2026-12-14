@@ -159,8 +159,8 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
    * SERT une requête relayée : la coquille la passe au Worker de confiance et rend au cadre ce que
    * le guest a répondu, filtré par `relais-http.mjs`.
    *
-   * La coquille ne lit RIEN de ce qui passe : ni le corps, ni les en-têtes, ni le chemin. Elle
-   * courtise, elle compte, et elle abandonne quand elle a cessé de servir. C'est le même rôle
+   * La coquille ne tire du passage que le statut de la réponse. Elle relaie, compte et abandonne
+   * quand elle a cessé de servir. C'est le même rôle
    * qu'elle tient déjà sur la question d'état, à ceci près que la charge est plus grosse — et le
    * relevé ne porte donc que des COMPTES, jamais un octet de ce qui a transité.
    *
@@ -216,7 +216,6 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     if (abandonne()) return compterLAbandon();
     rapport.relais.servies += 1;
     rapport.relais.octetsRendus += reponse.corps?.length ?? 0;
-    publier();
     port.postMessage(
       enveloppeDeMessage(
         TYPES_APPLICATIFS.requeteHttpReponse,
@@ -228,6 +227,10 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
         }),
       ),
     );
+    // Le boot et les refus ne comptent pas. Une première page servie ou une redirection Rails
+    // (par exemple après un enregistrement) suffisent, sans lecture du corps ni du chemin.
+    if (reponse.statut >= 200 && reponse.statut < 400) rapport.relais.premiereReussite = true;
+    publier();
   }
 
   /** La coquille a-t-elle cessé de servir ? Mort du Worker, ou relais explicitement abandonné. */

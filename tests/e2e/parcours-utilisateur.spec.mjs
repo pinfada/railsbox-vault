@@ -23,13 +23,13 @@
 // Sur le chemin, les TROIS échecs les plus probables, chacun à l'endroit où une personne le
 // rencontre, et chacun rend la conduite écrite pour elle :
 //
-//  1. un code MAL RECOPIÉ à l'épreuve de la feuille (étape 3) — la somme de contrôle le voit ;
+//  1. un code MAL RECOPIÉ à l'épreuve de la feuille, après la première action Rails — la somme de contrôle le voit ;
 //  2. une MAUVAISE PHRASE à la réouverture (étape 5) ;
 //  3. une archive ALTÉRÉE à la restauration (étape 7).
 //
 // ## L'usage, et non plus seulement la visite (#239)
 //
-// La feuille s'éprouve à l'étape 3 en VERROUILLANT puis en rouvrant par son code ; l'étape 5 se rouvre
+// Après la première action Rails, la feuille s'éprouve en VERROUILLANT puis en rouvrant par son code ; l'étape 5 se rouvre
 // par la PHRASE ; après l'étape 6, « Revenir à mon application » la redémarre et la note est relue ;
 // après « Parcours terminé », sur l'origine restaurée, on revient à l'application, qui démarre à froid
 // et relit la même note. Les durées de ces deux retours sont publiées avec les autres.
@@ -179,45 +179,11 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(a.getByText(/Durée : Après votre clic/)).toBeVisible();
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Créer mon coffre").click();
-    await attendreLEcran(a, "Recevoir votre code de récupération", BUDGET_DEVERROUILLAGE_MS);
-  });
-
-  // --- 3. Recevoir le code et ÉPROUVER la feuille — avec l'échec « code mal recopié » --------------
-  await chrono("3-code", async () => {
-    await expect(a.getByText(/QU'UNE SEULE FOIS/)).toBeVisible();
-    await bouton(a, "Afficher mon code de récupération").click();
-    await attendreLEcran(a, "Recopier votre code de récupération");
-    code = ((await a.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
-    expect(code).toMatch(FORME_DU_CODE);
-    const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
-    version = /: (\d+)\./.exec(consigne ?? "")?.[1] ?? "";
-    expect(version).toMatch(/^\d+$/);
-    await bouton(a, "J'ai recopié mon code").click();
-    await attendreLEcran(a, "Vérifier votre code de récupération");
-    await expect(a.getByText(/verrouillez votre coffre/)).toBeVisible();
-
-    // La feuille s'éprouve en S'EN SERVANT : verrouiller recharge la page, et le code part avec elle.
-    await verrouillerEtRecharger(a);
-    const champ = a.getByLabel("Code de récupération", { exact: true });
-    await expect(champ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
-    await a.waitForLoadState("load");
-    await aucunCodeEnClair(a, "après le verrouillage de l'étape 3");
-
-    // ÉCHEC 1 : un symbole mal recopié. La somme de contrôle le voit, et rien ne part.
-    const symboles = code.replaceAll("-", "").split("");
-    symboles[5] = symboles[5] === "7" ? "8" : "7";
-    await champ.fill(symboles.join(""));
-    await expect(a.getByText(/faute de recopie/).first()).toBeVisible();
-    await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
-    await expect(ecran(a, "Vérifier votre code de récupération")).toBeVisible();
-    noter("echec-code-mal-recopie-conduit");
-
-    // Entrée valide le champ, comme le bouton (constat 12).
-    await champ.fill(code);
-    await champ.press("Enter");
     await attendreLEcran(a, "Travailler dans l'application", BUDGET_DEVERROUILLAGE_MS);
-    await expect(a.getByText(/Votre feuille est juste/)).toBeVisible();
-    await aucunCodeEnClair(a, "après l'ouverture par le code");
+    await expect(a.locator("#rappel-de-recuperation")).toContainText(
+      "votre phrase est le seul moyen d'ouvrir le coffre",
+    );
+    await expect(bouton(a, "Enregistrer mon code de récupération")).toBeHidden();
   });
 
   // --- 4. Travailler -------------------------------------------------------------------------------
@@ -256,9 +222,51 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
       .fill(LIBELLE, { timeout: BUDGET_PREMIERE_PAGE_MS });
     await servie.getByRole("button", { name: "Enregistrer" }).click();
     await expect(servie.getByRole("heading", { name: LIBELLE })).toBeVisible({ timeout: 120_000 });
-    await a.locator("#menu-du-coffre > summary").click();
-    await bouton(a, "Continuer : Verrouiller et rouvrir").click();
+    await expect(bouton(a, "Enregistrer mon code de récupération")).toBeVisible();
   });
+
+  // --- Enregistrer et éprouver la feuille après la première action Rails ------------------------
+  await chrono("code-apres-premiere-action", async () => {
+    await bouton(a, "Enregistrer mon code de récupération").click();
+    await attendreLEcran(a, "Recevoir votre code de récupération");
+    await expect(a.getByText(/QU'UNE SEULE FOIS/)).toBeVisible();
+    await bouton(a, "Afficher mon code de récupération").click();
+    await attendreLEcran(a, "Recopier votre code de récupération");
+    code = ((await a.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
+    expect(code).toMatch(FORME_DU_CODE);
+    const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
+    version = /: (\d+)\./.exec(consigne ?? "")?.[1] ?? "";
+    expect(version).toMatch(/^\d+$/);
+    await bouton(a, "J'ai recopié mon code").click();
+    await attendreLEcran(a, "Vérifier votre code de récupération");
+    await expect(a.getByText(/verrouillez votre coffre/)).toBeVisible();
+
+    // La feuille s'éprouve en S'EN SERVANT : verrouiller recharge la page, et le code part avec elle.
+    await verrouillerEtRecharger(a);
+    const champ = a.getByLabel("Code de récupération", { exact: true });
+    await expect(champ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+    await a.waitForLoadState("load");
+    await aucunCodeEnClair(a, "après le verrouillage qui éprouve la feuille");
+
+    // ÉCHEC 1 : un symbole mal recopié. La somme de contrôle le voit, et rien ne part.
+    const symboles = code.replaceAll("-", "").split("");
+    symboles[5] = symboles[5] === "7" ? "8" : "7";
+    await champ.fill(symboles.join(""));
+    await expect(a.getByText(/faute de recopie/).first()).toBeVisible();
+    await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
+    await expect(ecran(a, "Vérifier votre code de récupération")).toBeVisible();
+    noter("echec-code-mal-recopie-conduit");
+
+    // Entrée valide le champ, comme le bouton (constat 12).
+    await champ.fill(code);
+    await champ.press("Enter");
+    await attendreLEcran(a, "Travailler dans l'application", BUDGET_DEVERROUILLAGE_MS);
+    await expect(a.getByText(/Votre feuille est juste/)).toBeVisible();
+    await aucunCodeEnClair(a, "après l'ouverture par le code");
+    await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
+  });
+
+  await bouton(a, "Continuer : Verrouiller et rouvrir").click();
 
   // --- 5. Verrouiller et rouvrir — avec l'échec « mauvaise phrase » --------------------------------
   await chrono("5-verrouiller-rouvrir", async () => {
@@ -275,7 +283,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(ecran(a, "Rouvrir votre coffre")).toBeVisible();
     noter("echec-mauvaise-phrase-conduit");
 
-    // La bonne phrase rouvre : la feuille éprouvée à l'étape 3 ne se redemande pas (#239).
+    // La bonne phrase rouvre : la feuille déjà éprouvée ne se redemande pas (#239).
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Ouvrir mon coffre").click();
     await attendreLEcran(a, "Sauvegarder votre coffre", BUDGET_DEVERROUILLAGE_MS);
@@ -358,6 +366,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await bouton(b, "Restaurer ma sauvegarde sur cet appareil").click();
     await expect(alerte(b)).toContainText("abîmée ou modifiée", { timeout: BUDGET_PORTABILITE_MS });
     await expect(ecran(b, "Restaurer une sauvegarde")).toBeVisible();
+    await expect(bouton(b, "Enregistrer mon code de récupération")).toBeHidden();
     noter("echec-archive-alteree-conduit");
 
     await b.getByLabel("Fichier de sauvegarde", { exact: true }).setInputFiles(archive);

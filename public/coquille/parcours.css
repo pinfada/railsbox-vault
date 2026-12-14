@@ -1665,3 +1665,23 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     box-shadow: none;
   }
 }
+
+#rappel-de-recuperation:not([hidden]) {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--fond);
+  border-inline-start: 3px solid var(--laiton);
+}
+
+#rappel-de-recuperation p {
+  margin: 0;
+}
+
+#rappel-de-recuperation button {
+  margin-top: 8px;
+}
+
+html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recuperation {
+  margin: 0;
+  border-bottom: 1px solid var(--separateur);
+}
