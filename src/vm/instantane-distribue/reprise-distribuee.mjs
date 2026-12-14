@@ -155,6 +155,8 @@ export async function demarrerAvecRepli(booter) {
  *           installee: boolean }} entrees
  */
 export function distributionPourCeDemarrage({ descripteur, cmdline, manifesteV86, installee }) {
+  // V4 est réservé aux paramètres : tant que les crochets ne les traitent pas, boot à froid.
+  if (descripteur.descripteurVersion === 4) return null;
   if (installee !== true || descripteur.instantane === undefined) return null;
   return {
     instantane: descripteur.instantane,

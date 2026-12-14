@@ -18,6 +18,7 @@ import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
 import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
+import { declarationParametresValide } from "../vm/parametres-applicatifs.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
 import { estUnTagValide } from "./identite-editeur.mjs";
 import { estUnPrefixeDeDistribution, resoudreFragment } from "./lien-distribution.mjs";
@@ -185,22 +186,6 @@ function entierBorne(valeur, plafond) {
   return Number.isInteger(valeur) && valeur > 0 && valeur <= plafond;
 }
 
-/**
- * CONTRÔLE la forme d'un descripteur, champ par champ.
- *
- * La version seule ne suffit pas, et c'est le constat 11 de la revue de sécurité de la PR #171 : un
- * descripteur d'une version connue mais aux champs libres fournit six URL, une ligne de commande de
- * noyau et deux grandeurs d'allocation au Worker de confiance. Le descripteur est servi par
- * l'origine de confiance elle-même — ce n'est pas l'adversaire de `SEC-ORIGIN-001` — mais une
- * donnée qui traverse une frontière se contrôle à l'entrée, pas à la source.
- *
- * Rend un MOTIF plutôt qu'un booléen : l'appelant le publie, et « descripteur refusé » sans dire
- * quel champ enverrait chercher au mauvais endroit.
- *
- * @param {unknown} descripteur
- * @param {{ prefixeAttendu?: string | null }} [options]
- * @returns {{ valide: boolean, motif: string | null }}
- */
 function verifierPrefixeServi(descripteur, prefixeAttendu, refus) {
   if (!PREFIXE_SERVI.test(String(descripteur.prefixeDesArtefacts ?? ""))) {
     return refus("préfixe d'artefacts hors du chemin servi");
@@ -216,13 +201,36 @@ function verifierPrefixeServi(descripteur, prefixeAttendu, refus) {
   return null;
 }
 
-export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) {
+function verifierLaVersionDuDescripteur(descripteur, autoriserParametres, refus) {
+  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
+    if (descripteur.descripteurVersion !== 4 || autoriserParametres !== true) {
+      return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
+    }
+    if (!declarationParametresValide(descripteur.parametres)) {
+      return refus("déclaration des paramètres refusée");
+    }
+  } else if (descripteur.parametres !== undefined) {
+    return refus("les paramètres exigent un descripteur de version 4");
+  }
+  return null;
+}
+
+/**
+ * Contrôle les champs qui traversent la frontière du Worker, même de l'origine de confiance (#171).
+ *
+ * @param {unknown} descripteur
+ * @param {{ prefixeAttendu?: string | null, autoriserParametres?: boolean }} [options]
+ * @returns {{ valide: boolean, motif: string | null }}
+ */
+export function formeDuDescripteur(
+  descripteur,
+  { prefixeAttendu = null, autoriserParametres = false } = {},
+) {
   const refus = (motif) => ({ valide: false, motif });
   if (typeof descripteur !== "object" || descripteur === null)
     return refus("descripteur illisible");
-  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
-    return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
-  }
+  const problemeVersion = verifierLaVersionDuDescripteur(descripteur, autoriserParametres, refus);
+  if (problemeVersion !== null) return problemeVersion;
   if (typeof descripteur.application?.id !== "string" || descripteur.application.id.length === 0) {
     return refus("identité d'application absente");
   }

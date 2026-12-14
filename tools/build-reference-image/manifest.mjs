@@ -13,6 +13,7 @@ import { ARTEFACTS_ATTENDUS, construireManifeste, validerManifeste } from "./man
 import { validerPaquet } from "../paquet/contrat-du-paquet.mjs";
 import { nomServi } from "../paquet/compression.mjs";
 import { comparerVersions, estUneVersion } from "../../src/coquille/dephasage.mjs";
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 import { estUnTagValide } from "../../src/coquille/identite-editeur.mjs";
 import { estUnPrefixeDeDistribution } from "../../src/coquille/lien-distribution.mjs";
 import { racineDeFichier } from "../paquet/racine-des-tranches.mjs";
@@ -158,6 +159,21 @@ function lireLesArtefactsDuDescripteur(manifeste) {
   return { morceau, artefact, empreintes };
 }
 
+function parametresDuDescripteur(manifeste, autoriserParametres) {
+  const { parametres, manifestVersion } = manifeste;
+  if (parametres === undefined && manifestVersion !== 2) {
+    return { descripteurVersion: DESCRIPTEUR_APPLICATIF_VERSION };
+  }
+  if (
+    manifestVersion !== 2 ||
+    autoriserParametres !== true ||
+    !declarationParametresValide(parametres)
+  ) {
+    throw new Error("Déclaration des paramètres indisponible ou refusée.");
+  }
+  return { descripteurVersion: 4, parametres: parametres.map((parametre) => ({ ...parametre })) };
+}
+
 /**
  * Dérive le descripteur applicatif du manifeste d'image, sans rien y ajouter qui ne s'y trouve.
  *
@@ -172,18 +188,19 @@ function lireLesArtefactsDuDescripteur(manifeste) {
  *
  * @param {Record<string, any>} manifeste
  * @param {string} versionRuntime
- * @param {{ plancher?: string | null, prefixe?: string }} [options]
+ * @param {{ plancher?: string | null, prefixe?: string, autoriserParametres?: boolean }} [options]
  */
 export function descripteurApplicatif(
   manifeste,
   versionRuntime,
-  { plancher = null, prefixe = PREFIXE_REFERENCE } = {},
+  { plancher = null, prefixe = PREFIXE_REFERENCE, autoriserParametres = false } = {},
 ) {
+  const declaration = parametresDuDescripteur(manifeste, autoriserParametres);
   validerLePlancher(plancher, manifeste.application.version);
   validerLePrefixe(prefixe);
   const { morceau, artefact, empreintes } = lireLesArtefactsDuDescripteur(manifeste);
   return {
-    descripteurVersion: DESCRIPTEUR_APPLICATIF_VERSION,
+    ...declaration,
     application: {
       id: manifeste.application.id,
       version: manifeste.application.version,

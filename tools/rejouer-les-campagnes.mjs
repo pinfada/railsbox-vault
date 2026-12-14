@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// LE LANCEUR des vingt campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
+// LE LANCEUR des campagnes de mutation (#196) : il les rejoue en SÉQUENCE, s'arrête au premier
 // code de sortie non nul, et publie une table (campagne, mutants, tués, survivants, durée).
 //
 //     npm run check:mutations                          # TOUT, en séquence (poste de développement)
@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 const RACINE = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * Les vingt campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
+ * Les campagnes, dans l'ordre où elles sont jouées. Ajouter une campagne, c'est ajouter
  * une ligne ici ET la placer dans un lot de `LOTS` — le lanceur ne connaît rien d'autre du contrat que le nom du script et `--json`.
  */
 export const CAMPAGNES = Object.freeze([
@@ -62,6 +62,7 @@ export const CAMPAGNES = Object.freeze([
   { nom: "magasin", script: "tools/muter-gardes-magasin.mjs" },
   { nom: "outillage-ci", script: "tools/muter-gardes-outillage-ci.mjs" },
   { nom: "paquet-applicatif", script: "tools/muter-gardes-paquet-applicatif.mjs" },
+  { nom: "parametres", script: "tools/muter-gardes-parametres.mjs" },
   { nom: "persistance", script: "tools/muter-gardes-persistance.mjs" },
   { nom: "postgresql", script: "tools/muter-gardes-postgresql.mjs" },
   { nom: "recuperation", script: "tools/muter-gardes-recuperation.mjs" },
@@ -86,6 +87,7 @@ export const LOTS = Object.freeze([
     "recuperation",
     "cycle-de-vie",
     "archive-recuperation",
+    "parametres",
   ]),
   Object.freeze([
     "coquille@4/4",
