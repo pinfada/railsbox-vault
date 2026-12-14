@@ -3,9 +3,8 @@
 //
 // ## Ce qu'il prouve, dans l'ordre où il le prouve
 //
-//  1. la coquille A s'ouvre par une phrase, crée son moyen de récupération, démarre Rails ; un
-//     utilisateur SOUMET un formulaire dans la page servie, avec une pièce jointe — c'est la
-//     mutation ;
+//  1. la coquille A s'ouvre par une phrase et démarre Rails. Une fois la première page servie,
+//     l'utilisateur reçoit son code de récupération, puis SOUMET une note avec une pièce jointe ;
 //  2. A SAUVEGARDE, DÈS l'acquittement et sans attente (#209) : l'application est arrêtée au
 //     point de contrôle, l'archive est écrite dans le Worker de confiance et remise au NAVIGATEUR
 //     par un téléchargement — un fichier sur l'hôte ;
@@ -87,10 +86,12 @@ const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport"
 const pageServie = (page) =>
   page.frameLocator("#document-applicatif").frameLocator("#application-servie");
 
-async function ouvrirLaCoquille(contexte, origine, erreurs) {
+async function ouvrirLaCoquille(contexte, origine, erreurs, { vueComplete = false } = {}) {
   const page = await contexte.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
-  await page.goto(`${origine}/index.html?vue=complete`, { waitUntil: "load" });
+  await page.goto(`${origine}/index.html${vueComplete ? "?vue=complete" : ""}`, {
+    waitUntil: "load",
+  });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60_000 });
   return page;
 }
@@ -142,26 +143,34 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
     chronologieDatee.etape(evenement, detail);
   };
 
-  // --- 1. A : ouvrir, créer la feuille, démarrer, ÉCRIRE -----------------------------------------
+  // --- 1. A : ouvrir, démarrer, recevoir la feuille, ÉCRIRE -------------------------------------
   noter("coquille-a-ouverte");
   const a = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE, erreurs);
   expect((await releve(a)).origineApplicative).toBe(E2E_ORIGIN_COQUILLE_APP);
+  await a.getByRole("button", { name: "Commencer", exact: true }).click();
   await a.fill("#saisie-phrase", PHRASE);
   noter("a-ouverture-par-phrase");
   await a.click("#ouvrir-par-phrase");
   await attendreLEtat(a, "ouvert", BUDGET_DEVERROUILLAGE_MS);
-  noter("a-feuille-de-recuperation");
-  await a.click("#creer-recuperation");
-  await expect(a.locator("#feuille-code")).not.toBeEmpty({ timeout: 60_000 });
-  const code = (await a.locator("#feuille-code").textContent()).trim();
-  const version = (await a.locator("#feuille-version").textContent()).match(/\d+/)[0];
-
   noter("a-demarrage-demande");
   const demarrageA = await demarrerLApplication(a);
   expect(demarrageA.installation.installee).toBe(true);
   mesures.bootAMs = demarrageA.bootMs;
   noter("a-premiere-page-attendue", { bootMs: demarrageA.bootMs });
   await attendreLaPremierePage(a);
+  noter("a-feuille-de-recuperation");
+  await a
+    .getByRole("button", { name: "Enregistrer mon code de récupération", exact: true })
+    .click();
+  await a.getByRole("button", { name: "Afficher mon code de récupération", exact: true }).click();
+  await expect(a.locator("#feuille-code")).not.toBeEmpty({ timeout: 60_000 });
+  const code = (await a.locator("#feuille-code").textContent()).trim();
+  const version = (await a.locator("#feuille-version").textContent()).match(/\d+/)[0];
+  // Le rappel a ouvert le menu Coffre. Le geste est prêt avant la mutation à sauvegarder.
+  const sauvegarder = a.locator("#gestes-du-panneau #sauvegarder-le-coffre");
+  await expect(sauvegarder).toBeVisible();
+  await expect(sauvegarder).toBeEnabled();
+
   const servieA = pageServie(a);
   noter("a-note-et-piece-soumises");
   await servieA.locator("#libelle").fill(LIBELLE);
@@ -182,7 +191,7 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
   noter("sauvegarde-demandee");
   const departSauvegarde = Date.now();
   const telechargement = a.waitForEvent("download", { timeout: BUDGET_PORTABILITE_MS });
-  await a.click("#sauvegarder-le-coffre");
+  await sauvegarder.click();
   const fichier = await telechargement;
   await expect(a.locator("#portabilite-etat")).toContainText("portabilite:sauvegarde-prete", {
     timeout: BUDGET_PORTABILITE_MS,
@@ -200,7 +209,7 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
 
   // --- 3. B : une AUTRE origine, RESTAURER dans l'emplacement vide --------------------------------
   noter("coquille-b-ouverte");
-  const b = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE_B, erreurs);
+  const b = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE_B, erreurs, { vueComplete: true });
   expect((await releve(b)).origineApplicative).toBe(E2E_ORIGIN_COQUILLE_B_APP);
   expect((await releve(b)).etat).toBe("verrouille");
   noter("restauration-demandee");

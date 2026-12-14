@@ -119,7 +119,7 @@ async function ouvrirLaCoquille(contexte, journal = []) {
       `requete-echouee ${requete.method()} ${requete.url()} — ${requete.failure()?.errorText ?? "?"}`,
     );
   });
-  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
+  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html`, { waitUntil: "load" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60_000 });
   return { page, erreurs };
 }
@@ -301,6 +301,7 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
     timeout: 60_000,
   });
 
+  await session.page.getByRole("button", { name: "Commencer", exact: true }).click();
   await ouvrirParLaPhrase(session.page);
   const demarrage = await demarrerLApplication(session.page);
   expect(demarrage.demarree).toBe(true);
@@ -406,14 +407,17 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   // pour la page d'accueil —, si bien qu'elle arrive APRÈS. Ce qu'elle ne doit jamais faire est
   // d'être rendue : le verrouillage a retiré le cadre, et des pixels du coffre s'y peindraient.
   //
-  // Le lien CLIQUÉ est celui de la note, qui existe sur la page où le scénario se trouve — et le
-  // clic porte une BORNE : une action « au mieux » sans borne attend pour toujours un élément
-  // absent, et c'est ce qui a fait expirer ce scénario à vingt-cinq minutes le 12 septembre 2026.
-  await servie
-    .locator(`[data-note="${identifiantDeLaNote}"]`)
-    .click({ timeout: 10_000 })
-    .catch(() => {});
-  await session.page.click("#verrouiller-le-coffre");
+  // Ouvrir le menu avant la requête laisse le geste de verrouillage à portée pendant la course.
+  await session.page.locator("#menu-du-coffre > summary").click();
+  const verrouiller = session.page.locator("#gestes-du-panneau #verrouiller-le-coffre");
+  await expect(verrouiller).toBeVisible();
+  await Promise.all([
+    session.page.waitForRequest(`${E2E_ORIGIN_COQUILLE_APP}/notes/${identifiantDeLaNote}`, {
+      timeout: 10_000,
+    }),
+    servie.locator(`[data-note="${identifiantDeLaNote}"]`).click({ timeout: 10_000 }),
+  ]);
+  await verrouiller.click();
 
   // Le CADRE RETIRÉ se lit dans le RELEVÉ publié au moment du verrouillage, et non dans le DOM.
   //
