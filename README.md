@@ -349,6 +349,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0061 — retirer les codes de récupération que l'on n'a plus sans détruire la phrase ni la passkey (#218)](docs/decisions/0061-retirer-les-codes-que-l-on-n-a-plus.md)
 - [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
 - [ADR 0063 — origines du cadre et de la CSP issues de la publication (#401)](docs/decisions/0063-origines-applicatives-de-la-publication.md)
+- [ADR 0064 — accélérer la création du disque OPFS (#347)](docs/decisions/0064-disque-opfs-rapide.md)
 
 </details>
 

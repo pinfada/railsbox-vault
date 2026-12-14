@@ -48,8 +48,13 @@ import {
   nouvelIdentifiantDeVolume,
 } from "./volume-chiffre-format.mjs";
 
+// Un lot OPFS écrit jusqu'à 1 Mio de charge et les sceaux correspondants en deux appels.
+// VolumeChiffre garde le scellement par secteur et cède la main entre les lots.
+const SECTEURS_PAR_LOT_OPFS = (1024 * 1024) / SECTOR_SIZE;
+
 // Seul cet ouvreur peut attribuer la capacité ; aucun export ne permet de la fabriquer.
 const creationsContinues = new WeakMap();
+
 export function creationContinue(backend) {
   return creationsContinues.has(backend);
 }
@@ -364,7 +369,7 @@ async function saisirSupport({ name, size, identifiantVolume, openHandle }) {
  */
 async function scellerLeVolumeNeuf(backend, name) {
   try {
-    await backend.chiffre.scellerTout(0);
+    await backend.chiffre.scellerTout(0, { secteursParTour: SECTEURS_PAR_LOT_OPFS });
     await backend.barriereSupportBrute();
   } catch (cause) {
     await backend.close().catch(() => {});

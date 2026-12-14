@@ -29,28 +29,38 @@ async function dossierTemporaire(t) {
   return dossier;
 }
 
-test("l’empreinte reste identique pour la coquille et change pour Rails et sa recette", async (t) => {
+test("l’empreinte reste identique pour la coquille et change pour les entrées de fabrication", async (t) => {
   const dossier = await dossierTemporaire(t);
   const git = (...args) => execFileSync("git", args, { cwd: dossier, encoding: "utf8" }).trim();
   git("init", "-q");
-  await mkdir(join(dossier, "apps/reference"), { recursive: true });
-  await mkdir(join(dossier, "tools/build-reference-image"), { recursive: true });
   const stocker = (chemin, texte) => writeFile(join(dossier, chemin), texte);
   const enregistrer = () => {
     git("add", ".");
     git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "test");
     return empreinteDesEntrees(dossier, git("rev-parse", "HEAD"));
   };
-  await stocker("apps/reference/Gemfile.lock", "rails ancien");
-  await stocker("tools/build-reference-image/guest.Dockerfile", "ancienne image");
+  await stocker("index.html", "ancienne coquille");
   const initiale = enregistrer();
   await stocker("index.html", "nouvelle coquille");
   assert.equal(enregistrer(), initiale);
-  await stocker("apps/reference/Gemfile.lock", "rails nouveau");
-  const nouveauRails = enregistrer();
-  assert.notEqual(nouveauRails, initiale);
-  await stocker("tools/build-reference-image/guest.Dockerfile", "nouvelle image");
-  assert.notEqual(enregistrer(), nouveauRails);
+
+  const entrees = [
+    ["apps/reference", "Gemfile.lock"],
+    ["tools/build-reference-image", "guest.Dockerfile"],
+    ["tools/instantane-distribue", "fabriquer-l-instantane.mjs"],
+    ["vendor/v86", "MANIFEST.json"],
+  ];
+  let precedente = initiale;
+  for (const [repertoire, nom] of entrees) {
+    await mkdir(join(dossier, repertoire), { recursive: true });
+    const chemin = join(repertoire, nom);
+    await stocker(chemin, "ancienne entrée");
+    const ajoutee = enregistrer();
+    assert.notEqual(ajoutee, precedente, chemin);
+    await stocker(chemin, "nouvelle entrée");
+    precedente = enregistrer();
+    assert.notEqual(precedente, ajoutee, chemin);
+  }
 });
 
 test("le réemploi exige la publication en ligne, ses entrées égales et son envoi réussi", async () => {
@@ -90,4 +100,14 @@ test("un descripteur modifié ne passe pas même avec l’inventaire embarqué r
   await writeFile(descripteur, '{"version":2}');
   await writeFile(join(dossier, "inventaire.json"), JSON.stringify(await inventaire()));
   await assert.rejects(reprendreImage(dossier, horsBande, join(dossier, "reprise")), /inventaire/i);
+});
+
+test("une archive de publication vérifiée mais sans instantané déclenche la fabrication", async (t) => {
+  const dossier = await dossierTemporaire(t);
+  await mkdir(join(dossier, "artifacts"));
+  await writeFile(join(dossier, "artifacts/application.json"), '{"version":1}');
+  const fichiers = await relever(dossier);
+  const inventaire = { ...enLigne, fichiers, empreinteDeRacine: empreinteDeRacine(fichiers) };
+  await writeFile(join(dossier, "inventaire.json"), JSON.stringify(inventaire));
+  assert.equal(await reprendreImage(dossier, inventaire, join(dossier, "reprise")), null);
 });

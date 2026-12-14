@@ -164,6 +164,7 @@ jobs:
 
       # `xvfb-run` : voir le commentaire historique du job « parcours » ci-dessous — la mesure du
       # bfcache de #170 exige un Chromium FENÊTRÉ, donc un affichage.
+      # Les tranches incluent le projet chromium-complet (canal chromium) pour le relais et le parcours.
       - name: Vérifications
         run: xvfb-run --auto-servernum npm run test:browser -- --shard=${{ matrix.shard }}/2
 

@@ -259,7 +259,7 @@ jobs:
       - name: Installation des dépendances
         run: npm ci
 
-      - name: Installation de Chromium
+      - name: Installation de Chromium complet et de Headless Shell
         run: npx playwright install --with-deps chromium
 
       # `path: artifacts` (et non `artifacts/reference-image`) : l'artefact porte aussi

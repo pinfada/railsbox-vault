@@ -1,5 +1,41 @@
 import { defineConfig } from "@playwright/test";
 
+// Playwright 1.64.1 groupe ces désactivations dans un seul argument. Le filtrer par égalité
+// puis restituer les autres réglages laisse le partitionnement du stockage au navigateur.
+const FONCTIONS_DESACTIVEES = [
+  "AvoidUnnecessaryBeforeUnloadCheckSync",
+  "DestroyProfileOnBrowserClose",
+  "DialMediaRouteProvider",
+  "GlobalMediaControls",
+  "HttpsUpgrades",
+  "LensOverlay",
+  "MediaRouter",
+  "PaintHolding",
+  "ThirdPartyStoragePartitioning",
+  "BlockOriginHeaderModificationOnRedirect",
+  "AvoidCorsURLLoaderRestartOnRedirect",
+  "Translate",
+  "AutoDeElevate",
+  "OptimizationHints",
+  "NetworkTimeServiceQuerying",
+  "AimEnabled",
+  "msForceBrowserSignIn",
+  "msEdgeUpdateLaunchServicesPreferredVersion",
+];
+
+export const CHROMIUM_COMPLET = {
+  browserName: "chromium",
+  channel: "chromium",
+  launchOptions: {
+    ignoreDefaultArgs: [`--disable-features=${FONCTIONS_DESACTIVEES.join(",")}`],
+    args: [
+      `--disable-features=${FONCTIONS_DESACTIVEES.filter(
+        (fonction) => fonction !== "ThirdPartyStoragePartitioning",
+      ).join(",")}`,
+    ],
+  },
+};
+
 // Configuration du scénario de sortie du MVP (#7) : « retrouver une mutation Rails après fermeture
 // complète ». C'est le test du niveau le plus élevé du dépôt — une vraie application Rails boote sur
 // un disque OPFS, on ferme tout, on coupe le réseau, et un boot à froid la retrouve.
@@ -152,5 +188,5 @@ export default defineConfig({
       reuseExistingServer: false,
     },
   ],
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  projects: [{ name: "chromium", use: CHROMIUM_COMPLET }],
 });
