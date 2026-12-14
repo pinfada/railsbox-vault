@@ -14,6 +14,10 @@
 
 import { LIMITES } from "../../src/coquille/limites-de-cette-version.mjs";
 import {
+  demanderLeCode,
+  simulerPremiereReponseRails,
+} from "../support/progression-du-parcours.mjs";
+import {
   FORME_DU_CODE,
   LONG,
   PHRASE,
@@ -22,13 +26,11 @@ import {
   bouton,
   capturer,
   contraste,
-  demanderLeCode,
   eprouverLaFeuille,
   expect,
   jusquAuTravail,
   ouvrir,
   simulerLigneDuCycle,
-  simulerPremiereReponseRails,
   test,
   titre,
   verifier,

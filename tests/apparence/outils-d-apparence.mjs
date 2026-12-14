@@ -9,6 +9,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import { expect, test as base } from "../support/test.mjs";
 
 export { expect };
@@ -217,21 +218,6 @@ export const test = base.extend({
 
 export const FORME_DU_CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/;
 export const LONG = { timeout: 180_000 };
-
-/** Publie une première réponse réussie sans démarrer Rails dans la suite d'apparence. */
-export async function simulerPremiereReponseRails(page) {
-  await page.locator("#coquille-rapport").evaluate((noeud) => {
-    const rapport = JSON.parse(noeud.textContent);
-    rapport.relais.premiereReussite = true;
-    noeud.textContent = JSON.stringify(rapport);
-  });
-}
-
-export async function demanderLeCode(page) {
-  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
-  await simulerPremiereReponseRails(page);
-  await bouton(page, "Enregistrer mon code de récupération").click();
-}
 
 /** Crée un coffre et affiche sa feuille après le premier service simulé. */
 export async function afficherLeCode(page) {

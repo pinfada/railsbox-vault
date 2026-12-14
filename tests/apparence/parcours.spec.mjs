@@ -4,6 +4,7 @@
 // `parcours-etapes.spec.mjs`, sur Chromium (revue de la PR #216, constats 2 et 3).
 
 import { instrumenterNavigationFirefox } from "../support/navigation-firefox.mjs";
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import {
   ORIGINE_A,
   PHRASE,
@@ -12,7 +13,6 @@ import {
   bouton,
   capturer,
   contraste,
-  demanderLeCode,
   exigerLaSobriete,
   expect,
   ouvrir,

@@ -21,7 +21,11 @@
 // enregistreur posé par l'ÉPREUVE (`addInitScript`) et tenu dans `sessionStorage` pour survivre aux
 // rechargements : le produit n'en tient aucun.
 
-import { lireLaProgression } from "../support/progression-du-parcours.mjs";
+import {
+  demanderLeCode,
+  lireLaProgression,
+  simulerPremiereReponseRails,
+} from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
@@ -74,15 +78,6 @@ const RAISON_WEBKIT_EPHEMERE =
 const RAPPEL = "#rappel-de-recuperation";
 const PHRASE_SEULE = /votre phrase est le seul moyen d'ouvrir le coffre/;
 
-async function publierUneReponseRails(page) {
-  // Sans VM dans cette suite, publier le relevé transmis par le relais. L'E2E joue Rails.
-  await page.locator("#coquille-rapport").evaluate((noeud) => {
-    const rapport = JSON.parse(noeud.textContent);
-    rapport.relais.premiereReussite = true;
-    noeud.textContent = JSON.stringify(rapport);
-  });
-}
-
 async function creerLeCoffre(page) {
   await expect(ecran(page, "Créer votre coffre")).toBeVisible({ timeout: DELAI });
   await bouton(page, "Commencer").click();
@@ -93,8 +88,7 @@ async function creerLeCoffre(page) {
 
 async function creerEtAfficherLeCode(page) {
   await creerLeCoffre(page);
-  await publierUneReponseRails(page);
-  await bouton(page, "Enregistrer mon code de récupération").click();
+  await demanderLeCode(page);
   await expect(ecran(page, "Recevoir votre code de récupération")).toBeVisible({ timeout: DELAI });
   await bouton(page, "Afficher mon code de récupération").click();
   await expect(ecran(page, "Recopier votre code de récupération")).toBeVisible({ timeout: DELAI });
@@ -490,18 +484,27 @@ test("#347, VULN-04 : seul le constat du Worker fait disparaître le rappel", as
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
   await ouvrirLaCoquille(page);
   await creerLeCoffre(page);
-  await publierUneReponseRails(page);
+  await simulerPremiereReponseRails(page);
   const rappel = page.locator(RAPPEL);
   await expect(rappel.getByText(PHRASE_SEULE)).toBeVisible();
   await expect(bouton(page, "Enregistrer mon code de récupération")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const racine = await navigator.storage.getDirectory();
+        return (await racine.getFileHandle("premiere-reponse-rails").catch(() => null)) !== null;
+      }),
+    )
+    .toBe(true);
   // Même un parcours vide ou antidaté ne perd pas la première réponse.
   await ecrireLaProgression(page, {});
   await ouvrirLaCoquille(page);
   await rouvrirParLaPhrase(page);
   await bouton(page, "Enregistrer mon code de récupération").click();
   await bouton(page, "Afficher mon code de récupération").click();
-  const code = (await page.locator("#feuille-code").textContent()).trim();
-  expect(code).toMatch(FORME_DU_CODE);
+  const feuille = page.locator("#feuille-code");
+  await expect(feuille).toHaveText(FORME_DU_CODE, { timeout: DELAI });
+  const code = (await feuille.textContent()).trim();
   await expect(rappel.getByText(PHRASE_SEULE)).toBeVisible();
   await expect.poll(async () => (await lireLaProgression(page)).code.rendu).toBe(true);
   await ecrireLaProgression(page, {
