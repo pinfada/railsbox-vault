@@ -1,4 +1,4 @@
-import { preparerParametres } from "../../src/vm/parametres-applicatifs.mjs";
+import { preparerParametres } from "/src/vm/parametres-applicatifs.mjs";
 
 /** Saisie locale, facultative et réservée aux valeurs explicitement fournies par un tiers. */
 export function creerSaisieParametres({ document, envoyer }) {

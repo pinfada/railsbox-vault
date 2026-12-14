@@ -1,5 +1,6 @@
 """Extrémité guest du banc local ; le dossier est temporaire et non chiffré."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -16,20 +17,18 @@ def charger(nom, chemin):
 
 stockage = charger("stockage", "tools/build-reference-image/guest/stockage-parametres.py")
 canal = charger("canal", "tools/build-reference-image/guest/canal-parametres.py")
-declarations = [
-    {"nom": "CLE_LOCALE", "mode": "genere"},
-    {"nom": "JETON", "mode": "fourni", "libelle": "Jeton du service"},
-]
-volume = sys.argv[1]
-upkeep = "--upkeep" in sys.argv[2:]
-if upkeep:
-    declarations = [{"nom": "UPKEEP_PASSWORD", "mode": "genere"}]
-resultat = canal.recevoir(volume, declarations, sys.stdin.buffer, sys.stdout.buffer, stockage,
-                         verifier_volume=lambda _: None)
-if resultat is None:
-    sys.exit(1)
-if upkeep:
-    verifier_environnement = """
+
+
+def nom_admis(nom):
+    try:
+        canal.valider_declarations([{"nom": nom, "mode": "genere"}], stockage)
+    except ValueError:
+        return False
+    return True
+
+
+def verifier_environnement(volume, resultat):
+    script = """
 import json
 import os
 from pathlib import Path
@@ -40,4 +39,18 @@ assert os.environ["UPKEEP_PASSWORD"] == valeurs["UPKEEP_PASSWORD"]
 assert "SECRET_RETIRE" not in os.environ
 """
     environnement = {**os.environ, **resultat}
-    os.execve(sys.executable, [sys.executable, "-B", "-c", verifier_environnement, volume], environnement)
+    os.execve(sys.executable, [sys.executable, "-B", "-c", script, volume], environnement)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--noms-admis":
+        json.dump([nom_admis(nom) for nom in json.load(sys.stdin)], sys.stdout)
+        sys.exit(0)
+    volume = sys.argv[1]
+    declarations = json.loads(sys.argv[2])
+    resultat = canal.recevoir(volume, declarations, sys.stdin.buffer, sys.stdout.buffer, stockage,
+                             verifier_volume=lambda _: None)
+    if resultat is None:
+        sys.exit(1)
+    if "--upkeep" in sys.argv[3:]:
+        verifier_environnement(volume, resultat)

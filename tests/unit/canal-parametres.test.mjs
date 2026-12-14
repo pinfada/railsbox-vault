@@ -103,3 +103,51 @@ test("un refus du guest interrompt immédiatement le canal sans exposer sa trame
   assert.equal(canal.filtrer(`${envois[0]}@VLP2 REFUS\n`), "");
   await assert.rejects(canal.resultat, /refusé/);
 });
+
+test("l'hôte borne la trame d'ajouts à 16 Kio avec son préfixe et son LF", async (t) => {
+  const valeurs = { CLE_A: "x".repeat(4096), CLE_B: "x".repeat(4096), CLE_C: "" };
+  // 12 282 octets JSON donnent 16 376 caractères base64. Avec les 7 octets
+  // d'encadrement, ajouter un seul octet JSON fait passer de 16 383 à 16 387.
+  valeurs.CLE_C = "x".repeat(12282 - JSON.stringify(valeurs).length);
+  const noms = Object.keys(valeurs);
+  const champs = noms.map((nom) => ({ nom, mode: "fourni", libelle: `Valeur ${nom}` }));
+  const envois = [];
+  function ouvrir(saisies) {
+    const canal = creerCanalParametres({
+      declarations: champs,
+      envoyer: (trame) => envois.push(trame),
+      obtenirValeurs: () => saisies,
+    });
+    t.after(canal.annuler);
+    canal.filtrer(annonce(noms));
+    return canal;
+  }
+  const admis = ouvrir(valeurs);
+  await tour();
+  assert.equal(envois[0]?.length, 16383);
+  assert.deepEqual(JSON.parse(atob(envois[0].slice(6, -1))), valeurs);
+  admis.filtrer("@VLP2 OK\n");
+  await admis.resultat;
+  const refuse = ouvrir({ ...valeurs, CLE_C: valeurs.CLE_C + "x" });
+  await tour();
+  assert.equal(envois.length, 1);
+  await assert.rejects(refuse.resultat, /refusé/);
+});
+
+test("la ligne reçue accepte 16 Kio UTF-8 et refuse le premier octet en trop", async (t) => {
+  const canal = creerCanalParametres({
+    declarations,
+    envoyer: () => assert.fail("transmission inattendue"),
+    obtenirValeurs: () => assert.fail("saisie inattendue"),
+  });
+  t.after(canal.annuler);
+  const limite = 16 * 1024;
+  const ascii = "x".repeat(limite);
+  assert.equal(canal.filtrer(ascii + "\n"), ascii + "\n");
+  const unicode = "é".repeat((limite - 4) / 2) + "😀";
+  assert.equal(new TextEncoder().encode(unicode).length, limite);
+  assert.equal(canal.filtrer(unicode.slice(0, -1)), "");
+  assert.equal(canal.filtrer(unicode.slice(-1) + "\n"), unicode + "\n");
+  assert.equal(canal.filtrer(unicode + "x\n"), "");
+  await assert.rejects(canal.resultat, /refusé/);
+});

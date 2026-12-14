@@ -47,7 +47,7 @@ même si une déclaration était mal transmise. Cette garde n'active pas le parc
 boot à froid lorsque la version et les autres contrats pourront être livrés ensemble.
 
 Le canal à concevoir doit éviter de relire les valeurs persistées vers la page : le guest peut
-annoncer quels noms déclarés sont déjà présents, puis recevoir uniquement les valeurs absentes. Le
+annoncer quels noms déclarés sont manquants, puis recevoir uniquement les valeurs absentes. Le
 Worker compare cette annonce à la déclaration vérifiée, n'envoie que les nouveaux secrets générés et
 les saisies consenties, et ne relaie aucune de ces trames au journal. Le guest valide à nouveau les
 noms, fusionne avec l'existant, synchronise avant de lancer l'application, et refuse une corruption
@@ -70,15 +70,40 @@ doit être assurée par le backend du volume chiffré sous sa clé existante. Le
 `/dev/sdb` vérifie le montage côté guest. La liaison de ce disque au backend chiffré doit être
 vérifiée côté Worker.
 
-## Accord du propriétaire avant fusion
+## Accord du 14 décembre 2026
 
-- **Format** — valider le passage paquet v2, manifeste v2, descripteur v4 et le format du registre
-  `.vault-parametres.json`, dont la validation et la conservation des valeurs retirées.
-- **Cryptographie** — valider le tirage de 256 bits et la réutilisation du chiffrement authentifié
-  du volume pour protéger les valeurs stockées.
-- **Frontière de confiance** — valider la source autorisée de la déclaration, sa liaison au paquet
-  réellement démarré, le canal Worker–guest sans écho ni journal et le démarrage à froid
-  systématique à la place de l'instantané public pour les paquets v4.
+L'arbitrage délégué par le propriétaire approuve le format paquet v2, manifeste v2, descripteur v4
+et registre `.vault-parametres.json` avec conservation des valeurs retirées. Il approuve le tirage
+de 256 bits et le chiffrement authentifié du volume pour les valeurs stockées. La déclaration
+explicite doit être liée au paquet démarré. Le canal Worker–guest doit fonctionner sans écho ni
+journal. Une valeur fournie manquante reste absente.
+
+- **1a.** Le démarrage à froid systématique des paquets v4 est accepté pour la première tranche. La
+  suivante doit injecter les secrets privés après la reprise de l'instantané public, derrière la
+  barrière et après le réensemencement. Cette tranche ou une mesure sous 60 s est nécessaire pour
+  valider l'étape 6.
+- **1b.** Le statut reste proposé jusqu'à la preuve de bout en bout dans le navigateur, sur le
+  volume chiffré réel. Upkeep doit s'ouvrir sans saisie et la valeur doit survivre au verrouillage,
+  à la réouverture et à une restauration.
+- **1c.** Un autre fournisseur que celui qui implémente doit relire la frontière de confiance à
+  effort maximal.
+- **1d.** Le câblage ultérieur peut étendre la Piste B au démarrage du Worker et de la VM, à
+  `guest.Dockerfile` et à `guest-init.sh`. La Piste D laisse ces fichiers à B. Si B a besoin d'un
+  fichier de D, tel que `build-image.mjs`, elle attend la fusion de D.
+
+## Conditions de câblage relevées en relecture
+
+- Appliquer `stty raw -echo` et faire vérifier par le guest le mode brut et l'absence d'écho avant
+  d'annoncer les noms manquants. Refuser l'échange si le réglage ne peut pas être confirmé.
+- Vérifier la capacité du transport réel avec les trames près de 16 Kio. Traiter explicitement les
+  ajouts cumulés qui dépassent ce plafond alors que chaque valeur respecte les 4 096 octets.
+- Définir et éprouver le passage de `fourni` à `genere` avec une valeur déjà persistée. Le guest
+  actuel refuse une ancienne valeur qui ne respecte pas le format du secret généré. Le changement ne
+  doit ni écraser cette valeur ni créer silencieusement une nouvelle identité.
+- Accorder le délai de saisie avec les délais du canal et du boot. Éprouver une saisie tardive et un
+  abandon sans envoi tardif de valeurs.
+- Vérifier la limite `maxlength` du formulaire et la borne réelle en octets UTF-8. Éprouver la
+  saisie d'un PEM multiligne en conservant ses retours à la ligne.
 
 ## À démontrer avant adoption
 
@@ -87,6 +112,6 @@ le canal vers le guest, l'écriture atomique et durable sur le volume chiffré, 
 cycle de mise à jour et de restauration restent à réaliser et vérifier ensemble. En particulier, un
 plan en mémoire ou un test unitaire ne prouve ni le chiffrement ni la durabilité. La présente
 décision reste proposée tant que les preuves navigateur et guest de bout en bout ne sont pas
-disponibles. Le parcours de production de cette branche refuse encore la v4. L'assemblage de l'image
-guest et le parcours de démarrage réel doivent appeler les modules de paramètres avant la migration
-et le lancement de Rails.
+disponibles. Le parcours de production de cette branche refuse encore la v4. L'image guest devra
+embarquer le JSON des noms réservés à côté du module de stockage. Le parcours de démarrage réel
+devra appeler les modules de paramètres avant la migration et le lancement de Rails.

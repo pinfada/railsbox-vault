@@ -1,32 +1,9 @@
+import reserves from "./noms-reserves-parametres.json" with { type: "json" };
+
 // Plan en mémoire uniquement : l'appelant doit le persister sur le volume chiffré avant usage.
-const INTERDITS = new Set([
-  "PATH",
-  "HOME",
-  "SHELL",
-  "ENV",
-  "BASH_ENV",
-  "RUBYOPT",
-  "RUBYLIB",
-  "GEM_HOME",
-  "GEM_PATH",
-  "DATABASE_URL",
-  "SECRET_KEY_BASE",
-  "PORT",
-  "PYTHONPATH",
-  "PYTHONHOME",
-]);
-const PREFIXES = [
-  "VAULT_",
-  "LD_",
-  "DYLD_",
-  "BUNDLE_",
-  "PG",
-  "RUBY_",
-  "RAILS_",
-  "GEM_",
-  "PYTHON",
-  "OPENSSL_",
-];
+const INTERDITS = new Set(reserves.noms);
+const PREFIXES = Object.freeze([...reserves.prefixes]);
+const SUFFIXES = Object.freeze([...reserves.suffixes]);
 
 function nomAdmis(nom) {
   return (
@@ -34,7 +11,7 @@ function nomAdmis(nom) {
     /^[A-Z][A-Z0-9_]{0,63}$/.test(nom) &&
     !INTERDITS.has(nom) &&
     !PREFIXES.some((prefixe) => nom.startsWith(prefixe)) &&
-    !nom.endsWith("_DATABASE_URL")
+    !SUFFIXES.some((suffixe) => nom.endsWith(suffixe))
   );
 }
 

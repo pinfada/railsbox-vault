@@ -14,9 +14,9 @@
 // Ce module ne lit ni n'écrit aucun fichier : il construit un objet et le valide. C'est ce qui le
 // rend mesurable sans Docker — un validateur qu'on n'a jamais vu dire « non » ne prouve rien.
 
-/** Version du contrat. Un lecteur d'une autre version refuse plutôt que de deviner. */
 import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 
+/** Version du contrat. Un lecteur d'une autre version refuse plutôt que de deviner. */
 export const VERSION_CONTRAT_PAQUET = 1;
 
 /** Empreinte SHA-256 en hexadécimal minuscule. */

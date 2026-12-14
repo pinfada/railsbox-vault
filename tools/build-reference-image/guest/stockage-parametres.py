@@ -6,14 +6,30 @@ sur le volume du coffre. Les valeurs ne doivent jamais être passées sur une li
 
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import stat
 
 MAX_OCTETS = 262144
 NOM = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
-INTERDITS = frozenset(("PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "RUBYOPT", "RUBYLIB", "GEM_HOME", "GEM_PATH", "DATABASE_URL", "SECRET_KEY_BASE", "PORT", "PYTHONPATH", "PYTHONHOME"))
-PREFIXES = ("VAULT_", "LD_", "DYLD_", "BUNDLE_", "PG", "RUBY_", "RAILS_", "GEM_", "PYTHON", "OPENSSL_")
+
+
+def _charger_noms_reserves():
+    dossier = Path(__file__).resolve().parent
+    fichier = "noms-reserves-parametres.json"
+    try:
+        # L'assemblage du guest devra copier le JSON à côté de ce module.
+        brut = (dossier / fichier).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        brut = (dossier / "../../../src/vm" / fichier).read_text(encoding="utf-8")
+    return json.loads(brut)
+
+
+_RESERVES = _charger_noms_reserves()
+INTERDITS = frozenset(_RESERVES["noms"])
+PREFIXES = tuple(_RESERVES["prefixes"])
+SUFFIXES = tuple(_RESERVES["suffixes"])
 
 
 def verifier(valeurs):
@@ -21,7 +37,13 @@ def verifier(valeurs):
     if not isinstance(valeurs, dict) or len(valeurs) > 128:
         raise ValueError("stockage invalide")
     for nom, valeur in valeurs.items():
-        if not isinstance(nom, str) or not NOM.fullmatch(nom) or nom in INTERDITS or nom.startswith(PREFIXES) or nom.endswith("_DATABASE_URL"):
+        if (
+            not isinstance(nom, str)
+            or not NOM.fullmatch(nom)
+            or nom in INTERDITS
+            or nom.startswith(PREFIXES)
+            or nom.endswith(SUFFIXES)
+        ):
             raise ValueError("stockage invalide")
         try:
             if not isinstance(valeur, str) or not valeur or "\x00" in valeur or len(valeur.encode("utf-8")) > 4096:

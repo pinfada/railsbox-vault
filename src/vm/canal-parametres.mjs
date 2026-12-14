@@ -58,6 +58,7 @@ function demander(c, manquants) {
 function traiter(c) {
   const contenu = c.ligne.replace(/\r$/, "");
   c.ligne = "";
+  c.octetsLigne = 0;
   if (c.etat === "attente" && contenu.startsWith(PREFIXE)) {
     try {
       demander(c, decoderNoms(contenu, c.declarations));
@@ -76,6 +77,18 @@ function traiter(c) {
   return c.etat === "attente" ? contenu + "\n" : "";
 }
 
+function octetsDuCaractere(caractere, ligne) {
+  const code = caractere.codePointAt(0);
+  if (code <= 0x7f) return 1;
+  if (code <= 0x7ff) return 2;
+  if (code > 0xffff) return 4;
+  // Un fragment peut finir au milieu d'une paire UTF-16. Le premier demi-caractère
+  // compte déjà trois octets. La paire complète en compte quatre.
+  const precedent = ligne.charCodeAt(ligne.length - 1);
+  if (code >= 0xdc00 && code <= 0xdfff && precedent >= 0xd800 && precedent <= 0xdbff) return 1;
+  return 3;
+}
+
 function filtrer(c, fragment) {
   let visible = "";
   for (const caractere of fragment) {
@@ -84,9 +97,13 @@ function filtrer(c, fragment) {
       continue;
     }
     if (c.etat === "refuse") continue;
-    if (caractere === "\n") visible += traiter(c);
-    else if (c.ligne.length < MAX_LIGNE) c.ligne += caractere;
-    else refuser(c);
+    if (caractere === "\n") {
+      visible += traiter(c);
+      continue;
+    }
+    c.octetsLigne += octetsDuCaractere(caractere, c.ligne);
+    if (c.octetsLigne > MAX_LIGNE) refuser(c);
+    else c.ligne += caractere;
   }
   return visible;
 }
@@ -114,6 +131,7 @@ export function creerCanalParametres({
     tirer,
     etat: "attente",
     ligne: "",
+    octetsLigne: 0,
   };
   const resultat = new Promise((resolve, reject) => {
     c.resoudre = resolve;

@@ -39,12 +39,12 @@ def valider_declarations(declarations, stockage):
         if nom in noms or mode not in ("genere", "fourni"):
             raise ValueError("déclaration invalide")
         noms.add(nom)
-        if mode == "genere" and set(entree) != {"nom", "mode"}:
-            raise ValueError("déclaration invalide")
+        champs = set(entree)
         if mode == "fourni":
-            libelle = entree.get("libelle")
-            if set(entree) != {"nom", "mode", "libelle"} or not isinstance(libelle, str) or len(libelle.strip()) < 3 or len(libelle) > 120 or libelle == nom or any(ord(c) < 32 or ord(c) == 127 for c in libelle):
-                raise ValueError("déclaration invalide")
+            # Le libellé est destiné au dialogue hôte.
+            champs.discard("libelle")
+        if champs != {"nom", "mode"}:
+            raise ValueError("déclaration invalide")
     return declarations
 
 

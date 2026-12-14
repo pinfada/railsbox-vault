@@ -1,23 +1,27 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { creerCanalParametres } from "../../src/vm/canal-parametres.mjs";
+import reserves from "../../src/vm/noms-reserves-parametres.json" with { type: "json" };
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 
 const declarations = [
   { nom: "CLE_LOCALE", mode: "genere" },
   { nom: "JETON", mode: "fourni", libelle: "Jeton du service" },
 ];
 const linuxSeulement = { skip: process.platform !== "linux" && "le guest est Linux" };
+const fixture = fileURLToPath(new URL("../guest/fixture_canal_parametres.py", import.meta.url));
 
 async function ouvrirLeGuest(dossier, options, mode = []) {
-  const fichier = fileURLToPath(new URL("../guest/fixture_canal_parametres.py", import.meta.url));
-  const processus = spawn("python3", ["-B", fichier, dossier, ...mode], {
-    env: { PATH: process.env.PATH },
-  });
+  const processus = spawn(
+    "python3",
+    ["-B", fixture, dossier, JSON.stringify(options.declarations), ...mode],
+    { env: { PATH: process.env.PATH } },
+  );
   let visible = "";
   let erreurs = "";
   const canal = creerCanalParametres({
@@ -49,6 +53,61 @@ async function ouvrirLeGuest(dossier, options, mode = []) {
     await termine.catch(() => {});
   }
 }
+
+test(
+  "les libellés Unicode admis par l'hôte passent dans le canal guest",
+  linuxSeulement,
+  async (t) => {
+    const dossier = dossierDuGuest(t);
+    const declarations = [
+      { nom: "JETON", mode: "fourni", libelle: "😀a" },
+      { nom: "JETON_BIS", mode: "fourni", libelle: "\u0085ab" },
+    ];
+    assert.equal(declarationParametresValide(declarations), true);
+    const valeurs = { JETON: "valeur", JETON_BIS: "autre" };
+    await ouvrirLeGuest(dossier, {
+      declarations,
+      obtenirValeurs: (champs) => {
+        assert.deepEqual(champs, declarations);
+        return valeurs;
+      },
+    });
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(dossier, ".vault-parametres.json"), "utf8")),
+      valeurs,
+    );
+  },
+);
+
+test(
+  "chaque règle de réservation donne le même verdict côté Node et Python",
+  linuxSeulement,
+  () => {
+    const refuses = [
+      ...reserves.noms,
+      ...reserves.prefixes.map((prefixe) => `${prefixe}TEST`),
+      ...reserves.suffixes.map((suffixe) => `APP${suffixe}`),
+    ];
+    const admis = [
+      "APP_PATH",
+      "SECRET_KEY_BASE_APP",
+      "APP_LD_PRELOAD",
+      "APP_DATABASE_URL_BIS",
+      "JETON",
+    ];
+    const noms = [...refuses, ...admis];
+    const attendus = [...refuses.map(() => false), ...admis.map(() => true)];
+    const hote = noms.map((nom) => declarationParametresValide([{ nom, mode: "genere" }]));
+    const resultat = spawnSync("python3", ["-B", fixture, "--noms-admis"], {
+      input: JSON.stringify(noms),
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(resultat.status, 0, resultat.stderr || resultat.error?.message);
+    assert.deepEqual(hote, attendus);
+    assert.deepEqual(JSON.parse(resultat.stdout), hote);
+  },
+);
 
 function dossierDuGuest(t) {
   const dossier = mkdtempSync(join(tmpdir(), "parametres-guest-"));

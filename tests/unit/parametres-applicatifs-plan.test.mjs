@@ -1,7 +1,10 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import test from "node:test";
 
-import { preparerParametres } from "../../src/vm/parametres-applicatifs.mjs";
+import {
+  declarationParametresValide,
+  preparerParametres,
+} from "../../src/vm/parametres-applicatifs.mjs";
 
 const declarations = [
   { nom: "CLE_LOCALE", mode: "genere" },
@@ -49,6 +52,44 @@ test("la déclaration ferme les noms réservés, doublons, modes inconnus et lib
     [{ nom: "TOKEN", mode: "fourni", libelle: "TOKEN" }],
   ])
     assert.throws(() => preparerParametres(valeur, {}, {}, () => "a".repeat(64)));
+});
+
+test("les déclarations hôte refusent les noms réservés", () => {
+  for (const nom of [
+    "PATH",
+    "SECRET_KEY_BASE",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DATABASE_URL",
+    "APP_DATABASE_URL",
+    "RACK_ENV",
+    "LOG_LEVEL",
+    "TZ",
+    "WEB_CONCURRENCY",
+    "LANG",
+  ]) {
+    assert.equal(declarationParametresValide([{ nom, mode: "genere" }]), false, nom);
+  }
+});
+
+test("une valeur hôte accepte 4 096 octets UTF-8 et refuse un octet de plus", () => {
+  const declaration = declarations.find(({ mode }) => mode === "fourni");
+  const valeur = "é".repeat(2048);
+  const saisies = { [declaration.nom]: valeur };
+  const trop = { [declaration.nom]: valeur + "x" };
+  assert.deepEqual(preparerParametres([declaration], {}, saisies).valeurs, saisies);
+  assert.deepEqual(preparerParametres([], saisies, {}).valeurs, saisies);
+  assert.throws(() => preparerParametres([declaration], {}, trop), /Saisie invalide/);
+  assert.throws(() => preparerParametres([], trop, {}), /Valeurs conservées invalides/);
+});
+
+test("le plan hôte accepte 128 valeurs conservées et en refuse 129", () => {
+  const existants = Object.fromEntries(Array.from({ length: 128 }, (_, i) => [`CLE_${i}`, "x"]));
+  assert.deepEqual(preparerParametres([], existants, {}).valeurs, existants);
+  assert.throws(
+    () => preparerParametres([], { ...existants, AUTRE: "x" }, {}),
+    /Valeurs conservées invalides/,
+  );
 });
 
 test("aucune saisie ne peut écraser un secret généré ou injecter une variable", () => {

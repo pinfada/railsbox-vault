@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test from "node:test";
-import { creerSaisieParametres } from "../../public/coquille/saisie-parametres.mjs";
+
+const crochet = registerHooks({
+  resolve(specifier, contexte, suivant) {
+    const url = specifier.startsWith("/src/")
+      ? new URL(`../..${specifier}`, import.meta.url).href
+      : specifier;
+    return suivant(url, contexte);
+  },
+});
+const { creerSaisieParametres } = await import("../../public/coquille/saisie-parametres.mjs");
+crochet.deregister();
 
 function fauxDocument() {
   class Element {

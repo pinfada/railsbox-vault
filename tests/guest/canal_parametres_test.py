@@ -58,6 +58,66 @@ class CanalParametres(unittest.TestCase):
             self.assertTrue(recevoir(volume, DECLARATIONS, io.BytesIO(trame({"CLE_LOCALE": "a" * 64})), sortie))
             self.assertEqual(stockage.charger(volume), {"CLE_LOCALE": "a" * 64})
 
+    def test_le_guest_peut_recevoir_une_declaration_sans_libelle(self):
+        declarations = [{"nom": "JETON", "mode": "fourni"}]
+        valeurs = {"JETON": "valeur"}
+        with tempfile.TemporaryDirectory() as volume:
+            self.assertEqual(recevoir(volume, declarations, io.BytesIO(trame(valeurs)), io.BytesIO()), valeurs)
+
+    def test_acquittement_uniquement_apres_completer(self):
+        valeurs = {"CLE_LOCALE": "a" * 64}
+        completer = stockage.completer
+        for echec in (False, True):
+            with self.subTest(echec=echec), tempfile.TemporaryDirectory() as volume:
+                sortie = io.BytesIO()
+
+                def completer_observe(dossier, ajouts):
+                    self.assertNotIn(b"@VLP2 OK\n", sortie.getvalue())
+                    if echec:
+                        raise OSError("écriture impossible")
+                    resultat = completer(dossier, ajouts)
+                    self.assertEqual(stockage.charger(dossier), valeurs)
+                    self.assertNotIn(b"@VLP2 OK\n", sortie.getvalue())
+                    return resultat
+
+                with patch.object(stockage, "completer", side_effect=completer_observe) as appel:
+                    resultat = recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie)
+                appel.assert_called_once_with(volume, valeurs)
+                self.assertEqual(resultat, None if echec else valeurs)
+                annonce = b"@VLP2 " + base64.b64encode(b'["CLE_LOCALE","JETON"]') + b"\n"
+                verdict = b"@VLP2 REFUS\n" if echec else b"@VLP2 OK\n"
+                self.assertEqual(sortie.getvalue(), annonce + verdict)
+                self.assertEqual(stockage.charger(volume), {} if echec else valeurs)
+
+    def test_la_longueur_est_verifiee_a_16_kio_avant_le_decodage(self):
+        limite = 16 * 1024
+        # Le préfixe et LF ajoutent 7 octets à un bloc base64 multiple de 4.
+        # Ces deux longueurs isolent donc la garde avant la validation du base64.
+        ligne = b"@VLP2 " + b"A" * (limite - 7) + b"\n"
+        trop = b"@VLP2 " + b"A" * (limite - 6) + b"\n"
+        with patch.object(canal.base64, "b64decode", side_effect=ValueError("décodage atteint")) as decoder:
+            with self.assertRaisesRegex(ValueError, "décodage atteint"):
+                canal.lire_ajouts(io.BytesIO(ligne), [], stockage)
+            decoder.reset_mock()
+            entree = io.BytesIO(trop)
+            with patch.object(entree, "readline", wraps=entree.readline) as lire:
+                with self.assertRaisesRegex(ValueError, "trame invalide"):
+                    canal.lire_ajouts(entree, [], stockage)
+            decoder.assert_not_called()
+            lire.assert_called_once_with(limite + 1)
+
+    def test_la_plus_grande_trame_canonique_entierement_valide_passe(self):
+        valeurs = {"CLE_A": "x" * 4096, "CLE_B": "x" * 4096, "CLE_C": ""}
+        valeurs["CLE_C"] = "x" * (12282 - len(json.dumps(valeurs).encode("utf-8")))
+        manquants = [{"nom": nom, "mode": "fourni"} for nom in valeurs]
+        admissible = trame(valeurs)
+        trop = trame({**valeurs, "CLE_C": valeurs["CLE_C"] + "x"})
+        self.assertEqual(len(admissible), 16383)
+        self.assertEqual(len(trop), 16387)
+        self.assertEqual(canal.lire_ajouts(io.BytesIO(admissible), manquants, stockage), valeurs)
+        with self.assertRaisesRegex(ValueError, "trame invalide"):
+            canal.lire_ajouts(io.BytesIO(trop), manquants, stockage)
+
     def test_upkeep_herite_du_secret_conserve_et_seulement_des_variables_declarees(self):
         declarations = [{"nom": "UPKEEP_PASSWORD", "mode": "genere"}]
         valeurs = {"UPKEEP_PASSWORD": "e" * 64}
