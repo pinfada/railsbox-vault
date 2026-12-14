@@ -735,11 +735,14 @@ documenter explicitement pourquoi elle reste périodique.
 L’[essai de distribution](../.github/workflows/essai-distribution.yml) fabrique l’application Rails
 de démonstration à chaque push sur `essai-distribution/**`. Le workflow réutilisable prend `source`,
 un chemin relatif dans le dépôt appelant (`.` pour sa racine), ou la paire `git_url` et `git_ref`
-pour une source Git. L’`id` commence par une lettre ou un chiffre et peut contenir jusqu’à 64
-caractères (lettres, chiffres, points, tirets et soulignés, sans `..`). L’ID et la version figurent
-dans les noms d’artefacts, que le relais limite chacun à 64 caractères. Sur une branche, fournir
-`version: X.Y.Z`. Sur une étiquette `vX.Y.Z`, le workflow déduit la version et vérifie que toute
-valeur explicite concorde.
+pour une source Git. L’`id` commence par une lettre ou un chiffre (lettres, chiffres, points, tirets
+et soulignés, sans `..`). Les noms d’artefacts générés ont la forme
+`<id>-<version>[-graine]-<8 hex>.ext4.gz` (plus l’instantané
+`<id>-<version>-instantane-delta-<8 hex>.bin.gz`), que le relais limite chacun à 64 caractères :
+`id` + `version` doivent donc laisser au moins 30 caractères de marge (en pratique, un `id` court,
+d’au plus ~25 caractères pour une version `X.Y.Z`). Sur une branche, fournir `version: X.Y.Z`. Sur
+une étiquette `vX.Y.Z`, le workflow déduit la version et vérifie que toute valeur explicite
+concorde.
 
 Depuis un autre dépôt sur GitHub.com, remplacer `<sha>` par le SHA complet d’une révision qui
 contient le workflow et l’outillage de distribution.
@@ -763,11 +766,12 @@ appelant.
 
 Pour publier depuis un dépôt public d’éditeur, reprendre
 [`essai-distribution.yml`](../.github/workflows/essai-distribution.yml) sous le nom
-`.github/workflows/ouvrir-dans-un-coffre.yml` et adapter `source`, `id` et le nom de l’artefact
-téléchargé. Dans un fork qui conserve l’outillage, garder l’appel local. Dans un dépôt applicatif
-autonome, utiliser l’appel épinglé ci-dessus et ajouter `repository: pinfada/railsbox-vault` et
-`ref: <sha>` à l’étape `actions/checkout` du job `signature`, avec le même SHA. Conserver la
-déduction de la version sur étiquette.
+`.github/workflows/ouvrir-dans-un-coffre.yml` (en remplaçant le fichier existant dans un fork qui
+conserve l’outillage, afin qu’un seul workflow se déclenche sur chaque étiquette) et adapter
+`source`, `id` et le nom de l’artefact téléchargé. Dans un fork qui conserve l’outillage, garder
+l’appel local. Dans un dépôt applicatif autonome, utiliser l’appel épinglé ci-dessus et ajouter
+`repository: pinfada/railsbox-vault` et `ref: <sha>` à l’étape `actions/checkout` du job
+`signature`, avec le même SHA. Conserver la déduction de la version sur étiquette.
 
 Activer GitHub Actions comme source de GitHub Pages et autoriser les étiquettes dans l’environnement
 `github-pages`. Pousser une étiquette `vX.Y.Z`. Le job `signature` du workflow de l’éditeur atteste

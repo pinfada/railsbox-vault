@@ -118,3 +118,22 @@ test("les deux résumés et la documentation exposent « Ouvrir dans un coffre �
     /\[Ouvrir dans un coffre\]\(https:\/\/[^\n]+#ouvrir=github\.com\/owner\/repo\)/u,
   );
 });
+
+test("la validation des entrées borne l’id, la source, git fetch et précède GITHUB_ENV", () => {
+  const { fabrication } = jobs(distribuer);
+  assert.match(fabrication, /APP_SOURCE" != \/\*/u);
+  assert.match(
+    fabrication,
+    /-n "\$APP_SOURCE" && "\$APP_SOURCE" != \/\* && -z "\$APP_GIT_URL" && -z "\$APP_GIT_REF"/u,
+  );
+  assert.match(fabrication, /-z "\$APP_SOURCE" && -n "\$APP_GIT_URL" && -n "\$APP_GIT_REF"/u);
+  const idxPointeur = fabrication.indexOf("pointeurLatest(version, tag)");
+  const idxLimite = fabrication.indexOf("pireNom.length > 64");
+  const idxGithubEnv = fabrication.indexOf('>> "$GITHUB_ENV"');
+  assert.ok(idxPointeur > 0 && idxLimite > idxPointeur && idxGithubEnv > idxLimite);
+  assert.match(fabrication, /fetch --depth 1 -- origin "\$APP_GIT_REF"/u);
+  assert.match(
+    fabrication,
+    /SOURCE="\$\(realpath -e -- "\$DOSSIER_APP\/\$\{APP_SOURCE:-\.\}"\)"[\s\S]*?"\$SOURCE" != "\$DOSSIER_APP" && "\$SOURCE" != "\$DOSSIER_APP\/"\*/u,
+  );
+});

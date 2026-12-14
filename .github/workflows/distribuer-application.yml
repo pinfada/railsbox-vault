@@ -104,9 +104,14 @@ jobs:
           else
             TAG="v$APP_VERSION"
           fi
-          node --input-type=module - "$APP_VERSION" "$TAG" <<'JS'
+          node --input-type=module - "$APP_VERSION" "$TAG" "$APP_ID" <<'JS'
           import { pointeurLatest } from "./tools/build-reference-image/manifest.mjs";
-          pointeurLatest(...process.argv.slice(2));
+          const [version, tag, id] = process.argv.slice(2);
+          pointeurLatest(version, tag);
+          const pireNom = `${id}-${version}-instantane-delta-00000000.bin.gz`;
+          if (pireNom.length > 64) {
+            throw new Error(`Nom d'artefact trop long pour le relais (${pireNom.length} > 64)`);
+          }
           JS
           printf 'APP_VERSION=%s\nTAG=%s\n' "$APP_VERSION" "$TAG" >> "$GITHUB_ENV"
 
