@@ -4,7 +4,12 @@ import test from "node:test";
 import { exporterVolumeV5, restaurerVolumeV5 } from "../../src/vm/archive-volume-v5.mjs";
 import { CLE_DE_TEST } from "../../src/vm/cle-de-volume.mjs";
 import { DOMAINES, importerMateriauMaitre } from "../../src/vm/derivation/cle-de-domaine.mjs";
-import { ScellementV5, carteOctets, exigerCarte } from "../../src/vm/generation-v5-format.mjs";
+import {
+  ScellementV5,
+  carteOctets,
+  entier,
+  exigerCarte,
+} from "../../src/vm/generation-v5-format.mjs";
 import { PAGE_HOTE_OCTETS } from "../../src/vm/generation-format.mjs";
 import { etatPresentDuVolume } from "../../src/vm/instantane-du-boot.mjs";
 import { ENTREE_V5_OCTETS } from "../../src/vm/journal-v5.mjs";
@@ -320,7 +325,49 @@ test("coupures aux barrières du journal, de la racine, du témoin et du point d
   });
 });
 
-test("l'archive compacte restaure ses secteurs sous une nouvelle identité et refuse un mélange", async () => {
+test("une seconde reprise retrouve les secteurs si le témoin du point de contrôle échoue", async () => {
+  const { support } = await preparer();
+  const temoin = `${NOM}.temoin`;
+  let sequenceInterrompue;
+  const openHandle = async (nom) => {
+    const handle = await support.openHandle(nom);
+    if (nom !== temoin) return handle;
+    return {
+      ...handle,
+      write(octets, options) {
+        if (entier(octets, 8) === sequenceInterrompue) {
+          throw new DOMException("Coupure avant l'écriture du témoin", "QuotaExceededError");
+        }
+        return handle.write(octets, options);
+      },
+    };
+  };
+  const ouvrir = () => openOpfsVolume({ ...LIRE, openHandle });
+  const backend = await ouvrir();
+  const sequence = backend.generation.sequenceValidee;
+  try {
+    await backend.write(0, NOUVEAU);
+    await backend.write(512, ANCIEN);
+    sequenceInterrompue = sequence + 1;
+    await assert.rejects(() => backend.flush(), { code: CODES.quotaExceeded });
+  } finally {
+    await backend.close();
+  }
+  assert.equal(entier(support.snapshot(temoin), 8), sequence);
+
+  sequenceInterrompue = sequence + 2;
+  await assert.rejects(ouvrir, { code: CODES.quotaExceeded });
+
+  const repris = await openOpfsVolume({ ...LIRE, openHandle: support.openHandle });
+  try {
+    assert.deepEqual(await repris.read(0, 512), NOUVEAU);
+    assert.deepEqual(await repris.read(512, 512), ANCIEN);
+  } finally {
+    await repris.close();
+  }
+});
+
+test("l'archive compacte restaure ses secteurs sous une nouvelle identité", async (t) => {
   const { support } = await preparer();
   const morceaux = [];
   const rapport = await exporterVolumeV5({
@@ -353,14 +400,44 @@ test("l'archive compacte restaure ses secteurs sous une nouvelle identité et re
 
   const tronquee = archive.subarray(0, -1);
   await assert.rejects(() => restaurer(tronquee, "tronquee"), { code: CODES.engagementInvalide });
-  const melange = Buffer.from(archive);
-  melange[melange.length - 1] ^= 1;
-  await assert.rejects(() => restaurer(melange, "melange"), { code: CODES.sceauRefuse });
+  const tropLongue = Buffer.concat([archive, Uint8Array.of(0)]);
+  await assert.rejects(() => restaurer(tropLongue, "trop-longue"), {
+    code: CODES.engagementInvalide,
+    context: { volume: "archive", raison: "Longueur incompatible avec la carte." },
+  });
+  const corrompue = Buffer.from(archive);
+  corrompue[corrompue.length - 1] ^= 1;
+  await assert.rejects(() => restaurer(corrompue, "corrompue"), { code: CODES.sceauRefuse });
   await assert.rejects(
-    () => openOpfsVolume({ ...LIRE, name: "melange", openHandle: cible.openHandle }),
+    () => openOpfsVolume({ ...LIRE, name: "corrompue", openHandle: cible.openHandle }),
     { code: CODES.volumeIncomplet },
   );
   await assert.rejects(() => restaurer(archive, NOM), { code: CODES.busy });
+
+  await t.test(
+    "des secteurs authentiques sont refusés si l'empreinte de région diverge",
+    async (t) => {
+      const ouvrir = ScellementV5.prototype.ouvrir;
+      t.mock.method(ScellementV5.prototype, "ouvrir", async function (domaine, ...parametres) {
+        const clair = await ouvrir.call(this, domaine, ...parametres);
+        // Injecter la divergence après authentification, en conservant la carte et les secteurs.
+        if (domaine === DOMAINES.archive) clair[0] ^= 1;
+        return clair;
+      });
+      await assert.rejects(() => restaurer(archive, "empreinte-divergente"), {
+        code: CODES.engagementInvalide,
+        context: {
+          volume: "archive",
+          raison: "Les sceaux ne correspondent pas à la carte engagée.",
+        },
+      });
+      await assert.rejects(
+        () =>
+          openOpfsVolume({ ...LIRE, name: "empreinte-divergente", openHandle: cible.openHandle }),
+        { code: CODES.volumeIncomplet },
+      );
+    },
+  );
 });
 
 test("le volume v4 est vérifié jusqu'au dernier secteur et conservé pendant sa migration", async () => {

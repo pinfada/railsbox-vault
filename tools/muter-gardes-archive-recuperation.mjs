@@ -76,6 +76,7 @@ const CARTE_V5 = "src/vm/generation-v5-format.mjs";
 const PUBLICATION_V5 = "src/vm/generation-v5-publication.mjs";
 const GENERATION_V5 = "src/vm/generation-v5.mjs";
 const REGION_V5 = "src/vm/generation-v5-region.mjs";
+const ARCHIVE_V5 = "src/vm/archive-volume-v5.mjs";
 
 /**
  * Les gardes de #149, et la façon exacte de les retirer.
@@ -168,6 +169,22 @@ export const MUTATIONS = Object.freeze([
     apres:
       "    this.#retirerCharge();\n" +
       "    await this.#publier({ carte, empreinteRegion, generation: this.generationValidee, charge: 0 });",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 confronte les secteurs authentiques à l'engagement de l'archive",
+    garde: "verserArchive — le refus d'une empreinte de région divergente",
+    fichier: ARCHIVE_V5,
+    avant: '    throw refuserArchive("Les sceaux ne correspondent pas à la carte engagée.");\n',
+    apres: "",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 date la racine récupérée avant de publier le point de contrôle",
+    garde: "GenerationV5 — le rattrapage du témoin avant le rangement",
+    fichier: GENERATION_V5,
+    avant: "    if (temoinEnRetard) await this.#publication.dater();\n",
+    apres: "",
     epreuves: [V5],
   },
   {

@@ -4,10 +4,9 @@
 // directement, chaque domaine scelle sous une clé AEAD de 256 bits qui en descend par HKDF-SHA-256.
 // Ce module est le seul endroit qui fabrique une telle clé.
 //
-// **Les SIX domaines de l'ADR 0033, au complet depuis T2b.** `archive` est venu avec #181 ;
-// `volume`, `journal` et `instantane` avec le format de volume v4 (T2a) ; `enveloppe` et
-// `recuperation` avec la page d'enveloppe v2 (T2b). Plus aucun domaine n'est en attente, et plus
-// aucun artefact du produit n'est scellé sous la DEK elle-même.
+// Les huit domaines suivent l'ADR 0033. `archive` est venu avec #181, `volume`, `journal` et
+// `instantane` avec le volume v4 (T2a), puis `enveloppe` et `recuperation` avec la page v2 (T2b).
+// L'ADR 0064 ajoute `racine-creuse` et `temoin-creux` pour le volume v5.
 //
 // ## Ce que l'info encode, et pourquoi chaque champ y est
 //
@@ -37,10 +36,10 @@
 //    sur 256 bits. Un sel constant n'aurait rien ajouté, et aurait ajouté un champ à authentifier.
 //    Le cas 3 de la RFC 5869 est précisément le vecteur d'un sel vide : la dérivation reste
 //    VECTORISABLE sans une ligne du produit, ce que `tools/verifier-vecteurs.mjs` exige ;
-//  - **domaine à USAGE UNIQUE** (`instantane`, `enveloppe`, `archive`, `recuperation`) — l'artefact
-//    est RÉÉCRIT ENTIER à chaque geste et ne porte qu'UN scellement. Son sel est TIRÉ — trente-deux
-//    octets de `crypto.getRandomValues` — et écrit EN CLAIR dedans. Une clé neuve par artefact, un
-//    scellement sous cette clé, et aucun compteur.
+//  - **domaine à USAGE UNIQUE** (`instantane`, `enveloppe`, `archive`, `recuperation`,
+//    `racine-creuse`, `temoin-creux`) — l'artefact est RÉÉCRIT ENTIER à chaque geste et ne porte
+//    qu'UN scellement. Son sel est TIRÉ — trente-deux octets de `crypto.getRandomValues` — et écrit
+//    EN CLAIR dedans. Une clé neuve par artefact, un scellement sous cette clé, et aucun compteur.
 //
 // **Le régime est une propriété du DOMAINE, et il est vérifié ici.** Un sel de trente-deux octets
 // présenté pour le domaine `volume` rendrait une clé fraîche à chaque ouverture, c'est-à-dire un
@@ -60,7 +59,7 @@ import { parametresRefuses } from "./derivation-errors.mjs";
 export const ETIQUETTE_SCHEMA_DE_DOMAINE = "railsbox-vault/derivation-de-domaine/v1";
 
 /**
- * Les SIX domaines de l'ADR 0033, décision 2. La liste est close : elle n'attend plus rien.
+ * Les huit domaines définis par les ADR 0033 et 0064.
  *
  * `enveloppe` et `recuperation` produisent tous deux une PAGE d'enveloppe, et c'est pourquoi ils
  * partagent une version de format — la 2 — sans partager de clé : l'info porte le nom du domaine,

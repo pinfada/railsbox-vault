@@ -66,6 +66,12 @@ l'empreinte désignent ensemble une racine exacte. L'ouverture accepte aussi son
 authentifié si son empreinte précédente correspond, cas d'une coupure avant l'actualisation du
 témoin. Un témoin manquant, court ou dont l'étiquette échoue provoque un refus.
 
+En v5 comme en v4, un témoin antérieur authentique associé à une racine courante devenue illisible
+peut faire accepter l'état antérieur si ses données et son journal restent cohérents. Une corruption
+d'un seul octet de la racine courante peut suffire. Pour l'ouvreur, cet état est indiscernable d'une
+coupure pendant l'écriture de la racine. Détecter ce retour arrière exige une ancre monotone
+externe. [#23](https://github.com/pinfada/railsbox-vault/issues/23)
+
 Une barrière valide d'abord la charge du journal, puis écrit et barre la racine, puis écrit et barre
 le témoin avant d'acquitter. Pour terminer un point de contrôle, le moteur recopie les secteurs
 validés, barre le fichier de données, écrit et barre une racine de charge vide avec sa carte
@@ -85,12 +91,13 @@ Puis, pour chaque bit présent, le flux porte le sceau et le chiffré à son adr
 l'ordre des indices. La longueur entière se déduit de la carte authentifiée. L'archive conserve la
 confidentialité des secteurs et de la carte. Sa longueur révèle le nombre de secteurs présents.
 
-La restauration sous la clé fournie vérifie la carte, le nombre d'enregistrements, le sceau AES-GCM
-de chaque secteur à son adresse d'origine et l'empreinte de région. Elle écrit les secteurs présents
-sous l'identifiant du volume neuf, alors que le handle exclusif de destination reste détenu. La
-marque de fin du fichier est publiée après la dernière barrière et le point de contrôle final. Le
-flux v5 de cette piste est distinct du format d'archive de coffres v4 et ne transporte pas
-d'enveloppe de récupération.
+La restauration vérifie la carte et la longueur totale avant d'ouvrir la destination. Sous le handle
+exclusif de destination, elle authentifie chaque secteur à son adresse d'origine, puis l'écrit sous
+l'identifiant du volume neuf. Des barrières intermédiaires peuvent valider des lots. La restauration
+compare l'empreinte de région de l'archive après ces écritures, puis exécute la dernière barrière et
+le point de contrôle final. L'ouverture de la destination reste interdite jusqu'à la publication de
+la marque de fin. Le flux v5 de cette piste est distinct du format d'archive de coffres v4 et ne
+transporte pas d'enveloppe de récupération.
 
 ## Migration et instantanés
 

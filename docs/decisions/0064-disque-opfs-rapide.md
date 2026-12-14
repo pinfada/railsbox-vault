@@ -146,11 +146,17 @@ nouvel état n'est acquitté qu'après les barrières de la charge, de la racine
 de contrôle barre le support, puis la carte complète et son témoin, avant de retirer la charge
 rejouable. La matrice unitaire simule la perte des écritures non barrées entre chaque geste, ainsi
 que l'arrivée prématurée d'écritures de données avant leur barrière. Les fichiers courts, les
-manipulations de la carte, le remplacement par un état antérieur au témoin et la réinstallation
-d'une racine homonyme sont refusés par un code typé. La campagne v5 tue les dix mutants de ces
-gardes. Une coupure qui déchire le témoin provoque un refus typé. La limite du rejeu cohérent de
-tout l'OPFS décrite plus haut s'applique toujours.
+manipulations de la carte, le recul face au témoin courant et la réinstallation d'une racine
+homonyme sont refusés par un code typé. La campagne couvre douze gardes v5, dont l'engagement de
+l'archive et le rattrapage du témoin avant le point de contrôle. Une coupure qui déchire le témoin
+provoque un refus typé.
 [Contrat de `flush()`](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle/flush)
+
+Comme en v4, un témoin antérieur authentique combiné à une racine courante rendue illisible, même
+par la corruption d'un seul octet, peut faire accepter l'état antérieur si celui-ci reste cohérent
+avec les données et le journal. Ce cas est indiscernable d'une coupure pendant l'écriture de la
+racine. L'ancre monotone externe de [#23](https://github.com/pinfada/railsbox-vault/issues/23) est
+nécessaire pour détecter ce retour arrière et le rejeu cohérent de tout l'OPFS.
 
 L'archive v5 suit les bits authentifiés en ordre d'adresse et contient exactement les secteurs
 présents. La vérification et la restauration ont été jouées dans deux origines Chromium distinctes.
@@ -182,3 +188,11 @@ coordination du manifeste, de la datation de l'installation et des entrées d'ex
 restauration, dont l'enveloppe de récupération. Les parcours d'instantané distribué sur un coffre v5
 de production relèvent de cette intégration. Ces fichiers sont hors de la piste assignée pour ce
 changement.
+
+- Le moteur v5 refuse actuellement les sessions non transactionnelles. Le versement de la graine
+  décrit par l'ADR 0030 et l'installation de la coquille avec `transactionnel: false` utilisent ce
+  mode. L'activation exige un nouveau chemin de versement compatible avec le journal v5.
+  [ADR 0030](0030-cycle-de-vie-assemble-dans-la-coquille.md)
+- La médiane de 7,8 ms couvre uniquement la naissance du disque. La mesure de bout en bout, du début
+  du versement de la graine à la première réponse de Rails, reste à faire lors de l'activation.
+- La validation du v5 en navigateur tourne actuellement sous Chromium uniquement.
