@@ -6,7 +6,9 @@ from pathlib import Path
 import stat
 import os
 import pty
+import re
 import subprocess
+import termios
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -115,21 +117,36 @@ class CanalParametres(unittest.TestCase):
                                stdin=esclave, check=True)
                 valeurs = {"CLE_LOCALE": "b" * 64}
                 self.assertEqual(recevoir(volume, DECLARATIONS, valeurs, sortie, terminal), valeurs)
-                subprocess.run(["stty", "echo"], stdin=esclave, check=True)
-                with self.assertRaises(ValueError):
-                    terminal(None)
+                for reglages in (["echo"], ["icanon", "-echo"], ["min", "2"], ["time", "1"]):
+                    with self.subTest(reglages=reglages):
+                        subprocess.run(["stty", "raw", "-echo", "-echonl", "-iexten", "cs8",
+                                        "-parenb", *reglages], stdin=esclave, check=True)
+                        with self.assertRaises(ValueError):
+                            terminal(None)
+                # En mode canonique tcgetattr change aussi le type des caractères de
+                # contrôle. On isole ICANON pour éprouver sa garde indépendamment de VMIN.
+                subprocess.run(["stty", "raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"],
+                               stdin=esclave, check=True)
+                attributs = termios.tcgetattr(esclave)
+                attributs[3] |= termios.ICANON
+                with patch.object(canal.termios, "tcgetattr", return_value=attributs):
+                    with self.assertRaises(ValueError):
+                        terminal(None)
         finally:
             os.close(maitre)
             os.close(esclave)
 
     def test_le_pont_regle_le_terminal_avant_de_lire_et_acquitte_apres_fusion(self):
         pont = module("pont", "tools/build-reference-image/guest/serial-bridge.py")
-        for echec in (False, True):
+        for echec in ("fusion", "arret", None):
             with self.subTest(echec=echec), tempfile.TemporaryDirectory() as volume:
                 sortie = io.BytesIO()
                 maitre, esclave = pty.openpty()
                 try:
-                    controle = SimpleNamespace(commencer_parametres=lambda: None, FICHIER_SECRET="cle")
+                    cle_publique, cle_du_coffre = "a" * 128, "f" * 128
+                    fichier_cle = Path(volume, ".vault-secret-key-base")
+                    fichier_cle.write_text(cle_du_coffre)
+                    controle = SimpleNamespace(commencer_parametres=lambda: None, FICHIER_SECRET=fichier_cle)
                     vrai_run = subprocess.run
                     vrai_popen = subprocess.Popen
                     fils = []
@@ -138,7 +155,7 @@ class CanalParametres(unittest.TestCase):
 
                     def fusion_observee(dossier, valeurs):
                         self.assertNotIn(b"@VLP2 OK", sortie.getvalue())
-                        if echec:
+                        if echec == "fusion":
                             raise ValueError("écriture refusée")
                         return fusionner(dossier, valeurs)
 
@@ -159,21 +176,112 @@ class CanalParametres(unittest.TestCase):
                                 SimpleNamespace(fileno=lambda: esclave)),
                         )
 
+                    def arreter():
+                        self.assertEqual(stockage.charger(volume), ajouts)
+                        if echec == "arret":
+                            raise TimeoutError(ajouts["CLE_LOCALE"])
+
+                    def ouvrir(chemin, mode="r"):
+                        if chemin == "/var/log/puma.log" and mode == "ab":
+                            return io.BytesIO()
+                        self.assertEqual(chemin, fichier_cle)
+                        return fichier_cle.open(mode)
+
                     parametres = SimpleNamespace(recevoir=recevoir_sur_pty, emettre=canal.emettre)
                     with patch.multiple(pont, create=True, controle=controle, stockage=stockage,
-                                        parametres=parametres, open=lambda *args: io.StringIO("f" * 128)), \
+                                        parametres=parametres, open=ouvrir), \
+                         patch.dict(os.environ, {"SECRET_KEY_BASE": cle_publique}), \
                          patch.object(pont.sys, "stdout", SimpleNamespace(buffer=sortie)), \
                          patch.object(pont.subprocess, "run", side_effect=stty), \
                          patch.object(pont.subprocess, "Popen", side_effect=lancer), \
-                         patch.object(pont, "arreter_puma_public"), \
+                         patch.object(pont, "arreter_puma_public", side_effect=arreter), \
                          patch.object(stockage, "completer", side_effect=fusion_observee):
                         pont.echanger_parametres(None)
-                    self.assertEqual(stockage.charger(volume), {} if echec else ajouts)
-                    self.assertTrue(sortie.getvalue().endswith(b"@VLP2 REFUS\n" if echec else b"@VLP2 OK\n"))
+                    self.assertEqual(stockage.charger(volume), {} if echec == "fusion" else ajouts)
+                    attendu = {"fusion": b"REFUS", "arret": b"REPLI", None: b"OK"}
+                    self.assertTrue(sortie.getvalue().endswith(b"@VLP2 " + attendu[echec] + b"\n"))
                     self.assertEqual([f["env"]["CLE_LOCALE"] for f in fils], [] if echec else list(ajouts.values()))
+                    self.assertNotIn(ajouts["CLE_LOCALE"].encode(), sortie.getvalue())
+                    for fils_lance in fils:
+                        cle_puma = fils_lance["env"]["SECRET_KEY_BASE"]
+                        self.assertEqual(cle_puma, cle_du_coffre)
+                        self.assertNotEqual(cle_puma, cle_publique)
+                        self.assertEqual(fils_lance["stderr"], subprocess.DEVNULL)
                 finally:
                     os.close(maitre)
                     os.close(esclave)
+
+    def test_capture_interdite_des_que_l_echange_commence(self):
+        controle = module("controle", "tools/build-reference-image/guest/controle_du_coffre.py")
+        with tempfile.TemporaryDirectory() as volume:
+            base = Path(volume)
+            controle.FICHIER_PARAMETRES = base / ".vault-parametres.json"
+            controle.ATTENTE_PARAMETRES = base / "attente-parametres"
+            with patch.object(controle, "effacer_le_secret", return_value=True), \
+                 patch.object(controle.os, "sync"):
+                controle.ctl_preparer_capture({})
+                controle._reensemence = True
+                controle.commencer_parametres()
+                self.assertFalse(controle.FICHIER_PARAMETRES.exists())
+                with self.assertRaisesRegex(ValueError, "capture publique interdite"):
+                    controle.ctl_preparer_capture({})
+                controle.ctl_liberer({})
+                with self.assertRaisesRegex(ValueError, "capture publique interdite"):
+                    controle.ctl_preparer_capture({})
+
+    def test_le_journal_du_pont_ne_relaie_aucune_trame_de_parametres(self):
+        pont = module("pont", "tools/build-reference-image/guest/serial-bridge.py")
+        with tempfile.TemporaryDirectory() as volume:
+            journal = Path(volume, "puma.log")
+            journal.write_bytes(b"\x00 @VLP2 =VEVNT0lO\n[schema] migration aucune schema=1\n")
+            with patch.object(pont, "LOG_FILES", [journal]), \
+                 patch.object(pont, "emit") as emettre, \
+                 patch.object(pont.time, "sleep", side_effect=StopIteration):
+                with self.assertRaises(StopIteration):
+                    pont.follow_logs()
+            emettre.assert_called_once_with("[schema] migration aucune schema=1")
+
+    def test_rails_et_la_migration_ne_journalisent_pas_les_sorties_privees(self):
+        dossiers = "tools/build-reference-image/guest"
+        valeur = "TEMOIN_PRIVE"
+        impression = 'printf "%s\\n" "$CERTIFICAT_TRANSPORT"\nprintf "%s\\n" "$CERTIFICAT_TRANSPORT" >&2\n'
+        with tempfile.TemporaryDirectory() as volume:
+            base = Path(volume)
+            for nom in ("app/db", "app/var", "bin", "journaux", "run"):
+                (base / nom).mkdir(parents=True)
+            cmdline = base / "cmdline"
+            cmdline.write_text("vault.schema=1 vault.migrer=1")
+            (base / "app/db/.vault-schema").write_text("2\n")
+            (base / "app/var/.vault-schema").write_text("1\n")
+            (base / "start-app.sh").write_text(impression)
+            bundle = base / "bin/bundle"
+            bundle.write_text("#!/bin/sh\n" + impression)
+            bundle.chmod(0o700)
+            sync = base / "bin/sync"
+            sync.write_text("#!/bin/sh\nexit 0\n")
+            sync.chmod(0o700)
+
+            for nom in ("lancer-application.sh", "schema-du-volume.sh"):
+                texte = (RACINE / dossiers / nom).read_text()
+                chemins = {
+                    "/opt/vault/": base,
+                    "/app": base / "app",
+                    "/run/": base / "run",
+                    "/var/log/": base / "journaux",
+                }
+                # Utilise les vrais scripts avec des chemins isolés du système hôte.
+                motif = "|".join(map(re.escape, chemins))
+                texte = re.sub(motif, lambda m: str(chemins[m[0]]) + ("/" if m[0].endswith("/") else ""), texte)
+                (base / nom).write_text(texte)
+
+            env = {**os.environ, "PATH": f"{base / 'bin'}:{os.environ['PATH']}",
+                   "VAULT_CMDLINE": str(cmdline), "VAULT_PARAMETRES_PRIVES": "1",
+                   "CERTIFICAT_TRANSPORT": valeur}
+            processus = subprocess.run(["sh", base / "lancer-application.sh"], env=env,
+                                       capture_output=True, text=True, check=True)
+            self.assertIn("[schema] migration jouee", processus.stdout)
+            self.assertNotIn(valeur, processus.stdout + processus.stderr)
+            self.assertEqual(list((base / "journaux").iterdir()), [])
 
     def test_le_chemin_par_defaut_refuse_un_repertoire_non_monte(self):
         with tempfile.TemporaryDirectory() as volume:

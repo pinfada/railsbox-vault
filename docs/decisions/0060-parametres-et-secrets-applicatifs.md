@@ -33,18 +33,17 @@ boot à froid aux paquets concernés. Elle doit démontrer que la reprise privé
 d'une archive conservent les valeurs. Une simple demande au boot ne couvre pas la reprise
 distribuée.
 
-Le descripteur actuel est en version 3. Un ancien lecteur en ignore les champs inconnus. Une version
-4 explicite permet d'exiger la nouvelle règle tout en maintenant la lecture v3 des paquets
-existants. La fabrication doit transmettre la déclaration jusqu'au descripteur et lier le choix de
-reprise à la déclaration du paquet retenu. Le scellement local couvre le JSON entier. Pour une
-distribution signée, l'ADR 0059 lie l'identité de l'éditeur aux octets exacts du descripteur. Un
-éventuel parcours v4 servi sans cette signature dépendrait de l'origine de confiance.
+Le descripteur était en version 3 lors de la proposition. Un ancien lecteur en ignore les champs
+inconnus. Une version 4 explicite permet d'exiger la nouvelle règle tout en maintenant la lecture v3
+des paquets existants. La fabrication doit transmettre la déclaration jusqu'au descripteur et lier
+le choix de reprise à la déclaration du paquet retenu. Le scellement local couvre le JSON entier.
+Pour une distribution signée, l'ADR 0059 lie l'identité de l'éditeur aux octets exacts du
+descripteur. Un éventuel parcours v4 servi sans cette signature dépendrait de l'origine de
+confiance.
 
-Une première tranche éprouve la propagation en mémoire par les contrats paquet v2, manifeste v2 et
-descripteur v4 sous une option interne explicitement activée ; les lecteurs et outils de production
-refusent encore ces versions par défaut. La sélection de l'instantané distribué refuse toute v4,
-même si une déclaration était mal transmise. Cette garde n'active pas le parcours : elle prépare un
-boot à froid lorsque la version et les autres contrats pourront être livrés ensemble.
+La première tranche a éprouvé la propagation par le paquet v2, le manifeste v2 et le descripteur v4
+sous une option interne. À ce stade, les lecteurs de production refusaient ces versions par défaut
+et la sélection de l'instantané distribué écartait toute v4.
 
 Le canal à concevoir doit éviter de relire les valeurs persistées vers la page : le guest peut
 annoncer quels noms déclarés sont manquants, puis recevoir uniquement les valeurs absentes. Le
@@ -107,10 +106,11 @@ journal. Une valeur fournie manquante reste absente.
 
 ## Mise en œuvre de la tranche 2
 
-La fabrication lit la déclaration de `vault-app.json` et la transmet du paquet v2 au manifeste v2
-puis au descripteur v4. Le Worker retient les déclarations du descripteur admis pour le boot, y
-compris depuis un descripteur signé et depuis sa copie scellée hors connexion. Il exige un backend
-OPFS chiffré et vérifie que l'adaptateur de ce backend est branché en IDE primaire esclave
+La fusion de cette tranche active la v4 dans les lecteurs de production et la déclaration dans
+`fabriquer-paquet`. La fabrication lit `vault-app.json` et transmet la déclaration du paquet v2 au
+manifeste v2 puis au descripteur v4. Le Worker retient les déclarations du descripteur admis pour le
+boot, y compris depuis un descripteur signé et depuis sa copie scellée hors connexion. Il exige un
+backend OPFS chiffré et vérifie que l'adaptateur de ce backend est branché en IDE primaire esclave
 (`/dev/sdb`). Le guest contrôle le montage correspondant sur `/app/var`.
 
 La fabrication de l'instantané public démarre et chauffe Puma sans échange de paramètres. Le guest
@@ -119,7 +119,13 @@ le Worker applique le delta et attend sa barrière durable. Il corrige l'horloge
 noyau et exécute le crochet Rails de l'ADR 0058. Sous les deux barrières de requêtes, le pont
 obtient les paramètres et remplace le Puma de fabrication. Les migrations et le nouveau Puma
 héritent des valeurs via leur environnement. Les initialiseurs Rails retrouvent ainsi les paramètres
-même s'ils les lisent une seule fois. Le Worker sonde ensuite la disponibilité de Rails.
+même s'ils les lisent une seule fois. Si l'arrêt du Puma public échoue après la fusion durable, le
+guest signale un repli à froid. Ce démarrage relit le registre durable et retrouve les mêmes
+valeurs. Le Worker sonde ensuite la disponibilité de Rails. Le crochet `secret` vérifie le condensat
+de la clé du coffre après sa prise en compte par le Puma de fabrication. Il rapporte le condensat
+`cleCookie` de ce processus réensemencé avant son arrêt. Le pont lit le même fichier du coffre pour
+transmettre la `SECRET_KEY_BASE` au Puma relancé. Le test guest oppose cette valeur à la clé de
+fabrication héritée du pont.
 
 À froid, le Worker ajoute `vault.parametres=1` à la ligne du noyau. Après montage et démarrage
 éventuel de PostgreSQL, le guest ouvre le pont série et attend l'échange avant les migrations et
@@ -145,12 +151,22 @@ conserve les retours à la ligne et mesure la taille en octets avant envoi.
 ## Preuve navigateur
 
 `tests/e2e/parametres-applicatifs.spec.mjs` utilise un vrai Rails et un profil Chromium persistant.
-Le témoin déclare `UPKEEP_PASSWORD` en mode `genere`. Un initialiseur lit la valeur au lancement de
-Rails et le document applicatif rend son SHA-256. L'épreuve compare cette empreinte après reprise
-publique, verrouillage et réouverture, puis après restauration de l'archive dans l'OPFS d'une
-seconde origine. Le lot 7 de `reprise.yml` fabrique le paquet témoin et son instantané.
+Le témoin est bâti sur l'application de référence SQLite et déclare `UPKEEP_PASSWORD` en mode
+`genere`. Le parcours PostgreSQL d'Upkeep avec échange de paramètres reste à éprouver dans le
+navigateur. Un initialiseur lit la valeur au lancement de Rails et le document applicatif rend son
+SHA-256. L'épreuve compare cette empreinte après reprise publique, verrouillage et réouverture, puis
+après restauration de l'archive dans l'OPFS d'une seconde origine. Une autre ouverture transporte un
+PEM et quatre champs de 4 Kio par le vrai port série. Le témoin essaie volontairement de les écrire
+sur les sorties de Puma. La sonde observe la série brute du guest pour vérifier l'absence d'écho et
+de fuite via les journaux. Le lot 7 de `reprise.yml` fabrique le paquet témoin et son instantané.
 
 Le 14 décembre 2026, Chromium a rendu la même empreinte aux trois ouvertures. La reprise distribuée
 a rendu le témoin en 142,529 s, dont 85,143 s à partir du lancement de la VM. La réouverture à froid
 a pris 119,335 s et le démarrage après restauration 126,960 s. Le relevé provient d'un environnement
-partagé. L'objectif de 60 s et la relecture indépendante restent des conditions d'adoption.
+partagé. La relecture indépendante a vérifié le lien au disque chiffré et l'ordre de reprise.
+L'objectif de 60 s reste une condition d'adoption.
+
+Le lot 7 de la recette GitHub 49221123556 a aussi passé le scénario de conservation sur une image
+construite par Docker. Le témoin a répondu en 83,065 s après le clic, dont 49,497 s depuis le
+lancement de la VM. La réouverture à froid a pris 82,221 s et le démarrage après restauration 89,726
+s. Le délai jusqu'à l'application utilisable dépasse encore 60 s.

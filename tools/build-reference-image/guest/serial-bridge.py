@@ -213,7 +213,12 @@ def echanger_parametres(entree):
             signal.signal(signal.SIGALRM, delai_parametres)
             signal.setitimer(signal.ITIMER_REAL, 150)
             valeurs = parametres.recevoir("/app/var", entree, sortie, stockage)
-            arreter_puma_public()
+            try:
+                arreter_puma_public()
+            except (OSError, ValueError):
+                # Les valeurs sont déjà durables. Un boot à froid pourra les relire.
+                parametres.emettre(sortie, b"REPLI")
+                return
             env = {**os.environ, **valeurs, "VAULT_PARAMETRES_PRIVES": "1"}
             # En reprise le pont hérite de la clé publique de fabrication. Le crochet
             # précédent a déjà synchronisé la clé privée sur le volume de ce coffre.

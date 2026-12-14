@@ -105,3 +105,15 @@ test("un acquittement final prématuré n'est jamais un succès", async () => {
   canal.filtrer("@VLP2 OK\n");
   await assert.rejects(canal.resultat, /refusé/);
 });
+
+test("le repli ne devient possible qu'après réception complète des ajouts", async () => {
+  const avant = ouvrir();
+  assert.equal(avant.canal.filtrer("@VLP2 REPLI\n"), "");
+  await assert.rejects(avant.canal.resultat, { parametresRefuses: true });
+  const { canal, envois } = ouvrir();
+  canal.filtrer(annonce(["CLE_LOCALE"]));
+  canal.filtrer("@VLP2 ACK\n");
+  assert.equal(envois.at(-1), "@VLP2 FIN\n");
+  assert.equal(canal.filtrer("@VLP2 REPLI\n"), "");
+  await assert.rejects(canal.resultat, { parametresRefuses: false });
+});

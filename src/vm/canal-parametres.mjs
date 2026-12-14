@@ -42,16 +42,21 @@ function* ajouts(valeurs) {
   yield PREFIXE + "FIN\n";
 }
 
-function annuler(canal) {
+function annuler(canal, repli = false) {
   if (canal.etat === "termine" || canal.etat === "refuse") return;
   canal.etat = "refuse";
   canal.transmission = null;
   canal.ligne = "";
   clearTimeout(canal.minuterie);
   canal.rejeter(
-    Object.assign(new Error("Échange privé des paramètres refusé ou interrompu."), {
-      parametresRefuses: true,
-    }),
+    Object.assign(
+      new Error(
+        repli
+          ? "Arrêt du Puma public impossible après l'écriture des paramètres."
+          : "Échange privé des paramètres refusé ou interrompu.",
+      ),
+      { parametresRefuses: !repli },
+    ),
   );
 }
 
@@ -83,6 +88,7 @@ function traiter(canal, contenu) {
   if (!contenu.startsWith(PREFIXE)) return;
   const commande = contenu.slice(PREFIXE.length);
   if (performance.now() >= canal.echeance || commande === "REFUS") return annuler(canal);
+  if (canal.etat === "validation" && commande === "REPLI") return annuler(canal, true);
   if (canal.etat === "pret" && commande === "PRET") {
     canal.transmission = tranches(canal.declarations.map(({ nom, mode }) => ({ nom, mode })));
     canal.etat = "declaration";

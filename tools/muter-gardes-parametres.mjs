@@ -17,6 +17,8 @@ const RESERVES = "src/vm/noms-reserves-parametres.json";
 
 const E_GUEST = "tests/unit/stockage-parametres-guest.test.mjs";
 const E_HOTE = "tests/unit/parametres-applicatifs-plan.test.mjs";
+const LANCEUR = "tools/build-reference-image/guest/lancer-application.sh";
+const MIGRATION = "tools/build-reference-image/guest/schema-du-volume.sh";
 const E_CANAL = "tests/unit/canal-parametres.test.mjs";
 const E_INTEROP = "tests/unit/canal-parametres-interop.test.mjs";
 
@@ -51,6 +53,76 @@ export const MUTATIONS = Object.freeze([
     "le pont omet stty raw -echo",
     '"raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"',
     '"icanon", "echo"',
+  ),
+  mutation(
+    PONT,
+    [E_GUEST],
+    "un arrêt public en échec interdit le repli après fusion",
+    '                parametres.emettre(sortie, b"REPLI")',
+    '                parametres.emettre(sortie, b"REFUS")',
+  ),
+  mutation(
+    PONT,
+    [E_GUEST],
+    "le pont relaie les trames privées lues dans le journal",
+    'if ligne and not ligne.startswith("@VLP2 "):',
+    "if ligne:",
+  ),
+  mutation(
+    LANCEUR,
+    [E_GUEST],
+    "les sorties du Puma privé entrent dans le journal",
+    " > /dev/null 2>&1 || code=$?",
+    " || code=$?",
+  ),
+  mutation(
+    MIGRATION,
+    [E_GUEST],
+    "les sorties des migrations privées entrent dans le journal",
+    'if [ "${VAULT_PARAMETRES_PRIVES:-0}" = 1 ]; then',
+    "if false; then",
+  ),
+  mutation(
+    PONT,
+    [E_GUEST],
+    "le Puma relancé hérite de la clé de fabrication du pont",
+    '            with open(controle.FICHIER_SECRET) as fichier:\n                env["SECRET_KEY_BASE"] = fichier.read().strip()\n',
+    "",
+  ),
+  mutation(
+    CONTROLE,
+    [E_GUEST],
+    "la capture publique est autorisée après le début d'un échange",
+    "_parametres_commences or os.path.lexists(FICHIER_PARAMETRES)",
+    "os.path.lexists(FICHIER_PARAMETRES)",
+  ),
+  mutation(
+    CANAL_GUEST,
+    [E_GUEST],
+    "le guest accepte le mode canonique sans écho",
+    " | termios.ICANON",
+    "",
+  ),
+  mutation(
+    CANAL_GUEST,
+    [E_GUEST],
+    "le guest accepte un VMIN différent de 1",
+    "controles[termios.VMIN] != 1 or ",
+    "",
+  ),
+  mutation(
+    CANAL_GUEST,
+    [E_GUEST],
+    "le guest accepte un VTIME différent de 0",
+    " or controles[termios.VTIME] != 0",
+    "",
+  ),
+  mutation(
+    CANAL_HOTE,
+    [E_CANAL],
+    "le Worker peut se replier avant la clôture des ajouts",
+    'canal.etat === "validation" && commande === "REPLI"',
+    'commande === "REPLI"',
   ),
   mutation(
     CANAL_GUEST,

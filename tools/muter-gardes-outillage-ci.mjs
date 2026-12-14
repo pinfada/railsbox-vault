@@ -707,8 +707,8 @@ export const MUTATIONS = Object.freeze([
     nom: "distribution — la vérification exige le préfixe du dépôt signé",
     garde: "verifierDistribution — préfixe du relais",
     fichier: DISTRIBUTION,
-    avant: "{ prefixeAttendu: prefixeDuDepot(depot) }",
-    apres: "{ prefixeAttendu: descripteur.prefixeDesArtefacts }",
+    avant: "    prefixeAttendu: prefixeDuDepot(depot),\n",
+    apres: "    prefixeAttendu: descripteur.prefixeDesArtefacts,\n",
     epreuves: [E_DISTRIBUTION],
   },
   {
