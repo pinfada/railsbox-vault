@@ -9,7 +9,8 @@
 // `docker export` au conteneur fabricant de systèmes de fichiers, sans fichier
 // intermédiaire de 1,5 Gio sur un montage lié Windows.
 //
-// Options : --sans-cache, --seulement=rootfs|precedent|app|firmware, --taille-app=<Mio>
+// Options : --sans-cache, --seulement=rootfs|precedent|app|firmware, --taille-app=<Mio>,
+// --avec-instantane (après `npm run vm:fetch`, avec les artefacts v86 épinglés).
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -43,15 +44,17 @@ const options = analyserArguments(process.argv.slice(2));
 
 /**
  * @param {string[]} arguments_
- * @returns {{ sansCache: boolean, seulement: string | null, tailleApp: number }}
+ * @returns {{ sansCache: boolean, seulement: string | null, tailleApp: number, avecInstantane: boolean }}
  */
 function analyserArguments(arguments_) {
   let sansCache = false;
   let seulement = null;
   let tailleApp = sources.disk.appDiskMiB;
+  let avecInstantane = false;
 
   for (const argument of arguments_) {
     if (argument === "--sans-cache") sansCache = true;
+    else if (argument === "--avec-instantane") avecInstantane = true;
     else if (argument.startsWith("--seulement=")) seulement = argument.slice("--seulement=".length);
     else if (argument.startsWith("--taille-app="))
       tailleApp = Number.parseInt(argument.slice(13), 10);
@@ -64,7 +67,7 @@ function analyserArguments(arguments_) {
     console.error(`taille du disque applicatif invalide : ${tailleApp}`);
     process.exit(64);
   }
-  return { sansCache, seulement, tailleApp };
+  return { sansCache, seulement, tailleApp, avecInstantane };
 }
 
 /**
@@ -195,51 +198,48 @@ function fabriquerDisque({ etiquette, nom, type, sousArbre, tailleMiB }) {
   });
 }
 
+async function fabriquerLeRootfs(durees, sansCache) {
+  const cache = sansCache ? ["--no-cache"] : [];
+  durees.fabricant = executer("image du fabricant de systèmes de fichiers", [
+    "build",
+    "-f",
+    "tools/build-reference-image/diskbuilder.Dockerfile",
+    "-t",
+    ETIQUETTES.fabricant,
+    ".",
+  ]);
+  durees.rootfsDocker = executer("construction du rootfs i386", [
+    "build",
+    "--platform",
+    "linux/386",
+    ...cache,
+    "-f",
+    "tools/build-reference-image/guest.Dockerfile",
+    "--target",
+    "rootfs",
+    "-t",
+    ETIQUETTES.rootfs,
+    ".",
+  ]);
+  durees.rootfsDisque = await fabriquerDisque({
+    etiquette: ETIQUETTES.rootfs,
+    nom: "reference-rootfs",
+    type: sources.disk.rootfsFilesystem,
+    sousArbre: ".",
+  });
+  durees.rootfsGzip = await compresserLeRootfs();
+}
+
 async function principal() {
   verifier();
   mkdirSync(DOSSIER_ARTEFACTS, { recursive: true });
 
   /** @type {Record<string, number>} */
   const durees = {};
-  const cache = options.sansCache ? ["--no-cache"] : [];
   const cible = (nom) => options.seulement === null || options.seulement === nom;
 
   if (cible("firmware")) await recupererMicrologiciels();
-
-  if (cible("rootfs")) {
-    durees.fabricant = executer("image du fabricant de systèmes de fichiers", [
-      "build",
-      "-f",
-      "tools/build-reference-image/diskbuilder.Dockerfile",
-      "-t",
-      ETIQUETTES.fabricant,
-      ".",
-    ]);
-  }
-
-  if (cible("rootfs")) {
-    durees.rootfsDocker = executer("construction du rootfs i386", [
-      "build",
-      "--platform",
-      "linux/386",
-      ...cache,
-      "-f",
-      "tools/build-reference-image/guest.Dockerfile",
-      "--target",
-      "rootfs",
-      "-t",
-      ETIQUETTES.rootfs,
-      ".",
-    ]);
-    durees.rootfsDisque = await fabriquerDisque({
-      etiquette: ETIQUETTES.rootfs,
-      nom: "reference-rootfs",
-      type: sources.disk.rootfsFilesystem,
-      sousArbre: ".",
-    });
-  }
-
-  if (cible("rootfs")) durees.rootfsGzip = await compresserLeRootfs();
+  if (cible("rootfs")) await fabriquerLeRootfs(durees, options.sansCache);
 
   if (cible("precedent")) {
     const debutPrecedent = Date.now();
@@ -257,7 +257,37 @@ async function principal() {
     durees.paquet = Date.now() - debutPaquet;
   }
 
-  const { chemin, manifeste } = ecrireManifeste();
+  const { chemin, manifeste, cheminDescripteur } = ecrireManifeste();
+  if (options.avecInstantane) durees.instantane = fabriquerInstantane(cheminDescripteur);
+  afficherLeBilan(chemin, manifeste, durees);
+  const disponible = statSync(DOSSIER_ARTEFACTS).isDirectory();
+  if (!disponible) echouer("dossier d'artefacts introuvable après construction", 1);
+}
+
+function fabriquerInstantane(cheminDescripteur) {
+  const debut = Date.now();
+  const resultat = spawnSync(
+    process.execPath,
+    [
+      join(dossierOutils, "../instantane-distribue/fabriquer-l-instantane.mjs"),
+      "--descripteur",
+      cheminDescripteur,
+      "--sortie",
+      cheminDescripteur,
+    ],
+    { stdio: "inherit", cwd: RACINE_DEPOT },
+  );
+  if (resultat.error) throw resultat.error;
+  if (resultat.status !== 0) {
+    echouer(
+      `Échec de la fabrication de l’instantané (${resultat.signal ?? resultat.status}).`,
+      resultat.status ?? 1,
+    );
+  }
+  return Date.now() - debut;
+}
+
+function afficherLeBilan(chemin, manifeste, durees) {
   console.log(`\n→ manifeste écrit : ${chemin}`);
   for (const artefact of manifeste.artifacts) {
     const mib = (artefact.byteSize / 1024 / 1024).toFixed(1).padStart(8);
@@ -269,8 +299,6 @@ async function principal() {
   for (const [etape, duree] of Object.entries(durees)) {
     console.log(`   ${etape.padEnd(16)} ${(duree / 1000).toFixed(0)} s`);
   }
-  const disponible = statSync(DOSSIER_ARTEFACTS).isDirectory();
-  if (!disponible) echouer("dossier d'artefacts introuvable après construction", 1);
 }
 
 /**

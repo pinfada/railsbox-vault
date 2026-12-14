@@ -19,8 +19,8 @@
 // Le secret de fabrication reste dans la mémoire distribuée — elle est publique, comme la graine —, et
 // il n'est jamais SERVI : le crochet `secret` en tire un neuf avant la première requête.
 
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 
@@ -46,7 +46,7 @@ function ranger(dossier, prefixe, extension, brut) {
   const empreinte = sha256(brut);
   const nom = `${prefixe}-${empreinte.slice(0, 8)}.${extension}.gz`;
   const compresse = gzipSync(brut, { level: 9 });
-  writeFileSync(join(dossier, nom), compresse);
+  ecrireAtomiquement(join(dossier, nom), compresse);
   return {
     nom,
     octets: brut.byteLength,
@@ -69,18 +69,33 @@ async function booterEtCapturer(distribution, cmdline, journalDuGuest) {
   });
   const mesures = {};
   const debut = performance.now();
-  await session.boot();
-  await session.awaitHealth({ totalTimeoutMs: DELAI_DU_BOOT_MS });
-  mesures.bootFroidJusquaPremiereReponseMs = Math.round(performance.now() - debut);
-  const chauffe = await session.request("GET", "/", { headers: [["Host", "127.0.0.1"]] });
-  mesures.chauffe = { statut: chauffe.statut };
-  mesures.preparation = await session.controle("preparer-capture");
-  await new Promise((r) => setTimeout(r, REPOS_AVANT_CAPTURE_MS));
-  const etat = await session.capturer();
-  session.stop();
-  mesures.deltaRootfsOctets = session.deltaRootfsOctets();
-  mesures.blocsDeDonneesEcrits = enregistreur.blocsEcrits();
-  return { etat, delta: enregistreur.delta(), mesures };
+  try {
+    await session.boot();
+    await session.awaitHealth({ totalTimeoutMs: DELAI_DU_BOOT_MS });
+    mesures.bootFroidJusquaPremiereReponseMs = Math.round(performance.now() - debut);
+    const chauffe = await session.request("GET", "/", { headers: [["Host", "127.0.0.1"]] });
+    mesures.chauffe = { statut: chauffe.statut };
+    mesures.preparation = await session.controle("preparer-capture");
+    await new Promise((r) => setTimeout(r, REPOS_AVANT_CAPTURE_MS));
+    const etat = await session.capturer();
+    mesures.deltaRootfsOctets = session.deltaRootfsOctets();
+    mesures.blocsDeDonneesEcrits = enregistreur.blocsEcrits();
+    return { etat, delta: enregistreur.delta(), mesures };
+  } finally {
+    session.stop();
+  }
+}
+
+/** Remplace un fichier complet sur le même système de fichiers, après l'écriture. */
+function ecrireAtomiquement(sortie, contenu) {
+  const temporaire = mkdtempSync(join(dirname(sortie), ".instantane-"));
+  const chemin = join(temporaire, "fichier");
+  try {
+    writeFileSync(chemin, contenu);
+    renameSync(chemin, sortie);
+  } finally {
+    rmSync(temporaire, { recursive: true, force: true });
+  }
 }
 
 async function fabriquer() {
@@ -100,7 +115,8 @@ async function fabriquer() {
     delta: ranger(dossier, `${prefixe}-delta`, "bin", delta),
     liaison: liaisonPresente({ descripteur, cmdline, manifesteV86 }),
   };
-  writeFileSync(sortie, `${JSON.stringify({ ...descripteur, instantane }, null, 2)}\n`);
+  // Le descripteur référence les deux morceaux seulement une fois leur écriture terminée.
+  ecrireAtomiquement(sortie, `${JSON.stringify({ ...descripteur, instantane }, null, 2)}\n`);
   rapport.instantane = { etat: instantane.etat, delta: instantane.delta };
   rapport.journalFin = journalDuGuest.slice(-6);
   process.stdout.write(`${JSON.stringify(rapport, null, 2)}\n`);
