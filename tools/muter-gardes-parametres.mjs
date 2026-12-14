@@ -85,6 +85,13 @@ export const MUTATIONS = Object.freeze([
   mutation(
     PONT,
     [E_GUEST],
+    "le pont omet le drapeau privé au lancement de l’application",
+    ', "VAULT_PARAMETRES_PRIVES": "1"',
+    "",
+  ),
+  mutation(
+    PONT,
+    [E_GUEST],
     "le Puma relancé hérite de la clé de fabrication du pont",
     '            with open(controle.FICHIER_SECRET) as fichier:\n                env["SECRET_KEY_BASE"] = fichier.read().strip()\n',
     "",

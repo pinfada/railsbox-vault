@@ -156,9 +156,10 @@ Le témoin est bâti sur l'application de référence SQLite et déclare `UPKEEP
 navigateur. Un initialiseur lit la valeur au lancement de Rails et le document applicatif rend son
 SHA-256. L'épreuve compare cette empreinte après reprise publique, verrouillage et réouverture, puis
 après restauration de l'archive dans l'OPFS d'une seconde origine. Une autre ouverture transporte un
-PEM et quatre champs de 4 Kio par le vrai port série. Le témoin essaie volontairement de les écrire
-sur les sorties de Puma. La sonde observe la série brute du guest pour vérifier l'absence d'écho et
-de fuite via les journaux. Le lot 7 de `reprise.yml` fabrique le paquet témoin et son instantané.
+PEM et quatre champs de 4 Kio par le vrai port série. Le témoin écrit la valeur de
+`CERTIFICAT_TRANSPORT` sur les sorties de Puma. La sonde observe la série brute du guest pour
+vérifier l'absence d'écho et de fuite via les journaux. Le lot 7 de `reprise.yml` fabrique le paquet
+témoin et son instantané.
 
 Le 14 décembre 2026, Chromium a rendu la même empreinte aux trois ouvertures. La reprise distribuée
 a rendu le témoin en 142,529 s, dont 85,143 s à partir du lancement de la VM. La réouverture à froid
@@ -166,7 +167,7 @@ a pris 119,335 s et le démarrage après restauration 126,960 s. Le relevé prov
 partagé. La relecture indépendante a vérifié le lien au disque chiffré et l'ordre de reprise.
 L'objectif de 60 s reste une condition d'adoption.
 
-Le lot 7 de la recette GitHub 49221123556 a aussi passé le scénario de conservation sur une image
-construite par Docker. Le témoin a répondu en 83,065 s après le clic, dont 49,497 s depuis le
-lancement de la VM. La réouverture à froid a pris 82,221 s et le démarrage après restauration 89,726
-s. Le délai jusqu'à l'application utilisable dépasse encore 60 s.
+Le lot 7 de la recette GitHub 49221123556, exécutée sur `94014971`, a aussi passé le scénario de
+conservation sur une image construite par Docker. Le témoin a répondu en 83,065 s après le clic,
+dont 49,497 s depuis le lancement de la VM. La réouverture à froid a pris 82,221 s et le démarrage
+après restauration 89,726 s. Le délai jusqu'à l'application utilisable dépasse encore 60 s.

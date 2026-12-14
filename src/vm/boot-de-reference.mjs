@@ -343,7 +343,8 @@ async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer
     refusDuGuest: montage.schema.refus,
     distribue,
   }).catch((erreur) => {
-    // Un refus de saisie arrête le geste. Après fusion durable, un arrêt de Puma en échec se replie.
+    // Un refus de saisie arrête le geste. En reprise distribuée, un échec de restauration, de
+    // crochet, de santé ou d’arrêt de Puma après fusion durable déclenche un boot à froid.
     if (distribue === null || erreur?.parametresRefuses === true) throw erreur;
     throw Object.assign(new Error(`reprise distribuée abandonnée : ${erreur.message}`), {
       repliAFroid: true,

@@ -190,7 +190,8 @@ class CanalParametres(unittest.TestCase):
                     parametres = SimpleNamespace(recevoir=recevoir_sur_pty, emettre=canal.emettre)
                     with patch.multiple(pont, create=True, controle=controle, stockage=stockage,
                                         parametres=parametres, open=ouvrir), \
-                         patch.dict(os.environ, {"SECRET_KEY_BASE": cle_publique}), \
+                         patch.dict(os.environ, {"SECRET_KEY_BASE": cle_publique,
+                                                 "VAULT_PARAMETRES_PRIVES": "0"}), \
                          patch.object(pont.sys, "stdout", SimpleNamespace(buffer=sortie)), \
                          patch.object(pont.subprocess, "run", side_effect=stty), \
                          patch.object(pont.subprocess, "Popen", side_effect=lancer), \
@@ -206,6 +207,7 @@ class CanalParametres(unittest.TestCase):
                         cle_puma = fils_lance["env"]["SECRET_KEY_BASE"]
                         self.assertEqual(cle_puma, cle_du_coffre)
                         self.assertNotEqual(cle_puma, cle_publique)
+                        self.assertEqual(fils_lance["env"]["VAULT_PARAMETRES_PRIVES"], "1")
                         self.assertEqual(fils_lance["stderr"], subprocess.DEVNULL)
                 finally:
                     os.close(maitre)
