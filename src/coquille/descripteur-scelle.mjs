@@ -242,7 +242,7 @@ export async function ouvrirLeDescripteurScelle({ octets, cle }) {
   }
   if (
     !Number.isSafeInteger(rangeLe) ||
-    !formeDuDescripteur(charge?.descripteur).valide ||
+    !formeDuDescripteur(charge?.descripteur, { autoriserParametres: true }).valide ||
     !formeDuManifesteV86(charge?.manifesteV86) ||
     ("distribution" in charge && !formeDeLaDistribution(charge.distribution))
   ) {

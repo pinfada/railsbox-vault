@@ -1,9 +1,4 @@
-"""Prototype de canal de paramètres ; l'appelant doit désactiver l'écho du terminal.
-
-Le dossier doit être le point de montage des données chiffrées du coffre. L'appelant doit aussi
-lier `declarations` à celles du descripteur vérifié. Cette fonction ne prouve aucune de ces deux
-préconditions et n'est pas encore appelée par le guest de production.
-"""
+"""Canal privé de paramètres sur le terminal série du guest."""
 
 import base64
 import binascii
@@ -11,9 +6,11 @@ import json
 import os
 import re
 import stat
+import termios
 
 PREFIXE = b"@VLP2 "
 MAX_LIGNE = 16384
+TAILLE_TRANCHE = 1024
 
 
 def exiger_volume_du_guest(dossier):
@@ -52,21 +49,72 @@ def secret_genere_valide(valeur):
     return re.fullmatch(r"[0-9a-f]{64}", valeur) is not None
 
 
-def lire_ajouts(entree, manquants, stockage):
-    ligne = entree.readline(MAX_LIGNE + 1)
-    if len(ligne) > MAX_LIGNE or not ligne.startswith(PREFIXE) or not ligne.endswith(b"\n"):
-        raise ValueError("trame invalide")
-    encodage = ligne[len(PREFIXE):-1]
+def exiger_terminal_brut(entree):
+    entree_flags, sortie_flags, controle, local, _, _, controles = termios.tcgetattr(entree.fileno())
+    transforme = (termios.BRKINT | termios.PARMRK | termios.ISTRIP | termios.INLCR
+                  | termios.IGNCR | termios.ICRNL | termios.IXON | termios.IXOFF)
+    if (entree_flags & transforme or sortie_flags & termios.OPOST
+            or controle & termios.CSIZE != termios.CS8 or controle & termios.PARENB
+            or local & (termios.ECHO | termios.ECHONL | termios.ICANON | termios.ISIG | termios.IEXTEN)
+            or controles[termios.VMIN] != 1 or controles[termios.VTIME] != 0):
+        raise ValueError("terminal non brut")
+
+
+def emettre(sortie, corps):
+    sortie.write(PREFIXE + corps + b"\n")
+    sortie.flush()
+
+
+def decoder_base64(encodage):
     brut = base64.b64decode(encodage, validate=True)
     if base64.b64encode(brut) != encodage:
         raise ValueError("trame invalide")
-    valeurs = json.loads(brut.decode("utf-8"), object_pairs_hook=stockage.sans_doublons)
-    stockage.verifier(valeurs)
-    noms = {declaration["nom"] for declaration in manquants}
-    generes = {declaration["nom"] for declaration in manquants if declaration["mode"] == "genere"}
-    if not set(valeurs).issubset(noms) or not generes.issubset(valeurs):
-        raise ValueError("trame invalide")
-    if any(not secret_genere_valide(valeurs[nom]) for nom in generes):
+    return brut
+
+
+def lire_document(entree, sortie, stockage):
+    encodage = bytearray()
+    while True:
+        ligne = entree.readline(len(PREFIXE) + 1 + TAILLE_TRANCHE + 2)
+        if ligne == PREFIXE + b"FIN\n" and not encodage:
+            return None
+        if not ligne.startswith(PREFIXE) or not ligne.endswith(b"\n"):
+            raise ValueError("trame invalide")
+        commande, tranche = ligne[len(PREFIXE):len(PREFIXE) + 1], ligne[len(PREFIXE) + 1:-1]
+        if not 0 < len(tranche) <= TAILLE_TRANCHE:
+            raise ValueError("trame invalide")
+        encodage.extend(tranche)
+        if len(encodage) > MAX_LIGNE:
+            raise ValueError("trame invalide")
+        if commande == b"=":
+            doc = json.loads(decoder_base64(encodage), object_pairs_hook=stockage.sans_doublons)
+            if doc is None:
+                raise ValueError("trame invalide")
+            return doc
+        if commande != b"+" or len(tranche) != TAILLE_TRANCHE:
+            raise ValueError("trame invalide")
+        emettre(sortie, b"ACK")
+
+
+def lire_ajouts(entree, sortie, manquants, stockage):
+    par_nom = {declaration["nom"]: declaration["mode"] for declaration in manquants}
+    valeurs = {}
+    while True:
+        document = lire_document(entree, sortie, stockage)
+        if document is None:
+            break
+        if not isinstance(document, list) or len(document) != 2:
+            raise ValueError("trame invalide")
+        nom, valeur = document
+        if nom not in par_nom or nom in valeurs:
+            raise ValueError("trame invalide")
+        valeur = decoder_base64(valeur.encode("ascii")).decode("utf-8")
+        stockage.verifier({nom: valeur})
+        if par_nom[nom] == "genere" and not secret_genere_valide(valeur):
+            raise ValueError("trame invalide")
+        valeurs[nom] = valeur
+        emettre(sortie, b"ACK")
+    if any(mode == "genere" and nom not in valeurs for nom, mode in par_nom.items()):
         raise ValueError("trame invalide")
     return valeurs
 
@@ -84,22 +132,16 @@ def valeurs_actives(declarations, valeurs):
     return actives
 
 
-def recevoir(dossier, declarations, entree, sortie, stockage, verifier_volume=exiger_volume_du_guest):
-    """Rend les variables à injecter, ou None en cas de refus. Le terminal ne reçoit aucun secret."""
-    try:
-        verifier_volume(dossier)
-        valider_declarations(declarations, stockage)
-        existants = valeurs_actives(declarations, stockage.charger(dossier))
-        manquants = [declaration for declaration in declarations if declaration["nom"] not in existants]
-        noms = [declaration["nom"] for declaration in manquants]
-        sortie.write(PREFIXE + base64.b64encode(json.dumps(noms, separators=(",", ":")).encode("utf-8")) + b"\n")
-        sortie.flush()
-        ajouts = lire_ajouts(entree, manquants, stockage)
-        valeurs = valeurs_actives(declarations, stockage.completer(dossier, ajouts))
-        sortie.write(b"@VLP2 OK\n")
-        sortie.flush()
-        return valeurs
-    except (OSError, ValueError, TypeError, KeyError, UnicodeError, binascii.Error, RecursionError):
-        sortie.write(b"@VLP2 REFUS\n")
-        sortie.flush()
-        return None
+def recevoir(dossier, entree, sortie, stockage, verifier_volume=exiger_volume_du_guest,
+             verifier_terminal=exiger_terminal_brut):
+    """Rend les variables applicatives après fusion durable. Le pont acquitte après lancement."""
+    verifier_terminal(entree)
+    verifier_volume(dossier)
+    emettre(sortie, b"PRET")
+    declarations = valider_declarations(lire_document(entree, sortie, stockage), stockage)
+    existants = valeurs_actives(declarations, stockage.charger(dossier))
+    manquants = [declaration for declaration in declarations if declaration["nom"] not in existants]
+    noms = [declaration["nom"] for declaration in manquants]
+    emettre(sortie, b"NOMS " + base64.b64encode(json.dumps(noms, separators=(",", ":")).encode("ascii")))
+    ajouts = lire_ajouts(entree, sortie, manquants, stockage)
+    return valeurs_actives(declarations, stockage.completer(dossier, ajouts))

@@ -181,7 +181,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la forme du descripteur scellé est contrôlée même sous un sceau juste",
     garde: "ouvrirLeDescripteurScelle — formeDuDescripteur",
     fichier: SCELLE,
-    avant: "    !formeDuDescripteur(charge?.descripteur).valide ||\n",
+    avant:
+      "    !formeDuDescripteur(charge?.descripteur, { autoriserParametres: true }).valide ||\n",
     apres: "",
     epreuves: [T.scelle],
   },

@@ -1,10 +1,12 @@
+import { DELAI_SAISIE_PARAMETRES_MS } from "../vm/canal-parametres.mjs";
 import { declarationParametresValide, preparerParametres } from "../vm/parametres-applicatifs.mjs";
 
 /** Une seule saisie privée à la fois ; une réponse périmée ne dénoue pas le démarrage suivant. */
 export function creerCourtierDeParametres({
   notifier,
   identifiant = () => crypto.randomUUID(),
-  delaiMs = 170000,
+  delaiMs = DELAI_SAISIE_PARAMETRES_MS,
+  notifierFermeture = () => {},
 }) {
   if (
     typeof notifier !== "function" ||
@@ -20,8 +22,10 @@ export function creerCourtierDeParametres({
     const courante = attente;
     attente = null;
     clearTimeout(courante.minuterie);
-    if (erreur) courante.rejeter(new Error("Saisie des paramètres interrompue."));
-    else courante.resoudre(valeurs);
+    if (erreur) {
+      courante.rejeter(new Error("Saisie des paramètres interrompue."));
+      notifierFermeture(courante.id);
+    } else courante.resoudre(valeurs);
   }
   return {
     demander(declarations) {
@@ -43,7 +47,14 @@ export function creerCourtierDeParametres({
       const copie = declarations.map((declaration) => ({ ...declaration }));
       return new Promise((resoudre, rejeter) => {
         const minuterie = setTimeout(() => clore(true), delaiMs);
-        attente = { id, declarations: copie, resoudre, rejeter, minuterie };
+        attente = {
+          id,
+          declarations: copie,
+          resoudre,
+          rejeter,
+          minuterie,
+          echeance: performance.now() + delaiMs,
+        };
         try {
           notifier({ id, declarations: copie.map((declaration) => ({ ...declaration })) });
         } catch {
@@ -53,6 +64,10 @@ export function creerCourtierDeParametres({
     },
     recevoir(id, valeurs) {
       if (attente === null || id !== attente.id) return false;
+      if (performance.now() >= attente.echeance) {
+        clore(true);
+        return false;
+      }
       try {
         const resultat = preparerParametres(attente.declarations, {}, valeurs);
         clore(false, resultat.valeurs);

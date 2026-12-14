@@ -120,21 +120,26 @@ fi
 
 if [ "$postgresql_refuse" = oui ]; then
   echo "[init] application NON lancee : PostgreSQL n'a pas demarre avec des reglages durables"
-elif sh /opt/vault/schema-du-volume.sh; then
-  echo "[init] lancement de l'application"
-  # Un ARRÊT de l'application est dit dans son journal, que le pont relaie (#351) : la coquille cesse
-  # alors d'attendre, et rend la cause au lieu d'expirer cinq minutes plus tard.
-  ( code=0; sh /opt/vault/start-app.sh || code=$?
-    echo "[vault] application arretee (code $code)" ) >> /var/log/puma.log 2>&1 &
+elif tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.parametres=1'; then
+  # Le canal privé lancera migrations et Puma après la fusion sur /dev/sdb.
+  touch /run/vault-attend-parametres
 else
-  echo "[init] application NON lancee : le schema des donnees l'interdit"
+  if sh /opt/vault/schema-du-volume.sh; then
+    echo "[init] lancement de l'application"
+    ( code=0; sh /opt/vault/start-app.sh || code=$?
+      if [ ! -e /run/vault-redemarre-puma ]; then
+        echo "[vault] application arretee (code $code)"
+      fi ) >> /var/log/puma.log 2>&1 &
+  else
+    echo "[init] application NON lancee : le schema des donnees l'interdit"
+  fi
 fi
 
 echo "[init] pont serie actif sur ttyS0"
 # `raw` : en mode canonique le tty tronque les lignes au-delà de 4096
 # caractères, or une trame base64 est bien plus longue. `-echo` : sans lui,
 # chaque trame reçue est renvoyée en écho et corrompt le flux de réponse.
-stty -F /dev/ttyS0 raw -echo
+stty -F /dev/ttyS0 raw -echo -echonl -iexten cs8 -parenb
 
 # Pas d'`exec` : le pont est le processus 1, et un processus 1 qui se termine
 # provoque une panique du noyau. Le message de panique remplacerait alors le

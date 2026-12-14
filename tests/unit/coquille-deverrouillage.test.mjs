@@ -628,6 +628,9 @@ test("TOUTE réponse du canal privilégié est appariable : aucune ne peut reste
     // il prolonge — et la coquille l'ignore si cette corrélation n'est pas en vol.
     TYPES_PRIVILEGIES.battement,
     TYPES_PRIVILEGIES.barriere,
+    TYPES_PRIVILEGIES.parametresDemandes,
+    TYPES_PRIVILEGIES.parametresSaisis,
+    TYPES_PRIVILEGIES.parametresFermes,
   ]);
   for (const type of Object.values(TYPES_PRIVILEGIES)) {
     assert.equal(

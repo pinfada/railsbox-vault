@@ -17,6 +17,7 @@ import {
   REPONSES_PRIVILEGIEES,
   enveloppePrivilegiee,
 } from "/src/coquille/contrat-de-messages.mjs";
+import { creerSaisieParametres } from "./saisie-parametres.mjs";
 import { chargeUtileDEtat } from "/src/coquille/etat-de-la-coquille.mjs";
 import { CAUSES_DE_MORT } from "/src/coquille/mort-du-worker.mjs";
 import { DELAI_WORKER_MORT_MS } from "/src/coquille/moyens-de-deverrouillage.mjs";
@@ -66,6 +67,9 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     name: "vault-coquille-confiance",
   });
   const privilegie = new MessageChannel();
+  const envoyerParametres = (reponse) =>
+    privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresSaisis, reponse));
+  const saisieParametres = creerSaisieParametres({ document, envoyer: envoyerParametres });
   /**
    * Le CANAL DE RELAIS (#192, ADR 0038), établi dans la MÊME poignée de main que le canal
    * privilégié et jamais confondu avec lui.
@@ -163,6 +167,16 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   function surMessagePrivilegie(donnee) {
     const decode = decoderMessage(donnee);
     if (!decode.ok) return;
+    if (decode.type === TYPES_PRIVILEGIES.parametresDemandes) {
+      if (!saisieParametres.demander(decode.message)) {
+        envoyerParametres({ id: decode.message.id, annule: true });
+      }
+      return;
+    }
+    if (decode.type === TYPES_PRIVILEGIES.parametresFermes) {
+      saisieParametres.fermer(decode.message.id);
+      return;
+    }
     if (decode.type === TYPES_PRIVILEGIES.etatReponse) {
       rapport.etat = decode.message.etat;
       rapport.barrieres = decode.message.barrieres;
@@ -359,7 +373,10 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     demanderLEtatPrivilegie,
     relayerRequete,
     rapportDEtat,
-    terminerLeWorker: () => worker.terminate(),
+    terminerLeWorker() {
+      saisieParametres.fermer();
+      worker.terminate();
+    },
     /**
      * Rejette toute demande en vol avec l'erreur que `fabriquerLeRefus` construit — sur les DEUX
      * canaux. Le relais y est inclus depuis #192 : une mort du Worker qui laisserait une requête

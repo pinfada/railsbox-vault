@@ -64,9 +64,10 @@ on:
       - "tools/build-reference-image/manifest.mjs"
       # Le chemin d'une application EXTÉRIEURE (#351) : sa fabrication, son guest, et sa source.
       - "tools/paquet/**"
-      - "tools/build-reference-image/guest.Dockerfile"
+      - "tools/build-reference-image/guest.Dockerfile*"
       - "tools/build-reference-image/guest/**"
       - "tests/fixtures/application-rails-new/**"
+      - "tests/fixtures/parametres-applicatifs/**"
       - ".github/workflows/reprise.yml"
 
 permissions:
@@ -239,6 +240,9 @@ jobs:
           - lot: "6"
             fichiers: tests/e2e/application-exterieure.spec.mjs
             paquet-exterieur: tests/fixtures/application-rails-new
+          - lot: "7"
+            fichiers: tests/e2e/parametres-applicatifs.spec.mjs
+            parametres-applicatifs: true
 
     env:
       VAULT_E2E_LOT: ${{ matrix.lot }}
@@ -292,6 +296,21 @@ jobs:
           npm run app:paquet -- --retirer-precedent
           npm run app:paquet -- --source "$SOURCE_EXTERIEURE" --id rails-new --version 1.0.0
           npm run image:manifest
+
+      - name: Fabrication du paquet v4 et de son instantané public
+        if: ${{ matrix.parametres-applicatifs }}
+        run: |
+          source_temoins=$(mktemp -d)
+          cp -a apps/reference/. "$source_temoins"
+          cp tests/fixtures/parametres-applicatifs/vault-app.json "$source_temoins/"
+          mkdir -p "$source_temoins/config/initializers"
+          cp tests/fixtures/parametres-applicatifs/upkeep.rb "$source_temoins/config/initializers/"
+          cat tests/fixtures/parametres-applicatifs/empreinte.html.erb >> "$source_temoins/app/views/pages/index.html.erb"
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source "$source_temoins" --id railsbox-vault-reference --version 1.1.0
+          npm run image:manifest
+          node tools/instantane-distribue/fabriquer-l-instantane.mjs \
+            --descripteur artifacts/application.json --sortie artifacts/application.json
 
       # Mesures d'espace disque (#73), PAR LOT : le quota OPFS que Chromium accorde à une origine est
       # dérivé de l'espace RÉELLEMENT libre du disque de l'exécutant du lot. Le journal porte le

@@ -6,148 +6,114 @@ const declarations = [
   { nom: "CLE_LOCALE", mode: "genere" },
   { nom: "JETON", mode: "fourni", libelle: "Jeton du service" },
 ];
-const annonce = (noms) => `@VLP2 ${btoa(JSON.stringify(noms))}\n`;
+const annonce = (noms) => `@VLP2 NOMS ${btoa(JSON.stringify(noms))}\n`;
 const tour = () => new Promise((resolve) => setImmediate(resolve));
 
-test("les seules valeurs absentes sont demandées et la trame privée n'est pas relayée", async () => {
+function ouvrir(options = {}) {
   const envois = [];
-  const questions = [];
   const canal = creerCanalParametres({
     declarations,
     envoyer: (trame) => envois.push(trame),
-    obtenirValeurs: (champs) => {
+    obtenirValeurs: () => assert.fail("dialogue inattendu"),
+    tirer: () => "a".repeat(64),
+    ...options,
+  });
+  canal.demarrer();
+  canal.filtrer("@VLP2 PRET\n");
+  assert.equal(envois.shift(), "@VLP2 INIT\n");
+  assert.deepEqual(
+    JSON.parse(atob(envois.shift().slice(7, -1))),
+    declarations.map(({ nom, mode }) => ({ nom, mode })),
+  );
+  return { canal, envois };
+}
+
+test("les valeurs manquantes transitent sur le canal privé et chaque trame est acquittée", async () => {
+  const questions = [];
+  const { canal, envois } = ouvrir({
+    obtenirValeurs(champs) {
       questions.push(champs);
       return { JETON: "secret-externe" };
     },
-    tirer: () => "a".repeat(64),
   });
   let visible = "";
   for (const caractere of `boot\n${annonce(["CLE_LOCALE", "JETON"])}`)
     visible += canal.filtrer(caractere);
   await tour();
-  assert.equal(visible, "boot\n");
+  assert.equal(visible, "");
   assert.deepEqual(questions, [[declarations[1]]]);
-  const contenu = JSON.parse(atob(envois[0].slice(6).trim()));
-  assert.deepEqual(contenu, { CLE_LOCALE: "a".repeat(64), JETON: "secret-externe" });
-  visible += canal.filtrer(`${envois[0]}@VLP2 OK\n`);
+  assert.deepEqual(JSON.parse(atob(envois[0].slice(7, -1))), ["CLE_LOCALE", btoa("a".repeat(64))]);
+  canal.filtrer("@VLP2 ACK\n");
+  assert.deepEqual(JSON.parse(atob(envois[1].slice(7, -1))), ["JETON", btoa("secret-externe")]);
+  canal.filtrer("@VLP2 ACK\n");
+  assert.equal(envois[2], "@VLP2 FIN\n");
+  assert.equal(canal.filtrer("@VLP2 OK\npont prêt\n"), "pont prêt\n");
   await canal.resultat;
-  assert.equal(visible, "boot\n");
-  assert.equal(canal.filtrer("pont prêt\n"), "pont prêt\n");
 });
 
-test("une liste inconnue ou répétée refuse le canal sans demander ni envoyer", async () => {
+test("une liste inconnue ou répétée refuse le canal avant toute saisie", async () => {
   for (const noms of [["AUTRE"], ["JETON", "JETON"]]) {
-    let appelle = false;
-    const canal = creerCanalParametres({
-      declarations,
-      envoyer: () => {
-        appelle = true;
-      },
-      obtenirValeurs: () => {
-        appelle = true;
-      },
-    });
+    const { canal, envois } = ouvrir();
     assert.equal(canal.filtrer(annonce(noms)), "");
     await assert.rejects(canal.resultat, /refusé/);
-    assert.equal(appelle, false);
+    assert.deepEqual(envois, []);
   }
 });
 
-test("une saisie vide est facultative et une annulation interdit tout envoi tardif", async () => {
-  const envois = [];
-  let rendre;
-  const canal = creerCanalParametres({
-    declarations,
-    envoyer: (trame) => envois.push(trame),
-    obtenirValeurs: () =>
-      new Promise((resolve) => {
-        rendre = resolve;
-      }),
+for (const abandon of [true, false]) {
+  test(`une saisie tardive ne part pas après ${abandon ? "l’abandon" : "le délai"}`, async () => {
+    let rendre;
+    const { canal, envois } = ouvrir({
+      delaiMs: abandon ? 1000 : 20,
+      obtenirValeurs: () =>
+        new Promise((resolve) => {
+          rendre = resolve;
+        }),
+    });
+    canal.filtrer(annonce(["JETON"]));
+    if (abandon) canal.annuler();
+    await assert.rejects(canal.resultat, /refusé/);
+    rendre({ JETON: "tardif" });
+    await tour();
+    assert.deepEqual(envois, []);
   });
-  canal.filtrer(annonce(["JETON"]));
-  await tour();
-  canal.annuler();
-  rendre({});
+}
+
+test("aucun dialogue pour un secret généré, et une saisie vide reste facultative", async () => {
+  for (const noms of [["CLE_LOCALE"], ["JETON"]]) {
+    const fourni = noms.includes("JETON");
+    const { canal, envois } = ouvrir(fourni ? { obtenirValeurs: () => ({}) } : {});
+    canal.filtrer(annonce(noms));
+    await tour();
+    if (!fourni) canal.filtrer("@VLP2 ACK\n");
+    assert.equal(envois.at(-1), "@VLP2 FIN\n");
+    canal.filtrer("@VLP2 OK\n");
+    await canal.resultat;
+  }
+});
+
+test("un refus avant ou pendant l'échange termine le canal", async () => {
+  const { canal, envois } = ouvrir();
+  assert.equal(canal.filtrer("@VLP2 REFUS\n"), "");
   await assert.rejects(canal.resultat, /refusé/);
-  await tour();
   assert.deepEqual(envois, []);
 });
 
-test("un secret généré seul ne provoque aucun dialogue", async () => {
-  const envois = [];
-  const canal = creerCanalParametres({
-    declarations,
-    envoyer: (trame) => envois.push(trame),
-    obtenirValeurs: () => {
-      throw new Error("dialogue inattendu");
-    },
-    tirer: () => "b".repeat(64),
-  });
+test("un acquittement final prématuré n'est jamais un succès", async () => {
+  const { canal } = ouvrir();
   canal.filtrer(annonce(["CLE_LOCALE"]));
-  await tour();
-  assert.deepEqual(JSON.parse(atob(envois[0].slice(6).trim())), { CLE_LOCALE: "b".repeat(64) });
   canal.filtrer("@VLP2 OK\n");
-  await canal.resultat;
+  await assert.rejects(canal.resultat, /refusé/);
 });
 
-test("un refus du guest interrompt immédiatement le canal sans exposer sa trame", async () => {
-  const envois = [];
-  const canal = creerCanalParametres({
-    declarations,
-    envoyer: (trame) => envois.push(trame),
-    obtenirValeurs: () => ({}),
-    tirer: () => "b".repeat(64),
-  });
+test("le repli ne devient possible qu'après réception complète des ajouts", async () => {
+  const avant = ouvrir();
+  assert.equal(avant.canal.filtrer("@VLP2 REPLI\n"), "");
+  await assert.rejects(avant.canal.resultat, { parametresRefuses: true });
+  const { canal, envois } = ouvrir();
   canal.filtrer(annonce(["CLE_LOCALE"]));
-  await tour();
-  assert.equal(canal.filtrer(`${envois[0]}@VLP2 REFUS\n`), "");
-  await assert.rejects(canal.resultat, /refusé/);
-});
-
-test("l'hôte borne la trame d'ajouts à 16 Kio avec son préfixe et son LF", async (t) => {
-  const valeurs = { CLE_A: "x".repeat(4096), CLE_B: "x".repeat(4096), CLE_C: "" };
-  // 12 282 octets JSON donnent 16 376 caractères base64. Avec les 7 octets
-  // d'encadrement, ajouter un seul octet JSON fait passer de 16 383 à 16 387.
-  valeurs.CLE_C = "x".repeat(12282 - JSON.stringify(valeurs).length);
-  const noms = Object.keys(valeurs);
-  const champs = noms.map((nom) => ({ nom, mode: "fourni", libelle: `Valeur ${nom}` }));
-  const envois = [];
-  function ouvrir(saisies) {
-    const canal = creerCanalParametres({
-      declarations: champs,
-      envoyer: (trame) => envois.push(trame),
-      obtenirValeurs: () => saisies,
-    });
-    t.after(canal.annuler);
-    canal.filtrer(annonce(noms));
-    return canal;
-  }
-  const admis = ouvrir(valeurs);
-  await tour();
-  assert.equal(envois[0]?.length, 16383);
-  assert.deepEqual(JSON.parse(atob(envois[0].slice(6, -1))), valeurs);
-  admis.filtrer("@VLP2 OK\n");
-  await admis.resultat;
-  const refuse = ouvrir({ ...valeurs, CLE_C: valeurs.CLE_C + "x" });
-  await tour();
-  assert.equal(envois.length, 1);
-  await assert.rejects(refuse.resultat, /refusé/);
-});
-
-test("la ligne reçue accepte 16 Kio UTF-8 et refuse le premier octet en trop", async (t) => {
-  const canal = creerCanalParametres({
-    declarations,
-    envoyer: () => assert.fail("transmission inattendue"),
-    obtenirValeurs: () => assert.fail("saisie inattendue"),
-  });
-  t.after(canal.annuler);
-  const limite = 16 * 1024;
-  const ascii = "x".repeat(limite);
-  assert.equal(canal.filtrer(ascii + "\n"), ascii + "\n");
-  const unicode = "é".repeat((limite - 4) / 2) + "😀";
-  assert.equal(new TextEncoder().encode(unicode).length, limite);
-  assert.equal(canal.filtrer(unicode.slice(0, -1)), "");
-  assert.equal(canal.filtrer(unicode.slice(-1) + "\n"), unicode + "\n");
-  assert.equal(canal.filtrer(unicode + "x\n"), "");
-  await assert.rejects(canal.resultat, /refusé/);
+  canal.filtrer("@VLP2 ACK\n");
+  assert.equal(envois.at(-1), "@VLP2 FIN\n");
+  assert.equal(canal.filtrer("@VLP2 REPLI\n"), "");
+  await assert.rejects(canal.resultat, { parametresRefuses: false });
 });

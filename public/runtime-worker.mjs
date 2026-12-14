@@ -56,6 +56,7 @@ import { IDENTIFIANT_DU_COFFRE } from "/src/coquille/identites-du-coffre.mjs";
 import { refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
 import { capaciteInitiale, etatPublie } from "/src/coquille/capacite-du-stockage.mjs";
 import { creerLaCapaciteDuWorker } from "./capacite-du-worker.mjs";
+import { creerCourtierDeParametres } from "/src/coquille/courtier-de-parametres.mjs";
 import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
@@ -162,6 +163,12 @@ const capaciteDuWorker = creerLaCapaciteDuWorker({
 
 /** Le port privilégié, transféré UNE fois par la coquille avant tout document applicatif. */
 let portPrivilegie = null;
+const courtierParametres = creerCourtierDeParametres({
+  notifier: (demande) =>
+    portPrivilegie.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresDemandes, demande)),
+  notifierFermeture: (id) =>
+    portPrivilegie.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresFermes, { id })),
+});
 
 /**
  * Le RELAIS HTTP (#192, ADR 0038), branché sur le second port de la MÊME poignée de main.
@@ -206,22 +213,17 @@ self.addEventListener("message", (event) => {
     // produit. C'est la même leçon que le constat 2 de la revue de la PR #166, appliquée à l'autre
     // canal avant qu'il ne la répète.
     const correlation = correlationDe(message.data);
-    // La question d'ÉTAT sort de la file, et c'est une décision de #162 (ADR 0029, décision 5).
-    //
-    // C'est une LECTURE PURE de deux champs : elle ne touche ni l'enveloppe, ni le volume, ni
-    // l'OPFS, et rien ne dépend de sa place dans l'ordre. La laisser dans la file la faisait
-    // attendre derrière la dérivation en cours — deux mille cent millisecondes sur le moteur le
-    // plus lent —, et la coquille relaie cette question pour le DOCUMENT APPLICATIF. La suite de
-    // frontière de #161 l'a mesuré en rougissant : le geste ADMIS, le seul que la coquille serve,
-    // dépassait le délai de la fixture pendant qu'un utilisateur tapait sa phrase.
-    //
-    // Ce que #161 craignait en sérialisant — « une demande d'état posée juste après un
-    // déverrouillage serait servie avant que le déverrouillage ait fini, et rendrait `verrouille`
-    // sur un volume qui s'ouvre » — ne s'applique plus : depuis #162 le déverrouillage rend SON
-    // état dans sa propre réponse, et la coquille ne le redemande pas. Tout ce qui MUTE reste dans
-    // la file, dans l'ordre d'arrivée.
+    // L'état ne lit que le relevé et peut doubler la file pendant un geste long (#162).
     const decode = decoderMessage(message.data);
     if (decode.ok && decode.type === TYPES_PRIVILEGIES.etat) return publierLEtat(correlation);
+    // Cette réponse dénoue le boot qui tient la file. Elle n'autorise aucun autre geste.
+    if (decode.ok && decode.type === TYPES_PRIVILEGIES.parametresSaisis) {
+      const { id, annule, valeurs } = decode.message;
+      if (typeof id !== "string") return;
+      if (annule === true) courtierParametres.annuler(id);
+      else courtierParametres.recevoir(id, valeurs);
+      return;
+    }
     // Pendant un geste LONG, un geste de portabilité est refusé ICI, jamais mis en file (ADR 0039).
     const pendantUnGesteLong = decode.ok ? portabilite.refusALArrivee(decode.type) : null;
     if (pendantUnGesteLong !== null) return repondreCode(pendantUnGesteLong, correlation);
@@ -510,8 +512,9 @@ async function demarrerLApplication(message, correlation) {
       reprendreParInstantane: message?.reprendreParInstantane !== false,
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
       fragment: interne.fragment,
+      obtenirValeurs: courtierParametres.demander,
     }),
-  );
+  ).finally(() => courtierParametres.annuler());
   if (!demarrage.demarree) {
     return repondre(
       TYPES_PRIVILEGIES.applicationReponse,

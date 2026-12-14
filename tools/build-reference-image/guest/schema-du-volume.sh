@@ -127,8 +127,15 @@ cd /app || exit 3
 # Chaque ligne de Rails est redite sur la série, préfixée : « == <version> <Nom>: migrated » dit
 # qu'une migration est COMMITÉE — c'est ce qu'une épreuve de coupure entre deux migrations guette.
 # `dash` n'a pas `pipefail` : le code de Rails passe par un fichier.
+journal_migration() {
+  if [ "${VAULT_PARAMETRES_PRIVES:-0}" = 1 ]; then
+    cat > /dev/null
+  else
+    tee /var/log/migration.log | sed -u 's/^/[schema] rails : /'
+  fi
+}
 { bundle exec ruby bin/rails db:migrate 2>&1; echo $? > /run/vault-migration-code; } \
-  | tee /var/log/migration.log | sed -u 's/^/[schema] rails : /'
+  | journal_migration
 code=$(cat /run/vault-migration-code 2>/dev/null || echo 1)
 [ "$code" -eq 0 ] 2>/dev/null || refuser "migration-echouee de=$V vers=$P code=$code"
 # Le marqueur passe à P, PUIS l'intention est retirée, PUIS `sync` : la barrière franchit toutes les

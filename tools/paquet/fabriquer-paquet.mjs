@@ -439,7 +439,11 @@ export async function fabriquerLePaquet(arguments_) {
     return null;
   }
   const options = analyserArguments(arguments_);
-  const identite = examinerLaSource(options.source, { id: options.id, version: options.version });
+  const identite = examinerLaSource(options.source, {
+    id: options.id,
+    version: options.version,
+    autoriserParametres: true,
+  });
   // Ce que le dossier retient déjà, confronté AVANT toute construction (recette QA de #249, Q5).
   const retention = confronterALaRetention({
     dossier: DOSSIER_ARTEFACTS,
@@ -525,10 +529,12 @@ async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retenti
     graine: { ...graine, disqueOctets: options.tailleDonnees * 1024 * 1024 },
     exigences: { ruby: SOURCES.ruby.version, rails, debianSuite: SOURCES.debian.suite },
     secretKeyBase: identite.secretKeyBase,
+    parametres: identite.parametres,
+    autoriserParametres: true,
     licence: "MIT (RailsBox Vault) ; gemmes selon le Gemfile.lock de l'application",
     genereLe: new Date().toISOString(),
   });
-  const anomalies = validerPaquet(paquet);
+  const anomalies = validerPaquet(paquet, { autoriserParametres: true });
   if (anomalies.length > 0) {
     throw new Error(
       `contrat de paquet refusé :\n${anomalies.map((a) => `  · [${a.code}] ${a.message}`).join("\n")}`,

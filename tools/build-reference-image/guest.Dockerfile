@@ -164,6 +164,10 @@ RUN ldconfig && test "$(ruby -e 'print RUBY_VERSION')" = "3.3.12"
 
 COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
+COPY tools/build-reference-image/guest/lancer-application.sh /opt/vault/lancer-application.sh
+COPY tools/build-reference-image/guest/canal-parametres.py /opt/vault/canal_parametres.py
+COPY tools/build-reference-image/guest/stockage-parametres.py /opt/vault/stockage_parametres.py
+COPY src/vm/noms-reserves-parametres.json /opt/vault/noms-reserves-parametres.json
 COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-volume.sh
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
 COPY tools/build-reference-image/guest/controle_du_coffre.py /opt/vault/controle_du_coffre.py
@@ -347,7 +351,7 @@ RUN set -eu; \
         -o -path '/app/config/credentials.yml.enc' \
         -o -path '/app/config/credentials/*.key' \
         -o -path '/app/config/credentials/*.yml.enc' \
-        -o -name '.env' -o -name '.env.*' \
+        -o -name '.vault-parametres.json' -o -name '.env' -o -name '.env.*' \
         -o -name '*.pem' -o -name '*.p12' -o -name '*.pfx' -o -name '*.jks' \
         -o -name 'id_rsa' -o -name 'id_dsa' -o -name 'id_ecdsa' -o -name 'id_ed25519' \
       \) -print)"; \
@@ -485,6 +489,8 @@ RUN set -eu; \
       '' | *[!0-9]* | 0?*) echo "REFUS : schéma invalide : $SCHEMA_DE_L_APPLICATION" >&2; exit 1 ;; \
     esac; \
     test "${#SCHEMA_DE_L_APPLICATION}" -le 14; \
+    test ! -e /app/var/.vault-parametres.json; \
+    test ! -L /app/var/.vault-parametres.json; \
     mv /app/var /graine; \
     mkdir -p /app/var /app/log /app/tmp/pids; \
     printf '%s\n' "$SCHEMA_DE_L_APPLICATION" > /graine/.vault-schema; \

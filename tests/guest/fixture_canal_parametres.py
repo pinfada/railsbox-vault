@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import sys
+import pty
+import select
+import subprocess
 
 racine = Path(__file__).resolve().parents[2]
 
@@ -42,6 +45,38 @@ assert "SECRET_RETIRE" not in os.environ
     os.execve(sys.executable, [sys.executable, "-B", "-c", script, volume], environnement)
 
 
+def relayer_sur_terminal():
+    """Joue le même canal sur un pseudo-terminal Linux sans ajouter de format au banc."""
+    maitre, esclave = pty.openpty()
+    subprocess.run(["stty", "raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"],
+                   stdin=esclave, check=True)
+    pid = os.fork()
+    if pid == 0:
+        os.close(maitre)
+        os.dup2(esclave, 0)
+        os.dup2(esclave, 1)
+        os.close(esclave)
+        return
+    os.close(esclave)
+    try:
+        while True:
+            lisibles, _, _ = select.select([0, maitre], [], [])
+            for fd in lisibles:
+                try:
+                    octets = os.read(fd, 4096)
+                except OSError:
+                    octets = b""
+                if not octets:
+                    _, statut = os.waitpid(pid, 0)
+                    sys.exit(os.waitstatus_to_exitcode(statut))
+                cible = maitre if fd == 0 else 1
+                restant = memoryview(octets)
+                while restant:
+                    restant = restant[os.write(cible, restant):]
+    finally:
+        os.close(maitre)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--noms-admis":
         json.dump({
@@ -54,10 +89,17 @@ if __name__ == "__main__":
         }, sys.stdout)
         sys.exit(0)
     volume = sys.argv[1]
-    declarations = json.loads(sys.argv[2])
-    resultat = canal.recevoir(volume, declarations, sys.stdin.buffer, sys.stdout.buffer, stockage,
-                             verifier_volume=lambda _: None)
-    if resultat is None:
+    verifier_terminal = lambda _: None
+    if "--tty" in sys.argv[2:]:
+        relayer_sur_terminal()
+        verifier_terminal = canal.exiger_terminal_brut
+    assert sys.stdin.buffer.readline() == b"@VLP2 INIT\n"
+    try:
+        resultat = canal.recevoir(volume, sys.stdin.buffer, sys.stdout.buffer, stockage,
+                                 verifier_volume=lambda _: None, verifier_terminal=verifier_terminal)
+    except (ValueError, TypeError, OSError):
+        canal.emettre(sys.stdout.buffer, b"REFUS")
         sys.exit(1)
-    if "--upkeep" in sys.argv[3:]:
+    canal.emettre(sys.stdout.buffer, b"OK")
+    if "--upkeep" in sys.argv[2:]:
         verifier_environnement(volume, resultat)

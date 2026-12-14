@@ -24,6 +24,8 @@
 // et il est désormais partagé — le banc l'exécute dans un Worker, la coquille aussi, mais rien ici
 // n'appelle un global qui manque à la page (voir `eslint.config.mjs`).
 
+import { OpfsBlockBackend } from "./opfs-block-backend.mjs";
+import { VolumeChiffre } from "./volume-chiffre.mjs";
 import { BlockJournal } from "./block-journal.mjs";
 import { openVolumeForWrite } from "./opfs-volume-open.mjs";
 import { createReferenceGuestSession } from "./reference-guest-session.mjs";
@@ -134,7 +136,16 @@ function booterEtAttendreSante(
       timeline.marquer("bootRendu");
       // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0058) : la barrière
       // posée par `boot` ne tombe qu'au dernier crochet réussi.
-      if (distribue !== null) Object.assign(distribue, await jouerLesCrochets(session));
+      if (distribue !== null) {
+        Object.assign(
+          distribue,
+          await jouerLesCrochets(session, {
+            apresReensemencement: () => session.echangerParametres({ distribue: true }),
+          }),
+        );
+      } else {
+        await session.echangerParametres({ bootTimeoutMs });
+      }
       // Un guest qui REFUSE de lancer Rails (#236 T2) le dit sur la série : la santé ne viendra
       // jamais, et l'attendre cinq minutes déguiserait un refus en lenteur.
       return Promise.race([session.awaitHealth({ totalTimeoutMs: bootTimeoutMs }), refusDuGuest]);
@@ -203,18 +214,19 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     journal,
     expectations: attentes,
   });
-  // Ce que la RÉCUPÉRATION de #16 a trouvé et fait, lu AVANT le premier octet du guest. C'est la
-  // seule occasion de le lire : le point de contrôle qui suivra remettra le magasin à zéro. Une
-  // génération écartée ou rejouée doit arriver jusqu'au compte rendu, sans quoi un boot qui repart
-  // d'un état d'avant serait indistinguable d'un boot qui repart d'un état d'après.
+  if (
+    guest.parametres !== null &&
+    (!(backend instanceof OpfsBlockBackend) || !(backend.chiffre instanceof VolumeChiffre))
+  ) {
+    await backend.close();
+    throw new Error("Les paramètres exigent un volume OPFS chiffré.");
+  }
+  // Lire le constat de récupération avant que le premier checkpoint le renouvelle.
   const recuperation = backend.generation?.rapport ?? null;
   const adapter = createV86BufferAdapter({
     backend,
     onFatal: (error) => failures.push(error.toJSON()),
-    // La LIAISON que `get_state` rendra pendant une capture, et que `set_state` confrontera pendant
-    // une restauration (#65, ADR 0024). Elle est lue à CHAQUE appel, jamais capturée à la
-    // construction : la séquence avance à chaque racine écrite, et une liaison figée décrirait un
-    // état que le volume a déjà quitté.
+    // La liaison d'un instantané suit la dernière génération validée (ADR 0024).
     liaisonDeVolume: () => ({
       volume: backend.identifiantVolume,
       sequence: backend.generation?.sequenceValidee ?? 0,
@@ -229,6 +241,7 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     appAdapter: adapter,
     journal,
     cmdline: guest.cmdline,
+    parametres: guest.parametres,
     memoryBytes: guest.memoryBytes,
     onJournal: (ligne) => {
       if (guestLog.length < 200) guestLog.push(ligne);
@@ -237,9 +250,6 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
       timeline.ingererSerie(fragment);
       schema.ingererSerie(fragment);
     },
-    // Les attentes de la session se cadencent aussi sur la boucle : sans cela, un moteur qui affame
-    // ses minuteries pendant que la boucle tourne laisserait un boot sans issue rester suspendu,
-    // sans jamais rendre de `BootTimeout` (WebKit, mesuré).
     boucle: boucleOrdonnancement,
   });
   return { journal, backend, failures, recuperation, session, guestLog, adapter, schema };
@@ -333,8 +343,9 @@ async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer
     refusDuGuest: montage.schema.refus,
     distribue,
   }).catch((erreur) => {
-    // Restauration, crochets ou santé : sur une mémoire distribuée, TOUT échec mène au boot à froid.
-    if (distribue === null) throw erreur;
+    // Un refus de saisie arrête le geste. En reprise distribuée, un échec de restauration, de
+    // crochet, de santé ou d’arrêt de Puma après fusion durable déclenche un boot à froid.
+    if (distribue === null || erreur?.parametresRefuses === true) throw erreur;
     throw Object.assign(new Error(`reprise distribuée abandonnée : ${erreur.message}`), {
       repliAFroid: true,
       cause: erreur,
@@ -642,11 +653,12 @@ export async function bootEtVerifier(options) {
   const { attentes, timeline, V86, artifacts, empreinteImage, ...mesuresDAcquisition } =
     await preparerLeBoot(options);
 
+  const { cmdline, memoryBytes, parametres = null } = options;
   const { montage, instantane } = await monterEtOuvrirLInstantane({
     volume: options.volume,
     attentes,
     timeline,
-    guest: { V86, artifacts, cmdline: options.cmdline, memoryBytes: options.memoryBytes },
+    guest: { V86, artifacts, cmdline, memoryBytes, parametres },
     empreinteImage,
     reprendreParInstantane: options.reprendreParInstantane === true,
     ouvrirLeVolumeDuGuest: options.ouvrirLeVolumeDuGuest ?? ouvrirSousLeManifeste,
@@ -663,9 +675,7 @@ export async function bootEtVerifier(options) {
     garderLaSessionOuverte: options.garderLaSessionOuverte === true,
     distribue: instantane?.distribue === true && instantane.utilise ? instantane : null,
   });
-  // L'état v86 est LÂCHÉ dès que la restauration a eu lieu : il pèse 250 Mio, et le boot qui suit
-  // tient déjà la mémoire du guest (512 Mio), le rootfs (385 Mio) et les artefacts du runtime. Le
-  // budget navigateur de `docs/quality-attributes.md` est de 1,5 Gio.
+  // La mémoire restaurée peut dépasser 250 Mio. Le compte rendu n'en garde aucun octet.
   if (instantane !== null) instantane.etat = null;
 
   const compteRendu = assemblerCompteRendu({
