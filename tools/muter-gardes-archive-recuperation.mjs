@@ -71,6 +71,11 @@ const MELANGE = "tests/unit/vm-archive-melange-etats.test.mjs";
 const GENERATION = "tests/unit/vm-generation-store.test.mjs";
 const DATATION = "tests/unit/vm-dater-la-creation.test.mjs";
 const MIGRATION_RACINE = "tests/unit/vm-migration-racine-initiale.test.mjs";
+const V5 = "tests/unit/vm-generation-v5.test.mjs";
+const CARTE_V5 = "src/vm/generation-v5-format.mjs";
+const PUBLICATION_V5 = "src/vm/generation-v5-publication.mjs";
+const GENERATION_V5 = "src/vm/generation-v5.mjs";
+const REGION_V5 = "src/vm/generation-v5-region.mjs";
 
 /**
  * Les gardes de #149, et la façon exacte de les retirer.
@@ -80,6 +85,83 @@ const MIGRATION_RACINE = "tests/unit/vm-migration-racine-initiale.test.mjs";
  * hasard.
  */
 export const MUTATIONS = Object.freeze([
+  {
+    nom: "v5 refuse une carte scellée sous une autre séquence",
+    garde: "ScellementV5 — la séquence des données associées",
+    fichier: CARTE_V5,
+    avant: "ecrireEntier(liaisons, AAD.length + 24, sequence);",
+    apres: "ecrireEntier(liaisons, AAD.length + 24, 0);",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse une carte tronquée",
+    garde: "PublicationV5 — la longueur des emplacements de racine",
+    fichier: PUBLICATION_V5,
+    avant: "this.#journal.taille() < this.debutCharge || this.#temoin.taille() !== temoinV5Octets",
+    apres: "this.#temoin.taille() !== temoinV5Octets",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse le recul contre le témoin courant",
+    garde: "PublicationV5 — la confrontation de la racine au témoin",
+    fichier: PUBLICATION_V5,
+    avant: "if (!egalesEnTempsConstant(await empreinte(scelle), this.#empreinte)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse un fichier de données tronqué",
+    garde: "dispositionExistante — la géométrie comparée",
+    fichier: OUVREUR,
+    avant: "if (observed !== disposition.tailleSupport) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse un secteur écrit remis à blanc",
+    garde: "RegionV5 — le bit vérifié gouverne le blanc",
+    fichier: REGION_V5,
+    avant: "if (!present(carte, index)) return new Uint8Array(SECTOR_SIZE);",
+    apres: "return new Uint8Array(SECTOR_SIZE);",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 confronte les sceaux au point de contrôle",
+    garde: "GenerationV5 — l'empreinte de région calculée à l'ouverture",
+    fichier: GENERATION_V5,
+    avant:
+      "if (!egalesEnTempsConstant(this.#region.empreinte(carte, this.#precedents), empreinteRegion)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse une charge journalisée modifiée",
+    garde: "GenerationV5 — l'empreinte du journal calculée à l'ouverture",
+    fichier: GENERATION_V5,
+    avant: "if (!egalesEnTempsConstant(this.#empreinteJournal(charge), empreinteJournal)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 rend durable la transition et le secteur avant de publier la racine",
+    garde: "GenerationV5 — la première barrière avant la racine",
+    fichier: GENERATION_V5,
+    avant: "        await this.#journal.barriere();",
+    apres: "",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 conserve le journal jusqu'à la publication du point de contrôle",
+    garde: "GenerationV5 — publication puis troncature",
+    fichier: GENERATION_V5,
+    avant:
+      "    await this.#publier({ carte, empreinteRegion, generation: this.generationValidee, charge: 0 });\n" +
+      "    this.#retirerCharge();",
+    apres:
+      "    this.#retirerCharge();\n" +
+      "    await this.#publier({ carte, empreinteRegion, generation: this.generationValidee, charge: 0 });",
+    epreuves: [V5],
+  },
   {
     nom: "la construction FILTRE aux seuls emplacements de type 4",
     garde: "construireEnveloppeDeRecuperation — le filtre sur `typeKek`",

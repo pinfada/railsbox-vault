@@ -2061,18 +2061,30 @@ export const MUTATIONS = Object.freeze([
       "  } catch (refus) {\n" +
       "    throw abandonHandle(saisi.handle, name, refus);\n" +
       "  }\n" +
-      "  if (!saisi.naissance) return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
+      "  if (!saisi.naissance || saisi.formatVersion === FORMAT_VOLUME_V5) {\n" +
+      "    return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
+      "  }\n" +
+      "  try {\n" +
+      "    await refuserNaissanceV4SousTemoinV5(name, openHandle);\n" +
+      "  } catch (refus) {\n" +
+      "    throw abandonHandle(saisi.handle, name, refus);\n" +
+      "  }\n" +
       "  poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n",
     apres:
       "  } catch (refus) {\n" +
       "    throw abandonHandle(saisi.handle, name, refus);\n" +
       "  }\n" +
-      "  if (!saisi.naissance) {\n" +
+      "  if (!saisi.naissance || saisi.formatVersion === FORMAT_VOLUME_V5) {\n" +
       "    await sousLeHandle?.();\n" +
       "    return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
       "  }\n" +
-      "  poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n" +
-      "  await sousLeHandle?.();\n",
+      "  try {\n" +
+      "    await refuserNaissanceV4SousTemoinV5(name, openHandle);\n" +
+      "    poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n" +
+      "    await sousLeHandle?.();\n" +
+      "  } catch (refus) {\n" +
+      "    throw abandonHandle(saisi.handle, name, refus);\n" +
+      "  }\n",
     epreuves: [EPREUVE_SOUS_LE_HANDLE],
   },
   {

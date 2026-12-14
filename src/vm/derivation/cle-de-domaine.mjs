@@ -75,6 +75,8 @@ export const DOMAINES = Object.freeze({
   enveloppe: "enveloppe",
   archive: "archive",
   recuperation: "recuperation",
+  racineCreuse: "racine-creuse",
+  temoinCreux: "temoin-creux",
 });
 
 /** Les deux régimes de clé de l'ADR 0033, décision 3. Un domaine en a UN, et il ne change pas. */
@@ -91,6 +93,8 @@ export const REGIMES_DE_DOMAINE = Object.freeze({
   [DOMAINES.enveloppe]: REGIMES.usageUnique,
   [DOMAINES.archive]: REGIMES.usageUnique,
   [DOMAINES.recuperation]: REGIMES.usageUnique,
+  [DOMAINES.racineCreuse]: REGIMES.usageUnique,
+  [DOMAINES.temoinCreux]: REGIMES.usageUnique,
 });
 
 /**
@@ -108,6 +112,8 @@ export const VERSIONS_DE_FORMAT_DE_DOMAINE = Object.freeze({
   [DOMAINES.enveloppe]: 2,
   [DOMAINES.archive]: 3,
   [DOMAINES.recuperation]: 2,
+  [DOMAINES.racineCreuse]: 5,
+  [DOMAINES.temoinCreux]: 5,
 });
 
 /** Largeur du sel d'un domaine à USAGE UNIQUE : trente-deux octets tirés, écrits en clair. */
