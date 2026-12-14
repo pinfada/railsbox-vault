@@ -150,7 +150,9 @@ test("un artefact reçu dont l'empreinte n'est pas l'épingle est REFUSÉ, et n'
 
 test("un artefact reçu d'une autre taille que l'épingle est refusé", async () => {
   const m = monde();
-  m.serveur.set(m.runtime.initrd, contenu("initrd", 4999));
+  const tronque = contenu("initrd", 4999);
+  m.serveur.set(m.runtime.initrd, tronque);
+  m.pins.initrd.sha256 = sha(tronque);
   await assert.rejects(acquerir(m), /initrd.*(octets|taille)/i);
 });
 
