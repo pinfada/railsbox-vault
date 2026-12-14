@@ -19,11 +19,14 @@ import { createHash } from "node:crypto";
 import { expect, test } from "../support/test.mjs";
 
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { adresseDe } from "../../src/v86-adresses.mjs";
 
 const DELAI = 90_000;
 const PHRASE = "marqueur-de-phrase-du-parcours-348-une-phrase-assez-longue";
 const PREFIXE = "/artifacts/telechargement-anticipe/";
+const PREFIXE_SIGNE = "/distributions/github.com/acme/appli/";
+const LIEN_SIGNE = `${SHELL_ORIGIN}/index.html#ouvrir=github.com/acme/appli`;
 
 const ecran = (page, titre) => page.getByRole("heading", { level: 2, name: titre, exact: true });
 const bouton = (page, nom) => page.getByRole("button", { name: nom, exact: true });
@@ -98,7 +101,7 @@ function descripteurDEpreuve() {
  * Sert le descripteur, le manifeste v86, le module, le wasm, la graine et les six artefacts, et COMPTE
  * les demandes de chacun. Rend le compte, que l'épreuve lit à chaque instant.
  */
-async function servirLOrigine(page, origine = { refuse: false }) {
+async function servirLOrigine(page, origine = { refuse: false }, prefixe = PREFIXE) {
   const demandes = {};
   const compter = (nom) => {
     if (origine.refuse) return (origine.refusees = (origine.refusees ?? 0) + 1);
@@ -128,14 +131,60 @@ async function servirLOrigine(page, origine = { refuse: false }) {
     compter("wasm");
     return servirOuRefuser(WASM, "application/wasm")(route);
   });
-  await contexte.route(`**${PREFIXE}graine.ext4`, servir(GRAINE));
+  await contexte.route(`**${prefixe}graine.ext4`, servir(GRAINE));
   for (const [cle, { nom, octets }] of Object.entries(ARTEFACTS)) {
-    await contexte.route(`**${PREFIXE}${nom}`, (route) => {
+    await contexte.route(`**${prefixe}${nom}`, (route) => {
       compter(cle);
       return servirOuRefuser(octets)(route);
     });
   }
   return demandes;
+}
+
+async function servirDistributionSignee(page, { sujetValide = true } = {}) {
+  const demandes = await servirLOrigine(page, { refuse: false }, PREFIXE_SIGNE);
+  const descripteur = { ...descripteurDEpreuve(), prefixeDesArtefacts: PREFIXE_SIGNE };
+  const corps = JSON.stringify(descripteur);
+  const reponses = {
+    "latest.json": JSON.stringify({ tag: "v1.0.0" }),
+    "application.json": corps,
+    "application.json.sigstore.json": "{}",
+    "verification.json": "{}",
+  };
+  const metadonnees = {};
+  const contexte = page.context();
+  for (const [nom, body] of Object.entries(reponses)) {
+    await contexte.route(`**${PREFIXE_SIGNE}${nom}`, (route) => {
+      metadonnees[nom] = (metadonnees[nom] ?? 0) + 1;
+      return route.fulfill({ contentType: "application/json", body });
+    });
+  }
+  // Le double ne remplace que la cryptographie du bundle. Le sujet DSSE, l'identité, le
+  // plancher, l'épinglage et la vérification des octets restent ceux du produit.
+  await contexte.route("**/src/coquille/verificateur-sigstore.mjs", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        export async function verifierBundleSigstore() {
+          await fetch("${PREFIXE_SIGNE}verification.json");
+          const uri = "https://github.com/acme/appli/.github/workflows/ouvrir-dans-un-coffre.yml@refs/tags/v1.0.0";
+          return {
+            ok: true,
+            certificat: {
+              emetteur: "https://token.actions.githubusercontent.com",
+              runner: "github-hosted",
+              urlDepot: "https://github.com/acme/appli",
+              idDepot: "789012",
+              reference: "refs/tags/v1.0.0",
+              san: uri,
+              buildSignerUri: uri,
+            },
+            sujets: [{ nom: "application.json", digest: { sha256: "${sha256(sujetValide ? corps : "autre")}" } }],
+          };
+        }`,
+    }),
+  );
+  return { demandes, metadonnees };
 }
 
 /** Les empreintes rangées au magasin d'artefacts de l'origine (`vault-artefacts/`). */
@@ -289,4 +338,88 @@ test("#348 : DEUX onglets ouverts ensemble ne téléchargent qu'une fois", async
     .toEqual(EMPREINTES_ATTENDUES);
   expect(demandes, "une demande par artefact, pour les deux onglets").toEqual(UNE_FOIS_CHACUN);
   await second.close();
+});
+
+test("#347 : le lien signé précharge avant la création et le boot revérifie sans relire le relais", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium");
+  test.setTimeout(180_000);
+  const { demandes, metadonnees } = await servirDistributionSignee(page);
+  await page.goto(LIEN_SIGNE, { waitUntil: "commit" });
+  await expect(page.locator("#editeur-verifie")).toBeVisible({ timeout: DELAI });
+  await expect
+    .poll(async () => (await releve(page)).telechargementAnticipe?.issue, { timeout: 30_000 })
+    .toBe("fait");
+  expect(new URL(page.url()).hash).toBe("");
+  expect(await empreintesRangees(page)).toEqual(EMPREINTES_ATTENDUES);
+  expect(demandes).toEqual(UNE_FOIS_CHACUN);
+  expect(metadonnees["verification.json"]).toBe(2);
+
+  await jusquALEtape4(page);
+  await bouton(page, "Démarrer l'application").click();
+  await expect
+    .poll(async () => (await releve(page)).application?.demarree, { timeout: DELAI })
+    .toBe(false);
+  expect(await descripteurRange(page)).toBe(true);
+  expect(demandes).toEqual(UNE_FOIS_CHACUN);
+  expect(metadonnees).toEqual({
+    "latest.json": 2,
+    "application.json": 2,
+    "application.json.sigstore.json": 2,
+    "verification.json": 4,
+  });
+});
+
+test("#347 : le Worker refuse un sujet signé qui ne nomme pas le descripteur", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium");
+  const { demandes } = await servirDistributionSignee(page, { sujetValide: false });
+  await page.goto(LIEN_SIGNE, { waitUntil: "commit" });
+  await expect
+    .poll(async () => (await releve(page)).telechargementAnticipe?.issue, { timeout: 20_000 })
+    .toBe("distribution-refusee");
+  expect(demandes).toEqual({});
+  expect(await empreintesRangees(page)).toEqual([]);
+});
+
+test("#347 : l'installation acquiert les artefacts pendant le versement et garde son propre refus", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium");
+  test.setTimeout(180_000);
+  const { demandes } = await servirDistributionSignee(page);
+  const contexte = page.context();
+  await contexte.route("**/coquille/prechargement-worker.mjs", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "self.close();" }),
+  );
+  const graineDemandee = Promise.withResolvers();
+  const refuserLaGraine = Promise.withResolvers();
+  await contexte.route(`**${PREFIXE_SIGNE}graine.ext4`, async (route) => {
+    graineDemandee.resolve();
+    await refuserLaGraine.promise;
+    await route.fulfill({ status: 403 });
+  });
+  await page.goto(LIEN_SIGNE, { waitUntil: "commit" });
+  await jusquALEtape4(page);
+  expect(demandes).toEqual({});
+  await bouton(page, "Démarrer l'application").click();
+  try {
+    await graineDemandee.promise;
+    await expect.poll(() => ({ ...demandes }), { timeout: 20_000 }).toEqual(UNE_FOIS_CHACUN);
+  } finally {
+    refuserLaGraine.resolve();
+  }
+  await expect
+    .poll(async () => (await releve(page)).application, { timeout: DELAI })
+    .toMatchObject({
+      demarree: false,
+      code: C.volumeApplicatifSansManifeste,
+      installationInterrompue: true,
+    });
+  expect(await descripteurRange(page)).toBe(false);
 });
