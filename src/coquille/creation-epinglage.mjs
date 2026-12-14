@@ -14,7 +14,7 @@
 
 import { lireLeDescripteur } from "./descripteur-applicatif.mjs";
 import { chargerLaRacine, rangerLEpinglage } from "./distribution-du-demarrage.mjs";
-import { unSujetNommeCesOctets } from "./distribution-signee.mjs";
+import { verifierDistributionSignee } from "./distribution-signee.mjs";
 import {
   EMETTEUR_GITHUB_ACTIONS,
   IDENTITE_REFERENCE,
@@ -22,8 +22,6 @@ import {
   estUnDepotValide,
   estUnIdentifiantDeDepot,
   estUnTagValide,
-  verifierIdentiteEditeur,
-  verifierPlancherSigne,
   WORKFLOWS_ADMIS,
 } from "./identite-editeur.mjs";
 import { resoudreFragment } from "./lien-distribution.mjs";
@@ -35,6 +33,9 @@ import { estUneVersion } from "./dephasage.mjs";
 export const CHAMP_DISTRIBUTION_CREATION = "distributionCreation";
 
 const refusCreation = (code, raison) => Object.freeze({ present: true, ok: false, code, raison });
+const lecturesVerifiees = new WeakMap();
+const DUREE_RELECTURE_CREATION_MS = 60_000;
+let lectureApresCreation = null;
 
 async function chargerRacine(racine) {
   try {
@@ -44,47 +45,32 @@ async function chargerRacine(racine) {
   }
 }
 
-function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu }) {
-  const idDepot = crypto.certificat?.idDepot;
-  if (!estUnIdentifiantDeDepot(idDepot)) {
-    return refusCreation(C.editeurInattendu, "idDepot");
-  }
-  if (
-    resolu.lien.depot === IDENTITE_REFERENCE.depot &&
-    IDENTITE_REFERENCE.idDepot &&
-    idDepot !== IDENTITE_REFERENCE.idDepot
-  ) {
-    return refusCreation(C.editeurInattendu, "idDepot");
-  }
+async function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu, racine }) {
+  const { depot, workflow } = resolu.lien;
   const epinglage = Object.freeze({
-    depot: resolu.lien.depot,
-    idDepot,
-    workflow: resolu.lien.workflow,
+    depot,
+    idDepot:
+      depot === IDENTITE_REFERENCE.depot ? IDENTITE_REFERENCE.idDepot : crypto.certificat?.idDepot,
+    workflow,
     emetteur: EMETTEUR_GITHUB_ACTIONS,
     runner: RUNNER_GITHUB_HEBERGE,
   });
-  const tag = lu.tag;
-  const version = lu.descripteur.application.version;
-  const identite = verifierIdentiteEditeur({
-    certificat: crypto.certificat,
-    epinglage,
-    tag,
-    versionDescripteur: version,
-  });
-  if (!identite.ok) return refusCreation(identite.code, identite.raison);
-  const plancher = verifierPlancherSigne({
-    version,
-    plancherVu: null,
-    plancherDescripteur: lu.descripteur.plancher ?? null,
-  });
-  if (!plancher.ok) return refusCreation(plancher.code, plancher.raison);
+  const verdict = await verifierDistributionSignee(
+    { bundle: lu.bundle, octets: lu.octets, racine, epinglage, tag: lu.tag },
+    // L'identifiant du dépôt tiers vient du certificat que cet appel vient de vérifier.
+    { verifierBundle: async () => crypto },
+  );
+  if (!verdict.ok) {
+    const raison = verdict.raison === "epinglage-invalide" ? "idDepot" : verdict.raison;
+    return refusCreation(verdict.code, raison);
+  }
   return Object.freeze({
     present: true,
     ok: true,
     epinglage,
-    tag,
-    version,
-    plancherSigne: plancher.nouveauPlancher,
+    tag: lu.tag,
+    version: verdict.version,
+    plancherSigne: verdict.nouveauPlancher,
     viaLatest: resolu.lien.tag === null,
   });
 }
@@ -97,7 +83,16 @@ function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu }) {
  *           verifierBundle?: typeof verifierBundleSigstore,
  *           origine?: string | null }} [options]
  */
-export async function verifierDistributionPourCreation({
+export async function verifierDistributionPourCreation(options = {}) {
+  const { creation, lu } = await lireLaDistributionPourCreation(options);
+  if (creation.ok === true) {
+    lecturesVerifiees.set(creation, { fragment: options.fragment, lu });
+  }
+  return creation;
+}
+
+/** Lecture et vérification indépendantes, y compris dans le Worker de préchargement. */
+export async function lireLaDistributionPourCreation({
   fragment = "",
   recuperer = globalThis.fetch,
   racine = chargerLaRacine,
@@ -106,28 +101,31 @@ export async function verifierDistributionPourCreation({
 } = {}) {
   const resolu = resoudreFragment(fragment);
   if (resolu.mode === "defaut" || resolu.mode === "catalogue") {
-    return Object.freeze({ present: false });
+    return { creation: Object.freeze({ present: false }) };
   }
   if (resolu.mode === "refus") {
-    return refusCreation(C.distributionNonSignee, "lien-invalide");
+    return { creation: refusCreation(C.distributionNonSignee, "lien-invalide") };
   }
   const lu = await lireLeDescripteur({ recuperer, fragment, distribution: true, origine });
   if (!lu.present) {
-    return refusCreation(C.distributionNonSignee, "descripteur-indisponible");
+    return { creation: refusCreation(C.distributionNonSignee, "descripteur-indisponible") };
   }
   if (!(lu.octets instanceof Uint8Array) || lu.bundle === null || typeof lu.bundle !== "object") {
-    return refusCreation(C.distributionNonSignee, "bundle-absent");
+    return { creation: refusCreation(C.distributionNonSignee, "bundle-absent") };
   }
   const racineChargee = await chargerRacine(racine);
   if (racineChargee === null) {
-    return refusCreation(C.distributionNonSignee, "racine-illisible");
+    return { creation: refusCreation(C.distributionNonSignee, "racine-illisible") };
   }
   const crypto = await verifierBundle({ bundle: lu.bundle, racine: racineChargee });
-  if (!crypto.ok) return refusCreation(crypto.code, crypto.raison);
-  if (!(await unSujetNommeCesOctets(crypto.sujets, lu.octets))) {
-    return refusCreation(C.distributionNonSignee, "sujet-absent");
-  }
-  return verifierIdentiteEtPlancherCreation({ crypto, lu, resolu });
+  if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison) };
+  const creation = await verifierIdentiteEtPlancherCreation({
+    crypto,
+    lu,
+    resolu,
+    racine: racineChargee,
+  });
+  return creation.ok ? { creation, lu } : { creation };
 }
 
 /**
@@ -150,12 +148,13 @@ export async function scellerEpinglageDeCreation({
       code,
     });
   }
+  let epingleLe;
   const resultat = await rangerLEpinglage({
     magasin,
     cleDeVolume,
     epinglage: creation.epinglage,
     plancherSigne: creation.plancherSigne ?? null,
-    maintenant,
+    maintenant: () => (epingleLe = maintenant()),
   });
   if (resultat !== "range") {
     throw Object.assign(
@@ -165,11 +164,42 @@ export async function scellerEpinglageDeCreation({
       },
     );
   }
+  const lecture = lecturesVerifiees.get(creation);
+  lecturesVerifiees.delete(creation);
+  lectureApresCreation =
+    lecture === undefined || epingleLe === undefined
+      ? null
+      : {
+          ...lecture,
+          epingleLe,
+          expireA: performance.now() + DUREE_RELECTURE_CREATION_MS,
+        };
   return Object.freeze({
     scelle: true,
     epinglage: creation.epinglage,
     plancherSigne: creation.plancherSigne ?? null,
   });
+}
+
+/**
+ * Réutilise les octets et le bundle de la création dans le même Worker, jusqu'au premier boot.
+ * Le constat et le boot relisent l'épinglage scellé et vérifient chacun la signature.
+ */
+export function relireLaDistributionDeCreation({ fragment, etat, consommer }) {
+  const lecture = lectureApresCreation;
+  if (lecture === null) return undefined;
+  const expiree = performance.now() >= lecture.expireA;
+  if (consommer || expiree) lectureApresCreation = null;
+  if (
+    expiree ||
+    globalThis.navigator?.onLine === false ||
+    lecture.fragment !== fragment ||
+    etat === null ||
+    lecture.epingleLe !== etat.epingleLe ||
+    lecture.lu.lien.depot !== etat.epinglage.depot
+  )
+    return undefined;
+  return lecture.lu;
 }
 
 /**

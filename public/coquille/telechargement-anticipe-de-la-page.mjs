@@ -1,14 +1,18 @@
 // Le TÉLÉCHARGEMENT ANTICIPÉ, côté page (#348) : lancé dès que la progression du parcours est lue.
 //
 // Ce module de branchement ne décide rien : `src/coquille/telechargement-anticipe.mjs` dit s'il est
-// voulu et ce qui se publie de son bilan. Il crée le Worker qui fait le travail, et ne lui envoie rien.
+// voulu et ce qui se publie de son bilan. Il transmet uniquement le lien public de l'application.
 // Il ne lit ni n'écrit aucune donnée du coffre : le relevé n'apprend qu'une issue et des statuts.
 
 import { moteurProbable } from "/src/coquille/attente-annoncee.mjs";
 import {
   bilanPublie,
+  fragmentDuPrechargement,
   telechargementAnticipeVoulu,
 } from "/src/coquille/telechargement-anticipe.mjs";
+
+// Le canal de confiance efface le fragment signé avant que la progression soit lue.
+const fragmentInitial = fragmentDuPrechargement(globalThis.location?.hash);
 
 /**
  * @param {{ rapport: object, publier: () => void, navigateur: Navigator, vueComplete: boolean,
@@ -40,6 +44,7 @@ export function creerLeTelechargementAnticipe({
       vueComplete,
     });
     if (!decision.voulu) return noter({ issue: `ecarte:${decision.motif}` });
+    if (fragmentInitial === null) return noter({ issue: "ecarte:lien-invalide" });
     let worker;
     try {
       worker = creerLeWorker();
@@ -50,5 +55,6 @@ export function creerLeTelechargementAnticipe({
     noter({ issue: "en-cours" });
     worker.addEventListener("message", (evenement) => noter(bilanPublie(evenement.data)));
     worker.addEventListener("error", () => noter({ issue: "echec" }));
+    worker.postMessage(fragmentInitial);
   };
 }

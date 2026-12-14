@@ -30,6 +30,12 @@ import {
   epinglesDuRuntime,
 } from "./acquisition-des-artefacts.mjs";
 import { servirOuTelecharger } from "./acquisition-du-disque-systeme.mjs";
+import {
+  MARGE_RESERVEE_AU_VOLUME,
+  admissionSelonLeBudget,
+  ouvrirLeMagasinOpfs,
+} from "./magasin-opfs.mjs";
+import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 import { siLeVerrouEstLibre } from "./verrou-des-artefacts.mjs";
 
 /** Ce que le téléchargement anticipé a fait, en un mot. */
@@ -42,6 +48,23 @@ export const ISSUES_DU_PRECHARGEMENT = Object.freeze({
   occupe: "occupe",
 });
 
+/** Branche le magasin et son budget sur le stockage du navigateur. */
+export function prechargerLeRuntime(runtime, { volumeOctets = 0, recuperer, signal } = {}) {
+  const stockage = globalThis.navigator?.storage;
+  const peutAdmettre = admissionSelonLeBudget(
+    createStorageBudget(bindNavigatorStorage(stockage)),
+    Math.max(MARGE_RESERVEE_AU_VOLUME, volumeOctets),
+  );
+  return prechargerLesArtefacts({
+    runtime,
+    manifeste: runtime.manifesteV86,
+    magasin: ouvrirLeMagasinOpfs({ stockage, peutAdmettre }),
+    peutAdmettre,
+    recuperer,
+    signal,
+  });
+}
+
 /** Les sept artefacts, dans l'ordre où le boot les lit, avec ce que leur acquisition demande. */
 function artefactsAPrecharger(runtime, pins) {
   const petits = PETITS_ARTEFACTS.filter(
@@ -52,7 +75,8 @@ function artefactsAPrecharger(runtime, pins) {
 }
 
 /** Un artefact acquis, et ce que le magasin en a fait ; son échec n'arrête pas les suivants. */
-async function precharger(artefact, { pins, magasin, recuperer }) {
+async function precharger(artefact, { pins, magasin, recuperer, signal }) {
+  const avantAdmission = () => signal?.throwIfAborted();
   try {
     if (PETITS_ARTEFACTS.includes(artefact.nom)) {
       const acquis = await acquerirUnPetit({
@@ -61,6 +85,7 @@ async function precharger(artefact, { pins, magasin, recuperer }) {
         pin: pins[artefact.nom],
         magasin,
         recuperer,
+        avantAdmission,
       });
       return acquis.magasin;
     }
@@ -72,6 +97,7 @@ async function precharger(artefact, { pins, magasin, recuperer }) {
       nom: artefact.nom,
       recuperer,
       magasin,
+      avantAdmission,
     });
     return acquis.magasin;
   } catch {
@@ -80,12 +106,29 @@ async function precharger(artefact, { pins, magasin, recuperer }) {
   }
 }
 
-async function manquants(artefacts, magasin) {
+async function manquants(artefacts, magasin, signal) {
   const absents = [];
   for (const artefact of artefacts) {
+    signal?.throwIfAborted();
     if (!(await magasin.contient(artefact))) absents.push(artefact);
   }
   return absents;
+}
+
+/** Une lecture du stockage peut finir après l'annulation, sans retenir le verrou du boot. */
+async function attendreLaLecture(lecture, signal) {
+  if (signal === undefined) return lecture;
+  let annuler;
+  const interrompue = new Promise((_, rejeter) => {
+    annuler = () => rejeter(signal.reason);
+    if (signal.aborted) annuler();
+    else signal.addEventListener("abort", annuler, { once: true });
+  });
+  try {
+    return await Promise.race([lecture, interrompue]);
+  } finally {
+    signal.removeEventListener("abort", annuler);
+  }
 }
 
 /**
@@ -93,7 +136,7 @@ async function manquants(artefacts, magasin) {
  *
  * @param {{ runtime: Record<string, any>, manifeste: { artifacts: object[] },
  *           magasin: object | null, peutAdmettre: (octets: number) => Promise<boolean>,
- *           recuperer?: typeof fetch, verrous?: LockManager | null }} entrees
+ *           recuperer?: typeof fetch, verrous?: LockManager | null, signal?: AbortSignal }} entrees
  * @returns {Promise<{ issue: string, artefacts?: Record<string, string> }>}
  */
 export async function prechargerLesArtefacts({
@@ -103,21 +146,33 @@ export async function prechargerLesArtefacts({
   peutAdmettre,
   recuperer = globalThis.fetch,
   verrous = globalThis.navigator?.locks ?? null,
+  signal,
 }) {
   if (magasin === null) return { issue: ISSUES_DU_PRECHARGEMENT.sansMagasin };
   const bilan = await siLeVerrouEstLibre(
-    () => prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }),
+    () => prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer, signal }),
     { verrous },
   );
   return bilan ?? { issue: ISSUES_DU_PRECHARGEMENT.occupe };
 }
 
-async function prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }) {
+async function prechargerSousLeVerrou({
+  runtime,
+  manifeste,
+  magasin,
+  peutAdmettre,
+  recuperer,
+  signal,
+}) {
   const pins = epinglesDuRuntime(runtime, manifeste);
   let absents;
   try {
-    absents = await manquants(artefactsAPrecharger(runtime, pins), magasin);
+    absents = await attendreLaLecture(
+      manquants(artefactsAPrecharger(runtime, pins), magasin, signal),
+      signal,
+    );
   } catch {
+    signal?.throwIfAborted();
     // Le stockage ne répond pas (refusé, éphémère, en panne) : rien ne serait rangé, rien n'est demandé.
     return { issue: ISSUES_DU_PRECHARGEMENT.stockageIndisponible };
   }
@@ -125,12 +180,14 @@ async function prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettr
   // La place pour TOUT ranger, demandée avant le premier octet : télécharger ce que le budget refuserait
   // de garder serait payer deux fois — maintenant, puis à l'étape 4.
   const total = absents.reduce((somme, artefact) => somme + artefact.octets, 0);
-  if (!(await peutAdmettre(total).catch(() => false))) {
+  const placeDisponible = peutAdmettre(total).catch(() => false);
+  if (!(await attendreLaLecture(placeDisponible, signal))) {
     return { issue: ISSUES_DU_PRECHARGEMENT.placeInsuffisante };
   }
   const artefacts = {};
   for (const artefact of absents) {
-    artefacts[artefact.nom] = await precharger(artefact, { pins, magasin, recuperer });
+    signal?.throwIfAborted();
+    artefacts[artefact.nom] = await precharger(artefact, { pins, magasin, recuperer, signal });
   }
   return { issue: ISSUES_DU_PRECHARGEMENT.fait, artefacts };
 }
