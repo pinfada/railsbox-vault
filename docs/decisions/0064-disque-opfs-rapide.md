@@ -190,9 +190,9 @@ de production relèvent de cette intégration. Ces fichiers sont hors de la pist
 changement.
 
 - Le moteur v5 refuse actuellement les sessions non transactionnelles. Le versement de la graine
-  décrit par l'ADR 0030 et l'installation de la coquille avec `transactionnel: false` utilisent ce
-  mode. L'activation exige un nouveau chemin de versement compatible avec le journal v5.
-  [ADR 0030](0030-cycle-de-vie-assemble-dans-la-coquille.md)
+  décrit par l'ADR 0034 (section « Le VERSEMENT hors transaction ») et l'installation de la coquille
+  avec `transactionnel: false` utilisent ce mode. L'activation exige un nouveau chemin de versement
+  compatible avec le journal v5. [ADR 0034](0034-archive-authentifiee-et-racine-initiale.md)
 - La médiane de 7,8 ms couvre uniquement la naissance du disque. La mesure de bout en bout, du début
   du versement de la graine à la première réponse de Rails, reste à faire lors de l'activation.
 - La validation du v5 en navigateur tourne actuellement sous Chromium uniquement.

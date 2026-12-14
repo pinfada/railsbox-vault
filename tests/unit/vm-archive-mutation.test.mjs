@@ -61,6 +61,7 @@ test("la table couvre les modules de l'engagement d'archive et du point de contr
   assert.deepEqual(fichiers, [
     "src/vm/archive-engagement.mjs",
     "src/vm/archive-recuperation.mjs",
+    "src/vm/archive-volume-v5.mjs",
     "src/vm/derivation/cle-de-domaine.mjs",
     "src/vm/enveloppe-de-recuperation.mjs",
     "src/vm/generation-recuperation.mjs",

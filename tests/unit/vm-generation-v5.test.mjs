@@ -415,6 +415,37 @@ test("l'archive compacte restaure ses secteurs sous une nouvelle identité", asy
   await assert.rejects(() => restaurer(archive, NOM), { code: CODES.busy });
 
   await t.test(
+    "mélanger deux exports authentiques de générations distinctes est refusé par l'engagement",
+    async () => {
+      const a1 = archive;
+      const ecrireV2 = await openOpfsVolume({ ...LIRE, openHandle: support.openHandle });
+      try {
+        await ecrireV2.write(0, NOUVEAU);
+        await ecrireV2.flush();
+      } finally {
+        await ecrireV2.close();
+      }
+      const morceauxV2 = [];
+      await exporterVolumeV5({
+        name: NOM,
+        cle: CLE_DE_TEST,
+        openHandle: support.openHandle,
+        write: (octets) => morceauxV2.push(octets),
+      });
+      const a2 = Buffer.concat(morceauxV2);
+      const debut = 40 + 32 + carteOctets(TAILLE) + 60;
+      const melange = Buffer.concat([a2.subarray(0, debut), a1.subarray(debut)]);
+      await assert.rejects(() => restaurer(melange, "melange"), {
+        code: CODES.engagementInvalide,
+        context: {
+          volume: "archive",
+          raison: "Les sceaux ne correspondent pas à la carte engagée.",
+        },
+      });
+    },
+  );
+
+  await t.test(
     "des secteurs authentiques sont refusés si l'empreinte de région diverge",
     async (t) => {
       const ouvrir = ScellementV5.prototype.ouvrir;
