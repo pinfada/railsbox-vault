@@ -387,10 +387,10 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "la phase dit le téléchargement d'un petit artefact venu du réseau",
-    garde: "acquerirUnPetit — direQueLeBootTelecharge avant fetchBytes",
+    garde: "acquerirUnPetit — direQueLeBootTelecharge avant verserLeMorceau",
     fichier: "src/vm/acquisition-des-artefacts.mjs",
-    avant: "  direQueLeBootTelecharge();\n  const octets = await fetchBytes(url, recuperer);\n",
-    apres: "  const octets = await fetchBytes(url, recuperer);\n",
+    avant: "  direQueLeBootTelecharge();\n  const transfere = await verserLeMorceau({\n",
+    apres: "  const transfere = await verserLeMorceau({\n",
     epreuves: [EPREUVE_PRECHARGEMENT],
   },
   {

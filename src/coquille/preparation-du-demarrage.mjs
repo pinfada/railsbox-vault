@@ -11,6 +11,7 @@ import {
   preparerLeDemarrage,
 } from "./mise-a-jour-applicative.mjs";
 import { lireLeDescripteur } from "./descripteur-applicatif.mjs";
+import { relireLaDistributionDeCreation } from "./creation-epinglage.mjs";
 import {
   appliquerLaDistribution,
   chargerLaRacine,
@@ -95,6 +96,7 @@ export async function lireLeDescripteurVerifie({
   magasin = ouvrirLeMagasinOpfs(),
   lire = lireLeDescripteur,
   persister = false,
+  reutiliserCreation = false,
 }) {
   const etat =
     cleDeVolume === undefined ? null : await lireLEtatDEpinglage({ magasin, cleDeVolume });
@@ -102,11 +104,17 @@ export async function lireLeDescripteurVerifie({
   const lien = fragmentEtTagEffectifs(fragment, etat);
   if (lien.refus !== undefined) return { refus: lien.refus };
   const surDemande = etat === null ? {} : { distribution: true };
-  const lu = await lire({
-    cleDeVolume,
-    ...(lien.fragmentEffectif === "" ? {} : { fragment: lien.fragmentEffectif }),
-    ...surDemande,
-  });
+  const luDeCreation =
+    !reutiliserCreation || etat === null
+      ? undefined
+      : relireLaDistributionDeCreation({ fragment, etat, consommer: persister });
+  const lu =
+    luDeCreation ??
+    (await lire({
+      cleDeVolume,
+      ...(lien.fragmentEffectif === "" ? {} : { fragment: lien.fragmentEffectif }),
+      ...surDemande,
+    }));
   return distributionVerifiee({
     lu,
     etat,
@@ -153,6 +161,7 @@ export async function lireEtPreparer({
     distribution,
     magasin: distribution.magasin,
     lire,
+    reutiliserCreation: !miseAJour && lire === lireLeDescripteurDuDemarrage,
     persister: true,
   });
   if (verifiee.refus !== undefined) return { rendu: refusDeDemarrage(verifiee.refus, {}) };
@@ -217,6 +226,7 @@ export async function constaterPourLaPage(entrees) {
     magasin: distribution.magasin ?? magasin,
     lire: ({ fragment = "", cleDeVolume, ...surDemande }) =>
       lireLePourLaPage({ ...entrees, fragment, cleDeVolume, surDemande }),
+    reutiliserCreation: entrees.lire === undefined && entrees.recuperer === undefined,
     persister: false,
   });
   if (verifiee.refus !== undefined) return refusPublieHorsConnexion(verifiee.refus);

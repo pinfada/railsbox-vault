@@ -40,6 +40,7 @@ import { lireLeDescripteur } from "../../src/coquille/descripteur-applicatif.mjs
 import {
   constaterPourLaPage,
   lireEtPreparer,
+  lireLeDescripteurVerifie,
 } from "../../src/coquille/preparation-du-demarrage.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
@@ -94,6 +95,64 @@ function magasinVide() {
   const primitives = primitivesEnMemoire();
   return { primitives, magasin: creerMagasinDArtefacts({ primitives }) };
 }
+
+test("les octets de la création restent soumis à l'épinglage scellé et sont consommés au boot", async () => {
+  const fragment = "#ouvrir=github.com/acme/appli";
+  const { magasin } = magasinVide();
+  const corps = JSON.stringify(descripteurRelais("acme/appli"));
+  const reponses = {
+    "latest.json": { tag: "v1.4.0" },
+    "application.json": corps,
+    "application.json.sigstore.json": BUNDLE,
+  };
+  const verifierBundle = async () => ({
+    ok: true,
+    certificat: certificatPour("acme/appli", "v1.4.0"),
+    sujets: [{ digest: { sha256: sha256(corps) } }],
+  });
+  const creation = await verifierDistributionPourCreation({
+    fragment,
+    recuperer: async (url) => reponseJson(reponses[url.split("/").at(-1)]),
+    racine: RACINE,
+    verifierBundle,
+  });
+  await scellerEpinglageDeCreation({ creation, magasin, cleDeVolume });
+
+  const entrees = {
+    fragment,
+    magasin,
+    cleDeVolume,
+    reutiliserCreation: true,
+    lire: () => assert.fail("le relais doit être relu après le premier boot seulement"),
+    distribution: { racine: RACINE, verifierBundle },
+  };
+  const constat = await lireLeDescripteurVerifie(entrees);
+  assert.equal(constat.lu.tag, "v1.4.0");
+  const refuse = await lireLeDescripteurVerifie({
+    ...entrees,
+    distribution: {
+      racine: RACINE,
+      verifierBundle: async () => ({ ok: false, code: C.distributionNonSignee }),
+    },
+  });
+  assert.equal(refuse.refus, C.distributionNonSignee);
+  // Un plancher relevé après la création prévaut aussi sur les octets déjà vérifiés.
+  await rangerLEpinglage({
+    magasin,
+    cleDeVolume,
+    epinglage: creation.epinglage,
+    plancherSigne: "1.5.0",
+  });
+  assert.equal(
+    (await lireLeDescripteurVerifie({ ...entrees, persister: true })).refus,
+    C.applicationAnterieure,
+  );
+  const relu = await lireLeDescripteurVerifie({
+    ...entrees,
+    lire: () => ({ present: false, motif: "relecture réseau" }),
+  });
+  assert.equal(relu.lu.motif, "relecture réseau");
+});
 
 // --- 1. Rétrocompatibilité sans lien de distribution ---------------------------------------------
 

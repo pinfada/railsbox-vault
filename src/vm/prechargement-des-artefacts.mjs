@@ -30,6 +30,12 @@ import {
   epinglesDuRuntime,
 } from "./acquisition-des-artefacts.mjs";
 import { servirOuTelecharger } from "./acquisition-du-disque-systeme.mjs";
+import {
+  MARGE_RESERVEE_AU_VOLUME,
+  admissionSelonLeBudget,
+  ouvrirLeMagasinOpfs,
+} from "./magasin-opfs.mjs";
+import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 import { siLeVerrouEstLibre } from "./verrou-des-artefacts.mjs";
 
 /** Ce que le téléchargement anticipé a fait, en un mot. */
@@ -41,6 +47,23 @@ export const ISSUES_DU_PRECHARGEMENT = Object.freeze({
   placeInsuffisante: "place-insuffisante",
   occupe: "occupe",
 });
+
+/** Branche le magasin et son budget sur le stockage du navigateur. */
+export function prechargerLeRuntime(runtime, { volumeOctets = 0, recuperer, signal } = {}) {
+  const stockage = globalThis.navigator?.storage;
+  const peutAdmettre = admissionSelonLeBudget(
+    createStorageBudget(bindNavigatorStorage(stockage)),
+    Math.max(MARGE_RESERVEE_AU_VOLUME, volumeOctets),
+  );
+  return prechargerLesArtefacts({
+    runtime,
+    manifeste: runtime.manifesteV86,
+    magasin: ouvrirLeMagasinOpfs({ stockage, peutAdmettre }),
+    peutAdmettre,
+    recuperer,
+    signal,
+  });
+}
 
 /** Les sept artefacts, dans l'ordre où le boot les lit, avec ce que leur acquisition demande. */
 function artefactsAPrecharger(runtime, pins) {
@@ -93,7 +116,7 @@ async function manquants(artefacts, magasin) {
  *
  * @param {{ runtime: Record<string, any>, manifeste: { artifacts: object[] },
  *           magasin: object | null, peutAdmettre: (octets: number) => Promise<boolean>,
- *           recuperer?: typeof fetch, verrous?: LockManager | null }} entrees
+ *           recuperer?: typeof fetch, verrous?: LockManager | null, signal?: AbortSignal }} entrees
  * @returns {Promise<{ issue: string, artefacts?: Record<string, string> }>}
  */
 export async function prechargerLesArtefacts({
@@ -103,16 +126,24 @@ export async function prechargerLesArtefacts({
   peutAdmettre,
   recuperer = globalThis.fetch,
   verrous = globalThis.navigator?.locks ?? null,
+  signal,
 }) {
   if (magasin === null) return { issue: ISSUES_DU_PRECHARGEMENT.sansMagasin };
   const bilan = await siLeVerrouEstLibre(
-    () => prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }),
+    () => prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer, signal }),
     { verrous },
   );
   return bilan ?? { issue: ISSUES_DU_PRECHARGEMENT.occupe };
 }
 
-async function prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }) {
+async function prechargerSousLeVerrou({
+  runtime,
+  manifeste,
+  magasin,
+  peutAdmettre,
+  recuperer,
+  signal,
+}) {
   const pins = epinglesDuRuntime(runtime, manifeste);
   let absents;
   try {
@@ -130,6 +161,7 @@ async function prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettr
   }
   const artefacts = {};
   for (const artefact of absents) {
+    signal?.throwIfAborted();
     artefacts[artefact.nom] = await precharger(artefact, { pins, magasin, recuperer });
   }
   return { issue: ISSUES_DU_PRECHARGEMENT.fait, artefacts };

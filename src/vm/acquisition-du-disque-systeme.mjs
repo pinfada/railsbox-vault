@@ -39,22 +39,29 @@ import { PHASES_DU_BOOT, poserLaPhase } from "./phase-du-boot.mjs";
  *           compression?: string, transfertOctets?: number },
  *           nom: string, recuperer: typeof fetch }} parametres
  */
-async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
+export async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
   const { lecteur, clore } = await ouvrirLeFluxDArtefact(morceau, { nom, recuperer });
   const empreinte = createSha256Stream();
   let recu = 0;
-  for (;;) {
-    const { value, done } = await lecteur.read();
-    if (done) break;
-    if (value.byteLength === 0) continue;
-    if (recu + value.byteLength > morceau.octets) {
-      throw new Error(
-        `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
-      );
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      if (value.byteLength === 0) continue;
+      if (recu + value.byteLength > morceau.octets) {
+        throw new Error(
+          `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
+        );
+      }
+      empreinte.update(value);
+      tampon.set(value, debut + recu);
+      recu += value.byteLength;
     }
-    empreinte.update(value);
-    tampon.set(value, debut + recu);
-    recu += value.byteLength;
+  } catch (erreur) {
+    void lecteur.cancel().catch(() => {});
+    throw erreur;
+  } finally {
+    lecteur.releaseLock();
   }
   if (recu !== morceau.octets) {
     throw new Error(
@@ -68,6 +75,42 @@ async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
     );
   }
   return clore(recu);
+}
+
+/**
+ * Lance les flux d'un lot (cinq petits artefacts ou deux partitions). Les admissions restent
+ * ordonnées pour le quota du magasin. Une empreinte répétée attend sa première acquisition.
+ */
+export async function acquerirParLot(morceaux, recuperer, acquerir) {
+  const controleur = new AbortController();
+  const recupererDansLeLot = (url, options) =>
+    recuperer(url, { ...options, signal: controleur.signal });
+  const enCours = [];
+  const parEmpreinte = new Map();
+  for (const morceau of morceaux) {
+    const precedent = enCours.at(-1);
+    const memeEmpreinte = parEmpreinte.get(morceau.sha256);
+    const resultat = (async () => {
+      if (memeEmpreinte !== undefined) await memeEmpreinte;
+      controleur.signal.throwIfAborted();
+      return acquerir(morceau, {
+        recuperer: recupererDansLeLot,
+        avantAdmission: async () => {
+          await precedent;
+          controleur.signal.throwIfAborted();
+        },
+      });
+    })().catch((erreur) => {
+      controleur.abort(erreur);
+      throw erreur;
+    });
+    enCours.push(resultat);
+    parEmpreinte.set(morceau.sha256, resultat);
+  }
+  // Le verrou du magasin reste tenu jusqu'à la fin des acquisitions, même en cas de refus.
+  const termines = await Promise.allSettled(enCours);
+  controleur.signal.throwIfAborted();
+  return termines.map(({ value }) => value);
 }
 
 /**
@@ -89,6 +132,7 @@ export async function servirOuTelecharger({
   recuperer,
   magasin,
   horsConnexion = false,
+  avantAdmission,
 }) {
   const vue = tampon.subarray(debut, debut + morceau.octets);
   if (magasin && (await magasin.servir(morceau, vue).catch(() => false))) {
@@ -103,6 +147,7 @@ export async function servirOuTelecharger({
   poserLaPhase(PHASES_DU_BOOT.telechargement);
   const transfere = await verserLeMorceau({ tampon, debut, morceau, nom, recuperer });
   if (!magasin) return { transfere, magasin: "absent" };
+  await avantAdmission?.();
   try {
     await magasin.admettre({ sha256: morceau.sha256, octets: vue, racine: morceau.racine });
     return { transfere, magasin: "admis" };
@@ -137,6 +182,8 @@ function planSousBudget({ rootfs, paquet }) {
  *
  * Rend le tampon, le plan, et des VUES sur chaque morceau — des vues, jamais des copies : elles
  * servent à hacher l'image (`empreinteDeLImage`) sans doubler un seul octet.
+ * La table de partitions est écrite après l'acquisition des deux morceaux. Leurs empreintes
+ * vérifiées sont réutilisées pour l'empreinte d'image.
  *
  * @param {{ rootfs: { url: string, octets: number, sha256: string },
  *           paquet: { url: string, octets: number, sha256: string },
@@ -156,25 +203,27 @@ export async function acquerirLeDisqueSysteme({
   const plan = planSousBudget({ rootfs, paquet });
   const tampon = new Uint8Array(plan.octets);
 
-  // En SÉRIE, et non en parallèle : deux flux concurrents doublent la mémoire des morceaux en vol
-  // sans rien accélérer sur une origine unique, et le rootfs pèse à lui seul 385 Mio.
-  const commun = { tampon, recuperer, magasin, horsConnexion };
-  const parRootfs = await servirOuTelecharger({
-    ...commun,
-    debut: plan.rootfs.debut,
-    morceau: rootfs,
-    nom: "rootfs",
-  });
-  const parPaquet = await servirOuTelecharger({
-    ...commun,
-    debut: plan.paquet.debut,
-    morceau: paquet,
-    nom: "paquet",
-  });
+  // Les deux flux écrivent dans des plages disjointes du tampon final, en mémoire bornée par le plan.
+  const morceaux = [
+    { ...rootfs, nom: "rootfs" },
+    { ...paquet, nom: "paquet" },
+  ];
+  const acquerir = (morceau, options) =>
+    servirOuTelecharger({
+      tampon,
+      magasin,
+      recuperer,
+      horsConnexion,
+      debut: plan[morceau.nom].debut,
+      morceau,
+      nom: morceau.nom,
+      ...options,
+    });
+  const [parRootfs, parPaquet] = horsConnexion
+    ? [await acquerir(morceaux[0]), await acquerir(morceaux[1])]
+    : await acquerirParLot(morceaux, recuperer, acquerir);
   const transfereOctets = parRootfs.transfere + parPaquet.transfere;
 
-  // La table vient EN DERNIER : écrite d'abord, elle décrirait un disque dont les partitions ne
-  // sont pas encore là, et un refus en cours d'acquisition laisserait un disque à demi vrai.
   ecrireTableDePartitions(plan, tampon);
 
   return {
@@ -184,8 +233,6 @@ export async function acquerirLeDisqueSysteme({
       rootfs: tampon.subarray(plan.rootfs.debut, plan.rootfs.debut + rootfs.octets),
       paquet: tampon.subarray(plan.paquet.debut, plan.paquet.debut + paquet.octets),
     },
-    // Confrontées au descripteur par le téléchargement OU par le magasin : l'empreinte d'image les
-    // reprend sans rehacher 522 Mio (#247).
     empreintesVerifiees: { rootfs: rootfs.sha256, paquet: paquet.sha256 },
     mesures: {
       transfereOctets,

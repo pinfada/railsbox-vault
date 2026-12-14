@@ -54,6 +54,8 @@ import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
 import { daterCreationContinue } from "../vm/opfs-creation-continue.mjs";
 import { openOpfsVolume } from "../vm/opfs-block-backend.mjs";
 import { libererPourLeVolume } from "../vm/magasin-opfs.mjs";
+import { prechargerLeRuntime } from "../vm/prechargement-des-artefacts.mjs";
+import { ATTENTE_MAX_DU_VERROU_MS } from "../vm/verrou-des-artefacts.mjs";
 import {
   manifestSidecarName,
   openOpfsSyncAccess,
@@ -473,9 +475,26 @@ export function compteRenduPublie(rendu) {
  * `{ demarree: false, ... }` avec la SIGNATURE (#173) que l'appelant (le Worker) publiera sur le
  * canal privilégié. Toute AUTRE exception continue de remonter telle quelle.
  */
-async function installerOuTraduireLeRefus({ descripteur, cleDeVolume }) {
+async function installerOuTraduireLeRefus({ descripteur, cleDeVolume, precharger }) {
+  const controleur = new AbortController();
+  let prechargement;
   try {
-    return await installerSiNecessaire({ descripteur, cleDeVolume });
+    const installation = await installerSiNecessaire({
+      descripteur,
+      cleDeVolume,
+      ouvrir: (options) => {
+        // Le cache a déjà cédé la place au volume. Le budget du préchargement garde cette place
+        // libre pendant que l'ouverture alloue le volume et que l'installation verse la graine.
+        if (precharger) {
+          prechargement = prechargerPendantLInstallation(descripteur, controleur.signal).catch(
+            () => {},
+          );
+        }
+        return openOpfsVolume(options);
+      },
+    });
+    await prechargement;
+    return installation;
   } catch (erreur) {
     if (erreur?.code !== CODES_REFUS_COQUILLE.volumeApplicatifSansManifeste) throw erreur;
     return {
@@ -485,7 +504,26 @@ async function installerOuTraduireLeRefus({ descripteur, cleDeVolume }) {
       installationInterrompue: erreur.installationInterrompue ?? false,
       motifDeLaSignature: erreur.motifDeLaSignature ?? null,
     };
+  } finally {
+    controleur.abort();
   }
+}
+
+async function prechargerPendantLInstallation(descripteur, annulation) {
+  if (globalThis.navigator?.onLine === false) return;
+  const signal = AbortSignal.any([annulation, AbortSignal.timeout(ATTENTE_MAX_DU_VERROU_MS)]);
+  const recuperer = (url, options) => globalThis.fetch(url, { ...options, signal });
+  const interrompu = new Promise((resoudre) =>
+    signal.addEventListener("abort", resoudre, { once: true }),
+  );
+  const travail = adressesDuRuntime(descripteur, { recuperer }).then((runtime) =>
+    prechargerLeRuntime(runtime, {
+      recuperer,
+      signal,
+      volumeOctets: descripteur.graine.disqueOctets,
+    }),
+  );
+  await Promise.race([travail, interrompu]);
 }
 
 /**
@@ -521,7 +559,11 @@ export async function demarrerLaVm({
   if (depart.rendu !== undefined) return depart.rendu;
   const { lu, prepare } = depart;
   const descripteur = prepare.descripteur;
-  const installation = await installerOuTraduireLeRefus({ descripteur, cleDeVolume });
+  const installation = await installerOuTraduireLeRefus({
+    descripteur,
+    cleDeVolume,
+    precharger: lu.distribution !== undefined && lu.horsConnexion === undefined,
+  });
   if (installation.demarree === false) return installation;
   const rendu = await booterLePaquet({
     nom: NOM_DU_VOLUME_APPLICATIF,

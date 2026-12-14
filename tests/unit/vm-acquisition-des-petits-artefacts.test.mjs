@@ -37,8 +37,7 @@ function monde({ epingles = true } = {}) {
   const recuperer = async (url, options) => {
     requetes.push({ url, options });
     const octets = serveur.get(url);
-    if (octets === undefined) return { ok: false, status: 404 };
-    return { ok: true, status: 200, arrayBuffer: async () => octets.slice().buffer };
+    return octets === undefined ? new Response(null, { status: 404 }) : new Response(octets);
   };
   const primitives = primitivesEnMemoire();
   const magasin = creerMagasinDArtefacts({ primitives });
@@ -53,6 +52,49 @@ const acquerir = (m, surcharge = {}) =>
     recuperer: m.recuperer,
     ...surcharge,
   });
+
+test(
+  "les cinq requêtes se chevauchent et les admissions suivent l'ordre du budget",
+  { timeout: 1_000 },
+  async () => {
+    const m = monde();
+    const depart = Promise.withResolvers();
+    const demandes = new Set();
+    const admissions = [];
+    const magasin = {
+      ...m.magasin,
+      admettre: async ({ sha256 }) => {
+        admissions.push(sha256);
+        if (admissions.length > 1)
+          throw Object.assign(new Error("quota"), { code: "MAGASIN_PLEIN" });
+      },
+    };
+    const acquis = await acquerir(m, {
+      magasin,
+      recuperer: async (url) => {
+        demandes.add(url);
+        if (demandes.size === 5) depart.resolve();
+        await depart.promise;
+        return m.recuperer(url);
+      },
+    });
+    assert.deepEqual(
+      admissions,
+      NOMS.map((nom) => m.pins[nom].sha256),
+    );
+    assert.deepEqual(Object.values(acquis.magasin), ["admis", ...Array(4).fill("MAGASIN_PLEIN")]);
+  },
+);
+
+test("deux petits artefacts de même empreinte ne se disputent pas leur entrée", async () => {
+  const m = monde();
+  m.pins.vgaBios = m.pins.bios;
+  const acquis = await acquerir(m);
+  assert.deepEqual(acquis.octets.vgaBios, acquis.octets.bios);
+  assert.equal(acquis.magasin.bios, "admis");
+  assert.equal(acquis.magasin.vgaBios, "servi");
+  assert.ok(m.requetes.every(({ url }) => url !== m.runtime.vgaBios));
+});
 
 test("premier démarrage : les cinq sont téléchargés, vérifiés, puis admis au magasin", async () => {
   const m = monde();
