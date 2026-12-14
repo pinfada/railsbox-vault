@@ -729,3 +729,60 @@ npm run check
 
 Cette commande est la référence locale et CI. Une nouvelle suite stable doit y être rattachée ou
 documenter explicitement pourquoi elle reste périodique.
+
+### Construire et publier une distribution en CI
+
+L’[essai de distribution](../.github/workflows/essai-distribution.yml) fabrique l’application Rails
+de démonstration à chaque push sur `essai-distribution/**`. Le workflow réutilisable prend `source`,
+un chemin relatif dans le dépôt appelant (`.` pour sa racine), ou la paire `git_url` et `git_ref`
+pour une source Git. L’`id` commence par une lettre ou un chiffre (lettres, chiffres, points, tirets
+et soulignés, sans `..`). Les noms d’artefacts générés ont la forme
+`<id>-<version>[-graine]-<8 hex>.ext4.gz` (plus l’instantané
+`<id>-<version>-instantane-delta-<8 hex>.bin.gz`), que le relais limite chacun à 64 caractères :
+`id` + `version` doivent donc laisser au moins 30 caractères de marge (en pratique, un `id` court,
+d’au plus ~25 caractères pour une version `X.Y.Z`). Sur une branche, fournir `version: X.Y.Z`. Sur
+une étiquette `vX.Y.Z`, le workflow déduit la version et vérifie que toute valeur explicite
+concorde.
+
+Depuis un autre dépôt sur GitHub.com, remplacer `<sha>` par le SHA complet d’une révision qui
+contient le workflow et l’outillage de distribution.
+
+```yaml
+jobs:
+  distribution:
+    permissions:
+      contents: read
+    uses: pinfada/railsbox-vault/.github/workflows/distribuer-application.yml@<sha>
+    with:
+      source: .
+      id: demo
+      version: 1.0.0
+```
+
+L’artefact Actions `distribution-demo` contient le répertoire `artifacts/` prêt à servir. Il réunit
+`application.json`, `latest.json` et les fichiers nommés par le descripteur, dont l’instantané. Le
+descripteur utilise le préfixe du relais `/distributions/github.com/<owner>/<repo>/` du dépôt
+appelant.
+
+Pour publier depuis un dépôt public d’éditeur, reprendre
+[`essai-distribution.yml`](../.github/workflows/essai-distribution.yml) sous le nom
+`.github/workflows/ouvrir-dans-un-coffre.yml` (en remplaçant le fichier existant dans un fork qui
+conserve l’outillage, afin qu’un seul workflow se déclenche sur chaque étiquette) et adapter
+`source`, `id` et le nom de l’artefact téléchargé. Dans un fork qui conserve l’outillage, garder
+l’appel local. Dans un dépôt applicatif autonome, utiliser l’appel épinglé ci-dessus et ajouter
+`repository: pinfada/railsbox-vault` et `ref: <sha>` à l’étape `actions/checkout` du job
+`signature`, avec le même SHA. Conserver la déduction de la version sur étiquette.
+
+Activer GitHub Actions comme source de GitHub Pages et autoriser les étiquettes dans l’environnement
+`github-pages`. Pousser une étiquette `vX.Y.Z`. Le job `signature` du workflow de l’éditeur atteste
+`artifacts/application.json`, vérifie le bundle Sigstore DSSE avec la racine embarquée et le place à
+côté du descripteur. Le job `publication` déploie l’arbre vérifié sur
+`https://<owner>.github.io/<repo>/`. Le nom du workflow et l’étiquette font partie de l’identité
+vérifiée par la coquille. Voir
+l’[ADR 0059](decisions/0059-la-distribution-signee-sans-cle-par-l-editeur.md) et la
+[politique de publication](release-policy.md#distribution-signée-sur-github-pages-347).
+
+Le résumé Actions affiche le lien
+[Ouvrir dans un coffre](https://railsbox-vault-coquille.pages.dev/#ouvrir=github.com/owner/repo).
+Partager ce lien après le déploiement signé, avec la casse exacte de `owner/repo`. La variable
+Actions `COFFRE_URL` permet de viser une autre coquille HTTPS équipée du relais de l’ADR 0059.
