@@ -19,8 +19,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
-import { acquerirLeDisqueSysteme } from "../../src/vm/acquisition-du-disque-systeme.mjs";
+import {
+  acquerirLeDisqueSysteme,
+  acquerirParLot,
+} from "../../src/vm/acquisition-du-disque-systeme.mjs";
 import { composerDisqueSysteme, entreesDeLaTable } from "../../src/vm/disque-compose.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
@@ -31,6 +35,20 @@ const injoignable = async () => {
 
 const MIO = 1024 * 1024;
 const empreinteDe = (octets) => createHash("sha256").update(octets).digest("hex");
+
+test("l'erreur du lot remonte après la fin des autres acquisitions", async () => {
+  const erreur = new Error("premier flux refusé");
+  const finDuSecond = Promise.withResolvers();
+  const lot = acquerirParLot(
+    [{ sha256: "premier" }, { sha256: "second" }],
+    () => assert.fail("le test injecte l'acquisition"),
+    ({ sha256 }) => (sha256 === "premier" ? Promise.reject(erreur) : finDuSecond.promise),
+  );
+  const etat = await Promise.race([lot.catch((cause) => cause), setImmediate("en cours")]);
+  finDuSecond.resolve();
+  await assert.rejects(lot, (cause) => cause === erreur);
+  assert.equal(etat, "en cours");
+});
 
 /** Un artefact d'essai : des octets reconnaissables, et sa description servie. */
 function artefact(taille, marque) {

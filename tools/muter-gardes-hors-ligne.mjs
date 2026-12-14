@@ -400,6 +400,15 @@ export const MUTATIONS = Object.freeze([
     apres: "  if (false) {\n",
     epreuves: [T.petits],
   },
+  {
+    nom: "un lot en erreur rend le verrou avant la fin des autres acquisitions",
+    garde: "acquerirParLot — ordre de libération du verrou",
+    fichier: DISQUE,
+    avant: "  const termines = await Promise.allSettled(enCours);\n",
+    apres:
+      "  const termines = await Promise.all(enCours.map(async (resultat) => ({ value: await resultat })));\n",
+    epreuves: [T.disque],
+  },
   // --- La personne lit « Hors connexion, version du <date> » (revue de #298, constat 5) ----------
   {
     nom: "la mention hors connexion n'est dite que d'une application démarrée",

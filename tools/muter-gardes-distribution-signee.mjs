@@ -1819,6 +1819,46 @@ export const MUTATIONS = Object.freeze([
     "",
     ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   ),
+  M(
+    "T148 · une lecture de création est réutilisée avec un autre fragment",
+    "relireLaDistributionDeCreation — fragment",
+    CREATION,
+    "    lecture.fragment !== fragment ||\n",
+    "",
+    [T.creation],
+  ),
+  M(
+    "T149 · une lecture de création est réutilisée avec une autre date d'épinglage",
+    "relireLaDistributionDeCreation — epingleLe",
+    CREATION,
+    "    lecture.epingleLe !== etat.epingleLe ||\n",
+    "",
+    [T.creation],
+  ),
+  M(
+    "T150 · une lecture de création est réutilisée pour un autre dépôt épinglé",
+    "relireLaDistributionDeCreation — dépôt",
+    CREATION,
+    "    etat === null ||\n    lecture.epingleLe !== etat.epingleLe ||\n    lecture.lu.lien.depot !== etat.epinglage.depot\n",
+    "    etat === null ||\n    lecture.epingleLe !== etat.epingleLe\n",
+    [T.creation],
+  ),
+  M(
+    "T151 · une lecture de création expirée peut être servie",
+    "relireLaDistributionDeCreation — expiration",
+    CREATION,
+    "    expiree ||\n",
+    "",
+    [T.creation],
+  ),
+  M(
+    "T152 · un premier boot laisse la lecture de création réutilisable",
+    "relireLaDistributionDeCreation — consommer",
+    CREATION,
+    "  if (consommer || expiree) lectureApresCreation = null;\n",
+    "  if (expiree) lectureApresCreation = null;\n",
+    [T.creation],
+  ),
 ]);
 
 function rapporter({ resultats }, json) {

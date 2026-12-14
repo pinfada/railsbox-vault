@@ -475,26 +475,28 @@ export function compteRenduPublie(rendu) {
  * `{ demarree: false, ... }` avec la SIGNATURE (#173) que l'appelant (le Worker) publiera sur le
  * canal privilégié. Toute AUTRE exception continue de remonter telle quelle.
  */
-async function installerOuTraduireLeRefus({ descripteur, cleDeVolume, precharger }) {
+export async function installerOuTraduireLeRefus(
+  { descripteur, cleDeVolume, precharger },
+  {
+    installer = installerSiNecessaire,
+    ouvrir = openOpfsVolume,
+    preparerRuntime = prechargerPendantLInstallation,
+  } = {},
+) {
   const controleur = new AbortController();
-  let prechargement;
   try {
-    const installation = await installerSiNecessaire({
+    return await installer({
       descripteur,
       cleDeVolume,
       ouvrir: (options) => {
         // Le cache a déjà cédé la place au volume. Le budget du préchargement garde cette place
         // libre pendant que l'ouverture alloue le volume et que l'installation verse la graine.
         if (precharger) {
-          prechargement = prechargerPendantLInstallation(descripteur, controleur.signal).catch(
-            () => {},
-          );
+          void preparerRuntime(descripteur, controleur.signal).catch(() => {});
         }
-        return openOpfsVolume(options);
+        return ouvrir(options);
       },
     });
-    await prechargement;
-    return installation;
   } catch (erreur) {
     if (erreur?.code !== CODES_REFUS_COQUILLE.volumeApplicatifSansManifeste) throw erreur;
     return {
@@ -505,6 +507,7 @@ async function installerOuTraduireLeRefus({ descripteur, cleDeVolume, precharger
       motifDeLaSignature: erreur.motifDeLaSignature ?? null,
     };
   } finally {
+    // L'acquisition du boot prend le relais dès la fin de l'installation.
     controleur.abort();
   }
 }
@@ -513,17 +516,13 @@ async function prechargerPendantLInstallation(descripteur, annulation) {
   if (globalThis.navigator?.onLine === false) return;
   const signal = AbortSignal.any([annulation, AbortSignal.timeout(ATTENTE_MAX_DU_VERROU_MS)]);
   const recuperer = (url, options) => globalThis.fetch(url, { ...options, signal });
-  const interrompu = new Promise((resoudre) =>
-    signal.addEventListener("abort", resoudre, { once: true }),
-  );
-  const travail = adressesDuRuntime(descripteur, { recuperer }).then((runtime) =>
-    prechargerLeRuntime(runtime, {
-      recuperer,
-      signal,
-      volumeOctets: descripteur.graine.disqueOctets,
-    }),
-  );
-  await Promise.race([travail, interrompu]);
+  const runtime = await adressesDuRuntime(descripteur, { recuperer });
+  signal.throwIfAborted();
+  await prechargerLeRuntime(runtime, {
+    recuperer,
+    signal,
+    volumeOctets: descripteur.graine.disqueOctets,
+  });
 }
 
 /**

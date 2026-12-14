@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { acquerirLesPetitsArtefacts } from "../../src/vm/acquisition-des-artefacts.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
@@ -59,17 +60,24 @@ test(
   async () => {
     const m = monde();
     const depart = Promise.withResolvers();
+    const premiereAdmission = Promise.withResolvers();
+    const finDeLaPremiere = Promise.withResolvers();
     const demandes = new Set();
     const admissions = [];
     const magasin = {
       ...m.magasin,
       admettre: async ({ sha256 }) => {
         admissions.push(sha256);
+        if (sha256 === m.pins.wasm.sha256) {
+          premiereAdmission.resolve();
+          await finDeLaPremiere.promise;
+          return;
+        }
         if (admissions.length > 1)
           throw Object.assign(new Error("quota"), { code: "MAGASIN_PLEIN" });
       },
     };
-    const acquis = await acquerir(m, {
+    const enCours = acquerir(m, {
       magasin,
       recuperer: async (url) => {
         demandes.add(url);
@@ -78,6 +86,14 @@ test(
         return m.recuperer(url);
       },
     });
+    await premiereAdmission.promise;
+    try {
+      await setImmediate();
+      assert.deepEqual(admissions, [m.pins.wasm.sha256]);
+    } finally {
+      finDeLaPremiere.resolve();
+    }
+    const acquis = await enCours;
     assert.deepEqual(
       admissions,
       NOMS.map((nom) => m.pins[nom].sha256),

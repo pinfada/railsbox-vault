@@ -349,7 +349,7 @@ export const MUTATIONS = Object.freeze([
     nom: "sans place pour TOUT ranger, rien n'est demandé au réseau",
     garde: "prechargerSousLeVerrou — peutAdmettre(total) avant le premier octet",
     fichier: PRECHARGEMENT,
-    avant: "  if (!(await peutAdmettre(total).catch(() => false))) {\n",
+    avant: "  if (!(await attendreLaLecture(placeDisponible, signal))) {\n",
     apres: "  if (false) {\n",
     epreuves: [EPREUVE_PRECHARGEMENT],
   },
@@ -426,6 +426,22 @@ export const MUTATIONS = Object.freeze([
       '        ([nom, statut]) => NOMS.has(nom) && typeof statut === "string" && MOT.test(statut),\n',
     apres: '        ([, statut]) => typeof statut === "string" && MOT.test(statut),\n',
     epreuves: [EPREUVE_DECISION],
+  },
+  {
+    nom: "une admission part avant la fin de la précédente et prend sa place dans le quota",
+    garde: "acquerirParLot — ordre des admissions",
+    fichier: "src/vm/acquisition-du-disque-systeme.mjs",
+    avant: "          await precedent;\n",
+    apres: "",
+    epreuves: ["tests/unit/vm-acquisition-des-petits-artefacts.test.mjs"],
+  },
+  {
+    nom: "deux acquisitions de la même empreinte se disputent l'entrée du magasin",
+    garde: "acquerirParLot — ordre par empreinte",
+    fichier: "src/vm/acquisition-du-disque-systeme.mjs",
+    avant: "      if (memeEmpreinte !== undefined) await memeEmpreinte;\n",
+    apres: "",
+    epreuves: ["tests/unit/vm-acquisition-des-petits-artefacts.test.mjs"],
   },
 ]);
 

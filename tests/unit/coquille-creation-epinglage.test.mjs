@@ -19,6 +19,7 @@ import test from "node:test";
 import {
   CHAMP_DISTRIBUTION_CREATION,
   distributionCreationDuMessage,
+  relireLaDistributionDeCreation,
   resumeDeCreationPublie,
   scellerEpinglageDeCreation,
   textesEditeurVerifie,
@@ -96,7 +97,7 @@ function magasinVide() {
   return { primitives, magasin: creerMagasinDArtefacts({ primitives }) };
 }
 
-test("les octets de la création restent soumis à l'épinglage scellé et sont consommés au boot", async () => {
+async function creationPourRelecture() {
   const fragment = "#ouvrir=github.com/acme/appli";
   const { magasin } = magasinVide();
   const corps = JSON.stringify(descripteurRelais("acme/appli"));
@@ -117,7 +118,12 @@ test("les octets de la création restent soumis à l'épinglage scellé et sont 
     verifierBundle,
   });
   await scellerEpinglageDeCreation({ creation, magasin, cleDeVolume });
+  const etat = await lireLEtatDEpinglage({ magasin, cleDeVolume });
+  return { fragment, magasin, creation, etat, verifierBundle };
+}
 
+test("les octets de la création restent soumis à l'épinglage scellé et sont consommés au boot", async () => {
+  const { fragment, magasin, creation, verifierBundle } = await creationPourRelecture();
   const entrees = {
     fragment,
     magasin,
@@ -152,6 +158,45 @@ test("les octets de la création restent soumis à l'épinglage scellé et sont 
     lire: () => ({ present: false, motif: "relecture réseau" }),
   });
   assert.equal(relu.lu.motif, "relecture réseau");
+});
+
+test("la relecture exige le même fragment, la date du scellement et le dépôt épinglé", async () => {
+  const { fragment, etat } = await creationPourRelecture();
+  const entrees = { fragment, etat, consommer: false };
+  assert.equal(relireLaDistributionDeCreation(entrees)?.tag, "v1.4.0");
+  assert.equal(
+    relireLaDistributionDeCreation({
+      ...entrees,
+      fragment: `${fragment}&tag=v1.4.0`,
+    }),
+    undefined,
+  );
+  assert.equal(
+    relireLaDistributionDeCreation({
+      ...entrees,
+      etat: { ...etat, epingleLe: etat.epingleLe + 1 },
+    }),
+    undefined,
+  );
+  assert.equal(
+    relireLaDistributionDeCreation({
+      ...entrees,
+      etat: { ...etat, epinglage: { ...etat.epinglage, depot: "acme/autre" } },
+    }),
+    undefined,
+  );
+  assert.equal(relireLaDistributionDeCreation(entrees)?.tag, "v1.4.0");
+});
+
+test("la lecture de création expire à 60 secondes", async (t) => {
+  let temps = 0;
+  t.mock.method(performance, "now", () => temps);
+  const { fragment, etat } = await creationPourRelecture();
+  const entrees = { fragment, etat, consommer: false };
+  temps = 59_999;
+  assert.equal(relireLaDistributionDeCreation(entrees)?.tag, "v1.4.0");
+  temps = 60_000;
+  assert.equal(relireLaDistributionDeCreation(entrees), undefined);
 });
 
 // --- 1. Rétrocompatibilité sans lien de distribution ---------------------------------------------
