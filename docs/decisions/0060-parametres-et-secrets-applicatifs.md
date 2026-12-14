@@ -1,6 +1,6 @@
 # 0060 — Paramètres et secrets applicatifs du coffre
 
-- Statut : proposé, mise en œuvre incomplète.
+- Statut : proposé. La preuve fonctionnelle Chromium passe. Le seuil de 60 s reste à qualifier.
 - Date : 2026-11-30.
 - Contexte : #372, étape 6 de #347, suite de #358 et des ADR 0055, 0056, 0058 et 0059.
 
@@ -105,13 +105,52 @@ journal. Une valeur fournie manquante reste absente.
 - Vérifier la limite `maxlength` du formulaire et la borne réelle en octets UTF-8. Éprouver la
   saisie d'un PEM multiligne en conservant ses retours à la ligne.
 
-## À démontrer avant adoption
+## Mise en œuvre de la tranche 2
 
-Le format et l'origine de la déclaration, les champs du contrat de message, le dialogue accessible,
-le canal vers le guest, l'écriture atomique et durable sur le volume chiffré, et leur intégration au
-cycle de mise à jour et de restauration restent à réaliser et vérifier ensemble. En particulier, un
-plan en mémoire ou un test unitaire ne prouve ni le chiffrement ni la durabilité. La présente
-décision reste proposée tant que les preuves navigateur et guest de bout en bout ne sont pas
-disponibles. Le parcours de production de cette branche refuse encore la v4. L'image guest devra
-embarquer le JSON des noms réservés à côté du module de stockage. Le parcours de démarrage réel
-devra appeler les modules de paramètres avant la migration et le lancement de Rails.
+La fabrication lit la déclaration de `vault-app.json` et la transmet du paquet v2 au manifeste v2
+puis au descripteur v4. Le Worker retient les déclarations du descripteur admis pour le boot, y
+compris depuis un descripteur signé et depuis sa copie scellée hors connexion. Il exige un backend
+OPFS chiffré et vérifie que l'adaptateur de ce backend est branché en IDE primaire esclave
+(`/dev/sdb`). Le guest contrôle le montage correspondant sur `/app/var`.
+
+La fabrication de l'instantané public démarre et chauffe Puma sans échange de paramètres. Le guest
+refuse la capture publique dès qu'un échange a été engagé ou qu'un registre est présent. En reprise,
+le Worker applique le delta et attend sa barrière durable. Il corrige l'horloge, réensemence le
+noyau et exécute le crochet Rails de l'ADR 0058. Sous les deux barrières de requêtes, le pont
+obtient les paramètres et remplace le Puma de fabrication. Les migrations et le nouveau Puma
+héritent des valeurs via leur environnement. Les initialiseurs Rails retrouvent ainsi les paramètres
+même s'ils les lisent une seule fois. Le Worker sonde ensuite la disponibilité de Rails.
+
+À froid, le Worker ajoute `vault.parametres=1` à la ligne du noyau. Après montage et démarrage
+éventuel de PostgreSQL, le guest ouvre le pont série et attend l'échange avant les migrations et
+Puma. Le même chemin relit le registre lors d'une réouverture et après une restauration. La v4
+n'utilise pas de capture mémoire privée dans cette tranche. Une version antérieure du paquet ou le
+retrait d'une déclaration laisse le registre sur le volume.
+
+Le pont règle `stty raw -echo` et le guest vérifie les attributs avec `termios` avant d'annoncer la
+disponibilité du canal. La série transporte des tranches acquittées de 1 024 caractères base64.
+Chaque valeur forme un document distinct, borné à 16 Kio, ce qui permet de dépasser 16 Kio cumulés
+tout en gardant la borne de 4 096 octets UTF-8 par valeur. Le guest valide tous les ajouts, fusionne
+et synchronise le registre en une seule opération. Le Worker filtre l'échange avant le transcript et
+le pont exclut les journaux pendant l'échange. Le canal applicatif du cadre reste à l'écart de la
+saisie.
+
+Lors d'un passage de `fourni` à `genere`, une valeur persistée est gardée si elle possède déjà la
+forme attendue, soit 64 chiffres hexadécimaux minuscules. Le guest refuse l'échange avant d'annoncer
+les noms manquants si la valeur a une autre forme. Une saisie peut être omise. La page et le
+courtier bornent l'attente à 120 s, le Worker borne l'échange à 145 s et le guest à 150 s. Un
+abandon termine le démarrage et une réponse expirée ne part pas vers le guest. Le champ multiligne
+conserve les retours à la ligne et mesure la taille en octets avant envoi.
+
+## Preuve navigateur
+
+`tests/e2e/parametres-applicatifs.spec.mjs` utilise un vrai Rails et un profil Chromium persistant.
+Le témoin déclare `UPKEEP_PASSWORD` en mode `genere`. Un initialiseur lit la valeur au lancement de
+Rails et le document applicatif rend son SHA-256. L'épreuve compare cette empreinte après reprise
+publique, verrouillage et réouverture, puis après restauration de l'archive dans l'OPFS d'une
+seconde origine. Le lot 7 de `reprise.yml` fabrique le paquet témoin et son instantané.
+
+Le 14 décembre 2026, Chromium a rendu la même empreinte aux trois ouvertures. La reprise distribuée
+a rendu le témoin en 142,529 s, dont 85,143 s à partir du lancement de la VM. La réouverture à froid
+a pris 119,335 s et le démarrage après restauration 126,960 s. Le relevé provient d'un environnement
+partagé. L'objectif de 60 s et la relecture indépendante restent des conditions d'adoption.

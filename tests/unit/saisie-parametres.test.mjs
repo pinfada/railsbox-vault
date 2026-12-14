@@ -58,7 +58,7 @@ test("le formulaire présente un libellé et accepte de ne rien fournir", () => 
   const dialogue = document.body.enfants[0];
   const formulaire = dialogue.enfants[0];
   const etiquette = formulaire.enfants.find((element) => element.typeElement === "label");
-  const champ = formulaire.enfants.find((element) => element.typeElement === "input");
+  const champ = formulaire.enfants.find((element) => element.typeElement === "textarea");
   assert.equal(etiquette.textContent, "Jeton du service");
   assert.notEqual(etiquette.textContent, "JETON_API");
   assert.notEqual(champ.required, true);
@@ -76,10 +76,15 @@ test("seule une valeur externe fournie est transmise, puis le champ est effacé"
     declarations: [{ nom: "JETON_API", mode: "fourni", libelle: "Jeton du service" }],
   });
   const formulaire = document.body.enfants[0].enfants[0];
-  const champ = formulaire.enfants.find((element) => element.typeElement === "input");
-  champ.value = "secret";
+  const champ = formulaire.enfants.find((element) => element.typeElement === "textarea");
+  assert.equal(champ.maxLength, 4096);
+  champ.value = "é".repeat(2049);
   formulaire.handlers.submit({ preventDefault() {} });
-  assert.deepEqual(envois, [{ id: "2", valeurs: { JETON_API: "secret" } }]);
+  assert.deepEqual(envois, []);
+  const pem = "-----BEGIN CERTIFICATE-----\ncontenu\n-----END CERTIFICATE-----\n";
+  champ.value = pem;
+  formulaire.handlers.submit({ preventDefault() {} });
+  assert.deepEqual(envois, [{ id: "2", valeurs: { JETON_API: pem } }]);
   assert.equal(champ.value, "");
 });
 

@@ -35,7 +35,7 @@ export async function preparerDistribution({ source, site, depot, tag }) {
   const descripteur = JSON.parse(await readFile(join(source, DESCRIPTEUR), "utf8"));
   const prefixeAttendu =
     descripteur?.prefixeDesArtefacts === PREFIXE_REFERENCE ? PREFIXE_REFERENCE : prefixe;
-  const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu, autoriserParametres: true });
   if (!forme.valide) throw new Error(`Descripteur refusé (${forme.motif}).`);
   const latest = pointeurLatest(descripteur.application.version, tag);
   const fichiers = fichiersDeLImage(descripteur);
@@ -71,7 +71,10 @@ export async function verifierDistribution(
   if (!verdict.ok)
     throw new Error(`Vérification Sigstore refusée (${verdict.code}, ${verdict.raison}).`);
   const descripteur = JSON.parse(octets);
-  const forme = formeDuDescripteur(descripteur, { prefixeAttendu: prefixeDuDepot(depot) });
+  const forme = formeDuDescripteur(descripteur, {
+    prefixeAttendu: prefixeDuDepot(depot),
+    autoriserParametres: true,
+  });
   if (!forme.valide) throw new Error(`Descripteur signé refusé (${forme.motif}).`);
   const latest = await readFile(join(dossier, LATEST), "utf8");
   if (latest !== `${JSON.stringify(pointeurLatest(verdict.version, tag))}\n`) {

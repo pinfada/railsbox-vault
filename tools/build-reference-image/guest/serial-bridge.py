@@ -34,6 +34,8 @@ import base64
 import http.client
 import json
 import os
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -167,7 +169,7 @@ def follow_logs():
                     fichier.seek(depart)
                     for ligne in fichier:
                         ligne = ligne.rstrip("\n").replace("\x00", "").strip()
-                        if ligne:
+                        if ligne and not ligne.startswith("@VLP2 "):
                             emit(ligne)
                     positions[chemin] = fichier.tell()
             except OSError:
@@ -175,11 +177,67 @@ def follow_logs():
         time.sleep(LOG_POLL_SECONDS)
 
 
+def arreter_puma_public():
+    if os.path.exists(controle.ATTENTE_PARAMETRES):
+        return
+    with open("/run/vault-puma.pid") as fichier:
+        pid = int(fichier.read())
+    if pid <= 1:
+        raise ValueError("pid invalide")
+    # L'arrêt attendu du Puma public n'est pas un échec du nouveau démarrage.
+    with open("/run/vault-redemarre-puma", "x"):
+        pass
+    os.kill(pid, signal.SIGTERM)
+    echeance = time.monotonic() + 10
+    while os.path.exists("/proc/%d" % pid):
+        if time.monotonic() >= echeance:
+            raise TimeoutError("Puma encore actif")
+        time.sleep(0.02)
+
+
+def delai_parametres(_signum, _frame):
+    raise TimeoutError("canal expiré")
+
+
+def echanger_parametres(entree):
+    # La lecture et les écritures privées gardent le terminal à eux seuls. Le fil de
+    # journaux ne peut intercaler aucun octet. Les requêtes restent retenues en reprise.
+    with write_lock:
+        sortie = sys.stdout.buffer
+        try:
+            controle.commencer_parametres()
+            subprocess.run(
+                ["stty", "-F", "/dev/ttyS0", "raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            signal.signal(signal.SIGALRM, delai_parametres)
+            signal.setitimer(signal.ITIMER_REAL, 150)
+            valeurs = parametres.recevoir("/app/var", entree, sortie, stockage)
+            arreter_puma_public()
+            env = {**os.environ, **valeurs, "VAULT_PARAMETRES_PRIVES": "1"}
+            # En reprise le pont hérite de la clé publique de fabrication. Le crochet
+            # précédent a déjà synchronisé la clé privée sur le volume de ce coffre.
+            with open(controle.FICHIER_SECRET) as fichier:
+                env["SECRET_KEY_BASE"] = fichier.read().strip()
+            with open("/var/log/puma.log", "ab") as journal:
+                subprocess.Popen(["sh", "/opt/vault/lancer-application.sh"],
+                                 env=env, stdout=journal, stderr=subprocess.DEVNULL)
+            parametres.emettre(sortie, b"OK")
+        except Exception:  # Les erreurs de lecture et de processus peuvent contenir des valeurs.
+            parametres.emettre(sortie, b"REFUS")
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+
+
 def main():
     threading.Thread(target=follow_logs, daemon=True).start()
     emit("%s LOG pont serie pret" % MAGIC)
-    for line in sys.stdin:
-        line = line.strip()
+    entree = sys.stdin.buffer
+    for brut in entree:
+        if brut == b"@VLP2 INIT\n":
+            echanger_parametres(entree)
+            continue
+        line = brut.decode("utf-8", "replace").strip()
         if line.startswith(MAGIC + " REQ "):
             start_request(line)
         elif line.startswith(MAGIC + " BOD "):
@@ -207,5 +265,7 @@ def traiter_controle(line):
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import controle_du_coffre as controle  # noqa: E402
+    import canal_parametres as parametres  # noqa: E402
+    import stockage_parametres as stockage  # noqa: E402
 
     main()

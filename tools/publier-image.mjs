@@ -132,7 +132,7 @@ export async function copierLImage({ racine, destination }) {
     );
   }
   const descripteur = JSON.parse(texte);
-  const forme = formeDuDescripteur(descripteur);
+  const forme = formeDuDescripteur(descripteur, { autoriserParametres: true });
   if (!forme.valide) {
     throw sourceAbsente(
       `Descripteur applicatif refusé (${forme.motif}) : « npm run image:manifest ».`,

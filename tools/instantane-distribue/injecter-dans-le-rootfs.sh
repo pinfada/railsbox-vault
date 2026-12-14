@@ -15,17 +15,23 @@ trap 'rm -rf "$travail"' EXIT
 
 cp "$source" "$cible"
 debugfs -R "cat /opt/vault/env.sh" "$cible" 2>/dev/null > "$travail/env.sh"
-grep -q '^export RUBYOPT=-r/opt/vault/durabilite-rails.rb$' "$travail/env.sh"
 if ! grep -q reensemencement-rails "$travail/env.sh"; then
   sed -i 's#^export RUBYOPT=-r/opt/vault/durabilite-rails.rb$#&\nexport RUBYOPT="$RUBYOPT -r/opt/vault/reensemencement-rails.rb"#' "$travail/env.sh"
 fi
-for fichier in serial-bridge.py controle_du_coffre.py reensemencement-rails.rb; do
+for fichier in guest-init.sh start-app.sh lancer-application.sh schema-du-volume.sh \
+    serial-bridge.py controle_du_coffre.py reensemencement-rails.rb; do
   tr -d '\r' < "$guest/$fichier" > "$travail/$fichier"
 done
-for fichier in env.sh serial-bridge.py controle_du_coffre.py reensemencement-rails.rb; do
+cp "$guest/canal-parametres.py" "$travail/canal_parametres.py"
+cp "$guest/stockage-parametres.py" "$travail/stockage_parametres.py"
+cp "$ici/../../src/vm/noms-reserves-parametres.json" "$travail/"
+for local in "$travail"/*; do
+  fichier=${local##*/}
+  mode=0100644
+  case "$fichier" in guest-init.sh) mode=0100755 ;; esac
   debugfs -w -R "rm /opt/vault/$fichier" "$cible" 2>/dev/null || true
-  debugfs -w -R "write $travail/$fichier /opt/vault/$fichier" "$cible"
-  debugfs -w -R "sif /opt/vault/$fichier mode 0100644" "$cible"
+  debugfs -w -R "write $local /opt/vault/$fichier" "$cible"
+  debugfs -w -R "sif /opt/vault/$fichier mode $mode" "$cible"
 done
 e2fsck -fn "$cible"
 debugfs -R "cat /opt/vault/env.sh" "$cible" 2>/dev/null | grep RUBYOPT

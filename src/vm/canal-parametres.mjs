@@ -2,119 +2,134 @@ import { declarationParametresValide, preparerParametres } from "./parametres-ap
 
 const PREFIXE = "@VLP2 ";
 const MAX_LIGNE = 16384;
+const TAILLE_TRANCHE = 1024;
 
-function decoderNoms(ligne, declarations) {
-  const texte = ligne.slice(PREFIXE.length);
+export const DELAI_SAISIE_PARAMETRES_MS = 120_000;
+
+function encoder(valeur) {
+  return btoa(
+    Array.from(new TextEncoder().encode(valeur), (octet) => String.fromCharCode(octet)).join(""),
+  );
+}
+
+function decoderNoms(texte, declarations) {
   const brut = atob(texte);
   if (btoa(brut) !== texte) throw new Error("Annonce invalide.");
-  const json = new TextDecoder("utf-8", { fatal: true }).decode(
-    Uint8Array.from(brut, (c) => c.charCodeAt(0)),
-  );
-  const noms = JSON.parse(json);
+  const noms = JSON.parse(brut);
   if (
     !Array.isArray(noms) ||
     noms.length > declarations.length ||
     new Set(noms).size !== noms.length ||
-    noms.some(
-      (nom) =>
-        typeof nom !== "string" || !declarations.some((declaration) => declaration.nom === nom),
-    )
+    noms.some((nom) => !declarations.some((declaration) => declaration.nom === nom))
   )
     throw new Error("Annonce invalide.");
   return declarations.filter(({ nom }) => noms.includes(nom));
 }
 
-function encoderValeurs(valeurs) {
-  const octets = new TextEncoder().encode(JSON.stringify(valeurs));
-  const trame =
-    PREFIXE + btoa(Array.from(octets, (octet) => String.fromCharCode(octet)).join("")) + "\n";
-  if (trame.length > MAX_LIGNE) throw new Error("Trame invalide.");
-  return trame;
-}
-
-function refuser(c) {
-  if (c.etat === "termine" || c.etat === "refuse") return;
-  c.etat = "refuse";
-  c.ligne = "";
-  clearTimeout(c.minuterie);
-  c.rejeter(new Error("Échange privé des paramètres refusé."));
-}
-
-function demander(c, manquants) {
-  c.etat = "saisie";
-  const externes = manquants.filter(({ mode }) => mode === "fourni");
-  Promise.resolve()
-    .then(() => (externes.length === 0 ? {} : c.obtenirValeurs(externes)))
-    .then((saisies) => {
-      if (c.etat !== "saisie") return;
-      const { valeurs } = preparerParametres(manquants, {}, saisies, c.tirer);
-      const trame = encoderValeurs(valeurs);
-      c.etat = "transmission";
-      c.envoyer(trame);
-    })
-    .catch(() => refuser(c));
-}
-
-function traiter(c) {
-  const contenu = c.ligne.replace(/\r$/, "");
-  c.ligne = "";
-  c.octetsLigne = 0;
-  if (c.etat === "attente" && contenu.startsWith(PREFIXE)) {
-    try {
-      demander(c, decoderNoms(contenu, c.declarations));
-    } catch {
-      refuser(c);
-    }
-    return "";
+// Une trame logique par valeur. L'encodage UTF-8 évite que l'échappement JSON d'une
+// valeur de 4 Kio la fasse dépasser 16 Kio. FIN clôt l'ensemble avant l'écriture durable.
+function* tranches(document) {
+  const base64 = encoder(JSON.stringify(document));
+  if (base64.length > MAX_LIGNE) throw new Error("Trame invalide.");
+  for (let debut = 0; debut < base64.length; debut += TAILLE_TRANCHE) {
+    const fin = debut + TAILLE_TRANCHE;
+    yield PREFIXE + (fin < base64.length ? "+" : "=") + base64.slice(debut, fin) + "\n";
   }
-  if (c.etat === "transmission" && contenu === "@VLP2 OK") {
-    c.etat = "termine";
-    clearTimeout(c.minuterie);
-    c.resoudre();
-    return "";
+}
+
+function* ajouts(valeurs) {
+  for (const [nom, valeur] of Object.entries(valeurs)) yield* tranches([nom, encoder(valeur)]);
+  yield PREFIXE + "FIN\n";
+}
+
+function annuler(canal) {
+  if (canal.etat === "termine" || canal.etat === "refuse") return;
+  canal.etat = "refuse";
+  canal.transmission = null;
+  canal.ligne = "";
+  clearTimeout(canal.minuterie);
+  canal.rejeter(
+    Object.assign(new Error("Échange privé des paramètres refusé ou interrompu."), {
+      parametresRefuses: true,
+    }),
+  );
+}
+
+function suivant(canal) {
+  const prochain = canal.transmission.next();
+  if (prochain.done) throw new Error("Acquittement inattendu.");
+  if (canal.etat === "declaration" && prochain.value.startsWith(PREFIXE + "=")) canal.etat = "noms";
+  if (prochain.value === PREFIXE + "FIN\n") canal.etat = "validation";
+  canal.envoyer(prochain.value);
+}
+
+async function demander(canal, manquants) {
+  canal.etat = "saisie";
+  try {
+    const externes = manquants.filter(({ mode }) => mode === "fourni");
+    const saisies = externes.length === 0 ? {} : await canal.obtenirValeurs(externes);
+    if (canal.etat !== "saisie") return;
+    if (performance.now() >= canal.echeance) return annuler(canal);
+    const { valeurs } = preparerParametres(manquants, {}, saisies, canal.tirer);
+    canal.transmission = ajouts(valeurs);
+    canal.etat = "ajouts";
+    suivant(canal);
+  } catch {
+    annuler(canal);
   }
-  if (c.etat === "transmission" && contenu === "@VLP2 REFUS") refuser(c);
-  return c.etat === "attente" ? contenu + "\n" : "";
 }
 
-function octetsDuCaractere(caractere, ligne) {
-  const code = caractere.codePointAt(0);
-  if (code <= 0x7f) return 1;
-  if (code <= 0x7ff) return 2;
-  if (code > 0xffff) return 4;
-  // Un fragment peut finir au milieu d'une paire UTF-16. Le premier demi-caractère
-  // compte déjà trois octets. La paire complète en compte quatre.
-  const precedent = ligne.charCodeAt(ligne.length - 1);
-  if (code >= 0xdc00 && code <= 0xdfff && precedent >= 0xd800 && precedent <= 0xdbff) return 1;
-  return 3;
+function traiter(canal, contenu) {
+  if (!contenu.startsWith(PREFIXE)) return;
+  const commande = contenu.slice(PREFIXE.length);
+  if (performance.now() >= canal.echeance || commande === "REFUS") return annuler(canal);
+  if (canal.etat === "pret" && commande === "PRET") {
+    canal.transmission = tranches(canal.declarations.map(({ nom, mode }) => ({ nom, mode })));
+    canal.etat = "declaration";
+    suivant(canal);
+  } else if (["declaration", "ajouts"].includes(canal.etat) && commande === "ACK") {
+    suivant(canal);
+  } else if (canal.etat === "noms" && commande.startsWith("NOMS ")) {
+    void demander(canal, decoderNoms(commande.slice(5), canal.declarations));
+  } else if (canal.etat === "validation" && commande === "OK") {
+    canal.etat = "termine";
+    canal.transmission = null;
+    clearTimeout(canal.minuterie);
+    canal.resoudre();
+  } else {
+    annuler(canal);
+  }
 }
 
-function filtrer(c, fragment) {
+function filtrer(canal, fragment) {
   let visible = "";
   for (const caractere of fragment) {
-    if (c.etat === "termine") {
+    if (canal.etat === "termine") {
       visible += caractere;
       continue;
     }
-    if (c.etat === "refuse") continue;
+    if (canal.etat === "refuse") continue;
     if (caractere === "\n") {
-      visible += traiter(c);
-      continue;
-    }
-    c.octetsLigne += octetsDuCaractere(caractere, c.ligne);
-    if (c.octetsLigne > MAX_LIGNE) refuser(c);
-    else c.ligne += caractere;
+      const contenu = canal.ligne.replace(/\r$/, "");
+      canal.ligne = "";
+      try {
+        traiter(canal, contenu);
+      } catch {
+        annuler(canal);
+      }
+    } else if (canal.ligne.length >= MAX_LIGNE) annuler(canal);
+    else canal.ligne += caractere;
   }
   return visible;
 }
 
-/** Protocole de boot réservé au canal privé ; le guest doit désactiver l'écho et acquitter après écriture. */
+/** Le flux série est réservé à cet échange du premier octet de INIT jusqu'à OK. */
 export function creerCanalParametres({
   declarations,
   envoyer,
   obtenirValeurs,
   tirer,
-  delaiMs = 170000,
+  delaiMs = 145_000,
 }) {
   if (
     !declarationParametresValide(declarations) ||
@@ -124,20 +139,25 @@ export function creerCanalParametres({
     delaiMs < 1
   )
     throw new TypeError("Canal invalide.");
-  const c = {
+
+  const canal = {
     declarations: declarations.map((declaration) => ({ ...declaration })),
     envoyer,
     obtenirValeurs,
     tirer,
-    etat: "attente",
+    etat: "pret",
     ligne: "",
-    octetsLigne: 0,
+    transmission: null,
+    echeance: performance.now() + delaiMs,
   };
-  const resultat = new Promise((resolve, reject) => {
-    c.resoudre = resolve;
-    c.rejeter = reject;
-  });
+  const resultat = new Promise((resoudre, rejeter) => Object.assign(canal, { resoudre, rejeter }));
   resultat.catch(() => {});
-  c.minuterie = setTimeout(() => refuser(c), delaiMs);
-  return { resultat, filtrer: (fragment) => filtrer(c, fragment), annuler: () => refuser(c) };
+  canal.minuterie = setTimeout(() => annuler(canal), delaiMs);
+
+  return {
+    resultat,
+    demarrer: () => envoyer(PREFIXE + "INIT\n"),
+    annuler: () => annuler(canal),
+    filtrer: (fragment) => filtrer(canal, fragment),
+  };
 }

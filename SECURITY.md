@@ -1792,12 +1792,26 @@ l'application.
   voyage avec une **sauvegarde** du coffre, comme ces données. Si le disque de données refuse
   l'écriture (`errors=remount-ro`), une valeur ÉPHÉMÈRE est employée et le journal de l'application
   le dit : les sessions ne survivent alors pas au boot suivant. Il ne remplace pas les autres clés
-  qu'une application peut exiger : `active_record_encryption` et les credentials **métier** restent
-  absents, et une application qui en dépend ne démarre pas, ou démarre sans eux.
+  qu'une application peut exiger. Les paramètres métier peuvent faire l'objet d'une déclaration
+  applicative v4.
 - **Une application qui fixe sa propre valeur** (`config.secret_key_base = …`, sans lire
   `SECRET_KEY_BASE`) la garde : le coffre ne l'écrase pas. L'application de référence dérive sa
   valeur de `ENV.fetch("SECRET_KEY_BASE")` : elle prend donc désormais celle du coffre, et sa chaîne
   publique ne sert plus que de repli hors du guest.
+
+### Paramètres applicatifs des paquets v4 (ADR 0060)
+
+La déclaration appartient au descripteur admis du paquet que le Worker démarre. Les saisies
+facultatives passent par le port privilégié et les paramètres générés restent dans le Worker et le
+guest. Le document applicatif ne reçoit aucune trame de ce canal. Le code Rails de confiance reçoit
+les variables déclarées dans son environnement et peut donc les lire.
+
+Le Worker vérifie le backend OPFS chiffré branché sur `/dev/sdb`. Le guest vérifie son montage sur
+`/app/var` et le mode série brut sans écho avant l'échange. Il synchronise le registre des
+paramètres sur ce volume avant de lancer Rails. L'instantané public est fabriqué avant l'échange. En
+reprise, l'injection est effectuée après la barrière de durabilité du delta et le réensemencement,
+alors que les deux barrières de requêtes sont encore posées. Le registre ne transite vers la page ni
+lors du démarrage ni lors de la restauration d’une archive.
 
 ## La MISE À JOUR d'une application : ce qui est décidé avant le boot (#236 T2, ADR 0042)
 

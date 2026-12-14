@@ -107,3 +107,56 @@ print(json.dumps(emises))
     assert.match(rendu[1], /^@VLT1 ERR r1 75 requete-avant-reensemencement$/);
   },
 );
+
+test(
+  "la reprise refuse les paramètres avant le réensemencement et après la levée de la barrière",
+  {
+    skip: PYTHON === null,
+  },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
+from types import SimpleNamespace
+def commencer():
+    try:
+        c.commencer_parametres()
+        return True
+    except ValueError:
+        return False
+
+avant = commencer()
+c._poser_barriere(True)
+pendant = commencer()
+c.effacer_le_secret = lambda: True
+c.subprocess.run = lambda *a, **kw: SimpleNamespace(stdout="a" * 128)
+c.appeler_ruby = lambda op, secret: {"skb": c.condensat(secret)}
+c.ctl_secret({})
+c.ctl_liberer({})
+apres = commencer()
+c._poser_barriere(True)
+sous_barriere = commencer()
+double = commencer()
+print(json.dumps([avant, pendant, apres, sous_barriere, double]))
+`);
+    assert.deepEqual(rendu, [false, false, false, true, false]);
+  },
+);
+
+test(
+  "la capture publique refuse un registre même sans échange en mémoire",
+  {
+    skip: PYTHON === null,
+  },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as dossier:
+    c.FICHIER_PARAMETRES = str(Path(dossier) / ".vault-parametres.json")
+    Path(c.FICHIER_PARAMETRES).write_text("{}")
+    c.effacer_le_secret = lambda: True
+    c.os.sync = lambda: None
+    print(json.dumps(c.executer(b64({"op": "preparer-capture"}))[0]))
+`);
+    assert.equal(rendu, 500);
+  },
+);

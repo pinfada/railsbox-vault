@@ -14,6 +14,7 @@
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
+import { creerCanalParametres } from "./canal-parametres.mjs";
 import { createSerialHttpClient } from "./serial-http-client.mjs";
 import { DemarrageSansReponse, attendreQueRailsReponde } from "./sonde-de-demarrage.mjs";
 import { creerSuiviDActivite } from "./signe-de-vie.mjs";
@@ -153,9 +154,10 @@ function construireEmulateur({ V86, artifacts, wasm, rootfs, appAdapter, cmdline
  * applicatives relayées par le pont. Le banc de reprise s'en sert pour horodater les jalons de boot
  * et décomposer le temps de reprise. Aucun effet sur le démarrage.
  */
-function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscript }) {
+function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscript, filtrer }) {
   emulator.add_listener("serial0-output-byte", (byte) => {
-    const fragment = decoder.decode(new Uint8Array([byte]), { stream: true });
+    const fragment = filtrer(decoder.decode(new Uint8Array([byte]), { stream: true }));
+    if (fragment === "") return;
     ajouterAuTranscript(fragment);
     onSerial(fragment);
     client.ingest(fragment);
@@ -239,21 +241,14 @@ export function createReferenceGuestSession({
   onJournal = () => {},
   onSerial = () => {},
   boucle = null,
+  parametres = null,
   cadence = (rappel) => cadencer(rappel, { periodeMs: POLL_INTERVAL_MS, boucle }),
 }) {
   verifierLesInjections({ V86, appAdapter, cmdline });
 
   let emulator = null;
   let bridge = null;
-  /**
-   * Tampon du DISQUE SYSTÈME, à état DIFFÉRENTIEL (#65). Il remplace le `{ buffer }` que v86
-   * transformait en `SyncBuffer` — dont l'état capturé était le disque ENTIER, 385 Mio par
-   * instantané. Il est construit au boot et retenu ici : la capture et la restauration passent par
-   * lui.
-   *
-   * Depuis #236 il porte le disque COMPOSÉ — table de partitions, rootfs, paquet applicatif —, et
-   * non plus le rootfs nu : le delta reste celui des blocs que le guest écrit, où qu'ils soient.
-   */
+  // L'état du disque système ne capture que son delta (ADR 0024).
   let disqueSysteme = null;
   let transcript = "";
   /** Les DERNIÈRES lignes du journal de l'application, dont la cause d'un échec se lit (#351). */
@@ -261,9 +256,12 @@ export function createReferenceGuestSession({
   // Le SIGNE DE VIE du guest (#351) : un chargement muet de Rails reste vivant.
   const activite = suiviDuGuest(() => emulator, journal);
   const decoder = new TextDecoder("utf-8", { fatal: false });
+  let canalParametres = null;
+  let pontPret = false;
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
     onLog: (texte) => {
+      if (texte === "pont serie pret") pontPret = true;
       lignesRecentes = [...lignesRecentes.slice(1 - LIGNES_RECENTES_GARDEES), texte];
       activite.ligne(texte);
       onJournal(texte);
@@ -280,8 +278,6 @@ export function createReferenceGuestSession({
      * une seule fois au démarrage, et un pont posé après coup n'obtiendrait aucune barrière.
      */
     async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
-      // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
-      // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
       const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
       disqueSysteme = creerTamponRootfs(
         octetsDuDisque instanceof Uint8Array
@@ -294,7 +290,10 @@ export function createReferenceGuestSession({
         wasm: asArrayBuffer(artifacts.wasm),
         rootfs: disqueSysteme,
         appAdapter,
-        cmdline,
+        cmdline:
+          parametres !== null && etatARestaurer === null
+            ? cmdline + " vault.parametres=1"
+            : cmdline,
         memoryBytes,
       });
 
@@ -302,6 +301,7 @@ export function createReferenceGuestSession({
         decoder,
         onSerial,
         client,
+        filtrer: (fragment) => canalParametres?.filtrer(fragment) ?? fragment,
         ajouterAuTranscript: (fragment) => (transcript += fragment),
       });
       await wait(
@@ -310,40 +310,29 @@ export function createReferenceGuestSession({
         "initialisation du contrôleur IDE",
       );
 
+      const ideController = emulator.v86.cpu.devices.ide;
+      if (parametres !== null && ideController.primary?.slave?.buffer !== appAdapter) {
+        throw new Error("Le disque /dev/sdb est dissocié du backend chiffré.");
+      }
       bridge = installDurabilityBridge({
-        ideController: emulator.v86.cpu.devices.ide,
+        ideController,
         adapter: appAdapter,
         journal,
         mode,
       });
 
-      // La BARRIÈRE d'une reprise distribuée (#349, ADR 0058) : posée avant le premier battement.
       if (retenir === true) client.retenir();
       await restaurerSiDemande(emulator, journal, etatARestaurer);
-
       journal.record(JOURNAL_OPERATIONS.mark, { label: "boot-start" });
       emulator.run();
     },
 
-    /**
-     * SUSPEND la boucle du guest, sans retirer le pont ni fermer quoi que ce soit.
-     *
-     * C'est le PREMIER geste d'une capture (ADR 0024, décision 6), et il vient avant le point de
-     * contrôle : tant que le guest bat, il peut déposer, valider et faire ranger une génération —
-     * c'est-à-dire changer la région d'authentification APRÈS que la liaison a été lue. La capture
-     * serait alors scellée sur un état que le volume a déjà quitté.
-     */
+    /** Suspend le guest avant le point de contrôle de la capture (ADR 0024). */
     suspendre() {
       emulator.stop();
     },
 
-    /**
-     * CAPTURE l'état v86. L'émulateur est ARRÊTÉ d'abord : capturer une machine qui bat donnerait un
-     * état que rien ne décrit, et c'est la quiescence de l'ADR 0024 obtenue par l'arrêt lui-même.
-     *
-     * Le pont N'EST PAS retiré : il ne vit que sur le prototype de `IDEInterface`, et le retirer ici
-     * priverait une capture ratée de son retour au service.
-     */
+    /** Capture le guest arrêté en laissant le pont de durabilité installé. */
     async capturer() {
       emulator.stop();
       return new Uint8Array(await emulator.save_state());
@@ -354,15 +343,7 @@ export function createReferenceGuestSession({
       return disqueSysteme === null ? null : disqueSysteme.deltaOctets();
     },
 
-    /**
-     * Attend que Rails RÉPONDE, quelle que soit sa réponse (#351, `sonde-de-demarrage.mjs`). La VM
-     * est « prête » quand l'application répond, pas quand le noyau a démarré. Rend la durée mesurée
-     * jusqu'à la première réponse, et la santé de `/vault/health` si l'application en publie une
-     * (`null` sinon). Un échec porte `causeEnClair`, que la coquille montre.
-     *
-     * @param {{ totalTimeoutMs: number, probeTimeoutMs?: number, intervalMs?: number }} reglages
-     * @returns {Promise<{ durationMs: number, sante: Record<string, any> | null }>}
-     */
+    /** Attend la première réponse de Rails et lit sa santé si le paquet la publie. */
     async awaitHealth({ totalTimeoutMs, probeTimeoutMs = 5_000, intervalMs = 2_000 }) {
       try {
         const pret = await attendreQueRailsReponde({
@@ -388,6 +369,17 @@ export function createReferenceGuestSession({
       }
     },
 
+    async echangerParametres({ distribue = false, bootTimeoutMs } = {}) {
+      if (parametres === null) return;
+      if (!distribue) await wait(() => pontPret, bootTimeoutMs, "pont des paramètres");
+      canalParametres = creerCanalParametres({
+        ...parametres,
+        envoyer: (ligne) => emulator.serial0_send(ligne),
+      });
+      canalParametres.demarrer();
+      await canalParametres.resultat;
+    },
+
     /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
     controle(op, args = {}, reglages = {}) {
       return client.controle(op, args, reglages);
@@ -405,6 +397,7 @@ export function createReferenceGuestSession({
 
     /** Arrête la VM et RETIRE le pont : le prototype de v86 est un état global partagé. */
     stop() {
+      canalParametres?.annuler();
       if (emulator) emulator.stop();
       if (bridge) bridge.uninstall();
       bridge = null;
@@ -414,12 +407,7 @@ export function createReferenceGuestSession({
       return transcript;
     },
 
-    /**
-     * Compteur de tours de la boucle d'ordonnancement de v86, ou `null` tant que l'émulateur n'a pas
-     * été construit ou si le nom n'est plus celui-là après une montée de version. Même contrat et
-     * même raison d'être que dans `guest-session.mjs` : distinguer un guest LENT d'un émulateur qui
-     * NE BAT PAS (#52).
-     */
+    /** Compteur de tours de v86 utilisé pour surveiller le démarrage (#52). */
     ticks() {
       const compteur = emulator?.v86?.tick_counter;
       return typeof compteur === "number" ? compteur : null;

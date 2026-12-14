@@ -54,11 +54,9 @@ const RESERVES_ATTENDUES = {
 };
 
 async function ouvrirLeGuest(dossier, options, mode = []) {
-  const processus = spawn(
-    "python3",
-    ["-B", fixture, dossier, JSON.stringify(options.declarations), ...mode],
-    { env: { PATH: process.env.PATH } },
-  );
+  const processus = spawn("python3", ["-B", fixture, dossier, ...mode], {
+    env: { PATH: process.env.PATH },
+  });
   let visible = "";
   let erreurs = "";
   const canal = creerCanalParametres({
@@ -80,6 +78,7 @@ async function ouvrirLeGuest(dossier, options, mode = []) {
   });
   processus.stdin.on("error", canal.annuler);
   try {
+    canal.demarrer();
     const [, code] = await Promise.all([canal.resultat, termine]);
     assert.equal(code, 0);
     assert.equal(visible, "");
@@ -197,5 +196,26 @@ test(
       ["--upkeep"],
     );
     assert.deepEqual(JSON.parse(readFileSync(fichier, "utf8")), premier);
+  },
+);
+
+test(
+  "le terminal brut transporte cinq entrées de 4 Kio et conserve le PEM",
+  linuxSeulement,
+  async (t) => {
+    const dossier = dossierDuGuest(t);
+    const pem = "-----BEGIN CERTIFICATE-----\ncontenu\n-----END CERTIFICATE-----\n";
+    const valeurs = { PEM: pem };
+    for (let index = 0; index < 5; index++) valeurs["JETON_" + index] = "\t".repeat(4096);
+    const declarations = Object.keys(valeurs).map((nom, index) => ({
+      nom,
+      mode: "fourni",
+      libelle: "Valeur " + index,
+    }));
+    await ouvrirLeGuest(dossier, { declarations, obtenirValeurs: () => valeurs }, ["--tty"]);
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(dossier, ".vault-parametres.json"), "utf8")),
+      valeurs,
+    );
   },
 );

@@ -508,6 +508,7 @@ export async function demarrerLaVm({
   bootTimeoutMs = DELAI_BOOT_MS,
   miseAJour = false,
   fragment = "",
+  obtenirValeurs,
 }) {
   const nom = NOM_DU_VOLUME_APPLICATIF;
   const depart = await lireEtPreparer({
@@ -533,6 +534,7 @@ export async function demarrerLaVm({
     horsConnexion: lu.horsConnexion ?? null,
     distributionSignee: lu.distribution ?? null,
     installee: installation.installee === true,
+    obtenirValeurs,
   });
   if (rendu.demarree === false) return rendu;
   return conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu });

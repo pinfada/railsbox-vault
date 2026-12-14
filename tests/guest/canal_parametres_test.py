@@ -4,6 +4,9 @@ import io
 import json
 from pathlib import Path
 import stat
+import os
+import pty
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -27,131 +30,158 @@ DECLARATIONS = [
 ]
 
 
-def trame(valeurs):
-    return b"@VLP2 " + base64.b64encode(json.dumps(valeurs).encode("utf-8")) + b"\n"
+def document(valeur):
+    encodage = base64.b64encode(json.dumps(valeur).encode("utf-8"))
+    trames = []
+    for debut in range(0, len(encodage), 1024):
+        fin = debut + 1024
+        marque = b"+" if fin < len(encodage) else b"="
+        trames.append(b"@VLP2 " + marque + encodage[debut:fin] + b"\n")
+    return b"".join(trames)
 
 
-def recevoir(volume, declarations, entree, sortie):
-    # Le banc utilise un répertoire ordinaire ; il ne prouve pas le montage ni le chiffrement.
-    return canal.recevoir(volume, declarations, entree, sortie, stockage, verifier_volume=lambda _: None)
+def entree(declarations, valeurs):
+    ajoute = b"".join(document([nom, base64.b64encode(valeur.encode()).decode()])
+                      for nom, valeur in valeurs.items())
+    return io.BytesIO(document(declarations) + ajoute + b"@VLP2 FIN\n")
+
+
+def recevoir(volume, declarations, valeurs, sortie, verifier_terminal=lambda _: None):
+    return canal.recevoir(volume, entree(declarations, valeurs), sortie, stockage,
+                          verifier_volume=lambda _: None, verifier_terminal=verifier_terminal)
 
 
 class CanalParametres(unittest.TestCase):
     def test_debut_et_reouverture_ne_renvoient_aucune_valeur(self):
         with tempfile.TemporaryDirectory() as volume:
-            sortie = io.BytesIO()
             valeurs = {"CLE_LOCALE": "a" * 64, "JETON": "secret-externe"}
-            self.assertEqual(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie), valeurs)
-            lignes = sortie.getvalue().splitlines()
-            self.assertEqual(json.loads(base64.b64decode(lignes[0][6:])), ["CLE_LOCALE", "JETON"])
-            self.assertEqual(lignes[1], b"@VLP2 OK")
-            self.assertNotIn(b"secret-externe", sortie.getvalue())
-            self.assertEqual(stockage.charger(volume), valeurs)
-            sortie = io.BytesIO()
-            self.assertEqual(recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie), valeurs)
-            self.assertEqual(json.loads(base64.b64decode(sortie.getvalue().splitlines()[0][6:])), [])
+            for ajouts, attendus in [(valeurs, list(valeurs)), ({}, [])]:
+                sortie = io.BytesIO()
+                self.assertEqual(recevoir(volume, DECLARATIONS, ajouts, sortie), valeurs)
+                lignes = sortie.getvalue().splitlines()
+                self.assertEqual(lignes[0], b"@VLP2 PRET")
+                self.assertEqual(json.loads(base64.b64decode(lignes[1][11:])), attendus)
+                self.assertNotIn(b"secret-externe", sortie.getvalue())
             self.assertEqual(stockage.charger(volume), valeurs)
 
     def test_une_valeur_externe_peut_rester_absente(self):
         with tempfile.TemporaryDirectory() as volume:
-            sortie = io.BytesIO()
-            self.assertTrue(recevoir(volume, DECLARATIONS, io.BytesIO(trame({"CLE_LOCALE": "a" * 64})), sortie))
-            self.assertEqual(stockage.charger(volume), {"CLE_LOCALE": "a" * 64})
+            valeurs = {"CLE_LOCALE": "a" * 64}
+            self.assertEqual(recevoir(volume, DECLARATIONS, valeurs, io.BytesIO()), valeurs)
 
-    def test_le_guest_peut_recevoir_une_declaration_sans_libelle(self):
-        declarations = [{"nom": "JETON", "mode": "fourni"}]
-        valeurs = {"JETON": "valeur"}
-        with tempfile.TemporaryDirectory() as volume:
-            self.assertEqual(recevoir(volume, declarations, io.BytesIO(trame(valeurs)), io.BytesIO()), valeurs)
-
-    def test_acquittement_uniquement_apres_completer(self):
-        valeurs = {"CLE_LOCALE": "a" * 64}
-        completer = stockage.completer
-        for echec in (False, True):
-            with self.subTest(echec=echec), tempfile.TemporaryDirectory() as volume:
-                sortie = io.BytesIO()
-
-                def completer_observe(dossier, ajouts):
-                    self.assertNotIn(b"@VLP2 OK\n", sortie.getvalue())
-                    if echec:
-                        raise OSError("écriture impossible")
-                    resultat = completer(dossier, ajouts)
-                    self.assertEqual(stockage.charger(dossier), valeurs)
-                    self.assertNotIn(b"@VLP2 OK\n", sortie.getvalue())
-                    return resultat
-
-                with patch.object(stockage, "completer", side_effect=completer_observe) as appel:
-                    resultat = recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie)
-                appel.assert_called_once_with(volume, valeurs)
-                self.assertEqual(resultat, None if echec else valeurs)
-                annonce = b"@VLP2 " + base64.b64encode(b'["CLE_LOCALE","JETON"]') + b"\n"
-                verdict = b"@VLP2 REFUS\n" if echec else b"@VLP2 OK\n"
-                self.assertEqual(sortie.getvalue(), annonce + verdict)
-                self.assertEqual(stockage.charger(volume), {} if echec else valeurs)
-
-    def test_la_longueur_est_verifiee_a_16_kio_avant_le_decodage(self):
-        limite = 16 * 1024
-        # Le préfixe et LF ajoutent 7 octets à un bloc base64 multiple de 4.
-        # Ces deux longueurs isolent donc la garde avant la validation du base64.
-        ligne = b"@VLP2 " + b"A" * (limite - 7) + b"\n"
-        trop = b"@VLP2 " + b"A" * (limite - 6) + b"\n"
-        with patch.object(canal.base64, "b64decode", side_effect=ValueError("décodage atteint")) as decoder:
-            with self.assertRaisesRegex(ValueError, "décodage atteint"):
-                canal.lire_ajouts(io.BytesIO(ligne), [], stockage)
-            decoder.reset_mock()
-            entree = io.BytesIO(trop)
-            with patch.object(entree, "readline", wraps=entree.readline) as lire:
-                with self.assertRaisesRegex(ValueError, "trame invalide"):
-                    canal.lire_ajouts(entree, [], stockage)
-            decoder.assert_not_called()
-            lire.assert_called_once_with(limite + 1)
-
-    def test_la_plus_grande_trame_canonique_entierement_valide_passe(self):
-        valeurs = {"CLE_A": "x" * 4096, "CLE_B": "x" * 4096, "CLE_C": ""}
-        valeurs["CLE_C"] = "x" * (12282 - len(json.dumps(valeurs).encode("utf-8")))
-        manquants = [{"nom": nom, "mode": "fourni"} for nom in valeurs]
-        admissible = trame(valeurs)
-        trop = trame({**valeurs, "CLE_C": valeurs["CLE_C"] + "x"})
-        self.assertEqual(len(admissible), 16383)
-        self.assertEqual(len(trop), 16387)
-        self.assertEqual(canal.lire_ajouts(io.BytesIO(admissible), manquants, stockage), valeurs)
-        with self.assertRaisesRegex(ValueError, "trame invalide"):
-            canal.lire_ajouts(io.BytesIO(trop), manquants, stockage)
-
-    def test_upkeep_herite_du_secret_conserve_et_seulement_des_variables_declarees(self):
-        declarations = [{"nom": "UPKEEP_PASSWORD", "mode": "genere"}]
-        valeurs = {"UPKEEP_PASSWORD": "e" * 64}
-        with tempfile.TemporaryDirectory() as volume:
-            stockage.enregistrer(volume, {"ANCIEN_SECRET": "ancien"})
-            premier = recevoir(volume, declarations, io.BytesIO(trame(valeurs)), io.BytesIO())
-            suivant = recevoir(volume, declarations, io.BytesIO(trame({})), io.BytesIO())
-            self.assertEqual(premier, valeurs)
-            self.assertEqual(suivant, valeurs)
-            self.assertEqual(stockage.charger(volume), {"ANCIEN_SECRET": "ancien", **valeurs})
-
-    def test_une_valeur_generee_conservee_invalide_est_refusee_avant_l_annonce(self):
-        with tempfile.TemporaryDirectory() as volume:
-            valeurs = {"CLE_LOCALE": "invalide"}
-            stockage.enregistrer(volume, valeurs)
-            sortie = io.BytesIO()
-            self.assertIsNone(recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie))
-            self.assertEqual(sortie.getvalue(), b"@VLP2 REFUS\n")
-            self.assertEqual(stockage.charger(volume), valeurs)
-
-    def test_trame_invalide_ou_nom_inconnu_refuse_sans_valeurs_dans_la_sortie(self):
+    def test_aucune_ecriture_en_cas_de_trame_finale_invalide(self):
         with tempfile.TemporaryDirectory() as volume:
             for valeurs in ({}, {"CLE_LOCALE": "court"}, {"CLE_LOCALE": "a" * 64, "AUTRE": "secret"}):
                 sortie = io.BytesIO()
-                self.assertIsNone(recevoir(volume, DECLARATIONS, io.BytesIO(trame(valeurs)), sortie))
-                self.assertTrue(sortie.getvalue().endswith(b"@VLP2 REFUS\n"))
+                with self.assertRaises(ValueError):
+                    recevoir(volume, DECLARATIONS, valeurs, sortie)
                 self.assertNotIn(b"secret", sortie.getvalue())
                 self.assertEqual(stockage.charger(volume), {})
 
-    def test_le_chemin_par_defaut_refuse_un_repertoire_non_monte_sans_annoncer_pret(self):
+    def test_la_borne_logique_de_16_kio_est_verifiee_avant_decodage(self):
+        tranche = b"@VLP2 +" + b"A" * 1024 + b"\n"
+        entree_brute = io.BytesIO(tranche * 16 + b"@VLP2 =AAAA\n")
+        with patch.object(canal, "decoder_base64") as decoder:
+            with self.assertRaisesRegex(ValueError, "trame invalide"):
+                canal.lire_document(entree_brute, io.BytesIO(), stockage)
+            decoder.assert_not_called()
+
+    def test_transition_fourni_genere_conserve_l_identite_ou_refuse_avant_annonce(self):
+        fourni = [{"nom": "UPKEEP_PASSWORD", "mode": "fourni"}]
+        genere = [{"nom": "UPKEEP_PASSWORD", "mode": "genere"}]
+        for valeur in ("ancienne valeur", "e" * 64):
+            with self.subTest(valeur=valeur), tempfile.TemporaryDirectory() as volume:
+                valeurs = {"UPKEEP_PASSWORD": valeur}
+                recevoir(volume, fourni, valeurs, io.BytesIO())
+                sortie = io.BytesIO()
+                if len(valeur) == 64:
+                    self.assertEqual(recevoir(volume, genere, {}, sortie), valeurs)
+                else:
+                    with self.assertRaises(ValueError):
+                        recevoir(volume, genere, {}, sortie)
+                    self.assertEqual(sortie.getvalue(), b"@VLP2 PRET\n")
+                self.assertEqual(stockage.charger(volume), valeurs)
+
+    def test_verification_du_terminal_avant_pret_et_noms(self):
+        maitre, esclave = pty.openpty()
+        try:
+            sortie = io.BytesIO()
+            with tempfile.TemporaryDirectory() as volume:
+                terminal = lambda _: canal.exiger_terminal_brut(SimpleNamespace(fileno=lambda: esclave))
+                with self.assertRaises(ValueError):
+                    recevoir(volume, DECLARATIONS, {}, sortie, terminal)
+                self.assertEqual(sortie.getvalue(), b"")
+                subprocess.run(["stty", "raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"],
+                               stdin=esclave, check=True)
+                valeurs = {"CLE_LOCALE": "b" * 64}
+                self.assertEqual(recevoir(volume, DECLARATIONS, valeurs, sortie, terminal), valeurs)
+                subprocess.run(["stty", "echo"], stdin=esclave, check=True)
+                with self.assertRaises(ValueError):
+                    terminal(None)
+        finally:
+            os.close(maitre)
+            os.close(esclave)
+
+    def test_le_pont_regle_le_terminal_avant_de_lire_et_acquitte_apres_fusion(self):
+        pont = module("pont", "tools/build-reference-image/guest/serial-bridge.py")
+        for echec in (False, True):
+            with self.subTest(echec=echec), tempfile.TemporaryDirectory() as volume:
+                sortie = io.BytesIO()
+                maitre, esclave = pty.openpty()
+                try:
+                    controle = SimpleNamespace(commencer_parametres=lambda: None, FICHIER_SECRET="cle")
+                    vrai_run = subprocess.run
+                    vrai_popen = subprocess.Popen
+                    fils = []
+                    ajouts = {"CLE_LOCALE": "b" * 64}
+                    fusionner = stockage.completer
+
+                    def fusion_observee(dossier, valeurs):
+                        self.assertNotIn(b"@VLP2 OK", sortie.getvalue())
+                        if echec:
+                            raise ValueError("écriture refusée")
+                        return fusionner(dossier, valeurs)
+
+                    def stty(args, **options):
+                        self.assertEqual(args[:3], ["stty", "-F", "/dev/ttyS0"])
+                        vrai_run(["stty", *args[3:]], stdin=esclave, **options)
+
+                    def lancer(args, **options):
+                        if args[0] == "stty":
+                            return vrai_popen(args, **options)
+                        fils.append(options)
+
+                    def recevoir_sur_pty(_dossier, _entree, terminal_sortie, module_stockage):
+                        return canal.recevoir(
+                            volume, entree(DECLARATIONS, ajouts), terminal_sortie, module_stockage,
+                            verifier_volume=lambda _: None,
+                            verifier_terminal=lambda _: canal.exiger_terminal_brut(
+                                SimpleNamespace(fileno=lambda: esclave)),
+                        )
+
+                    parametres = SimpleNamespace(recevoir=recevoir_sur_pty, emettre=canal.emettre)
+                    with patch.multiple(pont, create=True, controle=controle, stockage=stockage,
+                                        parametres=parametres, open=lambda *args: io.StringIO("f" * 128)), \
+                         patch.object(pont.sys, "stdout", SimpleNamespace(buffer=sortie)), \
+                         patch.object(pont.subprocess, "run", side_effect=stty), \
+                         patch.object(pont.subprocess, "Popen", side_effect=lancer), \
+                         patch.object(pont, "arreter_puma_public"), \
+                         patch.object(stockage, "completer", side_effect=fusion_observee):
+                        pont.echanger_parametres(None)
+                    self.assertEqual(stockage.charger(volume), {} if echec else ajouts)
+                    self.assertTrue(sortie.getvalue().endswith(b"@VLP2 REFUS\n" if echec else b"@VLP2 OK\n"))
+                    self.assertEqual([f["env"]["CLE_LOCALE"] for f in fils], [] if echec else list(ajouts.values()))
+                finally:
+                    os.close(maitre)
+                    os.close(esclave)
+
+    def test_le_chemin_par_defaut_refuse_un_repertoire_non_monte(self):
         with tempfile.TemporaryDirectory() as volume:
             sortie = io.BytesIO()
-            self.assertIsNone(canal.recevoir(volume, DECLARATIONS, io.BytesIO(trame({})), sortie, stockage))
-            self.assertEqual(sortie.getvalue(), b"@VLP2 REFUS\n")
+            with self.assertRaises(ValueError):
+                canal.recevoir(volume, entree(DECLARATIONS, {}), sortie, stockage,
+                              verifier_terminal=lambda _: None)
+            self.assertEqual(sortie.getvalue(), b"")
             self.assertEqual(list(Path(volume).iterdir()), [])
 
     def test_la_verification_exige_un_disque_bloc_identique_au_point_de_montage(self):

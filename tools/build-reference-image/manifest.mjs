@@ -306,7 +306,7 @@ export function lirePaquetApplicatif(dossierArtefacts) {
     );
   }
   const paquet = JSON.parse(readFileSync(chemin, "utf8"));
-  const anomalies = validerPaquet(paquet);
+  const anomalies = validerPaquet(paquet, { autoriserParametres: true });
   if (anomalies.length > 0) {
     const detail = anomalies.map((anomalie) => `  · [${anomalie.code}] ${anomalie.message}`);
     throw new Error(["contrat de paquet refusé :", ...detail].join("\n"));
@@ -396,6 +396,7 @@ export function assemblerManifeste(options = {}) {
     rootfsServi,
     rails,
     environnement: options.environnement ?? environnementCourant(),
+    autoriserParametres: true,
     genereLe: new Date().toISOString(),
   });
 }
@@ -497,7 +498,7 @@ export function lirePaquetPrecedent(dossierArtefacts) {
   const chemin = join(dossierArtefacts, NOM_DU_CONTRAT_PRECEDENT);
   if (!existsSync(chemin)) return null;
   const precedent = JSON.parse(readFileSync(chemin, "utf8"));
-  const anomalies = validerPaquet(precedent);
+  const anomalies = validerPaquet(precedent, { autoriserParametres: true });
   if (anomalies.length > 0) {
     const detail = anomalies.map((anomalie) => `  · [${anomalie.code}] ${anomalie.message}`);
     throw new Error(["contrat du paquet précédent refusé :", ...detail].join("\n"));
@@ -524,7 +525,7 @@ export function environnementCourant() {
  */
 export function ecrireManifeste(options = {}) {
   const manifeste = assemblerManifeste(options);
-  const anomalies = validerManifeste(manifeste);
+  const anomalies = validerManifeste(manifeste, { autoriserParametres: true });
   if (anomalies.length > 0) {
     throw new Error(
       `manifeste refusé :\n${anomalies.map((anomalie) => `  · [${anomalie.code}] ${anomalie.message}`).join("\n")}`,
@@ -538,6 +539,7 @@ export function ecrireManifeste(options = {}) {
   const descripteur = descripteurApplicatif(manifeste, versionRuntime, {
     plancher: options.plancher ?? null,
     prefixe: options.prefixe,
+    autoriserParametres: true,
   });
   const chemin = options.chemin ?? CHEMIN_MANIFESTE;
   const cheminDescripteur = options.cheminDescripteur ?? CHEMIN_DESCRIPTEUR_APPLICATIF;

@@ -508,7 +508,7 @@ async function lireLeDescripteurLocal({ recuperer, repliHorsConnexion, fragment,
   const corps = await corpsDuDescripteur(reponse, distribution);
   if (corps === null) return { present: false, motif: "descripteur illisible" };
   const { descripteur, octets } = corps;
-  const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu, autoriserParametres: true });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur };
   return { present: true, descripteur, octets, bundle: await lireLeBundle(recuperer, adresse) };
@@ -659,7 +659,10 @@ async function lireLeDescripteurDeDistribution({
   } catch {
     return { present: false, motif: "descripteur de distribution illisible" };
   }
-  const forme = formeDuDescripteur(descripteur, { prefixeAttendu: lien.prefixeRelais });
+  const forme = formeDuDescripteur(descripteur, {
+    prefixeAttendu: lien.prefixeRelais,
+    autoriserParametres: true,
+  });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur, tag, lien };
   const bundle = await lireLeBundleDeDistribution({ lien, origine, recuperer });

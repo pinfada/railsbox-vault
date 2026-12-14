@@ -1685,3 +1685,9 @@ html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recu
   margin: 0;
   border-bottom: 1px solid var(--separateur);
 }
+
+.valeur-parametre-applicatif {
+  display: block;
+  width: 100%;
+  -webkit-text-security: disc;
+}

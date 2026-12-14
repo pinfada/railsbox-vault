@@ -10,7 +10,7 @@ import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 const declarations = [{ nom: "CLE_LOCALE", mode: "genere" }];
 const v4 = () => ({ ...descripteurDEpreuve(), descripteurVersion: 4, parametres: declarations });
 
-test("le lecteur courant garde v3 et refuse les paramètres v4 tant que le parcours est fermé", () => {
+test("la vérification de forme distingue les versions et refuse des paramètres en v3", () => {
   assert.equal(formeDuDescripteur(descripteurDEpreuve()).valide, true);
   assert.equal(
     formeDuDescripteur({ ...descripteurDEpreuve(), parametres: declarations }).valide,
@@ -20,7 +20,7 @@ test("le lecteur courant garde v3 et refuse les paramètres v4 tant que le parco
   assert.equal(formeDuDescripteur(v4(), { autoriserParametres: true }).valide, true);
 });
 
-test("le lecteur v4 expérimental refuse les déclarations absentes, vides ou invalides", () => {
+test("le lecteur v4 refuse les déclarations absentes, vides ou invalides", () => {
   for (const parametres of [
     undefined,
     [],
@@ -32,19 +32,18 @@ test("le lecteur v4 expérimental refuse les déclarations absentes, vides ou in
   }
 });
 
-test("un descripteur v4 ne sélectionne jamais l'instantané distribué", () => {
-  assert.equal(
-    distributionPourCeDemarrage({
-      descripteur: { ...v4(), instantane: {} },
-      cmdline: "",
-      manifesteV86: {},
-      installee: true,
-    }),
-    null,
-  );
+test("un paquet v4 reprend l'instantané public seulement à sa première installation", () => {
+  const entrees = {
+    descripteur: { ...v4(), instantane: {} },
+    cmdline: "",
+    manifesteV86: {},
+    installee: true,
+  };
+  assert.equal(distributionPourCeDemarrage(entrees).instantane, entrees.descripteur.instantane);
+  assert.equal(distributionPourCeDemarrage({ ...entrees, installee: false }), null);
 });
 
-test("un descripteur v4 scellé intact ou altéré reste refusé tant que le parcours est fermé", async () => {
+test("le scellé couvre les déclarations v4 et refuse une altération", async () => {
   const cle = await deriverCleDeScellementDuDescripteur({
     cleMaitresse: new Uint8Array(32).fill(1),
     identifiantVolume: "21282f363d444b525960676e757c838a",
@@ -55,8 +54,8 @@ test("un descripteur v4 scellé intact ou altéré reste refusé tant que le par
     rangeLe: 5,
     cle,
   });
-  // Le lecteur de production est fermé : même une copie intacte ne doit pas activer v4.
-  await assert.rejects(ouvrirLeDescripteurScelle({ octets, cle }));
+  const rouvert = await ouvrirLeDescripteurScelle({ octets, cle });
+  assert.deepEqual(rouvert.descripteur.parametres, declarations);
   octets[octets.length - 1] ^= 1;
   await assert.rejects(ouvrirLeDescripteurScelle({ octets, cle }));
 });

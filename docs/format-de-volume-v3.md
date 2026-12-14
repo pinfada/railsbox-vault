@@ -3370,6 +3370,14 @@ sont deux remèdes distincts.
 **Les TYPES de la coquille, par canal.** `tests/unit/coquille-types-documentes.test.mjs` exige que
 chacun figure ici : un type ne naît pas dans le contrat sans qu'un relecteur en soit prévenu.
 
+Le démarrage v4 utilise trois annonces sur le canal privilégié (ADR 0060).
+
+- `vault.coquille.parametres-demandes` demande une saisie sous un identifiant et transmet les
+  déclarations des champs manquants.
+- `vault.coquille.parametres-saisis` rend le même identifiant avec les valeurs facultatives ou un
+  abandon. Le Worker traite ce message pendant que le démarrage attend la saisie.
+- `vault.coquille.parametres-fermes` indique que l'attente liée à cet identifiant est terminée.
+
 | Canal                              | Type                                              | Sens                                                             | ADR              |
 | ---------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------- | ---------------- |
 | privilégié (page ↔ Worker)         | `vault.coquille.canal-privilegie`                 | page → Worker, sur `self`                                        | 0028, 0038       |

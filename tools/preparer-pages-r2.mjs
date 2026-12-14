@@ -48,7 +48,7 @@ async function lireArbre(racine, nom) {
 
 async function planifierLesObjets(coquille, inventaire, regles) {
   const descripteur = JSON.parse(await readFile(join(coquille, CHEMIN_DU_DESCRIPTEUR), "utf8"));
-  const forme = formeDuDescripteur(descripteur);
+  const forme = formeDuDescripteur(descripteur, { autoriserParametres: true });
   if (!forme.valide) throw new Error(`Descripteur refusé : ${forme.motif}`);
   const declares = new Map(
     fichiersDeLImage(descripteur).map(({ nom, octets }) => [

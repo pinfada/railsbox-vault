@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
@@ -101,4 +102,47 @@ test("une configuration complète construit la session sans démarrer de VM", ()
   // Aucune VM n'a démarré : le transcript est vide et `stop` reste sans effet.
   assert.equal(session.transcript(), "");
   session.stop();
+});
+
+test("les paramètres exigent que le backend fourni soit branché sur le disque IDE secondaire", async () => {
+  const vide = new Uint8Array(0);
+  const session = createReferenceGuestSession({
+    ...baseOptions(),
+    V86: function V86AutreDisque() {
+      this.add_listener = () => {};
+      this.v86 = { cpu: { devices: { ide: { primary: { master: {}, slave: { buffer: {} } } } } } };
+      this.run = () => assert.fail("démarrage sans le backend de données");
+    },
+    artifacts: { wasm: vide, bios: vide, vgaBios: vide, kernel: vide, initrd: vide, rootfs: vide },
+    parametres: { declarations: [{ nom: "CLE_LOCALE", mode: "genere" }] },
+  });
+  await assert.rejects(session.boot(), /dissocié du backend chiffré/);
+});
+
+test("un boot de paramètres refuse un backend en mémoire avant le démarrage", () => {
+  const url = new URL("../../src/vm/boot-de-reference.mjs", import.meta.url).href;
+  // Ce module installe la boucle v86 au chargement. L'épreuve l'isole dans son propre processus.
+  const essai = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+    import assert from "node:assert/strict";
+    import { bootEtVerifier } from ${JSON.stringify(url)};
+    let ferme = false;
+    await assert.rejects(bootEtVerifier({
+      volume: "test",
+      manifest: { app: { id: "app" }, runtime: { version: "1.0.0" } },
+      runtimeBundle: {},
+      parametres: { declarations: [{ nom: "CLE_LOCALE", mode: "genere" }] },
+      ouvrirLeVolumeDuGuest: async () => ({ close: async () => { ferme = true; } }),
+    }), /exigent un volume OPFS chiffré/);
+    assert.equal(ferme, true);
+    process.exit(0);
+  `,
+    ],
+    { encoding: "utf8", timeout: 5000 },
+  );
+  assert.equal(essai.status, 0, essai.stderr ?? essai.error?.message);
 });

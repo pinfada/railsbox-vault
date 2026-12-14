@@ -6,6 +6,11 @@ import { campagneDeMutation } from "./moteur-de-mutation.mjs";
 
 const CANAL_GUEST = "tools/build-reference-image/guest/canal-parametres.py";
 const STOCKAGE = "tools/build-reference-image/guest/stockage-parametres.py";
+const PONT = "tools/build-reference-image/guest/serial-bridge.py";
+const CONTROLE = "tools/build-reference-image/guest/controle_du_coffre.py";
+const CROCHETS = "src/vm/instantane-distribue/crochets.mjs";
+const SESSION = "src/vm/reference-guest-session.mjs";
+const BOOT = "src/vm/boot-de-reference.mjs";
 const CANAL_HOTE = "src/vm/canal-parametres.mjs";
 const PLAN = "src/vm/parametres-applicatifs.mjs";
 const RESERVES = "src/vm/noms-reserves-parametres.json";
@@ -15,9 +20,9 @@ const E_HOTE = "tests/unit/parametres-applicatifs-plan.test.mjs";
 const E_CANAL = "tests/unit/canal-parametres.test.mjs";
 const E_INTEROP = "tests/unit/canal-parametres-interop.test.mjs";
 
-const COMPLETER =
-  "        valeurs = valeurs_actives(declarations, stockage.completer(dossier, ajouts))\n";
-const ACQUITTER = '        sortie.write(b"@VLP2 OK\\n")\n        sortie.flush()\n';
+const E_CONTROLE = "tests/unit/guest-controle-du-coffre.test.mjs";
+const E_BARRIERE = "tests/unit/vm-instantane-distribue-barriere.test.mjs";
+const E_SESSION = "tests/unit/reference-guest-session.test.mjs";
 
 function mutation(fichier, epreuves, nom, avant, apres) {
   return {
@@ -34,11 +39,74 @@ const NOMS_EPROUVES = [...reserves.noms, ...reserves.prefixes, ...reserves.suffi
 
 export const MUTATIONS = Object.freeze([
   mutation(
+    PONT,
+    [E_GUEST],
+    "OK est émis avant la fusion durable",
+    '            valeurs = parametres.recevoir("/app/var", entree, sortie, stockage)\n',
+    '            parametres.emettre(sortie, b"OK")\n            valeurs = parametres.recevoir("/app/var", entree, sortie, stockage)\n',
+  ),
+  mutation(
+    PONT,
+    [E_GUEST],
+    "le pont omet stty raw -echo",
+    '"raw", "-echo", "-echonl", "-iexten", "cs8", "-parenb"',
+    '"icanon", "echo"',
+  ),
+  mutation(
     CANAL_GUEST,
     [E_GUEST],
-    "OK est émis avant completer",
-    COMPLETER + ACQUITTER,
-    ACQUITTER + COMPLETER,
+    "le terminal brut sans écho cesse d’être exigé avant PRET",
+    "    verifier_terminal(entree)\n",
+    "",
+  ),
+  mutation(
+    CONTROLE,
+    [E_CONTROLE],
+    "le guest accepte l'échange avant réensemencement",
+    "(_retenues and _reensemence)",
+    "_retenues",
+  ),
+  mutation(
+    CONTROLE,
+    [E_CONTROLE],
+    "le guest accepte l'échange après levée de la barrière",
+    "(_retenues and _reensemence)",
+    "_reensemence",
+  ),
+  mutation(
+    CONTROLE,
+    [E_CONTROLE],
+    "la capture publique admet un registre préexistant",
+    " or os.path.lexists(FICHIER_PARAMETRES)",
+    "",
+  ),
+  mutation(
+    CROCHETS,
+    [E_BARRIERE],
+    "le Worker injecte avant le réensemencement",
+    "  const secret = await jouer(",
+    "  await apresReensemencement();\n  const secret = await jouer(",
+  ),
+  mutation(
+    CROCHETS,
+    [E_BARRIERE],
+    "le Worker libère la barrière guest avant l'échange",
+    '  await apresReensemencement();\n  await jouer(session, "liberer", {}, (r) =>\n    r?.retenues === false ? null : "la barrière du guest tient",\n  );\n',
+    '  await jouer(session, "liberer", {}, (r) =>\n    r?.retenues === false ? null : "la barrière du guest tient",\n  );\n  await apresReensemencement();\n',
+  ),
+  mutation(
+    SESSION,
+    [E_SESSION],
+    "le Worker accepte un autre disque IDE pour les paramètres",
+    "ideController.primary?.slave?.buffer !== appAdapter",
+    "false",
+  ),
+  mutation(
+    BOOT,
+    [E_SESSION],
+    "le Worker admet un disque non chiffré",
+    "guest.parametres !== null &&",
+    "false &&",
   ),
   mutation(
     STOCKAGE,
@@ -138,37 +206,23 @@ export const MUTATIONS = Object.freeze([
   mutation(
     CANAL_HOTE,
     [E_CANAL],
-    "l'hôte envoie une trame canonique de 16 387 octets",
-    "trame.length > MAX_LIGNE",
-    "trame.length > MAX_LIGNE + 3",
+    "une saisie abandonnée part quand même",
+    '    if (canal.etat !== "saisie") return;\n',
+    "",
   ),
   mutation(
     CANAL_HOTE,
     [E_CANAL],
-    "l'hôte accepte une ligne de 16 385 octets",
-    "c.octetsLigne > MAX_LIGNE",
-    "c.octetsLigne > MAX_LIGNE + 1",
-  ),
-  mutation(
-    CANAL_HOTE,
-    [E_CANAL],
-    "l'hôte mesure la ligne en unités UTF-16",
-    "c.octetsLigne += octetsDuCaractere(caractere, c.ligne);",
-    "c.octetsLigne += caractere.length;",
+    "un succès peut être annoncé avant FIN",
+    'canal.etat === "validation" && commande === "OK"',
+    '["validation", "ajouts"].includes(canal.etat) && commande === "OK"',
   ),
   mutation(
     CANAL_GUEST,
     [E_GUEST],
-    "le guest décode une ligne de 16 385 octets",
-    "len(ligne) > MAX_LIGNE",
-    "len(ligne) > MAX_LIGNE + 1",
-  ),
-  mutation(
-    CANAL_GUEST,
-    [E_GUEST],
-    "le guest lit la trame sans borne",
-    "entree.readline(MAX_LIGNE + 1)",
-    "entree.readline()",
+    "le guest décode une trame logique au-delà de 16 Kio",
+    "len(encodage) > MAX_LIGNE",
+    "len(encodage) > MAX_LIGNE + 4",
   ),
 ]);
 

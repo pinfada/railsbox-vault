@@ -58,6 +58,7 @@ function ranger(dossier, prefixe, extension, brut) {
 
 async function booterEtCapturer(distribution, cmdline, journalDuGuest) {
   const enregistreur = creerEnregistreurDeDonnees(distribution.graine);
+  // Même pour un descripteur v4, la session publique ne reçoit aucune déclaration ni valeur.
   const session = createReferenceGuestSession({
     V86: distribution.V86,
     artifacts: distribution.artifacts,
@@ -76,6 +77,9 @@ async function booterEtCapturer(distribution, cmdline, journalDuGuest) {
     const chauffe = await session.request("GET", "/", { headers: [["Host", "127.0.0.1"]] });
     mesures.chauffe = { statut: chauffe.statut };
     mesures.preparation = await session.controle("preparer-capture");
+    if (mesures.preparation.retenues !== true || mesures.preparation.secretEfface !== true) {
+      throw new Error("Le guest n'a pas confirmé la préparation de la capture publique.");
+    }
     await new Promise((r) => setTimeout(r, REPOS_AVANT_CAPTURE_MS));
     const etat = await session.capturer();
     mesures.deltaRootfsOctets = session.deltaRootfsOctets();
