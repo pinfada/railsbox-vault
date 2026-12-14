@@ -100,14 +100,22 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
   });
   menu.addEventListener("toggle", () => rendre({ deplacerLeFocus: false }));
 
-  let feuilleEprouvee = false;
+  let feuilleEprouvee = null;
   return function rendreLeRappel({ observation, constat, premiereReponse, enModeTravail }) {
     ouvrirAutrement.hidden = etat.ecran !== "code-verifier";
     const ouvert = observation.coffre === COFFRE.ouvert;
+    const verrouille = observation.coffre === COFFRE.verrouille;
     const aUnCode = observation.nombreDeCodes > 0;
     // Une relecture temporaire de l'enveloppe ne change pas le dernier constat de la séance.
     if (typeof constat?.feuilleEprouvee === "boolean") feuilleEprouvee = constat.feuilleEprouvee;
-    const aProuver = !feuilleEprouvee && (ouvert || observation.coffre === COFFRE.verrouille);
+    // Sur l'écran verrouillé après rechargement, le Worker n'a pas encore ouvert le coffre : on ne
+    // réaffiche pas l'avertissement si un code existe déjà et que la progression le sait éprouvé.
+    // Dès l'ouverture, seul le constat autoritaire du Worker fait foi (VULN-04).
+    const eprouveeAvantOuverture = aUnCode && etat.progression?.feuilleEprouvee === true;
+    const aProuver =
+      feuilleEprouvee === false
+        ? ouvert || verrouille
+        : feuilleEprouvee === null && ((verrouille && !eprouveeAvantOuverture) || ouvert);
     const proposer = ouvert && rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee });
     const conseil = aProuver ? moyenSansFeuille(observation.moyens) : "";
     const message = conseil || (proposer ? TEXTES.rappelDuCode : "");

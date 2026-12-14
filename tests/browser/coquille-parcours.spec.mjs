@@ -636,3 +636,17 @@ test("#245 : après une révocation d'urgence, l'accueil permet de redonner une 
   await expect(ecran(page, "Votre application")).toBeVisible({ timeout: DELAI });
   await expect(ajouter).toBeHidden();
 });
+
+test("après preuve du code, le rechargement sur l'écran verrouillé ne réaffiche pas l'avertissement", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  await ouvrirLaCoquille(page);
+  const code = await creerEtAfficherLeCode(page);
+  await eprouverLaFeuille(page, code);
+  await expect.poll(async () => (await lireLaProgression(page)).feuilleEprouvee).toBe(true);
+  await ouvrirLaCoquille(page);
+  await expect(ecran(page, "Rouvrir votre coffre")).toBeVisible({ timeout: DELAI });
+  await expect(page.locator(RAPPEL)).toBeHidden();
+});
