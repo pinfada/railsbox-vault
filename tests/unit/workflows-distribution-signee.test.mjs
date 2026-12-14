@@ -137,11 +137,14 @@ test("le workflow des forks fabrique en lecture seule et déploie les octets att
   );
 });
 
-function scriptDeGarde(premiereEtape) {
-  assert.match(premiereEtape, /\n {8}env:\n {10}COMMIT_DEMANDE: \$\{\{ inputs\.commit \}\}\n/u);
+function scriptDeGarde(premiereEtape, { exigeCommit = true } = {}) {
+  if (exigeCommit) {
+    assert.match(premiereEtape, /\n {8}env:\n {10}COMMIT_DEMANDE: \$\{\{ inputs\.commit \}\}\n/u);
+  }
   const [entete, script] = premiereEtape.split("\n        run: |\n");
   assert.ok(script, "script de garde");
   assert.doesNotMatch(entete, /\n {8}continue-on-error:/u);
+  assert.doesNotMatch(script, /\$\{\{/u);
   return script.replace(/^ {10}/gmu, "");
 }
 
@@ -179,4 +182,17 @@ test("image refuse un commit explicite en mode signé avant de récupérer le d�
   const script = scriptDeGarde(garde);
   assert.equal(statutDeLaGarde(script, { COMMIT_DEMANDE: "" }), 0);
   assert.equal(statutDeLaGarde(script, { COMMIT_DEMANDE: "v1.2.3" }), 1);
+});
+
+test("le workflow des forks refuse toute étiquette hors SemVer avant la fabrication", () => {
+  const fabrication = job(tierce, "fabrication");
+  assert.doesNotMatch(fabrication, /^ {4}continue-on-error:/mu);
+  const garde = etapesDuJob(fabrication)[0];
+  assert.match(garde, /^name: Exiger une étiquette SemVer vX\.Y\.Z$/mu);
+  assert.doesNotMatch(garde, /^ {8}if:/mu);
+  const script = scriptDeGarde(garde, { exigeCommit: false });
+  assert.equal(statutDeLaGarde(script, { GITHUB_REF_NAME: "v1.2.3" }), 0);
+  for (const tag of ["v0.1.0-rc1", "v01.0.0", "v1.2.3foo", "v1.2.3;id", "v1.2.3\nx"]) {
+    assert.equal(statutDeLaGarde(script, { GITHUB_REF_NAME: tag }), 1, tag);
+  }
 });
