@@ -1,10 +1,5 @@
 // ACQUISITION du runtime et BOOT VÉRIFIÉ du guest.
 //
-// Ce module ne connaît que le boot : acquérir ce qui vient du réseau, ouvrir le volume EN ÉCRITURE
-// par le seul chemin qui exige son identité (`SEC-UPDATE-001`), faire démarrer Rails, l'interroger,
-// et rendre ce qui a été observé. Il ne décide rien : aucune phase ne se déclare « réussie »
-// d'elle-même, l'assertion vit dans les spécifications de `tests/e2e/`.
-//
 // ## Pourquoi il vit dans `src/` depuis #163
 //
 // Il a été écrit pour le banc de reprise (#7, #13) et a vécu sous `public/vm/reference-worker-boot.mjs`
@@ -20,10 +15,6 @@
 // cette injection, ce module aurait gardé un import vers un banc, c'est-à-dire l'inverse du
 // déplacement.
 //
-// Son nom ne contient plus « worker » : la configuration ESLint en déduisait un contexte de Worker,
-// et il est désormais partagé — le banc l'exécute dans un Worker, la coquille aussi, mais rien ici
-// n'appelle un global qui manque à la page (voir `eslint.config.mjs`).
-
 import { OpfsBlockBackend } from "./opfs-block-backend.mjs";
 import { VolumeChiffre } from "./volume-chiffre.mjs";
 import { BlockJournal } from "./block-journal.mjs";
@@ -43,6 +34,7 @@ import { jouerLesCrochets } from "./instantane-distribue/crochets.mjs";
 import { preparerLaRepriseDistribuee } from "./instantane-distribue/reprise-distribuee.mjs";
 import {
   capturerApresPointDeControle,
+  gererLaCaptureAuRepos,
   ouvrirInstantanePourReprise,
 } from "./instantane-du-boot.mjs";
 import {
@@ -161,7 +153,6 @@ function booterEtAttendreSante(
   );
 }
 
-/** Écritures du guest exigées avant d'annoncer une mutation. Une seule ne prouverait pas grand-chose. */
 /**
  * Ce qu'une requête HTTP reçoit quand la session de l'application est déjà fermée (#192).
  *
@@ -289,41 +280,58 @@ async function deroulerBootEtInvariant({
     await fermerLeMontage({ montage, guet, capturerApres: null });
     throw erreur;
   }
-  // La coquille de produit GARDE la session ouverte (#163) : l'étape 7 du cycle de vie — arrêter la
-  // VM, capturer, `close()`, puis `terminate()` — est un geste à part, et l'instantané se prend au
-  // moment de la fermeture, dans l'ordre de l'ADR 0024. Le banc, lui, ne passe jamais ce drapeau :
-  // son `finally` d'origine reste le sien, phase par phase.
   if (garderLaSessionOuverte) {
-    // `fermer` est IDEMPOTENT : un second appel ne referme rien et ne rend rien de neuf. Sans cela,
-    // deux gestes de fermeture — celui de l'utilisateur et celui d'un chemin d'erreur — feraient
-    // `close()` deux fois sur le même backend, et le second rendrait `VAULT_STORAGE_CLOSED` pour une
-    // fermeture qui s'était pourtant bien passée (constat 10 de la revue de la PR #171).
-    let fermee = null;
-    return {
-      ...commun,
-      capture: null,
-      fermer: ({ capturer = true } = {}) => {
-        if (fermee !== null) return fermee;
-        fermee = fermerLeMontage({ montage, guet, capturerApres: capturer ? capturerApres : null });
-        return fermee;
-      },
-      // La SEULE porte HTTP d'une session gardée ouverte (#192). Elle rend ce que Rails a répondu,
-      // découpé, et rien d'autre : ni la session, ni l'émulateur, ni le journal du guest. Le relais
-      // du Worker de confiance et le banc de mesure empruntent celle-ci et pas une autre.
-      //
-      // Elle refuse APRÈS la fermeture plutôt que de jeter depuis les entrailles de v86 : un guest
-      // arrêté ne répond pas, et « le pont n'a pas répondu en 120 s » décrirait une lenteur là où il
-      // s'agit d'un ORDRE. Ce module ne nomme aucun code — il appartient à `src/vm/`, qui ne connaît
-      // pas la coquille —, et c'est son appelant qui traduit : le Worker de confiance refuse la
-      // requête bien avant, sur l'absence de session, et ne tombe ici qu'à la course.
-      requeteHttp: (methode, chemin, reglages = {}) =>
-        fermee !== null
-          ? Promise.reject(new Error(MOTIF_DE_SESSION_FERMEE))
-          : montage.session.request(methode, chemin, reglages),
-    };
+    return { ...commun, capture: null, ...garderLeMontage({ montage, guet, capturerApres }) };
   }
   const capture = await fermerLeMontage({ montage, guet, capturerApres });
   return { ...commun, capture, fermer: null };
+}
+
+/** Les deux poignées internes partagent la durée de vie de la capture et de la porte HTTP. */
+function garderLeMontage({ montage, guet, capturerApres }) {
+  const { session } = montage;
+  const repos = capturerApres === null ? null : gererLaCaptureAuRepos(montage, capturerApres);
+  let fermeture = null;
+  let echangeInterrompu = false;
+  repos?.planifier(); // La sonde Rails a répondu et la lecture de l'invariant est terminée.
+
+  return {
+    fermer({ capturer = true } = {}) {
+      if (fermeture !== null) return fermeture;
+      const captureEnCours = repos?.arreter();
+      fermeture = (async () => {
+        await captureEnCours;
+        const capturerALaFermeture =
+          capturer &&
+          capturerApres !== null &&
+          !echangeInterrompu &&
+          session.retenirLesRequetesAuRepos();
+        return fermerLeMontage({
+          montage,
+          guet,
+          capturerApres: capturerALaFermeture ? capturerApres : null,
+        });
+      })();
+      return fermeture;
+    },
+
+    async requeteHttp(methode, chemin, reglages = {}) {
+      if (fermeture !== null) throw new Error(MOTIF_DE_SESSION_FERMEE);
+      const captureEnCours = repos?.enCours();
+      if (captureEnCours) await captureEnCours;
+      if (fermeture !== null) throw new Error(MOTIF_DE_SESSION_FERMEE);
+      try {
+        const reponse = await session.request(methode, chemin, reglages);
+        repos?.planifier();
+        return reponse;
+      } catch (erreur) {
+        // Une expiration côté hôte ne prouve pas que Rails a fini de traiter la requête.
+        echangeInterrompu = true;
+        repos?.arreter();
+        throw erreur;
+      }
+    },
+  };
 }
 
 /**
@@ -575,14 +583,15 @@ async function ouvrirLUnDesInstantanes({
  * non demandée doit se voir par une absence.
  */
 function captureDemandee({ options, montage, empreinteImage }) {
-  if (options.capturerInstantane !== true) return null;
-  return () =>
+  if (options.capturerInstantane !== true || (options.parametres ?? null) !== null) return null;
+  return ({ reprendre = false } = {}) =>
     capturerApresPointDeControle({
       backend: montage.backend,
       session: montage.session,
       adapter: montage.adapter,
       volume: options.volume,
       empreinteImage,
+      reprendre,
     });
 }
 
@@ -637,17 +646,10 @@ function ouvrirSousLeManifeste({ name, journal, expectations, cle }) {
 }
 
 /**
- * Ouvre le volume OPFS, boote Rails dessus, attend `/vault/health`, vérifie l'invariant et rend le
- * compte rendu. Le seul boot possible est un boot à froid complet : il n'existe aucun chemin
- * d'instantané mémoire dans ce Worker.
+ * Ouvre le volume OPFS, boote Rails, attend sa réponse, lit l'invariant et rend le compte rendu.
  *
  * `runtimeBundle` permet de fournir un runtime DÉJÀ acquis (reprise hors ligne : l'acquisition a eu
  * lieu en ligne, le boot a lieu réseau coupé).
- *
- * La fonction n'est plus qu'un ORDONNANCEMENT depuis #77 : exigence d'identité, acquisition du
- * runtime, puis les trois gestes qui suivent, chacun dans sa fonction — `ouvrirVolumeEtSession`,
- * `deroulerBootEtInvariant`, `assemblerCompteRendu`. Les trois premiers sont des phases, le dernier
- * est de la mise en forme, et les mêler rendait la garantie du `try/finally` difficile à lire.
  */
 export async function bootEtVerifier(options) {
   const { attentes, timeline, V86, artifacts, empreinteImage, ...mesuresDAcquisition } =
@@ -689,9 +691,7 @@ export async function bootEtVerifier(options) {
     deroule,
     timeline,
   });
-  // `fermer` et `requeteHttp` sont des FONCTIONS : `sansCapacite` les refuse, et c'est voulu. Elles
-  // ne peuvent donc pas franchir un port par inadvertance — la poignée de fermeture et la porte HTTP
-  // restent du côté qui tient le handle, par construction et non par discipline.
+  // Les poignées restent côté Worker : `sansCapacite` refuse les fonctions.
   return deroule.fermer === null
     ? compteRendu
     : { ...compteRendu, fermer: deroule.fermer, requeteHttp: deroule.requeteHttp };

@@ -258,6 +258,7 @@ export function createReferenceGuestSession({
   const decoder = new TextDecoder("utf-8", { fatal: false });
   let canalParametres = null;
   let pontPret = false;
+  let requetesEnCours = 0;
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
     onLog: (texte) => {
@@ -329,12 +330,16 @@ export function createReferenceGuestSession({
 
     /** Suspend le guest avant le point de contrôle de la capture (ADR 0024). */
     suspendre() {
-      emulator.stop();
+      return emulator.stop();
+    },
+
+    reprendre() {
+      return emulator.run();
     },
 
     /** Capture le guest arrêté en laissant le pont de durabilité installé. */
     async capturer() {
-      emulator.stop();
+      await emulator.stop();
       return new Uint8Array(await emulator.save_state());
     },
 
@@ -385,14 +390,27 @@ export function createReferenceGuestSession({
       return client.controle(op, args, reglages);
     },
 
-    /** LÈVE la barrière des requêtes. Seuls les crochets après restauration l'appellent. */
+    /** Pose la barrière dans le même tour que le constat de repos HTTP. */
+    retenirLesRequetesAuRepos() {
+      if (client.estRetenu() || client.pendingCount() !== 0 || requetesEnCours !== 0) return false;
+      client.retenir();
+      return true;
+    },
+
+    /** Lève la barrière après les crochets de reprise ou après une capture au repos. */
     libererLesRequetes() {
       client.liberer();
     },
 
     /** Émet une requête HTTP vers Rails par le pont série. */
-    request(methode, chemin, reglages = {}) {
-      return client.request(methode, chemin, reglages);
+    async request(methode, chemin, reglages = {}) {
+      // L'envoi du corps peut encore attendre un ACK après l'expiration de la réponse.
+      requetesEnCours += 1;
+      try {
+        return await client.request(methode, chemin, reglages);
+      } finally {
+        requetesEnCours -= 1;
+      }
     },
 
     /** Arrête la VM et RETIRE le pont : le prototype de v86 est un état global partagé. */

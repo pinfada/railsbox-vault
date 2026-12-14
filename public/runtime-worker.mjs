@@ -638,9 +638,13 @@ async function relacherTout(capturer) {
   // La session Rails est OUBLIÉE avec le reste : son bocal à cookies part comme partent les clés.
   relais?.oublierLaSession();
   try {
-    const capture = application === null ? null : await application.fermer({ capturer });
-    if (precedent !== null) await precedent.close();
-    return capture;
+    try {
+      // Cette poignée annule la minuterie et attend la reprise complète après une capture au
+      // repos. Elle garde le volume du guest jusqu'à la fin de sa fermeture.
+      return application === null ? null : await application.fermer({ capturer });
+    } finally {
+      if (precedent !== null) await precedent.close();
+    }
   } finally {
     // Les clés partent QUOI QU'IL ARRIVE. Une fermeture qui échoue laisse un volume peut-être
     // ouvert — c'est un défaut de support, que le refus typé remonte — mais elle ne doit jamais
