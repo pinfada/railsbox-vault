@@ -196,137 +196,21 @@ Messages qui peuvent s'afficher sur cet écran :
 
    _Votre réponse :_
 
-## Étape 3 sur 9 — Recevoir et confirmer votre code de récupération
+## Étape 3 sur 9 — Ouvrir votre coffre
 
-### Écran : Recevoir votre code de récupération
-
-> Si vous oubliez votre phrase, seul un code de récupération pourra rouvrir votre coffre. Sans lui,
-> une phrase oubliée est un coffre perdu, et personne ne peut vous aider. Ce code ne s'affichera
-> QU'UNE SEULE FOIS : préparez une feuille de papier et un stylo avant de cliquer.
->
-> Ce que vous avez à faire : Quand vous êtes prêt à écrire, cliquez sur « Afficher mon code de
-> récupération ».
-
-Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Afficher mon
-code de récupération », « Revenir : j'ai toujours ma feuille » (seulement quand la personne a dit ne
-plus l'avoir), « Révoquer tous les autres moyens d'ouvrir ce coffre ».
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- Ce coffre porte déjà N codes de récupération. En afficher un nouveau n'efface aucun des précédents
-  : tous ouvrent ce coffre tant que vous n'en retirez aucun. Une sauvegarde faite avant ce nouveau
-  code ne le connaît pas : refaites-en une à l'étape 6. Si vous avez retrouvé votre feuille, cliquez
-  sur « Revenir : j'ai toujours ma feuille ».
-
-### Écran : Recopier votre code de récupération
-
-> Voici votre code. Il ne sera plus jamais affiché, et rien sur cet appareil n'en garde de copie.
-> Recopiez-le à la main, avec le numéro de feuille, et rangez la feuille ailleurs que près de cet
-> appareil.
->
-> Ce que vous avez à faire : Recopiez le code et le numéro de feuille, puis cliquez sur « J'ai
-> recopié mon code ».
-
-Boutons et champs : « Votre code de récupération : » suivi du code, « J'ai recopié mon code ».
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- Numéro de feuille à noter à côté du code : N. Recopiez les 7 groupes de 4 symboles exactement. Ce
-  code ne sera plus jamais affiché.
-
-### Écran : Vérifier votre code de récupération
-
-> Pour être sûr que votre feuille est juste, vous allez vous en servir : verrouillez votre coffre,
-> puis rouvrez-le avec le code que vous venez de recopier. Le code quitte alors cette page. Votre
-> coffre est encore vide : si vous vous êtes trompé en recopiant, votre phrase le rouvre, et rien
-> n'est perdu.
->
-> Ce que vous avez à faire : Cliquez sur « Verrouiller mon coffre », puis ouvrez-le avec le code de
-> votre feuille. Si vous n'avez pas fini de recopier, cliquez d'abord sur « Revoir mon code ».
->
-> Durée : Le verrouillage prend quelques secondes.
-
-Boutons et champs : « Revoir mon code », « Verrouiller mon coffre ».
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- Verrouillage en cours… Ne fermez pas l'onglet.
-
-### Écran : Vérifier votre code de récupération
-
-> Un code de récupération a déjà été affiché pour ce coffre, et il ne sera plus jamais réaffiché :
-> il n'existe que sur votre feuille. Pour continuer, ouvrez votre coffre avec ce code, en le lisant
-> sur votre feuille — c'est ainsi que l'on vérifie que votre feuille est juste. Sur cet appareil,
-> cela ne vous est demandé qu'une fois : ensuite, votre phrase suffit, tant que vous ne l'avez pas
-> révoquée.
->
-> Ce que vous avez à faire : Si vous avez votre feuille : tapez le code, puis cliquez sur « Ouvrir
-> mon coffre avec le code ».
->
-> Replié sous « Je n'ai plus ma feuille » : Si vous n'avez plus cette feuille, cliquez sur « Je n'ai
-> plus cette feuille — afficher un nouveau code » : un coffre VERROUILLÉ n'affiche aucun code, vous
-> l'ouvrirez donc d'abord avec votre phrase, et un nouveau code vous sera proposé ensuite. L'ancien
-> code continue d'ouvrir ce coffre tant que personne ne le retire. Si vous n'avez ni la feuille ni
-> la phrase et que vous n'avez encore rien mis dans ce coffre, abandonnez-le : dans les réglages du
-> navigateur, effacez les données de ce site, rechargez la page, puis créez un nouveau coffre. Si
-> vous avez déjà mis des données dans ce coffre, n'effacez rien et demandez de l'aide.
-
-Boutons et champs : « Code de récupération » (champ), « Ouvrir mon coffre avec le code », « Je n'ai
-plus cette feuille — afficher un nouveau code ».
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- N symbole sur 28.
-- Code complet : aucune faute de recopie détectée.
-- Il y a une faute de recopie : relisez votre feuille, symbole par symbole.
-- Ouverture en cours… Ne fermez pas l'onglet.
-- Votre feuille est juste : son code a ouvert votre coffre. Gardez-la bien, loin de cet appareil.
-- Votre coffre est ouvert.
-
-### Écran : Vérifier votre code de récupération
-
-> Un code de récupération a déjà été affiché pour ce coffre, et il ne sera plus jamais réaffiché :
-> il n'existe que sur votre feuille. Pour continuer, ouvrez votre coffre avec ce code, en le lisant
-> sur votre feuille — c'est ainsi que l'on vérifie que votre feuille est juste. Sur cet appareil,
-> cela ne vous est demandé qu'une fois : ensuite, votre phrase suffit, tant que vous ne l'avez pas
-> révoquée.
->
-> Ce que vous avez à faire : Si vous avez votre feuille : cliquez sur « Verrouiller mon coffre »,
-> puis ouvrez le coffre avec le code que vous y avez recopié.
->
-> Replié sous « Je n'ai plus ma feuille » : Si vous n'avez plus cette feuille, cliquez sur « Je n'ai
-> plus cette feuille — afficher un nouveau code » : un nouveau code sera affiché, une seule fois, et
-> vous le recopierez sur une feuille neuve. L'ancien code continue d'ouvrir ce coffre tant que
-> personne ne le retire. Si quelqu'un d'autre a vu votre feuille, cliquez aussi sur « Je n'ai plus
-> cette feuille », puis, avant d'afficher un nouveau code, sur « Révoquer tous les autres moyens
-> d'ouvrir ce coffre » : les anciens codes seront retirés.
->
-> Durée : Le verrouillage prend quelques secondes.
-
-Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Je n'ai plus
-cette feuille — afficher un nouveau code », « Verrouiller mon coffre ».
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- Verrouillage en cours… Ne fermez pas l'onglet.
-- Ce coffre porte déjà N codes de récupération. En afficher un nouveau n'efface aucun des précédents
-  : tous ouvrent ce coffre tant que vous n'en retirez aucun. Une sauvegarde faite avant ce nouveau
-  code ne le connaît pas : refaites-en une à l'étape 6. Si vous avez retrouvé votre feuille, cliquez
-  sur « Revenir : j'ai toujours ma feuille ».
+Une fois votre coffre ouvert, vous pouvez démarrer l'application à l'étape 4.
 
 **Questions**
 
-1. Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?
+1. Quel moyen vous permet de rouvrir le coffre dès maintenant ?
 
    _Votre réponse :_
 
-2. Savez-vous ce qu'il faut recopier (le code ET le numéro de feuille) et où ranger la feuille ?
+2. Savez-vous comment passer à l'application une fois le coffre ouvert ?
 
    _Votre réponse :_
 
-3. Comprenez-vous qu'il faut ensuite verrouiller le coffre puis le rouvrir avec le code de votre
-   feuille — et que, si vous vous êtes trompé en recopiant, votre phrase le rouvre et une nouvelle
-   feuille peut être demandée ?
+3. À quel moment le coffre vous propose-t-il d'enregistrer un code de récupération ?
 
    _Votre réponse :_
 
@@ -574,6 +458,160 @@ Messages qui peuvent s'afficher sur cet écran :
 
    _Votre réponse :_
 
+## Enregistrer et vérifier le code de récupération
+
+Après la première utilisation de l'application, le coffre propose d'enregistrer le code.
+
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, votre phrase est le
+> seul moyen d'ouvrir le coffre sur lequel vous pouvez compter.
+>
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre passkey
+> pour rouvrir le coffre.
+>
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre phrase et
+> votre passkey pour rouvrir le coffre.
+>
+> Enregistrez et vérifiez votre code de récupération.
+>
+> Enregistrer mon code de récupération
+>
+> Vérifier mon code de récupération
+>
+> Choisir un autre moyen d'ouvrir mon coffre
+
+### Écran : Recevoir votre code de récupération
+
+> Si vous oubliez votre phrase, seul un code de récupération pourra rouvrir votre coffre. Sans lui,
+> une phrase oubliée est un coffre perdu, et personne ne peut vous aider. Ce code ne s'affichera
+> QU'UNE SEULE FOIS : préparez une feuille de papier et un stylo avant de cliquer.
+>
+> Ce que vous avez à faire : Quand vous êtes prêt à écrire, cliquez sur « Afficher mon code de
+> récupération ».
+
+Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Afficher mon
+code de récupération », « Revenir : j'ai toujours ma feuille » (seulement quand la personne a dit ne
+plus l'avoir), « Révoquer tous les autres moyens d'ouvrir ce coffre », « Revenir à mon application
+».
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- Ce coffre porte déjà N codes de récupération. En afficher un nouveau n'efface aucun des précédents
+  : tous ouvrent ce coffre tant que vous n'en retirez aucun. Une sauvegarde faite avant ce nouveau
+  code ne le connaît pas : refaites-en une à l'étape 6. Si vous avez retrouvé votre feuille, cliquez
+  sur « Revenir : j'ai toujours ma feuille ».
+
+### Écran : Recopier votre code de récupération
+
+> Voici votre code. Il ne sera plus jamais affiché, et rien sur cet appareil n'en garde de copie.
+> Recopiez-le à la main, avec le numéro de feuille, et rangez la feuille ailleurs que près de cet
+> appareil.
+>
+> Ce que vous avez à faire : Recopiez le code et le numéro de feuille, puis cliquez sur « J'ai
+> recopié mon code ».
+
+Boutons et champs : « Votre code de récupération : » suivi du code, « J'ai recopié mon code ».
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- Numéro de feuille à noter à côté du code : N. Recopiez les 7 groupes de 4 symboles exactement. Ce
+  code ne sera plus jamais affiché.
+
+### Écran : Vérifier votre code de récupération
+
+> Pour être sûr que votre feuille est juste, vous allez vous en servir : verrouillez votre coffre,
+> puis rouvrez-le avec le code que vous venez de recopier. Le code quitte alors cette page. Votre
+> coffre est encore vide : si vous vous êtes trompé en recopiant, votre phrase le rouvre, et rien
+> n'est perdu.
+>
+> Ce que vous avez à faire : Cliquez sur « Verrouiller mon coffre », puis ouvrez-le avec le code de
+> votre feuille. Si vous n'avez pas fini de recopier, cliquez d'abord sur « Revoir mon code ».
+>
+> Durée : Le verrouillage prend quelques secondes.
+
+Boutons et champs : « Revoir mon code », « Verrouiller mon coffre ».
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- Verrouillage en cours… Ne fermez pas l'onglet.
+
+### Écran : Vérifier votre code de récupération
+
+> Un code de récupération a déjà été affiché pour ce coffre, et il ne sera plus jamais réaffiché :
+> il n'existe que sur votre feuille. Pour continuer, ouvrez votre coffre avec ce code, en le lisant
+> sur votre feuille — c'est ainsi que l'on vérifie que votre feuille est juste. Sur cet appareil,
+> cela ne vous est demandé qu'une fois : ensuite, votre phrase suffit, tant que vous ne l'avez pas
+> révoquée.
+>
+> Ce que vous avez à faire : Si vous avez votre feuille : tapez le code, puis cliquez sur « Ouvrir
+> mon coffre avec le code ».
+>
+> Replié sous « Je n'ai plus ma feuille » : Si vous n'avez plus cette feuille, cliquez sur « Je n'ai
+> plus cette feuille — afficher un nouveau code » : un coffre VERROUILLÉ n'affiche aucun code, vous
+> l'ouvrirez donc d'abord avec votre phrase, et un nouveau code vous sera proposé ensuite. L'ancien
+> code continue d'ouvrir ce coffre tant que personne ne le retire. Si vous n'avez ni la feuille ni
+> la phrase et que vous n'avez encore rien mis dans ce coffre, abandonnez-le : dans les réglages du
+> navigateur, effacez les données de ce site, rechargez la page, puis créez un nouveau coffre. Si
+> vous avez déjà mis des données dans ce coffre, n'effacez rien et demandez de l'aide.
+
+Boutons et champs : « Code de récupération » (champ), « Ouvrir mon coffre avec le code », « Je n'ai
+plus cette feuille — afficher un nouveau code ».
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- N symbole sur 28.
+- Code complet : aucune faute de recopie détectée.
+- Il y a une faute de recopie : relisez votre feuille, symbole par symbole.
+- Ouverture en cours… Ne fermez pas l'onglet.
+- Votre feuille est juste : son code a ouvert votre coffre. Gardez-la bien, loin de cet appareil.
+- Votre coffre est ouvert.
+
+### Écran : Vérifier votre code de récupération
+
+> Un code de récupération a déjà été affiché pour ce coffre, et il ne sera plus jamais réaffiché :
+> il n'existe que sur votre feuille. Pour continuer, ouvrez votre coffre avec ce code, en le lisant
+> sur votre feuille — c'est ainsi que l'on vérifie que votre feuille est juste. Sur cet appareil,
+> cela ne vous est demandé qu'une fois : ensuite, votre phrase suffit, tant que vous ne l'avez pas
+> révoquée.
+>
+> Ce que vous avez à faire : Si vous avez votre feuille : cliquez sur « Verrouiller mon coffre »,
+> puis ouvrez le coffre avec le code que vous y avez recopié.
+>
+> Replié sous « Je n'ai plus ma feuille » : Si vous n'avez plus cette feuille, cliquez sur « Je n'ai
+> plus cette feuille — afficher un nouveau code » : un nouveau code sera affiché, une seule fois, et
+> vous le recopierez sur une feuille neuve. L'ancien code continue d'ouvrir ce coffre tant que
+> personne ne le retire. Si quelqu'un d'autre a vu votre feuille, cliquez aussi sur « Je n'ai plus
+> cette feuille », puis, avant d'afficher un nouveau code, sur « Révoquer tous les autres moyens
+> d'ouvrir ce coffre » : les anciens codes seront retirés.
+>
+> Durée : Le verrouillage prend quelques secondes.
+
+Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Je n'ai plus
+cette feuille — afficher un nouveau code », « Verrouiller mon coffre », « Revenir à mon application
+».
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- Verrouillage en cours… Ne fermez pas l'onglet.
+- Ce coffre porte déjà N codes de récupération. En afficher un nouveau n'efface aucun des précédents
+  : tous ouvrent ce coffre tant que vous n'en retirez aucun. Une sauvegarde faite avant ce nouveau
+  code ne le connaît pas : refaites-en une à l'étape 6. Si vous avez retrouvé votre feuille, cliquez
+  sur « Revenir : j'ai toujours ma feuille ».
+
+**Questions**
+
+1. Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?
+
+   _Votre réponse :_
+
+2. Savez-vous ce qu'il faut recopier (le code et le numéro de feuille) et où ranger la feuille ?
+
+   _Votre réponse :_
+
+3. Si votre code a été mal recopié, savez-vous comment rouvrir le coffre et demander une nouvelle
+   feuille ?
+
+   _Votre réponse :_
+
 ## Étape 5 sur 9 — Verrouiller et rouvrir
 
 ### Écran : Verrouiller votre coffre
@@ -743,6 +781,15 @@ Boutons et champs : « Verrouiller mon coffre », « Revenir à mon application 
 Messages qui peuvent s'afficher sur cet écran :
 
 - Verrouillage en cours… Ne fermez pas l'onglet.
+
+### Écran : Récupérer votre coffre avec le code
+
+> Pour vous entraîner à récupérer votre coffre, il vous faut un code de récupération.
+>
+> Ce que vous avez à faire : Enregistrez et vérifiez votre code. Le coffre vous le propose après la
+> première utilisation de votre application.
+
+Boutons et champs : « Revenir à mon application ».
 
 ### Écran : Récupérer votre coffre avec le code
 

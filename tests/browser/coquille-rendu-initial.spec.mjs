@@ -5,6 +5,7 @@
 // ligne « Code complet » apparaissait pendant la saisie et faisait descendre le bouton juste avant le
 // clic. Ces épreuves cliquent UNE fois, et mesurent le bouton entre la dernière frappe et le clic.
 
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
@@ -64,6 +65,7 @@ test.describe("le rendu initial et la saisie (#266 Q1, S2)", () => {
     await bouton(page, "Commencer").click({ timeout: DELAI });
     await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(page, "Créer mon coffre").click();
+    await demanderLeCode(page, DELAI);
     await bouton(page, "Afficher mon code de récupération").click({ timeout: DELAI });
     const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
     await bouton(page, "J'ai recopié mon code").click();

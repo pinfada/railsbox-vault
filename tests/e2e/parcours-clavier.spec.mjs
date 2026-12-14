@@ -61,30 +61,10 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   chronologie.etape("2-phrase-clavier");
   await saisir(a, a.getByLabel("Votre phrase", { exact: true }), phrase);
   await activer(a, bouton(a, "Créer mon coffre"));
-  await attendre(a, "Recevoir votre code de récupération");
-  chronologie.etape("3-feuille-clavier");
-  await activer(a, bouton(a, "Afficher mon code de récupération"));
-  await attendre(a, "Recopier votre code de récupération");
-  const code = (await a.getByText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/).textContent()).trim();
-  const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
-  const version = /: (\d+)\./.exec(consigne)[1];
-  // #239 : la feuille s'éprouve en verrouillant, puis en rouvrant par son code — au clavier aussi.
-  await activer(a, bouton(a, "J'ai recopié mon code"));
-  await attendre(a, "Vérifier votre code de récupération");
-  {
-    // Le verrouillage recharge la coquille : on attend le NOUVEAU document (#239).
-    const recharge = a.waitForEvent("load");
-    await activer(a, bouton(a, "Verrouiller mon coffre"));
-    await recharge;
-  }
-  const champDuCode = a.getByLabel("Code de récupération", { exact: true });
-  await expect(champDuCode).toBeVisible({ timeout: 120_000 });
-  await a.waitForLoadState("load");
-  await saisir(a, champDuCode, "0000-0000-0000-0000-0000-0000-0000");
-  await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
-  await saisir(a, champDuCode, code);
-  await a.keyboard.press("Enter");
   await attendre(a, "Travailler dans l'application");
+  await expect(a.locator("#rappel-de-recuperation")).toContainText(
+    "votre phrase est le seul moyen d'ouvrir le coffre",
+  );
   chronologie.etape("4-boot-clavier");
   await activer(a, bouton(a, "Démarrer l'application"));
   // Le message vit dans le panneau du coffre (ADR 0043) : on attend l'état publié par le cycle.
@@ -124,9 +104,32 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(
     rails.getByRole("heading", { name: "Une note écrite au clavier", exact: true }),
   ).toBeVisible({ timeout: 120_000 });
-  // #370 : les gestes du coffre sont réunis dans le panneau du menu « Coffre ».
-  await activer(a, menu);
-  await expect(a.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+  await activer(a, bouton(a, "Enregistrer mon code de récupération"));
+  await attendre(a, "Recevoir votre code de récupération");
+  chronologie.etape("feuille-apres-premiere-action-clavier");
+  await activer(a, bouton(a, "Afficher mon code de récupération"));
+  await attendre(a, "Recopier votre code de récupération");
+  const code = (await a.getByText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/).textContent()).trim();
+  const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
+  const version = /: (\d+)\./.exec(consigne)[1];
+  // #239 : la feuille s'éprouve en verrouillant, puis en rouvrant par son code — au clavier aussi.
+  await activer(a, bouton(a, "J'ai recopié mon code"));
+  await attendre(a, "Vérifier votre code de récupération");
+  {
+    // Le verrouillage recharge la coquille : on attend le NOUVEAU document (#239).
+    const recharge = a.waitForEvent("load");
+    await activer(a, bouton(a, "Verrouiller mon coffre"));
+    await recharge;
+  }
+  const champDuCode = a.getByLabel("Code de récupération", { exact: true });
+  await expect(champDuCode).toBeVisible({ timeout: 120_000 });
+  await a.waitForLoadState("load");
+  await saisir(a, champDuCode, "0000-0000-0000-0000-0000-0000-0000");
+  await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
+  await saisir(a, champDuCode, code);
+  await a.keyboard.press("Enter");
+  await attendre(a, "Travailler dans l'application");
+  await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
   await activer(a, bouton(a, "Continuer : Verrouiller et rouvrir"));
   await attendre(a, "Verrouiller votre coffre");
   chronologie.etape("5-verrouillage-clavier");
