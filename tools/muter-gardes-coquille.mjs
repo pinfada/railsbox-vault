@@ -1021,12 +1021,12 @@ export const MUTATIONS = Object.freeze([
   },
   // --- Le PARCOURS GUIDÉ (#193, ADR 0040) : ses gardes d'ORDRE et sa table des conduites ----------
   {
-    nom: "un coffre ouvert sans moyen de récupération ramène toujours à la création du code",
-    garde: "ecranOuvert — le premier moyen de récupération se crée à l'étape 3",
+    nom: "la création du code est facultative au premier accès à Rails",
+    garde: "ecranOuvert — l'annonce du premier code exige une demande",
     fichier: PARCOURS,
     avant:
-      '  if (nombreDeCodes === 0 || (nouveauCodeDemande && !feuilleEprouvee)) return "code-annonce";\n',
-    apres: '  if (nouveauCodeDemande && !feuilleEprouvee) return "code-annonce";\n',
+      '    if (nouveauCodeDemande || (codeDemande && nombreDeCodes === 0)) return "code-annonce";\n',
+    apres: '    if (nouveauCodeDemande || nombreDeCodes === 0) return "code-annonce";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   // #214 : l'ouverture par le code ESSAIE chaque emplacement de type 4, et la coquille les COMPTE.
@@ -1120,36 +1120,36 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "aucune étape de 4 à 9 tant que la feuille n'est pas ÉPROUVÉE par le Worker (#239)",
-    garde: "ecranOuvert — le constat `feuilleEprouvee`, et non l'existence d'un moyen",
+    nom: "aucun rappel de récupération avant le premier service réussi de Rails",
+    garde: "rappelDuCodeEstDu — la première réponse réussie",
     fichier: PARCOURS,
-    avant: '  if (!feuilleEprouvee) return "code-a-verifier";\n',
-    apres: "",
+    avant: "  return premiereReponse === true && feuilleEprouvee !== true;\n",
+    apres: "  return feuilleEprouvee !== true;\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "l'indice de parcours.json ne remplace pas le constat du Worker (#239, VULN-04)",
-    garde: "ecranOuvert — la garde lit le relevé, jamais la progression",
+    nom: "l'indice de parcours.json ne remplace pas le constat du Worker (#347, VULN-04)",
+    garde: "ecranOuvert — seule la preuve du Worker acquitte la demande de vérification",
     fichier: PARCOURS,
-    avant: '  if (!feuilleEprouvee) return "code-a-verifier";\n',
-    apres: '  if (!feuilleEprouvee && !progression.feuilleEprouvee) return "code-a-verifier";\n',
+    avant: '    if (codeDemande) return "code-a-verifier";\n',
+    apres: '    if (codeDemande && !progression.feuilleEprouvee) return "code-a-verifier";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "un coffre verrouillé sans feuille éprouvée se rouvre par le code, une fois",
-    garde: "ecranVerrouille — « Vérifier votre code », jamais un second code (constat 1, #239)",
+    nom: "l'épreuve de la feuille survit au verrouillage, même avec un indice falsifié",
+    garde: "ecranVerrouille — une demande explicite de vérification",
     fichier: PARCOURS,
     avant:
-      '  if (moyens.includes("recuperation") && !progression.feuilleEprouvee && !nouveauCodeDemande) {\n    return "code-verifier";\n  }\n',
-    apres: "",
+      "  const verification = pointeur === 3 || (!premiereReponse && !progression.feuilleEprouvee);\n",
+    apres: "  const verification = !premiereReponse && !progression.feuilleEprouvee;\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
     nom: "un coffre neuf n'hérite d'aucune confirmation",
     garde: "progressionApres — la remise à zéro du code à la création du coffre (constat 1)",
     fichier: PARCOURS,
-    avant: "    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 3 });\n",
-    apres: "    return figerProgression({ ...progression, etapeAtteinte: 3 });\n",
+    avant: "    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 4 });\n",
+    apres: "    return figerProgression({ ...progression, etapeAtteinte: 4 });\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
@@ -1236,8 +1236,9 @@ export const MUTATIONS = Object.freeze([
     nom: "« J'ai oublié ma phrase » montre le code sans déplacer la visite (QA de #244)",
     garde: "ecranVerrouille — la phrase perdue, hors de l'étape 8",
     fichier: PARCOURS,
-    avant: '  if (pointeur === 8 || phrasePerdue) return "recuperer";\n',
-    apres: '  if (pointeur === 8) return "recuperer";\n',
+    avant:
+      '  if (moyens.includes("recuperation") && (pointeur === 8 || phrasePerdue)) return "recuperer";\n',
+    apres: '  if (moyens.includes("recuperation") && pointeur === 8) return "recuperer";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   {
@@ -1269,9 +1270,8 @@ export const MUTATIONS = Object.freeze([
     nom: "une feuille qui vient d'ouvrir abandonne la demande de nouveau code (contre-recette de #244)",
     garde: "ecranOuvert — `nouveauCodeDemande` sans preuve seulement",
     fichier: PARCOURS,
-    avant:
-      '  if (nombreDeCodes === 0 || (nouveauCodeDemande && !feuilleEprouvee)) return "code-annonce";\n',
-    apres: '  if (nombreDeCodes === 0 || nouveauCodeDemande) return "code-annonce";\n',
+    avant: "  if (!feuilleEprouvee) {\n",
+    apres: "  if (!feuilleEprouvee || nouveauCodeDemande) {\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {

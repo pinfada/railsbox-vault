@@ -23,7 +23,6 @@ import { adresseDe } from "../../src/v86-adresses.mjs";
 
 const DELAI = 90_000;
 const PHRASE = "marqueur-de-phrase-du-parcours-348-une-phrase-assez-longue";
-const FORME_DU_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){6}$/;
 const PREFIXE = "/artifacts/telechargement-anticipe/";
 
 const ecran = (page, titre) => page.getByRole("heading", { level: 2, name: titre, exact: true });
@@ -176,19 +175,11 @@ const EMPREINTES_ATTENDUES = [
   ...Object.values(ARTEFACTS).map((a) => sha256(a.octets)),
 ].sort();
 
-/** Crée le coffre par la phrase, éprouve la feuille par son code : mène à l'étape 4. */
+/** Crée le coffre par la phrase et ouvre l'étape de travail. */
 async function jusquALEtape4(page) {
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
-  await bouton(page, "Afficher mon code de récupération").click({ timeout: DELAI });
-  const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
-  await bouton(page, "J'ai recopié mon code").click();
-  const recharge = page.waitForEvent("load");
-  await bouton(page, "Verrouiller mon coffre").click();
-  await recharge;
-  await page.getByLabel("Code de récupération", { exact: true }).fill(code, { timeout: DELAI });
-  await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
 }
 
