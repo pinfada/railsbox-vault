@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { copierLImage } from "./publier-image.mjs";
+import { formeDeLInstantane } from "../src/vm/instantane-distribue/liaison.mjs";
+import { CHEMIN_DU_DESCRIPTEUR, copierLImage } from "./publier-image.mjs";
 import { CONTRAT_INVENTAIRE, verifierArbre } from "./publier-inventaire.mjs";
 
 // Recette de `image:build`, sources du guest et de Rails (le précédent est épinglé par SHA dans
@@ -20,12 +21,14 @@ const ENTREES = [
   "package-lock.json",
   "apps/reference",
   "tools/build-reference-image",
+  "tools/instantane-distribue",
   "tools/paquet",
   "src/coquille/dephasage.mjs",
   "src/coquille/identite-editeur.mjs",
   "src/coquille/refus-de-coquille.mjs",
   "src/vm/magasin-d-artefacts.mjs",
   "src/vm/sha256-stream.mjs",
+  "vendor/v86",
 ];
 
 export function empreinteDesEntrees(dossier, commit) {
@@ -66,6 +69,8 @@ export async function reprendreImage(dossier, horsBande, destination) {
       "Inventaire ou octets de la coquille archivée non conformes à l’inventaire hors bande.",
     );
   }
+  const descripteur = JSON.parse(await readFile(join(dossier, CHEMIN_DU_DESCRIPTEUR), "utf8"));
+  if (formeDeLInstantane(descripteur.instantane) !== null) return null;
   return copierLImage({ racine: dossier, destination });
 }
 
@@ -158,7 +163,10 @@ async function principal() {
     }
     const archive = join(dossier, "coquille");
     telecharger(depot, id, "publication-coquille", archive);
-    await reprendreImage(archive, enLigne, racine);
+    if ((await reprendreImage(archive, enLigne, racine)) === null) {
+      console.log("L’image publiée ne fournit pas d’instantané valide. Fabrication de l’image.");
+      return;
+    }
     const preuve = `Image reprise depuis la publication ${id}, inventaire ${enLigne.empreinteDeRacine}.`;
     console.log(preuve);
     if (process.env.GITHUB_STEP_SUMMARY)

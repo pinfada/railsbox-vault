@@ -1,0 +1,136 @@
+# ADR 0064 — Accélérer la création du disque OPFS
+
+- Statut — proposé.
+- Date — 2026-12-14.
+- Issue — [#347](https://github.com/pinfada/railsbox-vault/issues/347).
+- Format actuel — [ADR 0034](0034-archive-authentifiee-et-racine-initiale.md),
+  [ADR 0033](0033-hierarchie-de-cles-derivees-par-domaine.md) et
+  [ADR 0019](0019-fraicheur-du-volume.md).
+
+## Contexte
+
+La création du volume de 512 Mio scelle 1 048 576 secteurs de 512 octets sous AES-GCM, zéros
+compris. Chaque lot écrit 1 Mio de charge et 68 Kio de sceaux en deux appels. La barrière du support
+précède la racine initiale, puis la marque de fin de création. Le changement de cadence d'E/S de la
+PR #420 conserve le format v4. Les trois options ci-dessous demandent une décision du propriétaire
+avant toute modification du format ou de la géométrie.
+
+## Menace commune
+
+L'attaquant peut lire, remplacer, effacer ou tronquer le fichier OPFS, le journal et le témoin. Il
+peut rejouer une ancienne copie valide sous la même clé. Il ne dispose ni de la clé ni d'un accès au
+moteur de confiance. Une incohérence doit interdire la lecture ou la reprise avant que le guest
+reçoive des zéros ou des octets anciens pour un secteur qui lui a déjà été acquitté.
+
+Une racine de génération lie l'identité du volume, sa géométrie et l'état de ses secteurs. La
+génération et le témoin de fraîcheur doivent dater cette racine, y compris au retour d'une
+transaction ou d'une restauration. Ils permettent de refuser des substitutions partielles. Un
+attaquant qui rejoue une image cohérente de **tout** l'OPFS, témoin compris, peut encore revenir à
+la naissance du volume. Une garantie contre ce retour arrière complet exige un ancrage monotone hors
+de ce stockage ([ADR 0019](0019-fraicheur-du-volume.md),
+[#23](https://github.com/pinfada/railsbox-vault/issues/23)). La suppression de toutes les données
+peut rendre le coffre indisponible.
+
+## 1. Secteurs blancs implicites authentifiés
+
+Une carte complète d'un bit par secteur occupe 128 Kio pour 512 Mio. Le zéro d'un bit **vérifié**
+autorise un secteur blanc. Un bit à un exige son secteur chiffré et son sceau. Une carte ou un sceau
+introuvable provoque un refus quand le format l'exige. Le fichier porte dès la création une longueur
+logique fixe et peut rester creux. La racine authentifie la carte via AEAD ou HMAC, avec le domaine,
+le volume, la géométrie et la génération. Une carte initiale copiée sur une génération plus récente
+échoue à cette vérification. La longueur attendue permet aussi de vérifier la troncature du support.
+
+Le journal porte le nouveau secteur scellé et la transition du bit. La barrière doit rendre durables
+les deux avant la racine qui les publie. Le point de contrôle commute sur une carte complète et
+authentifiée avant de retirer les enregistrements rejouables. L'archive engage la carte et les
+secteurs écrits, avec un export canonique qui ne dépend pas de la représentation des trous par le
+système de fichiers.
+
+La migration du v4 vérifie chaque secteur avant de construire une nouvelle image. Elle peut marquer
+tous les secteurs migrés comme présents ou encoder les secteurs dont le clair vérifié est blanc.
+Elle publie la nouvelle racine sous exclusivité après vérification et conserve l'ancien volume ou
+une archive vérifiée jusqu'à validation. La complexité est élevée. Le plan logique reste fixe, mais
+le chemin de lecture, la reprise et l'archive doivent comprendre la carte. Une carte claire sous
+HMAC révèle les zones utilisées à qui lit le stockage. L'AEAD protège le contenu de la carte, tandis
+que l'organisation des écritures peut encore renseigner sur cette utilisation.
+
+## 2. Allocation paresseuse dans un fichier croissant
+
+La carte authentifiée décrit la présence des secteurs et la racine engage une borne physique en plus
+de la taille logique. À la naissance, le fichier de données est vide. Une écriture étend le fichier
+jusqu'à la dernière position matérialisée. Un emplacement absent dans cette étendue ne rend des
+zéros que si la carte courante l'atteste. Une troncature sous la borne validée ou un secteur alloué
+dont l'enregistrement manque provoque un refus. Le retour vers un blanc ou une borne antérieure
+requiert une racine valide plus ancienne, soumise à la même protection de fraîcheur que l'option 1.
+
+Le journal engage ensemble les secteurs, leurs transitions et la nouvelle borne. La reprise
+n'acquitte la croissance qu'une fois le support et les métadonnées durables. Elle doit reconnaître
+l'extension supplémentaire que justifie une transaction interrompue, sans accepter une troncature
+des données déjà validées. L'archive engage la carte, la borne et des enregistrements stables pour
+les secteurs présents, y compris lorsqu'une écriture lointaine laisse un grand intervalle creux.
+
+La migration lit et authentifie le v4, puis écrit dans un nouveau volume dont elle valide la carte
+et la borne avant de déplacer le manifeste. La complexité est la plus élevée. Elle cumule le
+protocole de l'option 1 et les transitions de longueur, le placement des sceaux dans un support
+croissant, les échecs de quota différés et des vérifications supplémentaires à la reprise. La taille
+physique révèle aussi jusqu'où le volume a été matérialisé.
+
+## 3. Volume initial de 64 ou 128 Mio, agrandi par paliers
+
+Le volume initial est scellé au format v4 à la taille choisie. Chaque agrandissement authentifie la
+nouvelle géométrie et scelle les nouveaux secteurs avant de les rendre accessibles au guest. Un
+effacement de sceau, une troncature ou le retour à l'ancienne géométrie contredit la racine
+courante. Il faut également vérifier que le noyau, la partition, le système de fichiers et la graine
+acceptent la capacité initiale et le redimensionnement.
+
+Dans v4, la région des sceaux est située après la charge. L'étendre sur place déplacerait cette
+région et compliquerait la reprise. Une mise en œuvre peut d'abord construire un volume de géométrie
+supérieure sous un nom distinct, y transférer l'état authentifié, franchir la barrière, publier sa
+racine et commuter le manifeste sous exclusivité. Le journal de l'ancien volume doit être rejoué
+avant ce transfert. L'archive continue à engager un volume complet de taille déclarée. La
+restauration valide sa géométrie avant de rouvrir le coffre. Le protocole de bascule doit couvrir
+une coupure avant et après la publication du manifeste.
+
+Les coffres v4 existants de 512 Mio restent ouvrables à cette taille. Un agrandissement peut
+emprunter la même voie de copie vérifiée. Le scellement initial et l'archive réutilisent davantage
+de code que dans les deux autres options. Le coût revient à chaque palier, avec un pic d'espace pour
+la copie et des changements côté guest.
+
+## Mesures sur OPFS
+
+Relevé du 14 décembre 2026 dans le bac Cloudroom. AMD EPYC x86-64, 4 vCPU, 7,8 Gio de RAM, Linux
+6.1.155+, volume ext4 sur `/dev/vda`, 21 Gio libres environ. Chromium Debian 156.0.8078.149 complet
+sans fenêtre, profil persistant temporaire, origine de bouclage, Worker dédié. Charge moyenne à une
+minute de 0,11 au lancement et de 0,93 à la fin. Une brève vérification unitaire a tourné pendant la
+première série. Ces relevés du bac servent à comparer les gestes et restent à confirmer sur une
+machine dédiée.
+
+Le Worker mesure de la première opération de création à la fermeture des handles. La référence et
+les volumes de 64 et 128 Mio passent par `openOpfsVolume` en mode transactionnel, avec les lots de 1
+Mio, le scellement AES-GCM, le journal et la racine initiale, les barrières et la marque de fin.
+Pour les deux prototypes, il crée le fichier de données (tronqué à 512 Mio pour le fichier creux,
+longueur zéro pour le fichier croissant), le synchronise, signe une carte de 128 Kio et son en-tête
+avec HMAC-SHA-256, puis écrit et synchronise la carte et son HMAC dans un voisin OPFS. L'en-tête
+porte le volume, la génération zéro, la taille logique et la taille physique attendue. Ces deux
+mesures couvrent le coût de la naissance sur OPFS. Le journal de ces formats, le témoin monotone, la
+récupération et les agrandissements restent à implémenter et à chiffrer. La création ne comprend ni
+versement de la graine ni boot de Rails.
+
+Trois séries séquentielles, ordre alterné et volume neuf à chaque mesure. Valeurs brutes en
+millisecondes.
+
+| Création                                  |  Série 1 |  Série 2 |  Série 3 |
+| ----------------------------------------- | -------: | -------: | -------: |
+| Référence v4, 512 Mio, lots de 1 Mio      | 22 974,9 | 23 941,6 | 23 474,4 |
+| Secteurs blancs implicites, fichier creux |      6,8 |      5,6 |      5,0 |
+| Allocation paresseuse, fichier vide       |      6,0 |      6,1 |      5,2 |
+| Volume initial v4, 64 Mio                 |  2 777,4 |  2 698,3 |  2 881,6 |
+| Volume initial v4, 128 Mio                |  5 256,0 |  5 450,2 |  5 485,6 |
+
+## Suite proposée
+
+Comparer ces coûts au temps jusqu'à la première réponse de Rails, avec une graine réellement
+compatible avec la taille d'entrée. Avant de choisir un format, éprouver les coupures autour de la
+barrière, de la racine et du témoin, la troncature, le retour arrière vers un blanc, et l'export
+suivi d'une reprise sous une autre origine. La réduction du coût initial des options 1 et 2 dépend
+d'un protocole de reprise qui conserve ces garanties au premier acquittement et aux suivants.

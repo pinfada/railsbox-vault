@@ -1,7 +1,6 @@
-// Un volume v3 dont le SCELLEMENT INITIAL n'est pas allé au bout (#18, ADR 0016, décision 2).
+// Un volume dont le SCELLEMENT INITIAL n'est pas allé au bout (#18, ADR 0016, décision 2).
 //
-// La création d'un volume v3 n'est pas un `truncate` : « un secteur jamais écrit n'existe pas en
-// v3 », donc elle scelle TOUS les secteurs, y compris ceux qui ne portent que des zéros. Pour
+// La création scelle TOUS les secteurs, y compris ceux qui ne portent que des zéros. Pour
 // 512 Mio, la revue de #102 a chronométré cette fenêtre à 87,6 s. Une coupure qui tombe dedans
 // laisse un fichier qui a l'air d'un volume — en-tête posé, taille support allouée — et dont la
 // moitié de la région d'authentification est encore à zéro.
@@ -25,11 +24,9 @@ import {
   dispositionDuVolume,
 } from "../../src/vm/volume-chiffre-format.mjs";
 
-/** 1 024 secteurs : deux tours de scellement, donc une coupure POSSIBLE entre les deux. */
-const TAILLE = 1024 * SECTOR_SIZE;
-
-/** Secteurs scellés par tour, tels que `VolumeChiffre.scellerTout` les groupe. */
-const PAR_TOUR = 512;
+/** Deux lots OPFS de 1 Mio, pour pouvoir interrompre le scellement à mi-volume. */
+const PAR_TOUR = (1024 * 1024) / SECTOR_SIZE;
+const TAILLE = 2 * PAR_TOUR * SECTOR_SIZE;
 
 /**
  * Enveloppe le support pour que la n-ième écriture ÉCHOUE, et que les suivantes n'aient pas lieu.

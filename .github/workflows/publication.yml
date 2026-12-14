@@ -229,7 +229,14 @@ jobs:
         if: steps.reemploi.outputs.run_id == ''
         run: node tools/build-reference-image/verify-pinning.mjs
 
-      - name: Construction de l'image de référence
+      - name: Récupération vérifiée des artefacts v86
+        if: steps.reemploi.outputs.run_id == ''
+        run: npm run vm:fetch
+
+      - name: Construction de l'image de référence et de son instantané
+        env:
+          # Même mode que `npm run image:build -- --avec-instantane`.
+          VAULT_IMAGE_AVEC_INSTANTANE: "1"
         if: steps.reemploi.outputs.run_id == ''
         run: npm run image:build
 

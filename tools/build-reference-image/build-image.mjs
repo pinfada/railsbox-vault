@@ -10,7 +10,7 @@
 // intermédiaire de 1,5 Gio sur un montage lié Windows.
 //
 // Options : --sans-cache, --seulement=rootfs|precedent|app|firmware, --taille-app=<Mio>,
-// --avec-instantane (après `npm run vm:fetch`, avec les artefacts v86 épinglés).
+// --avec-instantane ou VAULT_IMAGE_AVEC_INSTANTANE=1 (après `npm run vm:fetch`).
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -50,7 +50,7 @@ function analyserArguments(arguments_) {
   let sansCache = false;
   let seulement = null;
   let tailleApp = sources.disk.appDiskMiB;
-  let avecInstantane = false;
+  let avecInstantane = process.env.VAULT_IMAGE_AVEC_INSTANTANE === "1";
 
   for (const argument of arguments_) {
     if (argument === "--sans-cache") sansCache = true;
