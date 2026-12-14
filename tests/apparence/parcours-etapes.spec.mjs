@@ -190,6 +190,7 @@ test("le rappel reste à portée pendant l'utilisation de Rails, à 320 et 1024 
   await verifierAux(page, testInfo, "rappel-apres-premier-service", DEUX_LARGEURS);
   await bouton(page, "Enregistrer mon code de récupération").click();
   await expect(titre(page, "Recevoir votre code de récupération")).toBeFocused();
+  await expect(page.getByText(/QU'UNE SEULE FOIS/)).toBeVisible();
   await expect(rappel).toBeVisible();
   await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
 });

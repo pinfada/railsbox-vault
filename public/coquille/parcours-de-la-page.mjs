@@ -496,9 +496,9 @@ export function creerParcoursDeLaPage({
         doc.activeElement === noeud("demarrer-application") ||
         (doc.activeElement === doc.body && dernierFocusSurDemarrage);
       doc.documentElement.dataset.travailPret = modeTravail;
-      mettreLAideEnForme(travailPret);
       if (travailPret && focusSurDemarrage) noeud("parcours-titre").focus();
     }
+    mettreLAideEnForme(travailPret && !etat.codeDemande);
     placerLesGestes(travailPret);
     if (!vueComplete) {
       rendreLeRappel({
