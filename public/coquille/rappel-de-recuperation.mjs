@@ -115,7 +115,7 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
     const aProuver =
       feuilleEprouvee === false
         ? ouvert || verrouille
-        : feuilleEprouvee === null && ((verrouille && !eprouveeAvantOuverture) || ouvert);
+        : feuilleEprouvee === null && (ouvert || verrouille) && !eprouveeAvantOuverture;
     const proposer = ouvert && rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee });
     const conseil = aProuver ? moyenSansFeuille(observation.moyens) : "";
     const message = conseil || (proposer ? TEXTES.rappelDuCode : "");

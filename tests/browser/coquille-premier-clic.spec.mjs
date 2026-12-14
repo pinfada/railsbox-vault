@@ -318,3 +318,37 @@ test("#251 : entre l'affichage de l'application et dix secondes plus tard, aucun
   await recharge;
   await expect(ecran(page, "Rouvrir votre coffre")).toBeVisible({ timeout: DELAI });
 });
+
+test("#251 : ouvrir le menu avec le rappel visible ne décale pas « Verrouiller mon coffre »", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "rien ne s'y ouvre : pas d'OPFS synchrone");
+  test.skip(browserName === "firefox", "l'application ne s'y affiche pas (ADR 0040)");
+  test.setTimeout(120_000);
+  await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
+  await expect(ecran(page, "Créer votre coffre")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  await afficherLApplication(page, browserName);
+  const rappel = page.locator("#rappel-de-recuperation");
+  await expect(rappel).toBeVisible();
+  const cible = bouton(page, "Verrouiller mon coffre");
+  const { avant, apres } = await page.evaluate(async () => {
+    const menu = document.getElementById("menu-du-coffre");
+    const ver = document.getElementById("verrouiller-le-coffre");
+    const toggle = new Promise((r) => menu.addEventListener("toggle", r, { once: true }));
+    menu.querySelector("summary").click();
+    const avant = ver.getBoundingClientRect().y;
+    await toggle;
+    await new Promise((r) => requestAnimationFrame(r));
+    const apres = ver.getBoundingClientRect().y;
+    return { avant, apres };
+  });
+  expect(apres, "le toggle asynchrone du menu ne doit pas décaler le bouton").toBe(avant);
+  await expect(cible).toBeVisible();
+  await expect(rappel).toBeVisible();
+  expect(await rappel.evaluate((el) => el.parentElement?.id)).toBe("parcours");
+});
