@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import reserves from "../../src/vm/noms-reserves-parametres.mjs";
 import {
   declarationParametresValide,
   preparerParametres,
@@ -10,6 +12,11 @@ const declarations = [
   { nom: "CLE_LOCALE", mode: "genere" },
   { nom: "JETON_EXTERNE", mode: "fourni", libelle: "Jeton du service" },
 ];
+
+test("les réserves ESM sont strictement identiques au JSON du guest", () => {
+  const json = new URL("../../src/vm/noms-reserves-parametres.json", import.meta.url);
+  assert.deepStrictEqual(reserves, JSON.parse(readFileSync(json, "utf8")));
+});
 
 test("les secrets générés sont stables et la saisie externe reste facultative", () => {
   const sequence = [];

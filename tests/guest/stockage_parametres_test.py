@@ -47,10 +47,15 @@ class StockageParametres(unittest.TestCase):
 
     def test_fsync_du_temporaire_puis_du_repertoire_apres_remplacement(self):
         fsync, replace = os.fsync, os.replace
+        valeurs = {"CLE": "valeur"}
+        taille_attendue = len(serialiser(valeurs))
         evenements = []
 
         def noter_fsync(fd):
             etat = os.fstat(fd)
+            if stat.S_ISREG(etat.st_mode):
+                self.assertGreater(etat.st_size, 0)
+                self.assertEqual(etat.st_size, taille_attendue)
             evenements.append(("fsync", stat.S_IFMT(etat.st_mode), etat.st_dev, etat.st_ino))
             fsync(fd)
 
@@ -62,7 +67,7 @@ class StockageParametres(unittest.TestCase):
         with tempfile.TemporaryDirectory() as volume:
             with patch.object(stockage.os, "fsync", side_effect=noter_fsync), \
                  patch.object(stockage.os, "replace", side_effect=noter_remplacement):
-                stockage.enregistrer(volume, {"CLE": "valeur"})
+                stockage.enregistrer(volume, valeurs)
             fichier = (Path(volume) / ".vault-parametres.json").stat()
             parent = Path(volume).stat()
             self.assertEqual(evenements, [

@@ -1,9 +1,9 @@
-import reserves from "./noms-reserves-parametres.json" with { type: "json" };
+import reserves from "./noms-reserves-parametres.mjs";
 
 // Plan en mémoire uniquement : l'appelant doit le persister sur le volume chiffré avant usage.
 const INTERDITS = new Set(reserves.noms);
-const PREFIXES = Object.freeze([...reserves.prefixes]);
-const SUFFIXES = Object.freeze([...reserves.suffixes]);
+const PREFIXES = reserves.prefixes;
+const SUFFIXES = reserves.suffixes;
 
 function nomAdmis(nom) {
   return (

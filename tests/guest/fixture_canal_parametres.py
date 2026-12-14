@@ -44,7 +44,14 @@ assert "SECRET_RETIRE" not in os.environ
 
 if __name__ == "__main__":
     if sys.argv[1] == "--noms-admis":
-        json.dump([nom_admis(nom) for nom in json.load(sys.stdin)], sys.stdout)
+        json.dump({
+            "verdicts": [nom_admis(nom) for nom in json.load(sys.stdin)],
+            "reserves": {
+                "noms": sorted(stockage.INTERDITS),
+                "prefixes": stockage.PREFIXES,
+                "suffixes": stockage.SUFFIXES,
+            },
+        }, sys.stdout)
         sys.exit(0)
     volume = sys.argv[1]
     declarations = json.loads(sys.argv[2])

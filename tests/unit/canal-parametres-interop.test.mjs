@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { creerCanalParametres } from "../../src/vm/canal-parametres.mjs";
-import reserves from "../../src/vm/noms-reserves-parametres.json" with { type: "json" };
+import reserves from "../../src/vm/noms-reserves-parametres.mjs";
 import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 
 const declarations = [
@@ -15,6 +15,43 @@ const declarations = [
 ];
 const linuxSeulement = { skip: process.platform !== "linux" && "le guest est Linux" };
 const fixture = fileURLToPath(new URL("../guest/fixture_canal_parametres.py", import.meta.url));
+
+const RESERVES_ATTENDUES = {
+  noms: [
+    "PATH",
+    "HOME",
+    "SHELL",
+    "ENV",
+    "BASH_ENV",
+    "RUBYOPT",
+    "RUBYLIB",
+    "GEM_HOME",
+    "GEM_PATH",
+    "DATABASE_URL",
+    "SECRET_KEY_BASE",
+    "PORT",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "RACK_ENV",
+    "LOG_LEVEL",
+    "TZ",
+    "WEB_CONCURRENCY",
+    "LANG",
+  ],
+  prefixes: [
+    "VAULT_",
+    "LD_",
+    "DYLD_",
+    "BUNDLE_",
+    "PG",
+    "RUBY_",
+    "RAILS_",
+    "GEM_",
+    "PYTHON",
+    "OPENSSL_",
+  ],
+  suffixes: ["_DATABASE_URL"],
+};
 
 async function ouvrirLeGuest(dossier, options, mode = []) {
   const processus = spawn(
@@ -79,35 +116,38 @@ test(
   },
 );
 
-test(
-  "chaque règle de réservation donne le même verdict côté Node et Python",
-  linuxSeulement,
-  () => {
-    const refuses = [
-      ...reserves.noms,
-      ...reserves.prefixes.map((prefixe) => `${prefixe}TEST`),
-      ...reserves.suffixes.map((suffixe) => `APP${suffixe}`),
-    ];
-    const admis = [
-      "APP_PATH",
-      "SECRET_KEY_BASE_APP",
-      "APP_LD_PRELOAD",
-      "APP_DATABASE_URL_BIS",
-      "JETON",
-    ];
-    const noms = [...refuses, ...admis];
-    const attendus = [...refuses.map(() => false), ...admis.map(() => true)];
-    const hote = noms.map((nom) => declarationParametresValide([{ nom, mode: "genere" }]));
-    const resultat = spawnSync("python3", ["-B", fixture, "--noms-admis"], {
-      input: JSON.stringify(noms),
-      encoding: "utf8",
-      timeout: 10000,
-    });
-    assert.equal(resultat.status, 0, resultat.stderr || resultat.error?.message);
-    assert.deepEqual(hote, attendus);
-    assert.deepEqual(JSON.parse(resultat.stdout), hote);
-  },
-);
+test("Node et Python gardent et appliquent les 30 règles de réservation", linuxSeulement, () => {
+  const refuses = [
+    ...RESERVES_ATTENDUES.noms,
+    ...RESERVES_ATTENDUES.prefixes.map((prefixe) => `${prefixe}TEST`),
+    ...RESERVES_ATTENDUES.suffixes.map((suffixe) => `APP${suffixe}`),
+  ];
+  const admis = [
+    "APP_PATH",
+    "SECRET_KEY_BASE_APP",
+    "APP_LD_PRELOAD",
+    "APP_DATABASE_URL_BIS",
+    "JETON",
+  ];
+  const noms = [...refuses, ...admis];
+  const attendus = [...refuses.map(() => false), ...admis.map(() => true)];
+  const hote = noms.map((nom) => declarationParametresValide([{ nom, mode: "genere" }]));
+  const resultat = spawnSync("python3", ["-B", fixture, "--noms-admis"], {
+    input: JSON.stringify(noms),
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(resultat.status, 0, resultat.stderr || resultat.error?.message);
+  const guest = JSON.parse(resultat.stdout);
+  assert.deepStrictEqual(hote, attendus, "validation Node");
+  assert.deepStrictEqual(guest.verdicts, attendus, "validation Python");
+  // Les préfixes GEM_ et PYTHON recouvrent quatre noms exacts.
+  assert.deepStrictEqual(reserves, RESERVES_ATTENDUES);
+  assert.deepStrictEqual(guest.reserves, {
+    ...RESERVES_ATTENDUES,
+    noms: [...RESERVES_ATTENDUES.noms].sort(),
+  });
+});
 
 function dossierDuGuest(t) {
   const dossier = mkdtempSync(join(tmpdir(), "parametres-guest-"));

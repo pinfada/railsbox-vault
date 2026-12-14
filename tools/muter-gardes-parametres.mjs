@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Éprouve les gardes du canal privé, de la déclaration et du registre de l'ADR 0060.
 import { fileURLToPath } from "node:url";
+import reserves from "../src/vm/noms-reserves-parametres.mjs";
 import { campagneDeMutation } from "./moteur-de-mutation.mjs";
 
 const CANAL_GUEST = "tools/build-reference-image/guest/canal-parametres.py";
@@ -29,18 +30,7 @@ function mutation(fichier, epreuves, nom, avant, apres) {
   };
 }
 
-const NOMS_EPROUVES = [
-  "PATH",
-  "SECRET_KEY_BASE",
-  "LD_",
-  "DATABASE_URL",
-  "_DATABASE_URL",
-  "RACK_ENV",
-  "LOG_LEVEL",
-  "TZ",
-  "WEB_CONCURRENCY",
-  "LANG",
-];
+const NOMS_EPROUVES = [...reserves.noms, ...reserves.prefixes, ...reserves.suffixes];
 
 export const MUTATIONS = Object.freeze([
   mutation(
@@ -49,6 +39,13 @@ export const MUTATIONS = Object.freeze([
     "OK est émis avant completer",
     COMPLETER + ACQUITTER,
     ACQUITTER + COMPLETER,
+  ),
+  mutation(
+    STOCKAGE,
+    [E_GUEST],
+    "le tampon du fichier n'est plus vidé avant fsync",
+    "            fichier.flush()\n",
+    "",
   ),
   mutation(
     STOCKAGE,
@@ -73,13 +70,7 @@ export const MUTATIONS = Object.freeze([
   ),
   // « ! » ne peut correspondre à aucun nom valide. L'entrée cesse de réserver son nom ou motif.
   ...NOMS_EPROUVES.map((nom) =>
-    mutation(
-      RESERVES,
-      [E_HOTE, E_GUEST],
-      `la réserve ${nom} disparaît`,
-      JSON.stringify(nom),
-      '"!"',
-    ),
+    mutation(RESERVES, [E_INTEROP], `la réserve ${nom} disparaît`, JSON.stringify(nom), '"!"'),
   ),
   mutation(
     PLAN,
