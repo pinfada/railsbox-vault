@@ -128,10 +128,11 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
       enModeTravail && !menu.open
         ? noeud("cadre-applicatif").closest('[data-bloc="espace-de-travail"]')
         : noeud("parcours");
-    // En mode travail avec le menu ouvert, placer le rappel APRÈS les gestes du panneau : le
-    // `toggle` asynchrone de `<details>` ne décale ainsi jamais les boutons sous le pointeur (#251).
+    // Menu ouvert, le rappel suit les gestes du panneau pour que le `toggle` ne les décale pas
+    // sous le pointeur (#251). Menu fermé, il suit le cadre dans l'ordre de tabulation : le
+    // clavier peut l'atteindre en sortant de Rails, avant que Chromium quitte le document.
     if (rappel.parentElement !== cible) {
-      if (enModeTravail && menu.open) cible.append(rappel);
+      if (enModeTravail) cible.append(rappel);
       else cible.prepend(rappel);
     }
   };

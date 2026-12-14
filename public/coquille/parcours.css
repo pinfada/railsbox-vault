@@ -1682,6 +1682,7 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
 }
 
 html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recuperation {
+  order: -1;
   margin: 0;
   border-bottom: 1px solid var(--separateur);
 }
