@@ -110,10 +110,10 @@ test("l'ouvreur historique refuse de recréer les données v5 sous leur témoin"
   const { support } = await preparer();
   const temoin = support.snapshot(`${NOM}.temoin`);
   support.resize(NOM, 0);
-  const { formatVersion: _format, ...options } = OPTIONS;
-  await assert.rejects(() => openOpfsVolume({ ...options, openHandle: support.openHandle }), {
-    code: CODES.generationCorrupt,
-  });
+  await assert.rejects(
+    () => openOpfsVolume({ ...OPTIONS, formatVersion: undefined, openHandle: support.openHandle }),
+    { code: CODES.generationCorrupt },
+  );
   assert.equal(support.sizeOf(NOM), 0);
   assert.deepEqual(support.snapshot(`${NOM}.temoin`), temoin);
 });
