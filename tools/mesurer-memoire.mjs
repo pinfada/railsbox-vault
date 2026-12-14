@@ -260,6 +260,7 @@ async function uneReprise(contexte, echantillonneur, configBoot, rang) {
     conforming: resume.conforming,
     usedSnapshot: resume.usedSnapshot,
     healthMs: resume.healthMilliseconds,
+    paquet: resume.paquet,
     tasJs: heaps,
   };
 }
@@ -345,7 +346,7 @@ async function mesurer(contexte, echantillonneur, plan) {
   await page.close();
 
   return {
-    live: { conforming: live.conforming, healthMs: live.healthMilliseconds },
+    live: { conforming: live.conforming, healthMs: live.healthMilliseconds, paquet: live.paquet },
     tasJsLive,
     reprises,
   };

@@ -411,6 +411,16 @@ function decomposition({ timeline, mesures, health }) {
   });
 }
 
+function mesuresDuBoot(deroule, session) {
+  return {
+    bootMilliseconds: Number((performance.now() - deroule.started).toFixed(1)),
+    healthMilliseconds: deroule.health.durationMs,
+    paquet: session.mesuresDuPaquet?.() ?? null,
+    rythme: deroule.rythme,
+    boucleOrdonnancement: deroule.boucle,
+  };
+}
+
 function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline }) {
   const { invariant, health } = deroule;
   const observed = invariant.verdict?.observed ?? {};
@@ -424,10 +434,7 @@ function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline })
     phase: identite.phase,
     volume: identite.volume,
     volumeBytes: montage.backend.size?.() ?? null,
-    bootMilliseconds: Number((performance.now() - deroule.started).toFixed(1)),
-    healthMilliseconds: health.durationMs,
-    rythme: deroule.rythme,
-    boucleOrdonnancement: deroule.boucle,
+    ...mesuresDuBoot(deroule, montage.session),
     timeline: decomposition({ timeline, mesures, health }),
     transferredBytes: mesures.transferredBytes,
     memoryBytes: mesures.memoryBytes,

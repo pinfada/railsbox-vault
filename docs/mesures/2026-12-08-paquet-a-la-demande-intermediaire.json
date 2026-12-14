@@ -1,0 +1,114 @@
+{
+  "mesureLe": "2026-12-08T00:02:15.010Z",
+  "environnement": {
+    "plateforme": "linux x64",
+    "node": "24.22.1",
+    "navigateur": "chromium chromium 156.0.8078.4",
+    "isolationCrossOrigin": false,
+    "intervalleMs": 1000
+  },
+  "instrument": {
+    "empreinte": "CDP SystemInfo.getProcessInfo + mémoire résidente du système, par processus",
+    "contreMesure": "performance.memory de la page et de chaque Worker (Chromium uniquement)",
+    "nonUtilise": "performance.measureUserAgentSpecificMemory() — exige crossOriginIsolated, que l'ADR 0010 n'impose pas"
+  },
+  "scenario": {
+    "volume": "vault-app-memoire-banc",
+    "reprises": 1,
+    "memoireVmOctets": 536870912,
+    "disqueAppOctets": 536870912
+  },
+  "parPhase": {
+    "base": {
+      "releves": 4,
+      "residentPicOctets": 408502272,
+      "residentMoyenOctets": 376532992,
+      "priveAuPicOctets": 82636800,
+      "priveMaximumOctets": 82636800,
+      "plusGrosProcessusAuPic": {
+        "type": "renderer",
+        "residentOctets": 102305792
+      },
+      "processusMax": 5
+    },
+    "preparation": {
+      "releves": 65,
+      "residentPicOctets": 948150272,
+      "residentMoyenOctets": 737542522,
+      "priveAuPicOctets": 595574784,
+      "priveMaximumOctets": 595574784,
+      "plusGrosProcessusAuPic": {
+        "type": "renderer",
+        "residentOctets": 631488512
+      },
+      "processusMax": 5
+    },
+    "boot-a-chaud": {
+      "releves": 111,
+      "residentPicOctets": 1828417536,
+      "residentMoyenOctets": 1514149685,
+      "priveAuPicOctets": 1472495616,
+      "priveMaximumOctets": 1472495616,
+      "plusGrosProcessusAuPic": {
+        "type": "renderer",
+        "residentOctets": 1504825344
+      },
+      "processusMax": 5
+    },
+    "reprise-1": {
+      "releves": 125,
+      "residentPicOctets": 1749114880,
+      "residentMoyenOctets": 1544358461,
+      "priveAuPicOctets": 1392508928,
+      "priveMaximumOctets": 1392508928,
+      "plusGrosProcessusAuPic": {
+        "type": "renderer",
+        "residentOctets": 1424535552
+      },
+      "processusMax": 5
+    }
+  },
+  "dispersionDesPicsDeReprise": null,
+  "budgetOctets": {
+    "prototype": 1610612736,
+    "mvp": 1288490188.8
+  },
+  "resultats": {
+    "live": {
+      "conforming": true,
+      "healthMs": 99736,
+      "paquet": {
+        "deltaOctets": 159744,
+        "cacheOctets": 8388608,
+        "lectureDifferee": true
+      }
+    },
+    "tasJsLive": {
+      "page": {
+        "usedJSHeapSize": 10000000,
+        "totalJSHeapSize": 10000000
+      },
+      "workers": [null]
+    },
+    "reprises": [
+      {
+        "rang": 1,
+        "conforming": true,
+        "usedSnapshot": false,
+        "healthMs": 122207,
+        "paquet": {
+          "deltaOctets": 176128,
+          "cacheOctets": 8388608,
+          "lectureDifferee": true
+        },
+        "tasJs": {
+          "page": {
+            "usedJSHeapSize": 10000000,
+            "totalJSHeapSize": 10000000
+          },
+          "workers": [null]
+        }
+      }
+    ]
+  }
+}

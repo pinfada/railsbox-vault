@@ -733,3 +733,16 @@ Cette décision est révisée par un nouvel ADR si l'un de ces faits est établi
   Si cette empreinte cessait de couvrir v86, cette garde tomberait et l'ADR devrait être repris ;
 - **un moteur obligatoire de la matrice #2 ne tient pas 250 Mio en mémoire** le temps d'une capture
   ou d'une restauration.
+
+## Note du 08/12/2026 — E/S HDA différées avant capture (#238)
+
+Le paquet peut désormais être lu de manière asynchrone depuis OPFS et écrit dans un delta RAM (ADR
+0041 et 0044). L'arrêt de la boucle v86 ne termine pas une E/S IDE déjà lancée. La session attend
+donc toutes les E/S HDA, **callbacks IDE compris**, avant `save_state`, en plus de la quiescence
+existante du disque de données. Le tampon refuse directement `get_state` pendant une E/S et après
+une erreur ; aucun état IDE occupé dont la promesse serait perdue n'est sérialisé.
+
+Le format différentiel et l'identité d'image restent inchangés. L'épreuve
+`tests/vm/paquet-a-la-demande.test.mjs` utilise le vrai contrôleur IDE et restaure le delta dans les
+deux sens entre tampon RAM et tampon différé, puis relit le disque. Les gardes de drainage et de
+capture sont incluses dans la campagne de mutation `magasin`.

@@ -1851,6 +1851,25 @@ l'application.
   laisse illisible, et le coffre est alors refusé (`VOLUME_APPLICATIF_SANS_MANIFESTE`) sans que les
   données soient perdues.
 
+## Note du 07/12/2026 — Paquet lu à la demande (#238)
+
+La source OPFS du paquet est immuable pour le lecteur. La racine de tranches épinglée authentifie la
+liste ; chaque tranche de 8 Mio est vérifiée par SHA-256 avant remise au guest. Le cache privé ne
+retient qu'une tranche, et les plages livrées sont copiées. Une erreur de lecture ou d'intégrité
+condamne le lecteur, arrête la VM et interdit la capture : aucun octet partiellement vérifié n'est
+livré, aucun repli réseau n'est tenté en cours de session.
+
+Les écritures de `/dev/sda2` restent éphémères, dans un delta RAM de pages de 4 Kio plafonné à 32
+Mio, conformément à l'ADR 0041 § 2. Elles n'écrivent jamais l'artefact OPFS ni le volume de données
+chiffré. Une page partiellement écrite est hydratée depuis la source vérifiée ; le delta est inclus
+dans l'instantané. La capture attend les E/S HDA et les callbacks IDE après arrêt de v86, car une
+lecture IDE pendante ne peut pas être restaurée. Un dépassement de budget arrête la session sans
+acquittement ni éviction silencieuse des écritures.
+
+La suppression du cache OPFS pendant une session peut désormais interrompre cette session. C'est un
+risque de disponibilité ; ni une suppression ni une substitution ne dispense du hachage. Les limites
+de confiance du descripteur et de l'origine restent celles décrites ci-dessous.
+
 ## Le magasin d'artefacts : ce qu'il protège, et ce qu'il ne protège pas (#247, ADR 0044)
 
 L'[ADR 0044](docs/decisions/0044-le-magasin-d-artefacts.md) range le rootfs et les paquets dans
