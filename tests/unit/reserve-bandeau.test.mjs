@@ -67,8 +67,13 @@ test("`afficher` dit l'état observé, avec son identifiant ; la préparation et
   const document = faireUnDocument();
   const bandeau = monterLeBandeau({ document, surRetrait: () => {} });
   const [etat, refus] = document.body.enfants[0].enfants;
+  bandeau.afficher(E.VERIFIEE);
+  assert.equal(etat.dataset.etat, "version-verifiee");
+  assert.equal(etat.textContent, "", "état nominal masqué pour un visiteur neuf");
+  assert.equal(etat.hidden, true);
   bandeau.afficher(E.MISE_A_JOUR_PRETE);
   assert.equal(etat.textContent, E.MISE_A_JOUR_PRETE.texte);
+  assert.equal(etat.hidden, false);
   assert.equal(etat.dataset.etat, "mise-a-jour-prete");
   bandeau.afficher(E.REVOCATION_CONNUE);
   assert.equal(

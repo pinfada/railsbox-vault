@@ -129,7 +129,7 @@ test("les blocs de la page sont ceux du parcours, dans l'ordre du document, et c
 });
 
 test("les attentes longues sont annoncées AVANT : démarrage, sauvegarde, restauration, verrouillage", () => {
-  assert.match(ECRANS.travailler.attente, /environ deux minutes/);
+  assert.match(ECRANS.travailler.attente, /environ une minute/);
   assert.match(ECRANS.travailler.attente, /figé/);
   assert.match(ECRANS.sauvegarder.attente, /minutes/);
   assert.match(ECRANS.restaurer.attente, /minutes/);
@@ -826,7 +826,23 @@ test("QA de #244 : hors de la visite, un titre ne porte pas de numéro d'étape"
   const finie = progressionApres(eprouvee, "visite-terminee");
   assert.equal(rangAffiche("sauvegarder", 6, finie), null);
   assert.equal(rangAffiche("accueil", 4, eprouvee), null);
+  assert.equal(rangAffiche("creer", 1, eprouvee), null, "pas d'Étape 1 sur 9 à l'accueil");
+  assert.equal(rangAffiche("choisir", 2, eprouvee), null);
+  assert.equal(rangAffiche("application-indisponible", null, eprouvee), null);
   assert.equal(rangAffiche("chargement", null, eprouvee), null);
+  assert.equal(
+    ecranCourant({
+      pointeur: 1,
+      coffre: COFFRE.absent,
+      distributionCreation: {
+        ok: false,
+        code: CODES_REFUS_COQUILLE.distributionNonSignee,
+        depot: "pinfada/sharemybag",
+        raison: "indisponible",
+      },
+    }),
+    "application-indisponible",
+  );
 });
 
 test("contre-recette de #244 : l'avertissement de révocation dit ce que retire le moyen de la SÉANCE", () => {

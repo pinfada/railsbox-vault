@@ -1743,7 +1743,7 @@ export const MUTATIONS = Object.freeze([
     "T138 · `verifierDistributionPourCreation` n'exige plus la signature cryptographique",
     "verifierDistributionPourCreation — crypto",
     CREATION,
-    "  if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison) };\n",
+    "  if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison, depot) };\n",
     "  if (!crypto.ok) return { creation: Object.freeze({ present: true, ok: true }) };\n",
     [T.creation],
   ),

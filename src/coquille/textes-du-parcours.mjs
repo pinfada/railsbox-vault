@@ -94,37 +94,26 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
 });
 
 const ENVIRON_DEUX_MINUTES =
-  "Le premier démarrage installe l'application : comptez environ deux minutes, parfois davantage " +
-  "sur un appareil lent ou occupé. Les démarrages suivants sont plus courts. Pendant ce temps, " +
-  "l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès le premier clic, et la " +
-  "progression s'affiche à sa place.";
+  "Le premier démarrage installe l'application : comptez environ une minute sur une connexion " +
+  "rapide, jusqu'à trois minutes sur une ligne lente. Les démarrages suivants prennent quelques " +
+  "secondes. Pendant ce temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface " +
+  "dès le premier clic, et la progression s'affiche à sa place.";
 
-/**
- * Après la visite, l'application a déjà été installée à l'étape 4 : le délai d'installation n'est
- * plus celui qu'on annonce d'abord (#266 Q4, #242 point 4). Un démarrage suivant dure moins de 30 s.
- */
+/** Après la visite, l'application est installée : une réouverture dure quelques secondes. */
 const DEMARRAGE_SUIVANT =
   "Le démarrage prend en général moins de trente secondes. Si l'application doit être installée " +
-  "de nouveau, comptez environ deux minutes. Le bouton s'efface dès le premier clic, et la " +
+  "de nouveau, comptez environ une minute. Le bouton s'efface dès le premier clic, et la " +
   "progression s'affiche à sa place.";
 
 const QUELQUES_SECONDES_DE_VERROUILLAGE = "Le verrouillage prend quelques secondes.";
 
-/**
- * La limite de Firefox, dite AVANT toute attente (revue de la PR #213, constat 9 ; ADR 0038) : sous
- * ce moteur, la machine qui porte l'application tourne environ six fois plus lentement, et son
- * démarrage n'a jamais abouti.
- */
+/** La limite de Firefox, dite avant toute attente (ADR 0038). */
 export const LIMITE_DE_FIREFOX =
   "Dans cette version de RailsBox Vault, l'application ne démarre pas dans Firefox : elle y " +
   "fonctionne environ six fois plus lentement, et son démarrage n'a jamais abouti. Pour travailler " +
   "dans l'application, utilisez Chrome ou Edge récents.";
 
-/**
- * Ce qu'une personne fait d'une feuille perdue sur un coffre OUVERT (#214) : elle en demande une
- * nouvelle. L'ancien code n'est pas remplacé — il reste valable jusqu'à une révocation —, et c'est
- * pourquoi l'écran nomme les DEUX sorties : « je ne l'ai plus » et « quelqu'un l'a vue ».
- */
+/** Feuille perdue sur un coffre ouvert (#214). */
 const SI_LA_FEUILLE_EST_PERDUE =
   "Si vous n'avez plus cette feuille, cliquez sur « Je n'ai plus cette feuille — afficher un " +
   "nouveau code » : un nouveau code sera affiché, une seule fois, et vous le recopierez sur une " +
@@ -214,8 +203,7 @@ export const ECRANS = Object.freeze({
     attendu: "Suivez les indications du message.",
     blocs: [],
   }),
-  // Le stockage ne répond pas pour l'instant (#231) : l'inventaire est INCONNU. Ni création ni moyen
-  // d'ouverture ne sont proposés, et « Réessayer » relance la sonde puis l'inventaire, sans recharger.
+  // Le stockage ne répond pas (#231) : ni création ni ouverture ; « Réessayer » relance la sonde.
   inaccessible: ecran(1, {
     titre: "Le stockage du navigateur ne répond pas pour l'instant",
     ceQuiVaSePasser:
@@ -225,15 +213,24 @@ export const ECRANS = Object.freeze({
     attendu: "Cliquez sur « Réessayer ».",
     blocs: ["reessayer"],
   }),
+  "application-indisponible": ecran(1, {
+    titre: "Cette application n'est pas disponible",
+    ceQuiVaSePasser:
+      "L'application demandée n'est pas disponible à cette adresse. Aucun coffre n'a été créé et " +
+      "aucune autre application n'est proposée à sa place.",
+    attendu: "Vérifiez le lien auprès de l'éditeur, ou fermez cet onglet.",
+    blocs: [],
+  }),
   creer: ecran(1, {
     titre: "Créer votre coffre",
     ceQuiVaSePasser:
       "Votre coffre garde une application et ses données sur cet appareil, dans ce navigateur, " +
-      "protégées par votre secret. Cette version est expérimentale : utilisez uniquement des données " +
-      "d'essai. La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.",
+      "protégées par votre secret. Pour ouvrir une application précise, utilisez le lien « Ouvrir " +
+      "dans un coffre » fourni par son éditeur. Cette version est expérimentale : utilisez uniquement " +
+      "des données d'essai. La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.",
     attendu:
-      "Cliquez sur « Commencer ». Si vous avez déjà une sauvegarde d'un coffre, choisissez plutôt « " +
-      "J'ai déjà une sauvegarde ».",
+      "Cliquez sur « Commencer » pour créer un coffre, ou sur « J'ai déjà une sauvegarde » si vous " +
+      "avez un fichier de sauvegarde.",
     blocs: ["commencer"],
   }),
   choisir: ecran(2, {

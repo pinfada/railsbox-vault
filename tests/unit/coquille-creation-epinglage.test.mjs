@@ -23,6 +23,7 @@ import {
   relireLaDistributionDeCreation,
   resumeDeCreationPublie,
   scellerEpinglageDeCreation,
+  textesApplicationIndisponible,
   textesEditeurVerifie,
   verifierDistributionPourCreation,
 } from "../../src/coquille/creation-epinglage.mjs";
@@ -536,12 +537,41 @@ test("projection du résumé de création passe `sansCapacite` et les textes exp
     present: true,
     ok: false,
     code: C.editeurInattendu,
+    depot: "pinfada/sharemybag",
+    raison: "descripteur-indisponible",
   });
   assert.deepEqual(distributionCreationDuMessage({ [CHAMP_DISTRIBUTION_CREATION]: refusResume }), {
     ok: false,
     code: C.editeurInattendu,
+    raison: "indisponible",
+    depot: "pinfada/sharemybag",
   });
+  const refusLienInvalide = resumeDeCreationPublie({
+    present: true,
+    ok: false,
+    code: C.distributionNonSignee,
+    raison: "lien-invalide",
+    depot: "pas..valide/secret123",
+  });
+  assert.deepEqual(
+    distributionCreationDuMessage({ [CHAMP_DISTRIBUTION_CREATION]: refusLienInvalide }),
+    { ok: false, code: C.distributionNonSignee, raison: "lien-invalide" },
+  );
   assert.equal(resumeDeCreationPublie({ present: false }), null);
+
+  const indispo = textesApplicationIndisponible({
+    depot: "pinfada/sharemybag",
+    raison: "indisponible",
+  });
+  assert.match(indispo.ceQuiVaSePasser, /github\.com\/pinfada\/sharemybag/);
+  assert.match(indispo.ceQuiVaSePasser, /n'est pas disponible à cette adresse/);
+  assert.match(indispo.ceQuiVaSePasser, /aucune autre application n'est proposée/);
+  const sansEcho = textesApplicationIndisponible({
+    depot: "evil/../../secret123",
+    raison: "lien-invalide",
+  });
+  assert.doesNotMatch(sansEcho.ceQuiVaSePasser, /secret123/);
+  assert.doesNotMatch(sansEcho.ceQuiVaSePasser, /evil/);
 
   const textes = textesEditeurVerifie({
     depot: resume.depot,

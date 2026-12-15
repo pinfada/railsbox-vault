@@ -304,20 +304,7 @@ export function etapeDeLURL(texte) {
 
 /**
  * L'ÉCRAN à montrer. C'est la seule fonction qui choisit, et elle ne choisit que parmi `ECRANS`.
- *
- * `nombreDeCodes` est le COMPTE des feuilles que le coffre porte (#214). Sans lui, la ligne des
- * moyens dit seulement qu'il en existe une : c'est le repli, et il suffit à tout ce qui précède
- * l'étape 3.
- *
- * `feuilleEprouvee` est ce que le Worker de confiance a CONSTATÉ du coffre ouvert (#239) : un code
- * encore présent dans l'enveloppe l'a ouvert sur cet appareil. L'indice de `parcours.json` ne
- * remplace jamais ce constat.
- *
- * @param {{ pointeur: number | null, coffre: string, moyens?: string[], nombreDeCodes?: number,
- *           feuilleEprouvee?: boolean, progression?: object, sousEtatDuCode?: string,
- *           fin?: string | null, sansRevoquer?: boolean, phrasePerdue?: boolean,
- *           nouveauCodeDemande?: boolean, codeDemande?: boolean, ouvrirAutrement?: boolean,
- *           premiereReponse?: boolean, refus?: string | null, moteur?: string }} observation
+ * `feuilleEprouvee` est le constat du Worker de confiance (#239) ; l'indice `parcours.json` ne le remplace pas.
  * @returns {string} une clé de `ECRANS`
  */
 export function ecranCourant({
@@ -336,14 +323,14 @@ export function ecranCourant({
   ouvrirAutrement = false,
   premiereReponse = false,
   refus = null,
+  distributionCreation = null,
   moteur = "chromium",
 }) {
-  // Une restauration COUPÉE se répare par le même geste (ADR 0039, décision 4) : l'écran qui la
-  // montre est celui de la restauration, et non un refus sans issue.
+  // Une restauration coupée se répare par le même geste (ADR 0039, décision 4).
   if (coffre === COFFRE.refuse)
     return refus === CODE_RESTAURATION_INTERROMPUE ? "restaurer" : "refuse";
   if (coffre === COFFRE.inaccessible) return "inaccessible";
-  if (coffre === COFFRE.absent) return ecranSansCoffre(pointeur);
+  if (coffre === COFFRE.absent) return ecranSansCoffre(pointeur, distributionCreation);
   if (coffre === COFFRE.verrouille)
     return ecranVerrouille(
       pointeur,
@@ -360,7 +347,6 @@ export function ecranCourant({
       feuilleEprouvee,
       progression,
       sousEtatDuCode,
-      // La fin offerte par l'ÉTAT (S3) ; l'indice persisté (#223) n'en choisit jamais d'autre (D4).
       fin,
       sansRevoquer,
       nouveauCodeDemande,
@@ -371,7 +357,8 @@ export function ecranCourant({
   return "chargement";
 }
 
-function ecranSansCoffre(pointeur) {
+function ecranSansCoffre(pointeur, distributionCreation) {
+  if (distributionCreation?.ok === false) return "application-indisponible";
   if (pointeur === 7) return "restaurer";
   if (pointeur === 2) return "choisir";
   return "creer";
@@ -545,9 +532,11 @@ export function ouSuisJe(ecranId, origine = ORIGINES_DU_COFFRE.creation, progres
  * @param {{ visiteTerminee?: boolean }} progression
  * @returns {number | null}
  */
+const SANS_RANG = new Set(["accueil", "creer", "choisir", "application-indisponible"]);
+
 export function rangAffiche(ecranId, pointeur, progression) {
   const rang = ECRANS[ecranId]?.etape ?? null;
-  if (rang === null || progression.visiteTerminee === true || ecranId === "accueil") return null;
+  if (rang === null || progression.visiteTerminee === true || SANS_RANG.has(ecranId)) return null;
   if ((ecranId === "rouvrir" || ecranId === "recuperer") && pointeur !== rang) return null;
   return rang;
 }
