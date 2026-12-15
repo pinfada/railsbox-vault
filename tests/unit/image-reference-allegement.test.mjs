@@ -15,7 +15,7 @@ const DOCKERFILE = readFileSync(
 );
 
 test("/boot est retiré après extraction et avant dimensionnement et mke2fs", () => {
-  const debut = FABRICATION.indexOf('for motif in "$ARBRE"/boot/');
+  const debut = FABRICATION.indexOf("BOOT_EXTRAIT=0");
   const retrait = FABRICATION.indexOf('rm -rf "$ARBRE/boot"');
   assert.ok(debut >= 0 && retrait > debut);
   assert.ok(retrait < FABRICATION.indexOf('UTILISE_MIB="'));
@@ -26,10 +26,10 @@ test("/boot est retiré après extraction et avant dimensionnement et mke2fs", (
     mkdirSync(join(dossier, "sortie"));
     writeFileSync(join(dossier, "racine/boot/vmlinuz-test"), "noyau");
     writeFileSync(join(dossier, "racine/boot/initrd.img-test"), "initrd");
-    const script = FABRICATION.slice(debut, retrait + 'rm -rf "$ARBRE/boot"'.length).replaceAll(
-      "/sortie/",
-      "$SORTIE/",
-    );
+    const script = FABRICATION.slice(
+      debut,
+      FABRICATION.indexOf('if [ -z "$TAILLE_MIB" ]'),
+    ).replaceAll("/sortie/", "$SORTIE/");
     const resultat = spawnSync("bash", ["-euc", script], {
       encoding: "utf8",
       env: {
@@ -43,6 +43,19 @@ test("/boot est retiré après extraction et avant dimensionnement et mke2fs", (
     assert.equal(readFileSync(join(dossier, "sortie/reference-vmlinuz"), "utf8"), "noyau");
     assert.equal(readFileSync(join(dossier, "sortie/reference-initrd"), "utf8"), "initrd");
     assert.deepEqual(readdirSync(join(dossier, "racine")), []);
+    mkdirSync(join(dossier, "racine/boot"));
+    writeFileSync(join(dossier, "racine/boot/application"), "à garder");
+    const sansNoyau = spawnSync("bash", ["-euc", script], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        ARBRE: join(dossier, "racine"),
+        SORTIE: join(dossier, "sortie"),
+        NOM: "application",
+      },
+    });
+    assert.equal(sansNoyau.status, 0, sansNoyau.stderr);
+    assert.equal(readFileSync(join(dossier, "racine/boot/application"), "utf8"), "à garder");
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
