@@ -339,7 +339,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "tout est déjà au magasin : rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — l'issue deja-present",
+    garde: "prechargerLeLot — l'issue deja-present",
     fichier: PRECHARGEMENT,
     avant: "  if (absents.length === 0) return { issue: ISSUES_DU_PRECHARGEMENT.dejaPresent };\n",
     apres: "",
@@ -347,7 +347,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "sans place pour TOUT ranger, rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — peutAdmettre(total) avant le premier octet",
+    garde: "prechargerLeLot — peutAdmettre(total) avant le premier octet",
     fichier: PRECHARGEMENT,
     avant: "  if (!(await attendreLaLecture(placeDisponible, signal))) {\n",
     apres: "  if (false) {\n",
@@ -355,10 +355,10 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "un stockage qui ne répond pas : rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — l'échec de contient arrête tout",
+    garde: "prechargerLeLot — l'échec de contient arrête tout",
     fichier: PRECHARGEMENT,
     avant: "    return { issue: ISSUES_DU_PRECHARGEMENT.stockageIndisponible };\n",
-    apres: "    absents = artefactsAPrecharger(runtime, pins);\n",
+    apres: "    absents = candidats;\n",
     epreuves: [EPREUVE_PRECHARGEMENT],
   },
   {

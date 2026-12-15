@@ -23,13 +23,16 @@ async function telechargerParAvance(fragment) {
   if (mode === "distribution") {
     const { creation, lu } = await lireLaDistributionPourCreation({ fragment });
     if (!creation.ok) return { issue: "distribution-refusee" };
-    return prechargerLeRuntime(await adressesDuRuntime(lu.descripteur), {
+    const runtime = await adressesDuRuntime(lu.descripteur);
+    return prechargerLeRuntime(runtime, {
+      instantane: runtime.instantane,
       volumeOctets: lu.descripteur.graine.disqueOctets,
     });
   }
   const lu = await lireLeDescripteur({ fragment });
   if (!lu.present) return { issue: "sans-descripteur" };
-  return prechargerLeRuntime(await adressesDuRuntime(lu.descripteur));
+  const runtime = await adressesDuRuntime(lu.descripteur);
+  return prechargerLeRuntime(runtime, { instantane: runtime.instantane });
 }
 
 self.addEventListener(

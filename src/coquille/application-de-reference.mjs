@@ -519,6 +519,7 @@ async function prechargerPendantLInstallation(descripteur, annulation) {
   const runtime = await adressesDuRuntime(descripteur, { recuperer });
   signal.throwIfAborted();
   await prechargerLeRuntime(runtime, {
+    instantane: runtime.instantane,
     recuperer,
     signal,
     volumeOctets: descripteur.graine.disqueOctets,

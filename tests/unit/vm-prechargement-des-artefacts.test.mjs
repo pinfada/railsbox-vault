@@ -10,12 +10,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
+import { acquerirUnMorceau } from "../../src/vm/instantane-distribue/reprise-distribuee.mjs";
 
+import { ouvrirLeMagasinOpfs } from "../../src/vm/magasin-opfs.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { loadRuntime } from "../../src/vm/acquisition-des-artefacts.mjs";
 import {
   ISSUES_DU_PRECHARGEMENT as ISSUES,
   prechargerLesArtefacts,
+  prechargerLeRuntime,
 } from "../../src/vm/prechargement-des-artefacts.mjs";
 import {
   NOM_DU_VERROU_DES_ARTEFACTS,
@@ -389,3 +393,306 @@ test("le magasin CONTIENT un artefact complet à sa taille, et rien d'autre", as
     "pas une empreinte",
   );
 });
+
+function instantaneDEpreuve() {
+  const bruts = { delta: octetsDe(1024, 8), etat: octetsDe(8192, 9) };
+  const instantane = { prefixe: "/instantane/" };
+  const fichiers = new Map();
+  for (const [cle, brut] of Object.entries(bruts)) {
+    const compresse = gzipSync(brut);
+    instantane[cle] = {
+      nom: `${cle}.gz`,
+      octets: brut.byteLength,
+      sha256: empreinteDe(brut),
+      compression: "gzip",
+      transfertOctets: compresse.byteLength,
+    };
+    fichiers.set(`/instantane/${cle}.gz`, compresse);
+  }
+  const coeur = origine();
+  const demandes = [];
+  const recuperer = async (url, options) => {
+    demandes.push(url);
+    return fichiers.has(url) ? new Response(fichiers.get(url)) : coeur.recuperer(url, options);
+  };
+  return { instantane, bruts, recuperer, demandes };
+}
+
+test("l'instantané comprimé est préchargé après le cœur et survit à la rétention du boot", async () => {
+  const { instantane, bruts, recuperer } = instantaneDEpreuve();
+  const magasin = magasinDEpreuve();
+  magasin.retenir = ({ rootfs, paquet, autres }) => magasin.purger([rootfs, paquet, ...autres]);
+  const bilan = await precharger({ magasin, recuperer, instantane });
+  assert.deepEqual(Object.values(bilan.artefacts), Array(9).fill("admis"));
+  const runtime = { ...runtimeDEpreuve(), instantane };
+  const avant = globalThis.fetch;
+  globalThis.fetch = () => assert.fail("le boot doit servir le magasin");
+  try {
+    await loadRuntime(runtime, { magasin });
+    for (const cle of ["etat", "delta"]) {
+      const acquis = await acquerirUnMorceau(instantane[cle], {
+        prefixe: instantane.prefixe,
+        magasin,
+        recuperer: globalThis.fetch,
+      });
+      assert.deepEqual(acquis.octets, bruts[cle]);
+      assert.equal(acquis.transfere, 0);
+    }
+  } finally {
+    globalThis.fetch = avant;
+  }
+  assert.deepEqual(await precharger({ magasin, instantane, recuperer: () => assert.fail() }), {
+    issue: ISSUES.dejaPresent,
+  });
+});
+
+test("le budget du cœur passe en premier ; refuser l'instantané laisse les sept artefacts rangés", async () => {
+  const { instantane, recuperer, demandes } = instantaneDEpreuve();
+  const magasin = magasinDEpreuve();
+  const budgets = [];
+  const total = Object.values(OCTETS).reduce((somme, o) => somme + o.byteLength, 0);
+  const bilan = await precharger({
+    magasin,
+    instantane,
+    recuperer,
+    peutAdmettre: async (octets) => {
+      budgets.push(octets);
+      if (budgets.length === 1) {
+        assert.equal(demandes.length, 0);
+        return true;
+      }
+      for (const nom of Object.keys(OCTETS)) assert.equal(await magasin.contient(pin(nom)), true);
+      return false;
+    },
+  });
+  assert.deepEqual(budgets, [total, instantane.etat.octets + instantane.delta.octets]);
+  assert.equal(bilan.issue, ISSUES.fait);
+  assert.deepEqual(Object.values(bilan.artefacts), Array(7).fill("admis"));
+  assert.equal(demandes.length, 7);
+});
+
+test("cœur déjà présent : seuls les morceaux manquants de l'instantané comptent au budget", async () => {
+  const { instantane, bruts, recuperer, demandes } = instantaneDEpreuve();
+  const magasin = magasinDEpreuve();
+  await precharger({ magasin, recuperer: origine().recuperer });
+  await magasin.admettre({ sha256: instantane.delta.sha256, octets: bruts.delta });
+  const budgets = [];
+  const bilan = await precharger({
+    magasin,
+    instantane,
+    recuperer,
+    peutAdmettre: async (octets) => {
+      budgets.push(octets);
+      return true;
+    },
+  });
+  assert.deepEqual(budgets, [instantane.etat.octets]);
+  assert.deepEqual(demandes, ["/instantane/etat.gz"]);
+  assert.deepEqual(bilan.artefacts, { "instantane.etat": "admis" });
+});
+
+test("un cœur non admis empêche toute tentative de précharger l'instantané", async () => {
+  const { instantane, recuperer, demandes } = instantaneDEpreuve();
+  const magasin = magasinDEpreuve({ peutAdmettre: async () => false });
+  const budgets = [];
+  await precharger({
+    magasin,
+    instantane,
+    recuperer,
+    peutAdmettre: async (octets) => {
+      budgets.push(octets);
+      return true;
+    },
+  });
+  assert.equal(budgets.length, 1);
+  assert.equal(demandes.length, 7);
+});
+
+test(
+  "les cinq petits partent ensemble ; les gros attendent la fin de chaque admission",
+  { timeout: 1000 },
+  async () => {
+    const { instantane, recuperer } = instantaneDEpreuve();
+    const magasin = magasinDEpreuve();
+    const petitsPartis = Promise.withResolvers();
+    const libererPetits = Promise.withResolvers();
+    const enCours = new Set();
+    const ordre = [];
+    const enVol = precharger({
+      instantane,
+      magasin: {
+        ...magasin,
+        admettre: async (artefact) => {
+          await magasin.admettre(artefact);
+          enCours.delete(artefact.sha256);
+        },
+      },
+      recuperer: async (url, options) => {
+        const nom = NOM_A_L_ADRESSE.get(url);
+        const petit = ["wasm", "bios", "vgaBios", "kernel", "initrd"].includes(nom);
+        const morceau = nom ? pin(nom) : instantane[url.includes("delta") ? "delta" : "etat"];
+        if (!petit) assert.equal(enCours.size, 0, "aucun autre tampon avant ce gros artefact");
+        enCours.add(morceau.sha256);
+        ordre.push(nom ?? url);
+        if (petit) {
+          if (enCours.size === 5) petitsPartis.resolve();
+          await libererPetits.promise;
+        }
+        return recuperer(url, options);
+      },
+    });
+    await petitsPartis.promise;
+    assert.equal(ordre.length, 5);
+    libererPetits.resolve();
+    await enVol;
+    assert.deepEqual(ordre.slice(5), [
+      "rootfs",
+      "paquet",
+      "/instantane/delta.gz",
+      "/instantane/etat.gz",
+    ]);
+  },
+);
+
+test(
+  "annuler les petits en vol ferme le lot sans admission ni gros téléchargement",
+  { timeout: 1000 },
+  async () => {
+    const controleur = new AbortController();
+    const partis = Promise.withResolvers();
+    const signaux = [];
+    const magasin = magasinDEpreuve();
+    const verrous = verrousDEpreuve();
+    const enVol = precharger({
+      magasin: { ...magasin, admettre: () => assert.fail("aucune admission après annulation") },
+      verrous,
+      signal: controleur.signal,
+      recuperer: (_url, { signal }) =>
+        new Promise((_, rejeter) => {
+          signaux.push(signal);
+          signal.addEventListener("abort", () => rejeter(signal.reason), { once: true });
+          if (signaux.length === 5) partis.resolve();
+        }),
+    });
+    await partis.promise;
+    controleur.abort();
+    await assert.rejects(enVol, { name: "AbortError" });
+    assert.equal(signaux.length, 5);
+    assert.ok(signaux.every((signal) => signal.aborted));
+    assert.equal(verrous.tenus.size, 0);
+  },
+);
+
+for (const ecart of ["empreinte", "taille"]) {
+  test(`instantané : ${ecart} invalide, aucun octet altéré admis`, async () => {
+    const { instantane, recuperer } = instantaneDEpreuve();
+    if (ecart === "empreinte") instantane.etat.sha256 = "f".repeat(64);
+    else instantane.etat.octets += 1;
+    const magasin = magasinDEpreuve();
+    const bilan = await precharger({ instantane, recuperer, magasin });
+    assert.equal(bilan.artefacts["instantane.etat"], "echec");
+    assert.equal(await magasin.contient(instantane.etat), false);
+    assert.equal(bilan.artefacts["instantane.delta"], "admis");
+  });
+}
+
+/** OPFS minimal : les primitives réelles du magasin, avec une écriture contrôlée par l'épreuve. */
+function stockageDEpreuve(primitives, avantEcriture) {
+  const dossier = {
+    async getFileHandle(nom, { create } = {}) {
+      if (!primitives.fichiers.has(nom)) {
+        if (!create) throw Object.assign(new Error("absent"), { name: "NotFoundError" });
+        primitives.fichiers.set(nom, new Uint8Array());
+      }
+      return {
+        getFile: async () => new Blob([primitives.fichiers.get(nom)]),
+        move: (vers) => primitives.renommer(nom, vers),
+        createWritable: async () => ({
+          write: async ({ position, data }) => {
+            await avantEcriture(nom);
+            await primitives.ecrire(nom, position, data);
+          },
+          close: async () => {},
+          abort: async () => {},
+        }),
+      };
+    },
+    removeEntry: (nom) => primitives.supprimer(nom),
+    async *entries() {
+      for (const nom of await primitives.lister()) yield [nom, { kind: "file" }];
+    },
+  };
+  return {
+    getDirectory: async () => ({ getDirectoryHandle: async () => dossier }),
+    estimate: async () => ({ usage: 0, quota: 2 ** 32 }),
+  };
+}
+
+test("une admission préchargée qui dépasse 20 s réussit avant 60 s ; le boot garde 20 s", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const primitives = primitivesEnMemoire();
+  for (const nom of Object.keys(OCTETS).filter((nom) => nom !== "rootfs")) {
+    primitives.fichiers.set(pin(nom).sha256, OCTETS[nom]);
+  }
+  const ecriture = Promise.withResolvers();
+  const liberer = Promise.withResolvers();
+  const stockage = stockageDEpreuve(primitives, async (nom) => {
+    if (nom === `${pin("rootfs").sha256}.partiel`) {
+      ecriture.resolve();
+      await liberer.promise;
+    }
+  });
+  const precedent = Object.getOwnPropertyDescriptor(globalThis.navigator, "storage");
+  Object.defineProperty(globalThis.navigator, "storage", { configurable: true, value: stockage });
+  t.after(() => {
+    if (precedent) Object.defineProperty(globalThis.navigator, "storage", precedent);
+    else delete globalThis.navigator.storage;
+  });
+  const enCours = prechargerLeRuntime(runtimeDEpreuve(), { recuperer: origine().recuperer });
+  await ecriture.promise;
+  t.mock.timers.tick(30_000);
+  liberer.resolve();
+  const bilan = await enCours;
+  assert.equal(bilan.artefacts.rootfs, "admis");
+  assert.equal(await primitives.taille(pin("rootfs").sha256), OCTETS.rootfs.byteLength);
+
+  const jamais = Promise.withResolvers();
+  stockage.getDirectory = () => jamais.promise;
+  const lent = ouvrirLeMagasinOpfs({ stockage });
+  const refus = assert.rejects(
+    lent.admettre({ sha256: pin("rootfs").sha256, octets: OCTETS.rootfs }),
+    {
+      code: "MAGASIN_LENT",
+    },
+  );
+  t.mock.timers.tick(20_000);
+  await refus;
+});
+
+test(
+  "une réponse réseau tardive après annulation n'est jamais admise",
+  { timeout: 1000 },
+  async () => {
+    const controleur = new AbortController();
+    const partis = Promise.withResolvers();
+    const liberer = Promise.withResolvers();
+    let demandes = 0;
+    const magasin = magasinDEpreuve();
+    const reseau = origine();
+    const enCours = precharger({
+      signal: controleur.signal,
+      magasin: { ...magasin, admettre: () => assert.fail("réponse abandonnée") },
+      recuperer: async (url) => {
+        demandes += 1;
+        if (demandes === 5) partis.resolve();
+        await liberer.promise;
+        return reseau.recuperer(url);
+      },
+    });
+    await partis.promise;
+    controleur.abort();
+    liberer.resolve();
+    await assert.rejects(enCours, { name: "AbortError" });
+    assert.equal(demandes, 5);
+  },
+);

@@ -16,23 +16,41 @@
 // moitié réensemencé : la barrière ne tombe qu'au dernier crochet réussi.
 
 import { ouvrirLeFluxDArtefact } from "../flux-d-artefact.mjs";
+import { ouvrirLeMagasinOpfs } from "../magasin-opfs.mjs";
 import { createSha256Stream } from "../sha256-stream.mjs";
 import { appliquerLeDelta, decoderLeDelta } from "./delta.mjs";
 import { confronterLaLiaison, formeDeLInstantane, liaisonPresente } from "./liaison.mjs";
 
 /**
- * TÉLÉCHARGE un morceau dans un tampon de sa taille annoncée, en le hachant au passage.
+ * SERT un morceau vérifié au magasin, sinon le télécharge dans le même tampon en le hachant.
  *
  * @param {{ nom: string, octets: number, sha256: string, compression: string,
  *           transfertOctets: number }} morceau
- * @param {{ prefixe: string, recuperer: typeof fetch }} options
+ * @param {{ prefixe: string, recuperer?: typeof fetch, magasin?: object | null }} options
  */
-export async function acquerirUnMorceau(morceau, { prefixe, recuperer }) {
+export async function acquerirUnMorceau(
+  morceau,
+  { prefixe, recuperer = globalThis.fetch, magasin } = {},
+) {
+  if (magasin === undefined && recuperer === globalThis.fetch) {
+    magasin = ouvrirLeMagasinOpfs({ stockage: globalThis.navigator?.storage });
+  }
+  const tampon = new Uint8Array(morceau.octets);
+  try {
+    if (magasin && (await magasin.servir(morceau, tampon))) {
+      return { octets: tampon, transfere: 0 };
+    }
+  } catch {
+    // Cache indisponible : le réseau remplit le même tampon et garde exactement ses contrôles.
+  }
+  return telechargerUnMorceau(morceau, { prefixe, recuperer, tampon });
+}
+
+async function telechargerUnMorceau(morceau, { prefixe, recuperer, tampon }) {
   const { lecteur, clore } = await ouvrirLeFluxDArtefact(
     { ...morceau, url: `${prefixe}${morceau.nom}` },
     { nom: morceau.nom, recuperer },
   );
-  const tampon = new Uint8Array(morceau.octets);
   const empreinte = createSha256Stream();
   let recu = 0;
   for (;;) {
@@ -59,14 +77,23 @@ export async function acquerirUnMorceau(morceau, { prefixe, recuperer }) {
 }
 
 /** Les étapes 1 à 3 : rien n'est écrit. Rend `{ motif }` ou `{ etat, delta, transfere }`. */
-async function verifierAvantDEcrire({ instantane, presente, prefixe, recuperer, disqueOctets }) {
+async function verifierAvantDEcrire({
+  instantane,
+  presente,
+  prefixe,
+  recuperer,
+  magasin,
+  disqueOctets,
+}) {
   const motif = formeDeLInstantane(instantane) ?? confronterLaLiaison(instantane.liaison, presente);
   if (motif !== null) return { motif };
   let etat;
   let delta;
   try {
-    etat = await acquerirUnMorceau(instantane.etat, { prefixe, recuperer });
-    delta = await acquerirUnMorceau(instantane.delta, { prefixe, recuperer });
+    [etat, delta] = await Promise.all([
+      acquerirUnMorceau(instantane.etat, { prefixe, recuperer, magasin }),
+      acquerirUnMorceau(instantane.delta, { prefixe, recuperer, magasin }),
+    ]);
   } catch (erreur) {
     return { motif: `acquisition : ${erreur.message}` };
   }
@@ -83,7 +110,7 @@ async function verifierAvantDEcrire({ instantane, presente, prefixe, recuperer, 
  *
  * @param {{ instantane: object, presente: object, prefixe: string, recuperer?: typeof fetch,
  *           backend: { write: Function, flush: Function }, adapter: { armerLaRepriseDistribuee: Function },
- *           disqueOctets: number }} entrees
+ *           disqueOctets: number, magasin?: object | null }} entrees
  * @returns {Promise<{ utilise: boolean, motif: string | null, etat?: Uint8Array, [k: string]: any }>}
  */
 export async function preparerLaRepriseDistribuee({
@@ -91,6 +118,7 @@ export async function preparerLaRepriseDistribuee({
   presente,
   prefixe,
   recuperer = globalThis.fetch,
+  magasin,
   backend,
   adapter,
   disqueOctets,
@@ -101,6 +129,7 @@ export async function preparerLaRepriseDistribuee({
     presente,
     prefixe,
     recuperer,
+    magasin,
     disqueOctets,
   });
   if (verifie.motif !== undefined) return { utilise: false, distribue: true, motif: verifie.motif };

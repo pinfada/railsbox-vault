@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
+import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
 import { createFaultPlan } from "../../src/vm/fault-plan.mjs";
 import { openMemoryVolume } from "../../src/vm/memory-block-backend.mjs";
@@ -62,7 +64,7 @@ function distribution({ etat = new Uint8Array([1, 2, 3, 4]), corrompre = null } 
   if (corrompre) corrompre(instantane);
   const recuperer = async (url) =>
     fichiers.has(url) ? new Response(fichiers.get(url)) : new Response("absent", { status: 404 });
-  return { instantane, recuperer };
+  return { instantane, recuperer, bruts: { etat, delta } };
 }
 
 function volume() {
@@ -88,6 +90,7 @@ async function preparer(options) {
     presente: options.presente ?? { ...LIAISON },
     prefixe: "/a/",
     recuperer: options.recuperer,
+    magasin: options.magasin,
     backend,
     adapter,
     disqueOctets: DISQUE,
@@ -195,4 +198,106 @@ test("sans échec, le repli ne reboote pas", async () => {
   });
   assert.equal(appels, 1);
   assert.equal(rendu.repliDistribue, undefined);
+});
+
+test("état et delta servis par le magasin vérifié, sans appel réseau", async () => {
+  const { instantane, bruts } = distribution();
+  const magasin = creerMagasinDArtefacts({ primitives: primitivesEnMemoire() });
+  for (const cle of ["etat", "delta"]) {
+    await magasin.admettre({ sha256: instantane[cle].sha256, octets: bruts[cle] });
+  }
+  const { rendu, backend } = await preparer({
+    instantane,
+    magasin,
+    recuperer: () => assert.fail("aucune requête réseau"),
+  });
+  assert.equal(rendu.utilise, true);
+  assert.equal(rendu.transfereOctets, 0);
+  assert.equal((await backend.read(2 * BLOC_DU_DELTA, 1))[0], 42);
+});
+
+for (const mode of ["absent", "erreur", "corrompu", "tronqué"]) {
+  test(`magasin ${mode} : repli réseau avec les mêmes vérifications`, async () => {
+    const { instantane, recuperer, bruts } = distribution();
+    const primitives = primitivesEnMemoire();
+    const magasin = creerMagasinDArtefacts({ primitives });
+    for (const cle of ["etat", "delta"]) {
+      if (mode === "corrompu")
+        primitives.fichiers.set(instantane[cle].sha256, new Uint8Array(bruts[cle].length));
+      if (mode === "tronqué")
+        primitives.fichiers.set(instantane[cle].sha256, bruts[cle].subarray(1));
+    }
+    if (mode === "erreur")
+      magasin.servir = async () => {
+        throw new Error("OPFS indisponible");
+      };
+    const demandes = [];
+    const { rendu } = await preparer({
+      instantane,
+      magasin,
+      recuperer: async (url) => {
+        demandes.push(url);
+        return recuperer(url);
+      },
+    });
+    assert.equal(rendu.utilise, true);
+    assert.deepEqual(demandes.sort(), ["/a/delta.gz", "/a/etat.gz"]);
+    assert.equal(
+      rendu.transfereOctets,
+      instantane.etat.transfertOctets + instantane.delta.transfertOctets,
+    );
+    instantane.etat.sha256 = hex("0");
+    const refuse = await preparer({ instantane, magasin, recuperer });
+    assert.equal(refuse.rendu.utilise, false);
+    assert.match(refuse.rendu.motif, /^acquisition : etat.gz : empreinte/);
+    assert.equal(refuse.backend.journal.counts().write ?? 0, 0);
+  });
+}
+
+test(
+  "état et delta sont demandés en parallèle avant toute écriture",
+  { timeout: 1000 },
+  async () => {
+    const { instantane, recuperer } = distribution();
+    const partis = Promise.withResolvers();
+    const liberer = Promise.withResolvers();
+    const demandes = [];
+    const backend = volume();
+    const enCours = preparer({
+      instantane,
+      backend,
+      magasin: null,
+      recuperer: async (url) => {
+        demandes.push(url);
+        if (demandes.length === 2) partis.resolve();
+        await liberer.promise;
+        return recuperer(url);
+      },
+    });
+    await partis.promise;
+    assert.equal(backend.journal.counts().write ?? 0, 0);
+    liberer.resolve();
+    assert.equal((await enCours).rendu.utilise, true);
+  },
+);
+
+test("le rejet tardif du second morceau est géré après le refus du premier", async (t) => {
+  const { instantane } = distribution();
+  const tardif = Promise.withResolvers();
+  const nonGeres = [];
+  const relever = (erreur) => nonGeres.push(erreur);
+  process.on("unhandledRejection", relever);
+  t.after(() => process.off("unhandledRejection", relever));
+  const { rendu, backend } = await preparer({
+    instantane,
+    recuperer: async (url) => {
+      if (url.endsWith("etat.gz")) throw new Error("premier refus");
+      return tardif.promise;
+    },
+  });
+  assert.match(rendu.motif, /premier refus/);
+  tardif.reject(new Error("second refus"));
+  await new Promise((resoudre) => setImmediate(resoudre));
+  assert.deepEqual(nonGeres, []);
+  assert.equal(backend.journal.counts().write ?? 0, 0);
 });
