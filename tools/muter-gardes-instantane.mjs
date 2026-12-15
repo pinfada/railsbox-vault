@@ -58,12 +58,16 @@ const FICHIER = "src/vm/instantane/fichier-instantane.mjs";
 const MODELE = "src/vm/instantane/modele-reference.mjs";
 const ADAPTATEUR = "src/vm/v86-buffer-adapter.mjs";
 const VOISINS = "src/vm/opfs-sync-access.mjs";
+const BOOT = "src/vm/boot-de-reference.mjs";
+const CAPTURE_AU_REPOS = "src/vm/instantane-du-boot.mjs";
+const SESSION = "src/vm/reference-guest-session.mjs";
 
 const EPREUVE_CONDUITE = "tests/unit/vm-instantane-conduite.test.mjs";
 const EPREUVE_QUIESCENCE = "tests/unit/vm-adaptateur-quiescence.test.mjs";
 const EPREUVE_VOISIN = "tests/unit/vm-instantane-voisin.test.mjs";
 const EPREUVE_MODELE = "tests/unit/vm-instantane-modele.test.mjs";
 const EPREUVE_FICHIER = "tests/unit/vm-instantane-fichier.test.mjs";
+const EPREUVE_REPOS = "tests/unit/vm-instantane-au-repos.test.mjs";
 
 /**
  * Les gardes, et la façon exacte de les retirer.
@@ -182,6 +186,102 @@ export const MUTATIONS = Object.freeze([
     avant: "    INSTANTANE_SIDECAR_SUFFIX,\n    // L'ENGAGEMENT (#181)",
     apres: "    // L'ENGAGEMENT (#181)",
     epreuves: [EPREUVE_VOISIN],
+  },
+  {
+    nom: "repos : capture autorisée pour une valeur simplement vraie",
+    garde: "captureDemandee — activation explicite",
+    fichier: BOOT,
+    avant: "options.capturerInstantane !== true ||",
+    apres: "!options.capturerInstantane ||",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : capture autorisée en présence de paramètres privés",
+    garde: "captureDemandee — exclusion des paramètres privés",
+    fichier: BOOT,
+    avant: " || (options.parametres ?? null) !== null",
+    apres: "",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : une requête en vol n'empêche plus la suspension",
+    garde: "retenirLesRequetesAuRepos — contrôle des échanges en vol",
+    fichier: SESSION,
+    avant: " || client.pendingCount() !== 0 || requetesEnCours !== 0",
+    apres: "",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : la barrière HTTP n'est pas posée",
+    garde: "retenirLesRequetesAuRepos — rétention des trames",
+    fichier: SESSION,
+    avant: "      client.retenir();\n      return true;",
+    apres: "      return true;",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : les nouvelles requêtes n'attendent plus la fin de la capture",
+    garde: "requeteHttp — attente avant transmission",
+    fichier: BOOT,
+    avant: "      if (captureEnCours) await captureEnCours;",
+    apres: "      void captureEnCours;",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : le point de contrôle commence avant l'arrêt confirmé",
+    garde: "capturerApresPointDeControle — attendre la suspension",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "    await session.suspendre();",
+    apres: "    session.suspendre();",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : la VM reste suspendue après la capture",
+    garde: "capturerApresPointDeControle — reprise depuis finally",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "      if (reprendre) await session.reprendre();",
+    apres: "      if (reprendre) await Promise.resolve();",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : la barrière HTTP survit à la capture",
+    garde: "capturerAuRepos — libération des trames depuis finally",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "        session.libererLesRequetes();",
+    apres: "",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : recapture sur une séquence et une génération identiques",
+    garde: "capturerAuRepos — dédoublonnage par état du volume",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "    if (volumeInchange(backend.generation, derniereCapture)) return;",
+    apres: "",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : une écriture récente ne reporte plus la capture",
+    garde: "planifier — débond après écriture",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "journal.lastSequenceOf(JOURNAL_OPERATIONS.write) !== derniereEcriture",
+    apres: "false",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : la minuterie survit à la fermeture",
+    garde: "arreter — annulation de la minuterie",
+    fichier: CAPTURE_AU_REPOS,
+    avant: "      clearTimeout(minuterie);\n      return enCours;",
+    apres: "      return enCours;",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "repos : la fermeture double une capture en cours",
+    garde: "fermer — attente de la capture au repos",
+    fichier: BOOT,
+    avant: "        await captureEnCours;",
+    apres: "        void captureEnCours;",
+    epreuves: [EPREUVE_REPOS],
   },
 ]);
 
