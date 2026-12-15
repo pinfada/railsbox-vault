@@ -4,14 +4,18 @@
 // distribution signée (`distributionCreation === null`), le bloc reste caché et rien ne change pour
 // les coffres locaux ou du catalogue (#368).
 
-import { textesEditeurVerifie } from "/src/coquille/creation-epinglage.mjs";
-import { conduiteHumaine } from "/src/coquille/conduites-du-parcours.mjs";
+import {
+  textesApplicationIndisponible,
+  textesEditeurVerifie,
+} from "/src/coquille/creation-epinglage.mjs";
+import { MESSAGES } from "/src/coquille/parcours.mjs";
 
 const ECRANS_CREATION = Object.freeze(["creer", "choisir"]);
 
 /**
- * Met à jour `#editeur-verifie` (et `#parcours-refus` si la vérification de la distribution a
- * échoué) sur les écrans de création.
+ * Met à jour `#editeur-verifie` sur les écrans de création, ou remplit l'écran bloquant
+ * `application-indisponible` lorsqu'un lien `#ouvrir=github.com/…` échoue (sans proposer de créer
+ * une autre application ni afficher le refus de mise à jour d'un coffre existant).
  *
  * @param {{ noeud: (id: string) => HTMLElement | null, ecranId: string,
  *           distributionCreation: object | null | undefined, origine: string,
@@ -19,28 +23,32 @@ const ECRANS_CREATION = Object.freeze(["creer", "choisir"]);
  */
 export function afficherEditeurDeCreation(noeud, ecranId, distributionCreation, origine, dire) {
   const bloc = noeud("editeur-verifie");
+  if (ecranId === "application-indisponible" && distributionCreation?.ok === false) {
+    if (bloc !== null) bloc.hidden = true;
+    const textes = textesApplicationIndisponible(distributionCreation);
+    dire("parcours-titre", textes.titre);
+    dire("parcours-ce-qui-va-se-passer", textes.ceQuiVaSePasser);
+    dire("parcours-attendu", MESSAGES.attendu(textes.attendu));
+    dire("parcours-refus", "");
+    return;
+  }
   if (bloc === null) return;
   const surCreation = ECRANS_CREATION.includes(ecranId);
-  if (!surCreation || !distributionCreation) {
+  if (!surCreation || !distributionCreation || distributionCreation.ok !== true) {
     bloc.hidden = true;
     return;
   }
-  if (distributionCreation.ok === true) {
-    const textes = textesEditeurVerifie({
-      depot: distributionCreation.depot,
-      idDepot: distributionCreation.idDepot,
-      tag: distributionCreation.tag,
-      workflow: distributionCreation.workflow,
-      origine,
-    });
-    dire("editeur-verifie-titre", textes.titre);
-    dire("editeur-verifie-identite", textes.identite);
-    dire("editeur-verifie-publication", textes.publication);
-    dire("editeur-verifie-epinglage", textes.epinglage);
-    dire("editeur-verifie-origine", textes.origineCoquille);
-    bloc.hidden = false;
-    return;
-  }
-  bloc.hidden = true;
-  dire("parcours-refus", conduiteHumaine(distributionCreation.code));
+  const textes = textesEditeurVerifie({
+    depot: distributionCreation.depot,
+    idDepot: distributionCreation.idDepot,
+    tag: distributionCreation.tag,
+    workflow: distributionCreation.workflow,
+    origine,
+  });
+  dire("editeur-verifie-titre", textes.titre);
+  dire("editeur-verifie-identite", textes.identite);
+  dire("editeur-verifie-publication", textes.publication);
+  dire("editeur-verifie-epinglage", textes.epinglage);
+  dire("editeur-verifie-origine", textes.origineCoquille);
+  bloc.hidden = false;
 }

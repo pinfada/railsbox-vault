@@ -169,7 +169,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
   // --- 1. Créer ------------------------------------------------------------------------------------
   await chrono("1-creer", async () => {
     await attendreLEcran(a, "Créer votre coffre");
-    await expect(a.getByText("Étape 1 sur 9")).toBeVisible();
+    await expect(a.getByText(/^Étape \d+ sur 9$/)).toHaveCount(0);
     await bouton(a, "Commencer").click();
   });
 

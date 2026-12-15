@@ -6,7 +6,7 @@
 
 import { relierLesChamps } from "./refus-du-champ.mjs";
 import { afficherEditeurDeCreation } from "./editeur-de-la-creation.mjs";
-import { ecrireLaPromesse } from "./promesse-de-l-entree.mjs";
+import { ecrireLaPromesse, ecrireLesLimites } from "./promesse-de-l-entree.mjs";
 import { limitesAffichees } from "/src/coquille/limites-de-cette-version.mjs";
 import { annonceDAttente, moteurProbable } from "/src/coquille/attente-annoncee.mjs";
 import * as accueil from "/src/coquille/accueil-de-la-mise-a-jour.mjs";
@@ -363,12 +363,8 @@ export function creerParcoursDeLaPage({
 
   const placerLesGestes = creerLaBarreDuCoffre({ doc, noeud });
 
-  /**
-   * L'écran à montrer, décidé sur l'ÉTAT de la révocation : le coffre, les moyens, le compte des codes et
-   * le constat de la feuille viennent des deux portes (C2-1′) — jamais d'un relevé, d'une ligne de texte
-   * ou d'un drapeau de la page. Un écran que l'état impose l'emporte sur le parcours.
-   */
-  function ecranAMontrer(observation) {
+  /** L'écran à montrer, décidé sur l'état de la révocation ; un écran imposé l'emporte. */
+  function ecranAMontrer(observation, distributionCreation) {
     etat.coffre = observation.coffre;
     const imposé = ecranImposeDeLEtat(revocation.projection().vue, etat.pointeur);
     if (imposé !== null) return imposé;
@@ -390,6 +386,7 @@ export function creerParcoursDeLaPage({
       ouvrirAutrement: etat.ouvrirAutrement,
       premiereReponse: premiereReponse.lire(),
       refus: observation.refus,
+      distributionCreation,
       moteur,
     });
   }
@@ -398,7 +395,7 @@ export function creerParcoursDeLaPage({
     if (pression.differerLeRendu(() => rendre({ deplacerLeFocus }))) return;
     const rapport = lireJson("coquille-rapport");
     const observation = observationDeLEtat({ etat: revocation.etat(), pointeur: etat.pointeur });
-    const ecranId = ecranAMontrer(observation);
+    const ecranId = ecranAMontrer(observation, rapport.distributionCreation);
     const ecran = ECRANS[ecranId];
     retenirLesIndices(ecranId);
     // Verrouillé, le coffre n'affiche aucun code : la feuille part avant même le rechargement (#239).
@@ -445,6 +442,9 @@ export function creerParcoursDeLaPage({
     const limite = moteur === "firefox" && (ecranId === "creer" || ecranId === "choisir");
     dire("parcours-limite", limite ? LIMITE_DE_FIREFOX : "");
     afficherEditeurDeCreation(noeud, ecranId, rapport.distributionCreation, loc.origin, dire);
+    if (limitesAffichees(ecranId)) {
+      ecrireLesLimites({ doc, noeud, distributionCreation: rapport.distributionCreation });
+    }
     const attente =
       (surLApplication ? accueil.attenteDuDephasage(rapport.dephasage) : null) ??
       ecran.attente ??

@@ -24,7 +24,7 @@ import {
   estUnTagValide,
   WORKFLOWS_ADMIS,
 } from "./identite-editeur.mjs";
-import { resoudreFragment } from "./lien-distribution.mjs";
+import { estUnDepotDeDistribution, resoudreFragment } from "./lien-distribution.mjs";
 import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
 import { verifierBundleSigstore } from "./verificateur-sigstore.mjs";
 import { estUneVersion } from "./dephasage.mjs";
@@ -32,7 +32,16 @@ import { estUneVersion } from "./dephasage.mjs";
 /** Champ du message `inventaireReponse` qui porte l'identité vérifiée (ou le refus) à la création. */
 export const CHAMP_DISTRIBUTION_CREATION = "distributionCreation";
 
-const refusCreation = (code, raison) => Object.freeze({ present: true, ok: false, code, raison });
+const RAISONS_REFUS_CREATION = Object.freeze(["indisponible", "lien-invalide", "non-signee"]);
+
+function raisonPubliee(raison) {
+  if (raison === "lien-invalide") return "lien-invalide";
+  if (raison === "descripteur-indisponible") return "indisponible";
+  return "non-signee";
+}
+
+const refusCreation = (code, raison, depot = null) =>
+  Object.freeze({ present: true, ok: false, code, raison, ...(depot ? { depot } : {}) });
 const lecturesVerifiees = new WeakMap();
 const DUREE_RELECTURE_CREATION_MS = 60_000;
 let lectureApresCreation = null;
@@ -62,7 +71,7 @@ async function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu, racine }
   );
   if (!verdict.ok) {
     const raison = verdict.raison === "epinglage-invalide" ? "idDepot" : verdict.raison;
-    return refusCreation(verdict.code, raison);
+    return refusCreation(verdict.code, raison, depot);
   }
   return Object.freeze({
     present: true,
@@ -106,19 +115,20 @@ export async function lireLaDistributionPourCreation({
   if (resolu.mode === "refus") {
     return { creation: refusCreation(C.distributionNonSignee, "lien-invalide") };
   }
+  const depot = resolu.lien.depot;
   const lu = await lireLeDescripteur({ recuperer, fragment, distribution: true, origine });
   if (!lu.present) {
-    return { creation: refusCreation(C.distributionNonSignee, "descripteur-indisponible") };
+    return { creation: refusCreation(C.distributionNonSignee, "descripteur-indisponible", depot) };
   }
   if (!(lu.octets instanceof Uint8Array) || lu.bundle === null || typeof lu.bundle !== "object") {
-    return { creation: refusCreation(C.distributionNonSignee, "bundle-absent") };
+    return { creation: refusCreation(C.distributionNonSignee, "bundle-absent", depot) };
   }
   const racineChargee = await chargerRacine(racine);
   if (racineChargee === null) {
-    return { creation: refusCreation(C.distributionNonSignee, "racine-illisible") };
+    return { creation: refusCreation(C.distributionNonSignee, "racine-illisible", depot) };
   }
   const crypto = await verifierBundle({ bundle: lu.bundle, racine: racineChargee });
-  if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison) };
+  if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison, depot) };
   const creation = await verifierIdentiteEtPlancherCreation({
     crypto,
     lu,
@@ -210,9 +220,13 @@ export function relireLaDistributionDeCreation({ fragment, etat, consommer }) {
 export function resumeDeCreationPublie(creation) {
   if (!creation || creation.present !== true) return null;
   if (creation.ok !== true) {
+    const depot = estUnDepotDeDistribution(creation.depot) ? creation.depot : null;
+    const raison = raisonPubliee(creation.raison);
     return Object.freeze({
       ok: false,
       code: typeof creation.code === "string" ? creation.code : C.distributionNonSignee,
+      raison,
+      ...(depot === null ? {} : { depot }),
     });
   }
   return Object.freeze({
@@ -232,7 +246,15 @@ export function distributionCreationDuMessage(corps) {
   const brut = corps?.[CHAMP_DISTRIBUTION_CREATION];
   if (brut === null || typeof brut !== "object" || typeof brut.ok !== "boolean") return null;
   if (!brut.ok) {
-    return typeof brut.code === "string" ? Object.freeze({ ok: false, code: brut.code }) : null;
+    if (typeof brut.code !== "string") return null;
+    const depot = estUnDepotDeDistribution(brut.depot) ? brut.depot : null;
+    const raison = RAISONS_REFUS_CREATION.includes(brut.raison) ? brut.raison : null;
+    return Object.freeze({
+      ok: false,
+      code: brut.code,
+      ...(raison === null ? {} : { raison }),
+      ...(depot === null ? {} : { depot }),
+    });
   }
   if (
     !estUnDepotValide(brut.depot) ||
@@ -272,5 +294,38 @@ export function textesEditeurVerifie({ depot, idDepot, tag, workflow, origine })
     origineCoquille:
       `La coquille de ce coffre vient de ${origine}. Ce coffre fait confiance à cette origine ` +
       "pour son code ; il ne lui fait plus confiance pour les versions de l'application.",
+  });
+}
+
+/**
+ * Les textes de l'écran bloquant lorsqu'un lien `#ouvrir=github.com/…` ne mène à aucune
+ * distribution vérifiable. Ne recopie jamais une valeur qui n'a pas passé `estUnDepotDeDistribution`.
+ *
+ * @param {{ depot?: string | null, raison?: string | null }} infos
+ */
+export function textesApplicationIndisponible({ depot = null, raison = null } = {}) {
+  const nom = estUnDepotDeDistribution(depot) ? `github.com/${depot}` : null;
+  let ceQuiVaSePasser;
+  if (nom !== null && raison === "indisponible") {
+    ceQuiVaSePasser =
+      `L'application ${nom} n'est pas disponible à cette adresse : aucune distribution publiée ` +
+      "n'a été trouvée (dépôt sans distribution, privé, inexistant, ou casse différente sur GitHub). " +
+      "Aucun coffre n'a été créé et aucune autre application n'est proposée à sa place.";
+  } else if (nom !== null) {
+    ceQuiVaSePasser =
+      `L'application ${nom} n'est pas disponible à cette adresse : sa distribution n'est pas ` +
+      "signée de façon valide par son éditeur. Aucun coffre n'a été créé et aucune autre " +
+      "application n'est proposée à sa place.";
+  } else {
+    ceQuiVaSePasser =
+      "Cette adresse ne désigne pas une distribution signée valide : aucune application ne peut " +
+      "être ouverte ici. Aucun coffre n'a été créé et aucune autre application n'est proposée à sa place.";
+  }
+  return Object.freeze({
+    titre: "Cette application n'est pas disponible",
+    ceQuiVaSePasser,
+    attendu:
+      "Vérifiez le lien auprès de l'éditeur (y compris les majuscules et minuscules du nom du " +
+      "dépôt), ou fermez cet onglet.",
   });
 }

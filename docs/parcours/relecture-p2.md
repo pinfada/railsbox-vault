@@ -64,17 +64,17 @@ reviennent pas à l'écran « Rouvrir votre coffre ».
 
 - **Chrome ou Edge seulement.** Utilisez Chrome ou Edge récents, sur ordinateur. Dans Firefox,
   l'application ne démarre pas. Safari n'est pas pris en charge.
-- **Un premier démarrage long.** Le premier démarrage dure environ deux minutes : de 82 à 126
-  secondes mesurées, sur des machines de test. Sur un portable modeste ou un téléphone, ce n'est pas
-  mesuré.
+- **Un premier démarrage d'environ une minute.** Le premier démarrage dure de 47 à 51 secondes à 50
+  Mbit/s, et environ 180 secondes à 10 Mbit/s, sur nos tests. Sur un portable modeste ou un
+  téléphone, ce n'est pas mesuré.
 - **Un gros téléchargement.** Le premier démarrage télécharge environ 200 Mo. Évitez une connexion
   limitée en volume.
 - **Beaucoup de mémoire.** L'application réserve 512 Mo pour elle seule. Le navigateur a dépassé 1,5
   Go au plus fort du démarrage, au-delà de la cible de 1,2 Go. Fermez vos autres onglets.
 - **Données non sensibles seulement.** N'y mettez aucune donnée réelle ni sensible. Cette version
   sert à essayer, pas à garder des secrets.
-- **Une application non signée.** L'application n'est pas signée : rien ne prouve que le code reçu
-  est bien celui que l'auteur a publié. Aucune signature n'est prévue à ce jour (#347).
+- **Une application non signée.** Sans lien de distribution signée, rien ne prouve que le code reçu
+  vient bien de son auteur. Ouvrez l'application depuis son lien signé lorsqu'il existe.
 - **Hors connexion, après un premier démarrage.** Le premier démarrage a besoin d'Internet. Ensuite,
   l'application redémarre sans connexion, mais elle ne peut pas savoir si une nouvelle version
   existe.
@@ -101,14 +101,22 @@ Lien affiché sous la liste :
 
 Boutons et champs : « Réessayer ».
 
+### Écran : Cette application n'est pas disponible
+
+> L'application demandée n'est pas disponible à cette adresse. Aucun coffre n'a été créé et aucune
+> autre application n'est proposée à sa place.
+>
+> Ce que vous avez à faire : Vérifiez le lien auprès de l'éditeur, ou fermez cet onglet.
+
 ### Écran : Créer votre coffre
 
 > Votre coffre garde une application et ses données sur cet appareil, dans ce navigateur, protégées
-> par votre secret. Cette version est expérimentale : utilisez uniquement des données d'essai. La
-> protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.
+> par votre secret. Pour ouvrir une application précise, utilisez le lien « Ouvrir dans un coffre »
+> fourni par son éditeur. Cette version est expérimentale : utilisez uniquement des données d'essai.
+> La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.
 >
-> Ce que vous avez à faire : Cliquez sur « Commencer ». Si vous avez déjà une sauvegarde d'un
-> coffre, choisissez plutôt « J'ai déjà une sauvegarde ».
+> Ce que vous avez à faire : Cliquez sur « Commencer » pour créer un coffre, ou sur « J'ai déjà une
+> sauvegarde » si vous avez un fichier de sauvegarde.
 
 Boutons et champs : « Commencer », « J'ai déjà une sauvegarde ».
 
@@ -224,10 +232,10 @@ Une fois votre coffre ouvert, vous pouvez démarrer l'application à l'étape 4.
 > Ce que vous avez à faire : Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche,
 > puis utilisez-la. Quand vous avez fini, passez à l'étape suivante.
 >
-> Durée : Le premier démarrage installe l'application : comptez environ deux minutes, parfois
-> davantage sur un appareil lent ou occupé. Les démarrages suivants sont plus courts. Pendant ce
-> temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès le premier clic, et
-> la progression s'affiche à sa place.
+> Durée : Le premier démarrage installe l'application : comptez environ une minute sur une connexion
+> rapide, jusqu'à trois minutes sur une ligne lente. Les démarrages suivants prennent quelques
+> secondes. Pendant ce temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès
+> le premier clic, et la progression s'affiche à sa place.
 
 Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
 installation a été interrompue), « Sauvegarder d'abord », « Mettre à jour l'application » et « Plus
@@ -325,7 +333,7 @@ Messages qui peuvent s'afficher sur cet écran :
 > puis utilisez-la. Quand vous avez fini, cliquez sur « Verrouiller mon coffre ».
 >
 > Durée : Le démarrage prend en général moins de trente secondes. Si l'application doit être
-> installée de nouveau, comptez environ deux minutes. Le bouton s'efface dès le premier clic, et la
+> installée de nouveau, comptez environ une minute. Le bouton s'efface dès le premier clic, et la
 > progression s'affiche à sa place.
 
 Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
