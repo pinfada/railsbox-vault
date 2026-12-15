@@ -26,12 +26,13 @@ import { confronterLaLiaison, formeDeLInstantane, liaisonPresente } from "./liai
  *
  * @param {{ nom: string, octets: number, sha256: string, compression: string,
  *           transfertOctets: number }} morceau
- * @param {{ prefixe: string, recuperer?: typeof fetch, magasin?: object | null }} options
+ * @param {{ prefixe: string, recuperer?: typeof fetch, magasin?: object | null, signal?: AbortSignal }} options
  */
 export async function acquerirUnMorceau(
   morceau,
-  { prefixe, recuperer = globalThis.fetch, magasin } = {},
+  { prefixe, recuperer = globalThis.fetch, magasin, signal } = {},
 ) {
+  signal?.throwIfAborted();
   if (magasin === undefined && recuperer === globalThis.fetch) {
     magasin = ouvrirLeMagasinOpfs({ stockage: globalThis.navigator?.storage });
   }
@@ -43,25 +44,36 @@ export async function acquerirUnMorceau(
   } catch {
     // Cache indisponible : le réseau remplit le même tampon et garde exactement ses contrôles.
   }
-  return telechargerUnMorceau(morceau, { prefixe, recuperer, tampon });
+  signal?.throwIfAborted();
+  return telechargerUnMorceau(morceau, { prefixe, recuperer, tampon, signal });
 }
 
-async function telechargerUnMorceau(morceau, { prefixe, recuperer, tampon }) {
+async function telechargerUnMorceau(morceau, { prefixe, recuperer, tampon, signal }) {
   const { lecteur, clore } = await ouvrirLeFluxDArtefact(
     { ...morceau, url: `${prefixe}${morceau.nom}` },
-    { nom: morceau.nom, recuperer },
+    {
+      nom: morceau.nom,
+      recuperer: (url, options) => recuperer(url, { ...options, signal }),
+    },
   );
   const empreinte = createSha256Stream();
   let recu = 0;
-  for (;;) {
-    const { value, done } = await lecteur.read();
-    if (done) break;
-    if (recu + value.byteLength > morceau.octets) {
-      throw new Error(`${morceau.nom} : plus de ${morceau.octets} octets reçus`);
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      if (recu + value.byteLength > morceau.octets) {
+        throw new Error(`${morceau.nom} : plus de ${morceau.octets} octets reçus`);
+      }
+      tampon.set(value, recu);
+      empreinte.update(value);
+      recu += value.byteLength;
     }
-    tampon.set(value, recu);
-    empreinte.update(value);
-    recu += value.byteLength;
+  } catch (erreur) {
+    void lecteur.cancel().catch(() => {});
+    throw erreur;
+  } finally {
+    lecteur.releaseLock();
   }
   if (recu !== morceau.octets) {
     throw new Error(`${morceau.nom} : ${recu} octets reçus, ${morceau.octets} annoncés`);
@@ -87,14 +99,17 @@ async function verifierAvantDEcrire({
 }) {
   const motif = formeDeLInstantane(instantane) ?? confronterLaLiaison(instantane.liaison, presente);
   if (motif !== null) return { motif };
+  const controleur = new AbortController();
+  const options = { prefixe, recuperer, magasin, signal: controleur.signal };
   let etat;
   let delta;
   try {
     [etat, delta] = await Promise.all([
-      acquerirUnMorceau(instantane.etat, { prefixe, recuperer, magasin }),
-      acquerirUnMorceau(instantane.delta, { prefixe, recuperer, magasin }),
+      acquerirUnMorceau(instantane.etat, options),
+      acquerirUnMorceau(instantane.delta, options),
     ]);
   } catch (erreur) {
+    controleur.abort(erreur);
     return { motif: `acquisition : ${erreur.message}` };
   }
   try {

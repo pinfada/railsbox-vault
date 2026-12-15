@@ -696,3 +696,17 @@ test(
     assert.equal(demandes, 5);
   },
 );
+
+test("un budget cœur refusé arrête tout même si le budget suivant aurait accepté l'instantané", async () => {
+  const { instantane, recuperer, demandes } = instantaneDEpreuve();
+  let appels = 0;
+  const bilan = await precharger({
+    magasin: magasinDEpreuve(),
+    instantane,
+    recuperer,
+    peutAdmettre: async () => ++appels > 1,
+  });
+  assert.equal(bilan.issue, ISSUES.placeInsuffisante);
+  assert.equal(appels, 1, "aucun budget d'instantané après le refus du cœur");
+  assert.deepEqual(demandes, [], "aucun téléchargement, y compris vers l'instantané");
+});

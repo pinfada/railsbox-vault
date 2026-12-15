@@ -10,6 +10,7 @@ import { createFaultPlan } from "../../src/vm/fault-plan.mjs";
 import { openMemoryVolume } from "../../src/vm/memory-block-backend.mjs";
 import { BLOC_DU_DELTA, encoderLeDelta } from "../../src/vm/instantane-distribue/delta.mjs";
 import {
+  acquerirUnMorceau,
   demarrerAvecRepli,
   preparerLaRepriseDistribuee,
 } from "../../src/vm/instantane-distribue/reprise-distribuee.mjs";
@@ -301,3 +302,93 @@ test("le rejet tardif du second morceau est géré après le refus du premier", 
   assert.deepEqual(nonGeres, []);
   assert.equal(backend.journal.counts().write ?? 0, 0);
 });
+
+test(
+  "un delta refusé annule le signal et le flux d'état en cours sans rejet non géré",
+  { timeout: 1000 },
+  async (t) => {
+    const { instantane } = distribution();
+    const etatEnLecture = Promise.withResolvers();
+    const nonGeres = [];
+    const relever = (erreur) => nonGeres.push(erreur);
+    process.on("unhandledRejection", relever);
+    t.after(() => process.off("unhandledRejection", relever));
+    let signalEtat;
+    let signalDelta;
+    let fluxAnnule = false;
+    const erreur = new Error("delta indisponible");
+    const { rendu, backend } = await preparer({
+      instantane,
+      magasin: null,
+      recuperer: async (url, { signal }) => {
+        if (url.endsWith("delta.gz")) {
+          signalDelta = signal;
+          await etatEnLecture.promise;
+          throw erreur;
+        }
+        signalEtat = signal;
+        return new Response(
+          new ReadableStream(
+            {
+              start(controleur) {
+                signal?.addEventListener(
+                  "abort",
+                  () => {
+                    fluxAnnule = true;
+                    controleur.error(signal.reason);
+                  },
+                  { once: true },
+                );
+              },
+              pull() {
+                etatEnLecture.resolve();
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+        );
+      },
+    });
+    await new Promise((resoudre) => setImmediate(resoudre));
+    assert.equal(rendu.motif, "acquisition : delta indisponible");
+    assert.ok(signalEtat instanceof AbortSignal);
+    assert.equal(signalEtat, signalDelta, "les deux flux partagent l'annulation");
+    assert.equal(signalEtat.aborted, true);
+    assert.equal(signalEtat.reason, erreur);
+    assert.equal(fluxAnnule, true);
+    assert.deepEqual(nonGeres, []);
+    assert.equal(backend.journal.counts().write ?? 0, 0);
+  },
+);
+
+for (const depasse of [false, true]) {
+  test(`le lecteur du morceau est libéré ${depasse ? "et annulé après dépassement" : "après succès"}`, async () => {
+    const octets = new Uint8Array([1, 2, 3, 4]);
+    let annule = false;
+    const corps = new ReadableStream({
+      start(controleur) {
+        controleur.enqueue(octets);
+        if (!depasse) controleur.close();
+      },
+      cancel() {
+        annule = true;
+      },
+    });
+    const acquisition = acquerirUnMorceau(
+      {
+        nom: "etat",
+        octets: depasse ? 3 : 4,
+        sha256: sha(octets),
+      },
+      {
+        prefixe: "/a/",
+        magasin: null,
+        recuperer: async () => new Response(corps),
+      },
+    );
+    if (depasse) await assert.rejects(acquisition, /plus de 3 octets/);
+    else assert.deepEqual((await acquisition).octets, octets);
+    assert.equal(corps.locked, false);
+    assert.equal(annule, depasse);
+  });
+}
