@@ -81,11 +81,20 @@ const AFFECTATION_RUBY = /([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:=>|=(?![=~>])|:)\s*
 const AFFECTATION_ENV = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
 const REPLI_ENV_FETCH =
   /\bENV\.fetch\(\s*(["'])([A-Za-z0-9_]+)\1\s*(?:,\s*(["'])(.*?)\3|\)\s*(?:\{|do)\s*(["'])(.*?)\5)/g;
-const REPLI_ENV_OU = /\bENV\[\s*(["'])([A-Za-z0-9_]+)\1\s*\][^|\n]*\|\|\s*(["'])(.*?)\3/g;
-const CLE_HEX_LONGUE = /\b[0-9a-f]{32,}\b/i;
-const BASE64_DECODE_LITTERAL =
-  /\bBase64\.(?:strict_|urlsafe_)?decode64\(\s*(["'])([A-Za-z0-9+/=_-]{16,})\1/;
-const FORME_OPAQUE_INITIALISEUR = /(?:%[qQwW][([{<|/!]|<<[~-]?["']?[A-Za-z_][A-Za-z0-9_]*["']?)/;
+const REPLI_ENV_OU =
+  /\bENV\[\s*(["'])([A-Za-z0-9_]+)\1\s*\][^|\n=]*(?:\|\|=?|=(?![=~>]))\s*(["'])(.*?)\3/g;
+const AFFECTATION_ENCRYPTION_RUBY =
+  /\bencryption\.(primary_key|deterministic_key)\s*(?:\|\|=|=(?![=~>]))\s*(["'])(.*?)\2/g;
+const AFFECTATION_ENV_INITIALISEUR =
+  /\bENV\[\s*(["'])[A-Za-z0-9_]+\1\s*\]\s*(?:\|\|=|=(?![=~>]))\s*(["'])/;
+const LECTURE_ENV_NOM =
+  /\bENV(?:\[\s*|\.(?:fetch|key\?|has_key\?|include\?|member\?)\(\s*)(["'])[A-Z][A-Z0-9_]+\1/g;
+const CLE_HEX_LONGUE = /(?:\b|0x)[0-9a-f]{32,}\b/i;
+const LITTERAL_OPAQUE_LONG = /^[A-Za-z0-9+/=_-]{20,}$/;
+const BASE64_OU_UNPACK =
+  /(?:\bBase64\.(?:strict_|urlsafe_)?decode64(?:\s*\(\s*|\s+)(["'])[A-Za-z0-9+/=_-]{16,}\1|\.\s*unpack1?\s*\(?\s*["']m)/i;
+const FORME_OPAQUE_INITIALISEUR =
+  /(?:(?<![A-Za-z0-9_)\]])%[qQwW]?[([{<|/!]|<<[~-]?["']?[A-Za-z_][A-Za-z0-9_]*["']?)/;
 const INITIALISEUR_VALIDATION = /^config\/initializers\/(?:validate|check|verify)_[a-z0-9_]*\.rb$/i;
 const IDENTIFIANTS_URL = /:\/\/[^:@/\s]*:([^@/\s]+)@/;
 const PLACEHOLDER_ENV =
@@ -102,7 +111,9 @@ const POURQUOI =
  */
 export function indiceDeNomSecret(nom) {
   const majuscules = String(nom).toUpperCase();
-  return INDICES_DE_NOM_SECRET.find((indice) => majuscules.includes(indice)) ?? null;
+  const direct = INDICES_DE_NOM_SECRET.find((indice) => majuscules.includes(indice));
+  if (direct !== undefined) return direct;
+  return /ENCRYPTION.*KEY/.test(majuscules) ? "ENCRYPTION_KEY" : null;
 }
 
 /**
@@ -211,6 +222,9 @@ function clesSecretes(ligne, yaml, env = false) {
   for (const [, cle, , valeur] of ligne.matchAll(AFFECTATION_RUBY)) {
     if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
   }
+  for (const [, cle, , valeur] of ligne.matchAll(AFFECTATION_ENCRYPTION_RUBY)) {
+    if (valeurEcrite(valeur)) trouvees.push(cle);
+  }
   for (const [, , cle, , v1, , v2] of ligne.matchAll(REPLI_ENV_FETCH)) {
     const valeur = v1 ?? v2 ?? "";
     if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
@@ -223,16 +237,23 @@ function clesSecretes(ligne, yaml, env = false) {
 
 /**
  * Pour un initialiseur de validation exempté par son nom (`validate_*`, `check_*`, `verify_*`),
- * refuse tout littéral hexadécimal (>= 32 caractères), `Base64.decode64("…")`, `%w`/`%q` ou heredoc
- * qui pourrait dissimuler une clé en dur (constat P0 de la revue de sécurité).
+ * refuse tout littéral opaque sans espace (>= 20 caractères), toute affectation `ENV[...] = / ||=`,
+ * tout hexadécimal (>= 32), `Base64.decode64`, `unpack("m")`, `%w`/`%q`/`%(…)` ou heredoc.
  */
 function secretDissimuleDansInitialiseur(chemin, ligne) {
   if (!INITIALISEUR_VALIDATION.test(chemin)) return false;
   if (/^\s*#/.test(ligne)) return false;
-  return (
+  if (
+    AFFECTATION_ENV_INITIALISEUR.test(ligne) ||
     CLE_HEX_LONGUE.test(ligne) ||
-    BASE64_DECODE_LITTERAL.test(ligne) ||
+    BASE64_OU_UNPACK.test(ligne) ||
     FORME_OPAQUE_INITIALISEUR.test(ligne)
+  ) {
+    return true;
+  }
+  const sansLecturesEnv = ligne.replace(LECTURE_ENV_NOM, "");
+  return [...sansLecturesEnv.matchAll(LITTERAL_ENTRE_GUILLEMETS)].some((m) =>
+    LITTERAL_OPAQUE_LONG.test(m[1] ?? m[2] ?? ""),
   );
 }
 

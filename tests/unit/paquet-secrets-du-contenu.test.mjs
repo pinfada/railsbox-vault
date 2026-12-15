@@ -202,18 +202,31 @@ test("CAS NÉGATIFS SÉCURITÉ : un modèle .env.production.example portant un v
 test("un initialiseur qui vérifie une longueur sans secret en clair passe", () => {
   const contenu = [
     "return unless Rails.env.production?",
-    'key = ENV["ENCRYPTION_KEY"] || Rails.application.credentials.dig(:active_record_encryption, :primary_key)',
-    'raise "Encryption key must be at least 32 bytes" if key.to_s.bytesize < 32',
+    'key = ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] || ENV["ENCRYPTION_KEY"] || Rails.application.credentials.dig(:active_record_encryption, :primary_key)',
+    'salt = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")',
+    'raise "Encryption key must be at least 32 bytes" if key.to_s.bytesize < 32 || salt.to_s.empty?',
     "",
   ].join("\n");
   assert.deepEqual(codes("config/initializers/validate_encryption_key.rb", contenu), []);
 });
 
-test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (littéral, repli ENV, Base64, %w/%q, heredoc ou clé hex) est REFUSÉ", () => {
+test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (clé Rails alphanumérique, ||= / =, Base64, unpack, %(), 0x, symbole, heredoc) est REFUSÉ", () => {
   const casNegatifs = [
     'ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef"\n',
     'Rails.application.config.secret_token = "une-vraie-cle-en-dur"\n',
+    'Rails.application.config.active_record.encryption.primary_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'Rails.application.config.active_record.encryption.deterministic_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] ||= "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["SECRET_KEY_BASE"] ||= "repli-secret"\n',
+    'ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "repli-cle-chiffrement")\n',
     'key = "0123456789abcdef0123456789abcdef"\n',
+    'key = "0x0123456789abcdef0123456789abcdef"\n',
+    'ENC = "dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    'ENC = :"dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    'Base64.decode64 "dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    '"dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ==".unpack1("m")\n',
+    "key = %(EGY8WhulUOXixybod7ZWwMIL68R9o5kC)\n",
     'key = ENV.fetch("ENCRYPTION_KEY", "repli-secret-en-dur")\n',
     'key = ENV.fetch("SECRET_KEY_BASE") { "repli-bloc-secret" }\n',
     'key = ENV["SECRET_KEY_BASE"] || "repli-ou-secret"\n',
@@ -236,5 +249,20 @@ test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (littér
     assert.equal(constats.length, 1, `aurait dû être refusé : ${contenu}`);
     assert.equal(constats[0].code, "secret-dans-le-contenu");
     assert.equal(JSON.stringify(constats).includes("repli-"), false);
+  }
+});
+
+test("CAS NÉGATIFS SÉCURITÉ : config/application.rb refuse aussi primary_key, deterministic_key, ENCRYPTION...KEY et ||=", () => {
+  const casNegatifs = [
+    'config.active_record.encryption.primary_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'config.active_record.encryption.deterministic_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] ||= "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["SECRET_KEY_BASE"] ||= "repli-secret"\n',
+    'ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "repli-cle")\n',
+  ];
+  for (const contenu of casNegatifs) {
+    const constats = secretsDuContenu({ chemin: "config/application.rb", contenu });
+    assert.equal(constats.length, 1, `aurait dû être refusé : ${contenu}`);
+    assert.equal(constats[0].code, "secret-dans-le-contenu");
   }
 });
