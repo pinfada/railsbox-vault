@@ -95,12 +95,14 @@ test("le verrou gagne la plateforme `ruby` avant `bundle install`, et la garde a
   assert.ok(retour > copie, "le verrou augmenté revient après la copie de l'application");
 });
 
-test("la précompilation des assets fournit aussi un SECRET_KEY_BASE factice éphémère, jamais ARG ni ENV", () => {
+test("la précompilation des assets fournit aussi PRECOMPILING_ASSETS=true et un SECRET_KEY_BASE factice éphémère, jamais ARG ni ENV", () => {
   const precompile = DOCKERFILE.indexOf(
     "SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile;",
   );
   assert.ok(precompile > 0);
-  const bloc = DOCKERFILE.slice(precompile - 220, precompile + 180);
+  const bloc = DOCKERFILE.slice(precompile - 260, precompile + 220);
+  assert.match(bloc, /export PRECOMPILING_ASSETS=true;/);
+  assert.match(bloc, /unset PRECOMPILING_ASSETS;/);
   assert.match(
     bloc,
     /SECRET_KEY_BASE="\$\(ruby -rsecurerandom -e 'print SecureRandom\.hex\(64\)'\)"/,
@@ -108,6 +110,7 @@ test("la précompilation des assets fournit aussi un SECRET_KEY_BASE factice ép
   assert.match(bloc, /unset SECRET_KEY_BASE;/);
   assert.match(bloc, /rm -f tmp\/local_secret\.txt;/);
   assert.doesNotMatch(DOCKERFILE, /^\s*(?:ARG|ENV)\s+[^\n]*\bSECRET_KEY_BASE\b/m);
+  assert.doesNotMatch(DOCKERFILE, /^\s*(?:ARG|ENV)\s+[^\n]*\bPRECOMPILING_ASSETS\b/m);
 });
 
 // --- L'application `rails new`, toutes gardes jouées ---------------------------------------------
