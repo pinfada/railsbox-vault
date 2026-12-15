@@ -19,8 +19,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
-import { acquerirLeDisqueSysteme } from "../../src/vm/acquisition-du-disque-systeme.mjs";
+import {
+  acquerirLeDisqueSysteme,
+  acquerirParLot,
+} from "../../src/vm/acquisition-du-disque-systeme.mjs";
 import { composerDisqueSysteme, entreesDeLaTable } from "../../src/vm/disque-compose.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
@@ -31,6 +35,20 @@ const injoignable = async () => {
 
 const MIO = 1024 * 1024;
 const empreinteDe = (octets) => createHash("sha256").update(octets).digest("hex");
+
+test("l'erreur du lot remonte après la fin des autres acquisitions", async () => {
+  const erreur = new Error("premier flux refusé");
+  const finDuSecond = Promise.withResolvers();
+  const lot = acquerirParLot(
+    [{ sha256: "premier" }, { sha256: "second" }],
+    () => assert.fail("le test injecte l'acquisition"),
+    ({ sha256 }) => (sha256 === "premier" ? Promise.reject(erreur) : finDuSecond.promise),
+  );
+  const etat = await Promise.race([lot.catch((cause) => cause), setImmediate("en cours")]);
+  finDuSecond.resolve();
+  await assert.rejects(lot, (cause) => cause === erreur);
+  assert.equal(etat, "en cours");
+});
 
 /** Un artefact d'essai : des octets reconnaissables, et sa description servie. */
 function artefact(taille, marque) {
@@ -43,27 +61,72 @@ function artefact(taille, marque) {
 function origine(table, { morceauOctets = 512 * 1024 } = {}) {
   return async (url) => {
     const octets = table.get(url);
-    if (octets === undefined) return { ok: false, status: 404, body: null };
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          let position = 0;
-          return {
-            async read() {
-              if (position >= octets.byteLength) return { done: true, value: undefined };
-              const fin = Math.min(octets.byteLength, position + morceauOctets);
-              const value = octets.subarray(position, fin);
-              position = fin;
-              return { done: false, value };
-            },
-          };
+    if (octets === undefined) return new Response(null, { status: 404 });
+    let position = 0;
+    return new Response(
+      new ReadableStream({
+        pull(controleur) {
+          if (position >= octets.byteLength) return controleur.close();
+          const fin = Math.min(octets.byteLength, position + morceauOctets);
+          controleur.enqueue(octets.subarray(position, fin));
+          position = fin;
         },
-      },
-    };
+      }),
+    );
   };
 }
+
+test(
+  "les deux flux démarrent avant qu'une réponse soit disponible",
+  { timeout: 1_000 },
+  async () => {
+    const { description, recuperer } = cas({ rootfsOctets: 4096, paquetOctets: 4096 });
+    const deuxRequetes = Promise.withResolvers();
+    const urls = [];
+    const disque = await acquerirLeDisqueSysteme({
+      ...description,
+      recuperer: async (url) => {
+        urls.push(url);
+        if (urls.length === 2) deuxRequetes.resolve();
+        await deuxRequetes.promise;
+        return recuperer(url);
+      },
+    });
+    assert.deepEqual(urls, [description.rootfs.url, description.paquet.url]);
+    assert.equal(disque.mesures.transfereOctets, 8192);
+  },
+);
+
+test("le refus d'un flux annule l'autre et conserve son erreur", { timeout: 1_000 }, async () => {
+  const { description } = cas({ rootfsOctets: 4096, paquetOctets: 4096 });
+  const paquetDemande = Promise.withResolvers();
+  let annule = false;
+  await assert.rejects(
+    acquerirLeDisqueSysteme({
+      ...description,
+      recuperer: async (url, { signal }) => {
+        if (url === description.rootfs.url) {
+          await paquetDemande.promise;
+          return new Response(null, { status: 403 });
+        }
+        const interruption = new Promise((_, rejeter) =>
+          signal.addEventListener(
+            "abort",
+            () => {
+              annule = true;
+              rejeter(signal.reason);
+            },
+            { once: true },
+          ),
+        );
+        paquetDemande.resolve();
+        return interruption;
+      },
+    }),
+    /rootfs.*403/,
+  );
+  assert.equal(annule, true);
+});
 
 function cas({ rootfsOctets = 4 * MIO, paquetOctets = 2 * MIO } = {}) {
   const rootfs = artefact(rootfsOctets, 7);

@@ -24,6 +24,7 @@
 // avant le premier battement du guest. Voir `empreinteDeLImage`.
 
 import { capturerInstantane, ouvrirInstantaneDeReprise } from "./instantane-de-reprise.mjs";
+import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
@@ -193,17 +194,13 @@ export async function capturerApresPointDeControle({
   adapter,
   volume,
   empreinteImage,
+  reprendre = false,
 }) {
   const debut = performance.now();
   const support = supportInstantaneOpfs(volume);
   try {
-    // 1. Le guest est SUSPENDU d'abord. Tant qu'il bat, il peut déposer, valider et faire ranger
-    //    une génération — donc changer la région d'authentification APRÈS que la liaison a été lue.
-    //    L'ordre inverse a été mesuré par le scénario de bout en bout de cette tranche : la reprise
-    //    écartait l'instantané au motif ECART_REGION, sur un volume que personne n'avait touché
-    //    d'autre que le guest, entre la lecture de la liaison et l'arrêt.
-    session.suspendre();
-    // 2. Plus aucune E/S en vol : une écriture partie n'est pas encore chez le support.
+    // v86 confirme son arrêt avant qu'on puisse constater le repos du disque.
+    await session.suspendre();
     const enVol = await attendreLeRepos(adapter);
     if (enVol > 0) return captureRefusee("eS-en-vol", { enVol });
 
@@ -233,8 +230,74 @@ export async function capturerApresPointDeControle({
       message: cause?.message ?? null,
     });
   } finally {
-    support.fermer();
+    try {
+      support.fermer();
+    } finally {
+      if (reprendre) await session.reprendre();
+    }
   }
+}
+
+const DELAI_DE_REPOS_MS = 4_000;
+
+function volumeInchange(generation, derniereCapture) {
+  return (
+    derniereCapture !== null &&
+    !generation.enAttente &&
+    generation.sequenceValidee === derniereCapture.sequence &&
+    generation.generationValidee === derniereCapture.generation
+  );
+}
+
+/** Une seule capture en cours. La porte HTTP attend cette promesse avant d'envoyer ses trames. */
+export function gererLaCaptureAuRepos({ session, adapter, backend, journal }, capturerApres) {
+  let minuterie = null;
+  let enCours = null;
+  let derniereCapture = null;
+  let arretee = false;
+
+  function capturerAuRepos() {
+    if (volumeInchange(backend.generation, derniereCapture)) return;
+    if (!session.retenirLesRequetesAuRepos()) return;
+    enCours = capturerApres({ reprendre: true })
+      .then((rapport) => {
+        derniereCapture = rapport.capture ? rapport : null;
+      })
+      .catch(() => {
+        derniereCapture = null;
+      })
+      .finally(() => {
+        session.libererLesRequetes();
+        enCours = null;
+      });
+  }
+
+  function planifier() {
+    if (arretee) return;
+    clearTimeout(minuterie);
+    const derniereEcriture = journal.lastSequenceOf(JOURNAL_OPERATIONS.write);
+    minuterie = setTimeout(() => {
+      minuterie = null;
+      if (
+        adapter.status().inFlight > 0 ||
+        journal.lastSequenceOf(JOURNAL_OPERATIONS.write) !== derniereEcriture
+      ) {
+        planifier();
+      } else {
+        capturerAuRepos();
+      }
+    }, DELAI_DE_REPOS_MS);
+  }
+
+  return {
+    planifier,
+    enCours: () => enCours,
+    arreter() {
+      arretee = true;
+      clearTimeout(minuterie);
+      return enCours;
+    },
+  };
 }
 
 /**

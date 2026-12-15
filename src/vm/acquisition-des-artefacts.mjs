@@ -7,9 +7,13 @@
 // distinguer « cette adresse n'a pas servi l'application » d'une panne quelconque, et rendait le
 // fourre-tout que le projet a banni ailleurs (#240, #244 ; contrôle QA du 20/09/2026, rootfs en 403).
 
-import { artefactALAdresse, chargerAdressesV86, empreinteSha256Hex } from "../v86-adresses.mjs";
+import { artefactALAdresse, chargerAdressesV86 } from "../v86-adresses.mjs";
 import { artefactAbsentHorsConnexion } from "./artefact-absent-hors-connexion.mjs";
-import { acquerirLeDisqueSysteme } from "./acquisition-du-disque-systeme.mjs";
+import {
+  acquerirLeDisqueSysteme,
+  acquerirParLot,
+  verserLeMorceau,
+} from "./acquisition-du-disque-systeme.mjs";
 import { admissionSelonLeBudget, ouvrirLeMagasinOpfs } from "./magasin-opfs.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 import { verifierEmpreintesV86, verifierLeModuleV86 } from "./empreintes-du-runtime-v86.mjs";
@@ -75,21 +79,6 @@ export function epinglesDuRuntime(runtime, manifeste) {
   };
 }
 
-/** Un artefact reçu du réseau est confronté à son épingle avant d'être rangé : taille, puis empreinte. */
-async function verifierContreLEpingle(nom, octets, pin) {
-  if (octets.byteLength !== pin.octets) {
-    throw new Error(
-      `Artefact ${nom} refusé : ${octets.byteLength} octets reçus, le descripteur en annonce ${pin.octets}.`,
-    );
-  }
-  const mesure = await empreinteSha256Hex(octets);
-  if (mesure !== pin.sha256) {
-    throw new Error(
-      `Artefact ${nom} refusé : empreinte ${mesure}, le descripteur déclare ${pin.sha256}.`,
-    );
-  }
-}
-
 /**
  * Aucun octet n'atteint le guest sans empreinte épinglée : une épingle absente refuse AVANT tout
  * téléchargement. Hors connexion c'est le refus typé de l'artefact absent ; en ligne, une erreur
@@ -110,24 +99,38 @@ function exigerLesEpingles(pins, horsConnexion) {
  * à son épingle, puis rangé. Exporté pour le téléchargement anticipé (#348), qui le joue artefact par
  * artefact.
  */
-export async function acquerirUnPetit({ nom, url, pin, magasin, recuperer, horsConnexion }) {
+export async function acquerirUnPetit({
+  nom,
+  url,
+  pin,
+  magasin,
+  recuperer,
+  horsConnexion,
+  avantAdmission,
+}) {
+  const octets = new Uint8Array(pin.octets);
   if (magasin) {
-    const cible = new Uint8Array(pin.octets);
     const servi = await magasin
-      .servir({ sha256: pin.sha256, octets: pin.octets }, cible)
+      .servir({ sha256: pin.sha256, octets: pin.octets }, octets)
       .catch(() => false);
-    if (servi) return { octets: cible, transfere: 0, magasin: "servi" };
+    if (servi) return { octets, transfere: 0, magasin: "servi" };
   }
   if (horsConnexion) throw artefactAbsentHorsConnexion(nom, "manque à la réserve");
   direQueLeBootTelecharge();
-  const octets = await fetchBytes(url, recuperer);
-  await verifierContreLEpingle(nom, octets, pin);
-  if (!magasin) return { octets, transfere: octets.byteLength, magasin: "absent" };
+  const transfere = await verserLeMorceau({
+    tampon: octets,
+    debut: 0,
+    morceau: { ...pin, url },
+    nom,
+    recuperer,
+  });
+  if (!magasin) return { octets, transfere, magasin: "absent" };
+  await avantAdmission?.();
   try {
     await magasin.admettre({ sha256: pin.sha256, octets });
-    return { octets, transfere: octets.byteLength, magasin: "admis" };
+    return { octets, transfere, magasin: "admis" };
   } catch (erreur) {
-    return { octets, transfere: octets.byteLength, magasin: erreur?.code ?? "echec" };
+    return { octets, transfere, magasin: erreur?.code ?? "echec" };
   }
 }
 
@@ -153,19 +156,24 @@ export async function acquerirLesPetitsArtefacts({
   horsConnexion = false,
 }) {
   exigerLesEpingles(pins, horsConnexion);
-  // En SÉRIE : un artefact de plusieurs Mio en vol à la fois ne sert à rien sur une origine unique.
-  const octets = {};
-  const statuts = {};
-  let transfereOctets = 0;
-  for (const nom of PETITS_ARTEFACTS) {
-    const acquis = await acquerirUnPetit({
+  const morceaux = PETITS_ARTEFACTS.map((nom) => ({ nom, sha256: pins[nom].sha256 }));
+  const acquerir = ({ nom }, options) =>
+    acquerirUnPetit({
       nom,
       url: runtime[nom],
       pin: pins[nom],
       magasin,
       recuperer,
       horsConnexion,
+      ...options,
     });
+  const enLigne = horsConnexion ? null : await acquerirParLot(morceaux, recuperer, acquerir);
+  const octets = {};
+  const statuts = {};
+  let transfereOctets = 0;
+  for (const [index, morceau] of morceaux.entries()) {
+    const { nom } = morceau;
+    const acquis = enLigne === null ? await acquerir(morceau) : enLigne[index];
     octets[nom] = acquis.octets;
     statuts[nom] = acquis.magasin;
     transfereOctets += acquis.transfere;

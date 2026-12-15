@@ -386,19 +386,28 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "un petit artefact reçu est confronté à l'empreinte épinglée",
-    garde: "verifierContreLEpingle — sha256",
-    fichier: ARTEFACTS,
-    avant: "  if (mesure !== pin.sha256) {\n",
+    garde: "verserLeMorceau — sha256",
+    fichier: DISQUE,
+    avant: "  if (obtenue !== morceau.sha256) {\n",
     apres: "  if (false) {\n",
     epreuves: [T.petits],
   },
   {
     nom: "un petit artefact reçu est confronté à la taille épinglée",
-    garde: "verifierContreLEpingle — octets",
-    fichier: ARTEFACTS,
-    avant: "  if (octets.byteLength !== pin.octets) {\n",
+    garde: "verserLeMorceau — octets",
+    fichier: DISQUE,
+    avant: "  if (recu !== morceau.octets) {\n",
     apres: "  if (false) {\n",
     epreuves: [T.petits],
+  },
+  {
+    nom: "un lot en erreur rend le verrou avant la fin des autres acquisitions",
+    garde: "acquerirParLot — ordre de libération du verrou",
+    fichier: DISQUE,
+    avant: "  const termines = await Promise.allSettled(enCours);\n",
+    apres:
+      "  const termines = await Promise.all(enCours.map(async (resultat) => ({ value: await resultat })));\n",
+    epreuves: [T.disque],
   },
   // --- La personne lit « Hors connexion, version du <date> » (revue de #298, constat 5) ----------
   {

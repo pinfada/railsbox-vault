@@ -140,6 +140,39 @@ const precharger = (options) =>
     ...options,
   });
 
+for (const lecture of ["contient", "peutAdmettre"]) {
+  test(
+    `l'annulation libère le verrou pendant une lecture ${lecture} bloquée`,
+    { timeout: 1_000 },
+    async () => {
+      const verrous = verrousDEpreuve();
+      const signalement = Promise.withResolvers();
+      const bloquee = Promise.withResolvers();
+      const lire = () => {
+        signalement.resolve();
+        return bloquee.promise;
+      };
+      const controleur = new AbortController();
+      const reseau = origine();
+      const magasin = magasinDEpreuve();
+      const enCours = precharger({
+        magasin: lecture === "contient" ? { ...magasin, contient: lire } : magasin,
+        peutAdmettre: lecture === "peutAdmettre" ? lire : async () => true,
+        recuperer: reseau.recuperer,
+        verrous,
+        signal: controleur.signal,
+      });
+      await signalement.promise;
+      assert.ok(verrous.tenus.has(NOM_DU_VERROU_DES_ARTEFACTS));
+      controleur.abort();
+      await assert.rejects(enCours, { name: "AbortError" });
+      assert.equal(verrous.tenus.size, 0);
+      bloquee.resolve(lecture === "peutAdmettre");
+      assert.deepEqual(reseau.demandes, []);
+    },
+  );
+}
+
 test("les sept artefacts sont demandés une fois, vérifiés et rangés ; l'étape 4 les SERT sans rien redemander", async () => {
   const magasin = magasinDEpreuve();
   const avant = origine();

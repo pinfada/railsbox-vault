@@ -3,39 +3,41 @@
 //
 // Un Worker À PART, et non le Worker de confiance : il ne détient rien — ni port privilégié, ni clé,
 // ni handle de volume — et il hache et décompresse plus de 200 Mio sans prendre le fil de la page
-// ni celui qui sert les gestes du coffre. Il ne reçoit AUCUN message : il lit le descripteur public de
-// l'origine, comme l'étape 4 le lira, et ne poste qu'un bilan fait de mots (aucun octet, aucune adresse).
+// ni celui qui sert les gestes du coffre. Il ne reçoit que le lien public et vérifie lui-même le
+// descripteur signé. Il poste un bilan fait de mots (aucun octet, aucune adresse).
 //
 // Hors connexion, sans descripteur, sans stockage ou sans place, il ne demande rien au réseau ; l'étape
 // 4 fait alors ce qu'elle faisait avant lui.
 
 import { lireLeDescripteur } from "/src/coquille/descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "/src/coquille/adresses-du-runtime.mjs";
+import { lireLaDistributionPourCreation } from "/src/coquille/creation-epinglage.mjs";
+import { resoudreFragment } from "/src/coquille/lien-distribution.mjs";
 import { TYPE_DU_BILAN } from "/src/coquille/telechargement-anticipe.mjs";
-import { admissionSelonLeBudget, ouvrirLeMagasinOpfs } from "/src/vm/magasin-opfs.mjs";
-import { prechargerLesArtefacts } from "/src/vm/prechargement-des-artefacts.mjs";
-import { bindNavigatorStorage, createStorageBudget } from "/src/vm/storage-budget.mjs";
+import { prechargerLeRuntime } from "/src/vm/prechargement-des-artefacts.mjs";
 
-async function telechargerParAvance() {
+async function telechargerParAvance(fragment) {
   if (navigator.onLine === false) return { issue: "hors-connexion" };
-  const lu = await lireLeDescripteur();
+  const { mode } = resoudreFragment(fragment);
+  if (typeof fragment !== "string" || mode === "refus") return { issue: "sans-descripteur" };
+  if (mode === "distribution") {
+    const { creation, lu } = await lireLaDistributionPourCreation({ fragment });
+    if (!creation.ok) return { issue: "distribution-refusee" };
+    return prechargerLeRuntime(await adressesDuRuntime(lu.descripteur), {
+      volumeOctets: lu.descripteur.graine.disqueOctets,
+    });
+  }
+  const lu = await lireLeDescripteur({ fragment });
   if (!lu.present) return { issue: "sans-descripteur" };
-  const runtime = await adressesDuRuntime(lu.descripteur);
-  const peutAdmettre = admissionSelonLeBudget(
-    createStorageBudget(bindNavigatorStorage(navigator.storage)),
-  );
-  return prechargerLesArtefacts({
-    runtime,
-    manifeste: runtime.manifesteV86,
-    magasin: ouvrirLeMagasinOpfs({ peutAdmettre }),
-    peutAdmettre,
-  });
+  return prechargerLeRuntime(await adressesDuRuntime(lu.descripteur));
 }
 
-telechargerParAvance()
-  .catch((erreur) => ({ issue: "echec", erreur: erreur?.name ?? "Error" }))
-  .then((bilan) => {
+self.addEventListener(
+  "message",
+  async ({ data }) => {
+    const bilan = await telechargerParAvance(data).catch(() => ({ issue: "echec" }));
     self.postMessage({ type: TYPE_DU_BILAN, bilan });
-    // Il meurt dès son bilan posté : la mémoire de ce qu'il a téléchargé part avec lui.
     self.close();
-  });
+  },
+  { once: true },
+);

@@ -12,19 +12,19 @@ const attendre = async (page, nom) => expect(titre(page, nom)).toBeVisible({ tim
 // Tab traverse les vrais documents imbriqués ; aucun focus forcé ni clic de pointeur. Un cadre qui a
 // perdu le focus garde son `activeElement` : la cible n'est admise que si son document A le focus
 // (revue de la PR #216, constat 15).
-async function tabuler(page, cible) {
+async function tabuler(page, cible, touche = "Tab") {
   for (let i = 0; i < 80; i += 1) {
     const atteinte = await cible.evaluate(
       (node) => node.ownerDocument.hasFocus() && node === node.ownerDocument.activeElement,
     );
     if (atteinte) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(touche);
   }
   throw new Error(`Cible inaccessible au clavier : ${await cible.textContent()}`);
 }
-async function activer(page, cible) {
+async function activer(page, cible, touche) {
   await expect(cible).toBeEnabled({ timeout: 120_000 });
-  await tabuler(page, cible);
+  await tabuler(page, cible, touche);
   await page.keyboard.press("Enter");
 }
 async function saisir(page, cible, valeur) {
@@ -90,12 +90,12 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   // Rails), un geste de plus. `tests/apparence/parcours-restes.spec.mjs` prouve les deux faces.
   const menu = a.locator("#menu-du-coffre > summary");
   const resumeDeLAide = a.getByText("Aide pour cette étape", { exact: true });
-  await activer(a, menu);
+  await activer(a, menu, "Shift+Tab");
   await expect(a.locator("#menu-du-coffre")).toHaveAttribute("open", "");
   await activer(a, resumeDeLAide);
   await expect(a.locator("#parcours-attente-annoncee")).toBeVisible();
   await activer(a, resumeDeLAide);
-  await activer(a, menu);
+  await activer(a, menu, "Shift+Tab");
   await expect(a.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
   // La même session Rails reste ouverte après les deux bascules de l'aide.
   await expect(libelle).toBeVisible();
@@ -104,7 +104,13 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(
     rails.getByRole("heading", { name: "Une note écrite au clavier", exact: true }),
   ).toBeVisible({ timeout: 120_000 });
-  await activer(a, bouton(a, "Enregistrer mon code de récupération"));
+  const rappel = bouton(a, "Enregistrer mon code de récupération");
+  await expect(rappel).toBeEnabled({ timeout: 120_000 });
+  // Le dernier lien de Rails doit rendre le focus au rappel de la coquille au Tab suivant.
+  await tabuler(a, rails.getByRole("link", { name: "Retour", exact: true }));
+  await a.keyboard.press("Tab");
+  await expect(rappel).toBeFocused();
+  await a.keyboard.press("Enter");
   await attendre(a, "Recevoir votre code de récupération");
   chronologie.etape("feuille-apres-premiere-action-clavier");
   await activer(a, bouton(a, "Afficher mon code de récupération"));
