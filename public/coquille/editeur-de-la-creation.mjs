@@ -12,6 +12,39 @@ import { MESSAGES } from "/src/coquille/parcours.mjs";
 
 const ECRANS_CREATION = Object.freeze(["creer", "choisir"]);
 
+function afficherProprietaireIndisponible(noeud, proprietaire, dire) {
+  const bloc = noeud("proprietaire-indisponible");
+  if (bloc === null) return;
+  if (proprietaire === null) {
+    bloc.hidden = true;
+    return;
+  }
+  dire("proprietaire-indisponible-titre", proprietaire.titre);
+  dire("proprietaire-indisponible-diagnostic", proprietaire.diagnostic);
+  const liste = noeud("proprietaire-indisponible-etapes");
+  if (liste !== null) {
+    const doc = liste.ownerDocument;
+    liste.replaceChildren(
+      ...proprietaire.etapes.map((texte) => {
+        const item = doc.createElement("li");
+        item.textContent = texte;
+        return item;
+      }),
+    );
+  }
+  const workflow = noeud("proprietaire-indisponible-workflow");
+  if (workflow !== null) {
+    workflow.textContent = proprietaire.lienWorkflow.libelle;
+    workflow.href = proprietaire.lienWorkflow.href;
+  }
+  const guide = noeud("proprietaire-indisponible-guide");
+  if (guide !== null) {
+    guide.textContent = proprietaire.lienGuide.libelle;
+    guide.href = proprietaire.lienGuide.href;
+  }
+  bloc.hidden = false;
+}
+
 /**
  * Met à jour `#editeur-verifie` sur les écrans de création, ou remplit l'écran bloquant
  * `application-indisponible` lorsqu'un lien `#ouvrir=github.com/…` échoue (sans proposer de créer
@@ -30,8 +63,10 @@ export function afficherEditeurDeCreation(noeud, ecranId, distributionCreation, 
     dire("parcours-ce-qui-va-se-passer", textes.ceQuiVaSePasser);
     dire("parcours-attendu", MESSAGES.attendu(textes.attendu));
     dire("parcours-refus", "");
+    afficherProprietaireIndisponible(noeud, textes.proprietaire, dire);
     return;
   }
+  afficherProprietaireIndisponible(noeud, null, dire);
   if (bloc === null) return;
   const surCreation = ECRANS_CREATION.includes(ecranId);
   if (!surCreation || !distributionCreation || distributionCreation.ok !== true) {

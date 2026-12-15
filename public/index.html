@@ -109,6 +109,23 @@
           <p id="parcours-limite"></p>
           <p id="parcours-attente-annoncee"></p>
         </div>
+        <!--
+          Le guide du PROPRIÉTAIRE sur l'écran `application-indisponible` : caché sur tous les
+          autres écrans et sur lien mal formé (aucun écho de chaîne non validée, ADR 0059 § 6).
+        -->
+        <section
+          id="proprietaire-indisponible"
+          aria-labelledby="proprietaire-indisponible-titre"
+          hidden
+        >
+          <h3 id="proprietaire-indisponible-titre"></h3>
+          <p id="proprietaire-indisponible-diagnostic"></p>
+          <ol id="proprietaire-indisponible-etapes"></ol>
+          <p class="proprietaire-liens">
+            <a id="proprietaire-indisponible-workflow" rel="noopener noreferrer"></a>
+            <a id="proprietaire-indisponible-guide" rel="noopener noreferrer"></a>
+          </p>
+        </section>
         <p id="parcours-attente" role="status" aria-live="polite"></p>
         <p id="parcours-reussite" role="status" aria-live="polite"></p>
         <p id="parcours-refus" role="alert"></p>
