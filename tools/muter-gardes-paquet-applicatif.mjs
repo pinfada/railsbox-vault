@@ -327,7 +327,7 @@ export const MUTATIONS = Object.freeze([
     nom: "un initialiseur qui lève une erreur sur ENV[...] sans déclaration est refusé",
     garde: "variablesRequisesDuFichier — procheDUnRaise",
     fichier: VARIABLES_REQUISES,
-    avant: "    if (!procheDUnRaise(index, rangsRaise, estInitialiseur)) return;\n",
+    avant: "    if (!procheDUnRaise(index, rangsRaise)) return;\n",
     apres: "    return;\n",
     epreuves: [EPREUVE_VARIABLES],
   },

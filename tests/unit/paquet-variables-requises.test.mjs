@@ -58,18 +58,29 @@ test("un initialiseur qui exige une clé propre (cas GenealogyApp) est refusé A
   assert.match(constats[0].changer, /vault-app\.json/);
   assert.match(constats[0].changer, /"nom": "MEDICAL_DATA_ENCRYPTION_KEY", "mode": "genere"/);
   assert.match(constats[0].changer, /"mode": "fourni"/);
+  assert.match(constats[0].changer, /db:prepare/);
 });
 
-test("ENV.fetch sans valeur par défaut ni bloc dans config/ est refusé s'il n'est pas déclaré", () => {
-  const constats = variablesRequisesDuFichier({
+test("ENV.fetch sans valeur par défaut ni bloc (avec ou sans parenthèses) dans config/ est refusé s'il n'est pas déclaré", () => {
+  const avec = variablesRequisesDuFichier({
     chemin: "config/application.rb",
     contenu: 'config.x.cle = ENV.fetch("APP_SIGNING_SECRET")\n',
   });
-  assert.equal(constats.length, 1);
-  assert.equal(constats[0].variable, "APP_SIGNING_SECRET");
+  assert.deepEqual(
+    avec.map((c) => c.variable),
+    ["APP_SIGNING_SECRET"],
+  );
+  const sans = variablesRequisesDuFichier({
+    chemin: "config/environments/production.rb",
+    contenu: 'config.x.cle = ENV.fetch "APP_SIGNING_SECRET"\n',
+  });
+  assert.deepEqual(
+    sans.map((c) => c.variable),
+    ["APP_SIGNING_SECRET"],
+  );
 });
 
-test("les lectures facultatives (ENV.fetch avec défaut/bloc/||, ENV[] sans raise, variables du coffre, dev/test) ne sont pas refusées", () => {
+test("les lectures facultatives, fichiers hors démarrage, chaînes contenant raise, gardes return/next et affectations ||= ne créent aucun faux positif", () => {
   const casPermis = [
     ["config/application.rb", 'config.x.threads = ENV.fetch("RAILS_MAX_THREADS", 5)\n'],
     ["config/application.rb", 'config.x.mode = ENV.fetch("APP_MODE", "standard")\n'],
@@ -78,18 +89,51 @@ test("les lectures facultatives (ENV.fetch avec défaut/bloc/||, ENV[] sans rais
     ["config/initializers/optionnel.rb", 'config.x.flag = ENV["OPTIONAL_FEATURE_FLAG"]\n'],
     [
       "config/initializers/db.rb",
-      'url = ENV.fetch("DATABASE_URL")\nskb = ENV.fetch("SECRET_KEY_BASE")\n',
+      'url = ENV.fetch("DATABASE_URL")\nskb = ENV.fetch("SECRET_KEY_BASE")\nv = ENV.fetch("VAULT_CUSTOM_FLAG")\n',
     ],
     ["config/environments/development.rb", 'ENV.fetch("DEV_ONLY_TOKEN")\n'],
     ["config/environments/test.rb", 'ENV.fetch("TEST_ONLY_TOKEN")\n'],
+    ["config/environments/staging.rb", 'ENV.fetch("STAGING_ONLY_TOKEN")\n'],
+    ["config/deploy.rb", 'set :host, ENV.fetch("DEPLOY_HOST")\n'],
+    ["config/deploy/production.rb", 'server ENV.fetch("DEPLOY_SERVER")\n'],
+    ["config/schedule.rb", 'env :MAILTO, ENV.fetch("CRON_MAILTO")\n'],
     ["config/initializers/commentaire.rb", '# ENV.fetch("COMMENTED_OUT_SECRET")\n'],
+    ["config/initializers/commentaire_fin.rb", 'x = 1 # ENV.fetch("TRAILING_COMMENT_SECRET")\n'],
+    [
+      "config/initializers/sentry.rb",
+      'return unless ENV["SENTRY_DSN"]\nraise "bad dsn" if ENV["SENTRY_DSN_INVALID"] == "1"\n',
+    ],
+    [
+      "config/initializers/chaine_raise.rb",
+      'msg = "we raise prices"\nflag = ENV["PRICING_FLAG"]\n',
+    ],
+    [
+      "config/initializers/region_repli.rb",
+      'ENV["APP_REGION"] ||= "eu"\nraise "impossible" if false\n',
+    ],
+    [
+      "config/initializers/loin_du_raise.rb",
+      [
+        'if ENV["BETA_FEATURE"].present?',
+        "  Rails.configuration.x.beta = true",
+        "end",
+        "a = 1",
+        "b = 2",
+        'raise "autre erreur" if a == 99',
+      ].join("\n"),
+    ],
   ];
   for (const [chemin, contenu] of casPermis) {
-    assert.deepEqual(
-      variablesRequisesDuFichier({ chemin, contenu }),
-      [],
-      `faux positif sur ${chemin}`,
-    );
+    const trouves = variablesRequisesDuFichier({ chemin, contenu });
+    // Pour sentry.rb, seul SENTRY_DSN doit être ignoré (SENTRY_DSN_INVALID est proche du raise).
+    if (chemin === "config/initializers/sentry.rb") {
+      assert.deepEqual(
+        trouves.map((c) => c.variable),
+        ["SENTRY_DSN_INVALID"],
+      );
+      continue;
+    }
+    assert.deepEqual(trouves, [], `faux positif sur ${chemin}`);
   }
 });
 
