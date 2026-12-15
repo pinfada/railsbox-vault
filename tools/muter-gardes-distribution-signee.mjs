@@ -1859,6 +1859,15 @@ export const MUTATIONS = Object.freeze([
     "  if (expiree) lectureApresCreation = null;\n",
     [T.creation],
   ),
+  // L'import est rétabli avec la garde : tuer une ReferenceError ne prouverait pas la régression.
+  M(
+    "T153 · la référence rouverte sans fragment retombe sur /artifacts/",
+    "fragmentEtTagEffectifs — reprise du dépôt de référence",
+    PREPARATION,
+    '  if (fragment === "" && etat !== null && etat.epinglage?.depot !== undefined) {\n    return { fragmentEffectif: `#ouvrir=github.com/${etat.epinglage.depot}`, tagAttendu: null };\n  }\n  return { fragmentEffectif: fragment, tagAttendu: null };\n}',
+    '  if (fragment === "" && etat !== null && etat.epinglage?.depot !== undefined && etat.epinglage.depot !== IDENTITE_REFERENCE.depot) {\n    return { fragmentEffectif: `#ouvrir=github.com/${etat.epinglage.depot}`, tagAttendu: null };\n  }\n  return { fragmentEffectif: fragment, tagAttendu: null };\n}\nimport { IDENTITE_REFERENCE } from "./identite-editeur.mjs";',
+    [T.creation],
+  ),
 ]);
 
 function rapporter({ resultats }, json) {

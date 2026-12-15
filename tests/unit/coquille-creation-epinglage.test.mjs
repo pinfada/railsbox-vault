@@ -14,6 +14,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -44,6 +45,7 @@ import {
   lireLeDescripteurVerifie,
 } from "../../src/coquille/preparation-du-demarrage.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
+import { verifierBundleSigstore } from "../../src/coquille/verificateur-sigstore.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
@@ -685,4 +687,111 @@ test("coffre déjà épinglé sur un dépôt tiers rouvert SANS fragment : lit a
   });
   assert.equal(refusLien.rendu?.demarree, false);
   assert.equal(refusLien.rendu?.code, C.distributionNonSignee);
+});
+
+// Régression #347 : vrais octets et bundle de publication v1.1.0, sans verdict injecté au nominal.
+async function referenceSignee() {
+  const lire = (nom) => readFile(new URL(`../fixtures/sigstore/${nom}`, import.meta.url));
+  const corps = await lire("reference-1.1.0.application.json");
+  const bundle = JSON.parse(await lire("reference-1.1.0.sigstore.json"));
+  const racine = JSON.parse(
+    await readFile(new URL("../../vendor/sigstore/trusted_root.json", import.meta.url)),
+  );
+  return { corps, bundle, racine };
+}
+
+test("référence épinglée rouverte SANS fragment : relais signé, identité stricte et substitutions refusées", async (t) => {
+  const { corps, bundle, racine } = await referenceSignee();
+  const { magasin } = magasinVide();
+  const fragmentAttendu = `#ouvrir=github.com/${IDENTITE_REFERENCE.depot}`;
+  const prefixe = `/distributions/github.com/${IDENTITE_REFERENCE.depot}/`;
+  const demandes = [];
+  let bundleServi = bundle;
+  const recuperer = async (chemin) => {
+    demandes.push(chemin);
+    if (chemin === `${prefixe}latest.json`) return reponseJson({ tag: "v1.1.0" });
+    if (chemin === `${prefixe}application.json`) return reponseJson(corps.toString());
+    if (chemin === `${prefixe}application.json.sigstore.json` && bundleServi !== null) {
+      return reponseJson(bundleServi);
+    }
+    return reponseJson({}, 404);
+  };
+  const creation = await verifierDistributionPourCreation({
+    fragment: fragmentAttendu,
+    recuperer,
+    racine,
+  });
+  assert.equal(creation.ok, true);
+  await scellerEpinglageDeCreation({ creation, magasin, cleDeVolume });
+  const avant = await lireLEtatDEpinglage({ magasin, cleDeVolume });
+  assert.deepEqual(avant.epinglage, IDENTITE_REFERENCE);
+  const lire = ({ fragment, distribution }) => {
+    assert.equal(fragment, fragmentAttendu);
+    assert.equal(distribution, true);
+    return lireLeDescripteur({ fragment, distribution, recuperer });
+  };
+  const rouvrir = (verifierBundle) =>
+    lireLeDescripteurVerifie({
+      cleDeVolume,
+      magasin,
+      fragment: "",
+      lire,
+      persister: true,
+      distribution: { racine, verifierBundle },
+    });
+
+  demandes.length = 0;
+  const resultat = await rouvrir();
+  assert.equal(resultat.refus, undefined);
+  assert.equal(resultat.lu.descripteur.application.version, "1.1.0");
+  assert.deepEqual(resultat.lu.distribution.bundle, bundle);
+  assert.deepEqual(demandes, [
+    `${prefixe}latest.json`,
+    `${prefixe}application.json`,
+    `${prefixe}application.json.sigstore.json`,
+  ]);
+
+  // La crypto réelle est acquise ; on varie seulement l'identité certifiée pour isoler sa garde.
+  const verifie = await verifierBundleSigstore({ bundle, racine });
+  assert.equal(verifie.ok, true);
+  for (const [nom, certificat] of [
+    ["dépôt tiers", certificatPour("autre/appli", "v1.1.0")],
+    ["idDepot différent", { ...verifie.certificat, idDepot: "1343699084" }],
+  ]) {
+    await t.test(nom, async () => {
+      const refus = await rouvrir(async () => ({ ...verifie, certificat }));
+      assert.equal(refus.refus, C.editeurInattendu);
+    });
+  }
+  await t.test("bundle absent", async () => {
+    bundleServi = null;
+    assert.equal((await rouvrir()).refus, C.distributionNonSignee);
+  });
+  await t.test("signature du bundle altérée", async () => {
+    bundleServi = structuredClone(bundle);
+    const signature = bundleServi.dsseEnvelope.signatures[0];
+    const octets = Buffer.from(signature.sig, "base64");
+    octets[0] ^= 1;
+    signature.sig = octets.toString("base64");
+    assert.equal((await rouvrir()).refus, C.distributionNonSignee);
+  });
+  assert.deepEqual(await lireLEtatDEpinglage({ magasin, cleDeVolume }), avant);
+});
+
+test("adresse nue sans épinglage : lecture locale inchangée, avec ou sans clé de coffre", async () => {
+  const { magasin } = magasinVide();
+  for (const cle of [undefined, cleDeVolume]) {
+    const lu = { present: false, motif: "coffre local" };
+    const resultat = await lireLeDescripteurVerifie({
+      cleDeVolume: cle,
+      magasin,
+      fragment: "",
+      lire: (entrees) => {
+        assert.deepEqual(entrees, { cleDeVolume: cle });
+        return lu;
+      },
+      distribution: { verifierBundle: () => assert.fail("aucune vérification sans épinglage") },
+    });
+    assert.deepEqual(resultat, { lu });
+  }
 });

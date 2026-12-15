@@ -17,7 +17,6 @@ import {
   chargerLaRacine,
   lireLEtatDEpinglage,
 } from "./distribution-du-demarrage.mjs";
-import { IDENTITE_REFERENCE } from "./identite-editeur.mjs";
 import { resoudreFragment } from "./lien-distribution.mjs";
 import {
   horsConnexionPublie,
@@ -36,8 +35,8 @@ export function refusDeDemarrage(code, prepare) {
 /**
  * Résout le fragment effectif d'un démarrage/constat :
  *  - un lien de distribution mal formé ou présenté sans épinglage refuse avant toute lecture réseau ;
- *  - un coffre déjà épinglé sur un dépôt tiers, rouvert sans fragment (car le fragment a été effacé
- *    de l'URL à la création, ADR 0059 § 6), lit le relais de son dépôt épinglé ;
+ *  - un coffre déjà épinglé, y compris sur la référence, rouvert sans fragment (car le fragment a
+ *    été effacé de l'URL à la création, ADR 0059 § 6), lit le relais de son dépôt authentifié ;
  *  - si un `&tag=` explicite était demandé dans le lien, il est exigé à la vérification.
  */
 function fragmentEtTagEffectifs(fragment, etat) {
@@ -47,12 +46,7 @@ function fragmentEtTagEffectifs(fragment, etat) {
     if (etat === null) return { refus: C.distributionNonSignee };
     return { fragmentEffectif: fragment, tagAttendu: resolu.lien.tag };
   }
-  if (
-    fragment === "" &&
-    etat !== null &&
-    etat.epinglage?.depot !== undefined &&
-    etat.epinglage.depot !== IDENTITE_REFERENCE.depot
-  ) {
+  if (fragment === "" && etat !== null && etat.epinglage?.depot !== undefined) {
     return { fragmentEffectif: `#ouvrir=github.com/${etat.epinglage.depot}`, tagAttendu: null };
   }
   return { fragmentEffectif: fragment, tagAttendu: null };
