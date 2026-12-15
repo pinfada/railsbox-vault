@@ -91,6 +91,7 @@ test("lien de distribution mal formé : fragment effacé, zéro requête relais,
   expect(new URL(page.url()).hash).toBe("");
   expect(requetesRelais).toEqual([]);
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeHidden();
   await expect(page.locator("#parcours-titre")).toHaveText(
     "Cette application n'est pas disponible",
   );
@@ -127,6 +128,25 @@ test("dépôt sans distribution (404, privé, inexistant ou casse) : nomme l'app
   await expect(page.locator("#parcours-j-ai-une-sauvegarde")).toBeHidden();
   await expect(page.locator("#parcours-refus")).toHaveText("");
   await expect(page.locator("body")).not.toContainText("Une nouvelle version est proposée");
+  const blocProprio = page.locator("#proprietaire-indisponible");
+  await expect(blocProprio).toBeVisible();
+  await expect(blocProprio).toContainText("Vous êtes le propriétaire de cette application ?");
+  await expect(blocProprio).toContainText("dépôts privés ne peuvent pas encore");
+  await expect(page.locator("#proprietaire-indisponible-workflow")).toHaveAttribute(
+    "href",
+    "https://github.com/pinfada/sharemybag/new/main?filename=.github/workflows/ouvrir-dans-un-coffre.yml",
+  );
+  await expect(page.locator("#proprietaire-indisponible-guide")).toHaveAttribute(
+    "href",
+    "https://github.com/pinfada/railsbox-vault/blob/main/docs/publier-son-application.md",
+  );
+  const axeIndispo = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    axeIndispo.violations,
+    "aucune violation WCAG 2.2 AA sur application-indisponible",
+  ).toEqual([]);
 });
 
 test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refusé, création bloquée", async ({
@@ -164,6 +184,11 @@ test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refus�
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeVisible();
+  await expect(page.locator("#proprietaire-indisponible-workflow")).toHaveAttribute(
+    "href",
+    "https://github.com/acme/appli/actions",
+  );
   await expect(page.locator("#parcours-titre")).toHaveText(
     "Cette application n'est pas disponible",
   );
@@ -336,6 +361,7 @@ test("rétrocompatibilité : sans lien de distribution, `#editeur-verifie` reste
   await page.goto(`${SHELL_ORIGIN}/index.html`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeHidden();
   await page.getByRole("button", { name: "Commencer", exact: true }).click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await page.getByRole("button", { name: "Créer mon coffre", exact: true }).click();
