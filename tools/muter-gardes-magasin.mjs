@@ -32,6 +32,8 @@ const EPREUVE_ANNULATION = "tests/unit/vm-magasin-annulation-a-chaque-attente.te
 
 // Le téléchargement anticipé (#348) remplit CE magasin : ses gardes sont jouées avec les siennes.
 const PRECHARGEMENT = "src/vm/prechargement-des-artefacts.mjs";
+const REPRISE_DISTRIBUEE = "src/vm/instantane-distribue/reprise-distribuee.mjs";
+const EPREUVE_REPRISE_DISTRIBUEE = "tests/unit/vm-instantane-distribue-repli.test.mjs";
 const VERROU = "src/vm/verrou-des-artefacts.mjs";
 const DECISION = "src/coquille/telechargement-anticipe.mjs";
 const EPREUVE_PRECHARGEMENT = "tests/unit/vm-prechargement-des-artefacts.test.mjs";
@@ -322,6 +324,62 @@ export const MUTATIONS = Object.freeze([
   },
   // --- Le TÉLÉCHARGEMENT ANTICIPÉ et le VERROU des artefacts (#348) ----------------------------
   {
+    nom: "un refus du budget cœur autorise quand même le préchargement de l'instantané",
+    garde: "prechargerSousLeVerrou — issue du cœur admise avant l'instantané",
+    fichier: PRECHARGEMENT,
+    avant: "  if (!instantane || !disponible.includes(coeur.issue)) return coeur;\n",
+    apres: "  if (!instantane) return coeur;\n",
+    epreuves: [EPREUVE_PRECHARGEMENT],
+  },
+  {
+    nom: "le préchargement abandonne une admission lente dès 20 s",
+    garde: "DELAI_DU_PRECHARGEMENT_MAGASIN_MS — 60 s pendant la création du volume",
+    fichier: PRECHARGEMENT,
+    avant: "export const DELAI_DU_PRECHARGEMENT_MAGASIN_MS = 60_000;\n",
+    apres: "export const DELAI_DU_PRECHARGEMENT_MAGASIN_MS = 20_000;\n",
+    epreuves: [EPREUVE_PRECHARGEMENT],
+  },
+  {
+    nom: "le délai de préchargement n'est plus passé au magasin OPFS",
+    garde: "prechargerLeRuntime — délai propre au préchargement",
+    fichier: PRECHARGEMENT,
+    avant: "      delaiMs: DELAI_DU_PRECHARGEMENT_MAGASIN_MS,\n",
+    apres: "",
+    epreuves: [EPREUVE_PRECHARGEMENT],
+  },
+  {
+    nom: "la reprise distribuée ignore les morceaux déjà vérifiés au magasin",
+    garde: "acquerirUnMorceau — servir avant le réseau",
+    fichier: REPRISE_DISTRIBUEE,
+    avant: "    if (magasin && (await magasin.servir(morceau, tampon))) {\n",
+    apres: "    if (false) {\n",
+    epreuves: [EPREUVE_REPRISE_DISTRIBUEE],
+  },
+  {
+    nom: "le refus d'un morceau laisse son frère télécharger",
+    garde: "verifierAvantDEcrire — annuler le lot au premier refus",
+    fichier: REPRISE_DISTRIBUEE,
+    avant: "    controleur.abort(erreur);\n",
+    apres: "",
+    epreuves: [EPREUVE_REPRISE_DISTRIBUEE],
+  },
+  {
+    nom: "un morceau trop grand laisse son lecteur consommer le réseau",
+    garde: "telechargerUnMorceau — annuler le lecteur en échec",
+    fichier: REPRISE_DISTRIBUEE,
+    avant: "    void lecteur.cancel().catch(() => {});\n",
+    apres: "",
+    epreuves: [EPREUVE_REPRISE_DISTRIBUEE],
+  },
+  {
+    nom: "le lecteur de l'instantané reste verrouillé après l'acquisition",
+    garde: "telechargerUnMorceau — libérer le lecteur dans finally",
+    fichier: REPRISE_DISTRIBUEE,
+    avant: "    lecteur.releaseLock();\n",
+    apres: "",
+    epreuves: [EPREUVE_REPRISE_DISTRIBUEE],
+  },
+  {
     nom: "le magasin ne CONTIENT un artefact qu'à sa taille exacte",
     garde: "contient — la taille rangée confrontée à celle du descripteur",
     fichier: MAGASIN,
@@ -339,7 +397,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "tout est déjà au magasin : rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — l'issue deja-present",
+    garde: "prechargerLeLot — l'issue deja-present",
     fichier: PRECHARGEMENT,
     avant: "  if (absents.length === 0) return { issue: ISSUES_DU_PRECHARGEMENT.dejaPresent };\n",
     apres: "",
@@ -347,7 +405,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "sans place pour TOUT ranger, rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — peutAdmettre(total) avant le premier octet",
+    garde: "prechargerLeLot — peutAdmettre(total) avant le premier octet",
     fichier: PRECHARGEMENT,
     avant: "  if (!(await attendreLaLecture(placeDisponible, signal))) {\n",
     apres: "  if (false) {\n",
@@ -355,10 +413,10 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "un stockage qui ne répond pas : rien n'est demandé au réseau",
-    garde: "prechargerSousLeVerrou — l'échec de contient arrête tout",
+    garde: "prechargerLeLot — l'échec de contient arrête tout",
     fichier: PRECHARGEMENT,
     avant: "    return { issue: ISSUES_DU_PRECHARGEMENT.stockageIndisponible };\n",
-    apres: "    absents = artefactsAPrecharger(runtime, pins);\n",
+    apres: "    absents = candidats;\n",
     epreuves: [EPREUVE_PRECHARGEMENT],
   },
   {

@@ -199,7 +199,8 @@ export function reserveTientTout(petits, disque) {
 
 /**
  * RÉTENTION de la réserve après une acquisition : le rootfs et le paquet courants (et le paquet
- * précédent), plus les cinq petits artefacts courants, que le démarrage hors connexion lira (#247, D1g).
+ * précédent), les morceaux de l'instantané distribué et les cinq petits artefacts courants.
+ * L'instantané doit survivre à cette rétention : le boot le lit juste après le runtime.
  * Le magasin est un cache : la rétention ne fait jamais échouer un boot, et elle est bornée dans le
  * temps comme `servir` et `admettre` (revue du 04/10/2026, constat 3).
  */
@@ -208,8 +209,8 @@ async function retenirLaReserve({ magasin, runtime, pins }) {
     ?.retenir({
       rootfs: runtime.disqueSysteme.rootfs.sha256,
       paquet: runtime.disqueSysteme.paquet.sha256,
-      autres: Object.values(pins)
-        .filter((pin) => pin !== null)
+      autres: [...Object.values(pins), runtime.instantane?.etat, runtime.instantane?.delta]
+        .filter((pin) => pin != null)
         .map((pin) => pin.sha256),
     })
     .catch(() => {});
