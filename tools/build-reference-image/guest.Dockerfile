@@ -64,6 +64,8 @@ RUN set -eu; \
     ./configure --disable-install-doc --enable-shared; \
     make -j"$(nproc)"; \
     make install; \
+    strip --strip-unneeded /usr/local/bin/ruby /usr/local/lib/libruby.so*; \
+    find /usr/local/lib/ruby -name '*.so' -exec strip --strip-unneeded {} +; \
     cd /; rm -rf /tmp/ruby*; \
     test "$(ruby -e 'print RUBY_VERSION')" = "$RUBY_VERSION"
 
@@ -120,6 +122,8 @@ RUN set -eu; \
       libssl3 libffi8 libgmp10 libreadline8 \
       python3 iproute2 procps; \
     rm -rf /var/lib/apt/lists/*; \
+    printf 'MODULES=list\n' > /etc/initramfs-tools/conf.d/vault-v86.conf; \
+    printf '%s\n' ata_piix ata_generic pata_legacy sd_mod ext4 crc32c_generic > /etc/initramfs-tools/modules; \
     update-initramfs -u -k all
 
 # Les modules du noyau pèsent 188 Mio sur un rootfs que chaque visiteur
@@ -161,6 +165,12 @@ RUN set -eu; \
 # Ruby et Bundler, repris de l'étage de compilation.
 COPY --from=outils /usr/local /usr/local
 RUN ldconfig && test "$(ruby -e 'print RUBY_VERSION')" = "3.3.12"
+
+# Garder les notices de licence Debian, y compris dans les sous-répertoires.
+RUN set -eu; \
+    rm -rf /usr/share/man /usr/share/info /usr/share/locale/* /var/cache/apt /var/lib/apt/lists/*; \
+    find /usr/share/doc -mindepth 2 ! -type d ! -name 'copyright' -delete; \
+    find /usr/share/doc -type d -empty -delete
 
 COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
