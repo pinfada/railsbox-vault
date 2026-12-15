@@ -566,12 +566,30 @@ test("projection du résumé de création passe `sansCapacite` et les textes exp
   assert.match(indispo.ceQuiVaSePasser, /github\.com\/pinfada\/sharemybag/);
   assert.match(indispo.ceQuiVaSePasser, /n'est pas disponible à cette adresse/);
   assert.match(indispo.ceQuiVaSePasser, /aucune autre application n'est proposée/);
+  assert.ok(indispo.proprietaire !== null);
+  assert.match(indispo.proprietaire.titre, /propriétaire/);
+  assert.match(indispo.proprietaire.diagnostic, /dépôts privés ne peuvent pas encore/i);
+  assert.equal(indispo.proprietaire.etapes.length, 3);
+  assert.equal(
+    indispo.proprietaire.lienWorkflow.href,
+    "https://github.com/pinfada/sharemybag/new/main?filename=.github/workflows/ouvrir-dans-un-coffre.yml",
+  );
+  assert.match(indispo.proprietaire.lienGuide.href, /docs\/publier-son-application\.md$/);
+
+  const nonSignee = textesApplicationIndisponible({
+    depot: "acme/appli",
+    raison: "bundle-absent",
+  });
+  assert.ok(nonSignee.proprietaire !== null);
+  assert.match(nonSignee.proprietaire.diagnostic, /ouvrir-dans-un-coffre\.yml/);
+
   const sansEcho = textesApplicationIndisponible({
     depot: "evil/../../secret123",
     raison: "lien-invalide",
   });
   assert.doesNotMatch(sansEcho.ceQuiVaSePasser, /secret123/);
   assert.doesNotMatch(sansEcho.ceQuiVaSePasser, /evil/);
+  assert.equal(sansEcho.proprietaire, null, "aucun bloc ni lien propriétaire sur lien mal formé");
 
   const textes = textesEditeurVerifie({
     depot: resume.depot,

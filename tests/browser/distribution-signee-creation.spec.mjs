@@ -127,6 +127,25 @@ test("dépôt sans distribution (404, privé, inexistant ou casse) : nomme l'app
   await expect(page.locator("#parcours-j-ai-une-sauvegarde")).toBeHidden();
   await expect(page.locator("#parcours-refus")).toHaveText("");
   await expect(page.locator("body")).not.toContainText("Une nouvelle version est proposée");
+  const blocProprio = page.locator("#proprietaire-indisponible");
+  await expect(blocProprio).toBeVisible();
+  await expect(blocProprio).toContainText("Vous êtes le propriétaire de cette application ?");
+  await expect(blocProprio).toContainText("dépôts privés ne peuvent pas encore");
+  await expect(page.locator("#proprietaire-indisponible-workflow")).toHaveAttribute(
+    "href",
+    "https://github.com/pinfada/sharemybag/new/main?filename=.github/workflows/ouvrir-dans-un-coffre.yml",
+  );
+  await expect(page.locator("#proprietaire-indisponible-guide")).toHaveAttribute(
+    "href",
+    "https://github.com/pinfada/railsbox-vault/blob/main/docs/publier-son-application.md",
+  );
+  const axeIndispo = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    axeIndispo.violations,
+    "aucune violation WCAG 2.2 AA sur application-indisponible",
+  ).toEqual([]);
 });
 
 test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refusé, création bloquée", async ({
