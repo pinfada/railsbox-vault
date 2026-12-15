@@ -22,9 +22,18 @@ import {
   releverReprises,
 } from "../../tools/compter-reprises.mjs";
 import { ANNOTATION_RECUPERATION_FIREFOX } from "../support/navigation-firefox.mjs";
+import { ANNOTATION_RECUPERATION_WEBKIT } from "../support/navigation-webkit.mjs";
 
 /** Une épreuve jouée `essais` fois dans un projet donné, au format du rapport JSON de Playwright. */
-function epreuve({ titre, ligne, projet, essais, statut, recuperations = [] }) {
+function epreuve({
+  titre,
+  ligne,
+  projet,
+  essais,
+  statut,
+  recuperations = [],
+  recuperationsWebkit = [],
+}) {
   return {
     title: titre,
     file: "tests/browser/exemple.spec.mjs",
@@ -38,10 +47,16 @@ function epreuve({ titre, ligne, projet, essais, statut, recuperations = [] }) {
           status: "passed",
           annotations:
             retry === 0
-              ? recuperations.map((description) => ({
-                  type: ANNOTATION_RECUPERATION_FIREFOX,
-                  description,
-                }))
+              ? [
+                  ...recuperations.map((description) => ({
+                    type: ANNOTATION_RECUPERATION_FIREFOX,
+                    description,
+                  })),
+                  ...recuperationsWebkit.map((description) => ({
+                    type: ANNOTATION_RECUPERATION_WEBKIT,
+                    description,
+                  })),
+                ]
               : [],
         })),
       },
@@ -110,6 +125,33 @@ test("une navigation Firefox récupérée est publiée sans devenir une reprise 
   assert.match(markdown, /1 navigation\(s\) Firefox récupérée\(s\)/);
   assert.match(markdown, /navigation libérée/);
   assert.match(markdown, /document complet/);
+});
+
+test("une navigation WebKit récupérée est publiée sans devenir une reprise d'épreuve", async () => {
+  const chemin = await ecrireRapport(
+    rapport([
+      epreuve({
+        titre: "enveloppe webkit",
+        ligne: 94,
+        projet: "frontiere-enveloppe-webkit",
+        essais: 1,
+        statut: "expected",
+        recuperationsWebkit: [
+          "http://127.0.0.1:4173/vm/enveloppe.html — navigation restée sur about:blank",
+        ],
+      }),
+    ]),
+  );
+
+  const releve = releverReprises(await lireRapport(chemin));
+  const markdown = enMarkdown(releve);
+
+  assert.equal(releve.reprises.length, 0);
+  assert.equal(releve.recuperations.length, 0);
+  assert.equal(releve.recuperationsWebkit.length, 1);
+  assert.match(markdown, /1 navigation\(s\) WebKit récupérée\(s\)/);
+  assert.match(markdown, /enveloppe webkit/);
+  assert.match(markdown, /about:blank/);
 });
 
 test("une reprise : deux essais comptent une épreuve reprise et un essai supplémentaire", async () => {

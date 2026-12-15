@@ -30,7 +30,7 @@
     "test:e2e": "playwright test --config playwright.e2e.config.mjs",
     "test:viabilite": "playwright test --config playwright.viabilite.config.mjs",
     "test:rythme": "playwright test --config playwright.rythme.config.mjs",
-    "test:vm:reference": "node --test \"tests/vm/**/*.test.mjs\"",
+    "test:vm:reference": "node --test --test-concurrency=1 \"tests/vm/**/*.test.mjs\"",
     "app:test": "node tools/run-app-tests.mjs",
     "image:build": "node tools/build-reference-image/build-image.mjs",
     "app:paquet": "node tools/paquet/fabriquer-paquet.mjs",
