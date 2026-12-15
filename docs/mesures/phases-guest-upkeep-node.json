@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-28T20:38:27.393Z",
+  "application": {
+    "id": "upkeep",
+    "version": "1.0.0",
+    "schema": "20260216235646",
+    "invariantRecordId": "f2b2a4e0-6a5f-4a3c-9c1a-1d0a5b8e7c31",
+    "attachmentSha256": "b1cacc262df233ceacdbb2fe38d06ca586a2f7cf8ec2e27ad3e372c24e597916"
+  },
+  "environnement": "v86 sous Node, copie instrumentée du rootfs et copie non chiffrée de la graine, sans navigateur ni OPFS",
+  "jalonsMs": {
+    "secret-debut": 21699.201,
+    "secret-fin": 21885.0466,
+    "postgresql-debut": 21926.2968,
+    "postgresql-fin": 25908.0646,
+    "schema-debut": 25910.4504,
+    "schema-fin": 26125.6487
+  },
+  "dureesMs": {
+    "secret": 185.84560000000056,
+    "postgresql": 3981.7678000000014,
+    "schema": 215.19830000000002
+  }
+}
