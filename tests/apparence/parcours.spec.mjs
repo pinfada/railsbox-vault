@@ -4,6 +4,7 @@
 // `parcours-etapes.spec.mjs`, sur Chromium (revue de la PR #216, constats 2 et 3).
 
 import { instrumenterNavigationFirefox } from "../support/navigation-firefox.mjs";
+import { instrumenterNavigationWebkit } from "../support/navigation-webkit.mjs";
 import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import {
   ORIGINE_A,
@@ -119,6 +120,10 @@ for (const theme of ["light", "dark"]) {
         const sobriete = await surveiller(autreAppareil);
         const restauration = await autreAppareil.newPage();
         instrumenterNavigationFirefox(restauration, {
+          browserName,
+          annoter: (annotation) => testInfo.annotations.push(annotation),
+        });
+        instrumenterNavigationWebkit(restauration, {
           browserName,
           annoter: (annotation) => testInfo.annotations.push(annotation),
         });
