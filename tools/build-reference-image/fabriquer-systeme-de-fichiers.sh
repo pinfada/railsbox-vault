@@ -58,6 +58,9 @@ for motif in "$ARBRE"/boot/vmlinuz-* "$ARBRE"/boot/initrd.img-*; do
   esac
 done
 
+# v86 reçoit le noyau et l'initrd séparément : le guest ne lit jamais /boot.
+rm -rf "$ARBRE/boot"
+
 if [ -z "$TAILLE_MIB" ]; then
   UTILISE_MIB="$(du -sm "$ARBRE" | cut -f1)"
   TAILLE_MIB=$((UTILISE_MIB + UTILISE_MIB * MARGE_POURCENT / 100 + MARGE_MIB))

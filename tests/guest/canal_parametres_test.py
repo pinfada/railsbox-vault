@@ -220,6 +220,7 @@ class CanalParametres(unittest.TestCase):
             controle.FICHIER_PARAMETRES = base / ".vault-parametres.json"
             controle.ATTENTE_PARAMETRES = base / "attente-parametres"
             with patch.object(controle, "effacer_le_secret", return_value=True), \
+                 patch.object(controle, "_purger_memoire_pour_capture", return_value=0), \
                  patch.object(controle.os, "sync"):
                 controle.ctl_preparer_capture({})
                 controle._reensemence = True

@@ -27,6 +27,7 @@
 # `sonde` releve l'alea et des condensats de cles, pour les epreuves d'unicite. Rien
 # de secret ne sort : un condensat tronque, jamais une cle.
 import base64
+import gc
 import hashlib
 import json
 import os
@@ -178,6 +179,44 @@ def ctl_sonde(_args):
             "ruby": appeler_ruby("sonde")}
 
 
+def _purger_memoire_pour_capture():
+    """Libère le cache puis remplace les anciennes pages libres par des zéros."""
+    try:
+        with open("/proc/sys/vm/drop_caches", "w") as fichier:
+            fichier.write("3\n")
+    except OSError:
+        pass
+
+    avail_kib = 0
+    try:
+        with open("/proc/meminfo") as fichier:
+            for ligne in fichier:
+                if ligne.startswith("MemAvailable:"):
+                    avail_kib = int(ligne.split()[1])
+                    break
+    except OSError:
+        pass
+    # Réserve de 48 Mio pour le noyau, Puma et le pont pendant la capture.
+    a_purger_mio = max(0, (avail_kib - 48 * 1024) // 1024)
+    blocs = []
+    bloc = None
+    mib = 0
+    try:
+        for _ in range(a_purger_mio):
+            bloc = bytearray(1024 * 1024)
+            blocs.append(bloc)
+            for off in range(0, len(bloc), 4096):
+                bloc[off] = 0
+            mib += 1
+    except MemoryError:
+        pass
+    finally:
+        bloc = None
+        blocs.clear()
+        gc.collect()
+    return mib
+
+
 def ctl_preparer_capture(_args):
     global _retenues, _reensemence
     with _verrou:
@@ -188,7 +227,8 @@ def ctl_preparer_capture(_args):
         _reensemence = False
     efface = effacer_le_secret()
     os.sync()
-    return {"retenues": True, "secretEfface": efface}
+    mib = _purger_memoire_pour_capture()
+    return {"retenues": True, "secretEfface": efface, "memoirePurgeeMio": mib}
 
 
 def ctl_liberer(_args):

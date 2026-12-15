@@ -72,6 +72,7 @@ test(
   () => {
     const rendu = jouer(`${PREAMBULE}
 c.effacer_le_secret = lambda: False
+c._purger_memoire_pour_capture = lambda: 0
 import os
 os.sync = lambda: None
 etats = [c.requetes_retenues()]
@@ -154,9 +155,134 @@ with tempfile.TemporaryDirectory() as dossier:
     c.FICHIER_PARAMETRES = str(Path(dossier) / ".vault-parametres.json")
     Path(c.FICHIER_PARAMETRES).write_text("{}")
     c.effacer_le_secret = lambda: True
+    c._purger_memoire_pour_capture = lambda: 0
     c.os.sync = lambda: None
     print(json.dumps(c.executer(b64({"op": "preparer-capture"}))[0]))
 `);
     assert.equal(rendu, 500);
+  },
+);
+
+test(
+  "la purge garde 48 Mio, touche chaque page et libère tous ses blocs",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(String.raw`${PREAMBULE}
+import weakref
+from unittest.mock import patch
+resultats = []
+for disponible in [0, 47 * 1024, 48 * 1024, 49 * 1024 - 1, 50 * 1024 + 1023, 512 * 1024]:
+    evenements, refs, touches = [], [], []
+    class Bloc:
+        def __init__(self, taille):
+            assert taille == 1024 * 1024
+            refs.append(weakref.ref(self))
+        def __len__(self): return 1024 * 1024
+        def __setitem__(self, off, valeur): touches.append([off, valeur])
+    class Cache(io.StringIO):
+        def close(self):
+            evenements.append(self.getvalue())
+            super().close()
+    def ouvrir(chemin, mode="r"):
+        if chemin == "/proc/sys/vm/drop_caches":
+            assert mode == "w"
+            return Cache()
+        assert chemin == "/proc/meminfo"
+        assert evenements == ["3\n"]
+        return io.StringIO("MemTotal: 524288 kB\nMemAvailable: %d kB\n" % disponible)
+    def collecter():
+        assert all(ref() is None for ref in refs)
+        evenements.append("collecte")
+    with patch.object(c, "open", ouvrir, create=True), patch.object(c, "bytearray", Bloc, create=True), patch.object(c.gc, "collect", collecter):
+        mib = c._purger_memoire_pour_capture()
+    assert touches == [[off, 0] for _ in range(mib) for off in range(0, 1024 * 1024, 4096)]
+    assert evenements == ["3\n", "collecte"]
+    resultats.append([mib, len(refs)])
+print(json.dumps(resultats))
+`);
+    assert.deepEqual(rendu, [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [2, 2],
+      [464, 464],
+    ]);
+  },
+);
+
+test("la purge tolère les accès à /proc refusés ou absents", { skip: PYTHON === null }, () => {
+  const rendu = jouer(String.raw`${PREAMBULE}
+from unittest.mock import patch
+resultats = []
+for meminfo in [None, "MemTotal: 524288 kB\n", "MemAvailable: 50176 kB\n"]:
+    def ouvrir(chemin, mode="r"):
+        if chemin == "/proc/sys/vm/drop_caches" or meminfo is None:
+            raise OSError("indisponible")
+        return io.StringIO(meminfo)
+    with patch.object(c, "open", ouvrir, create=True), patch.object(c.gc, "collect") as collecte:
+        resultats.append(c._purger_memoire_pour_capture())
+        collecte.assert_called_once_with()
+print(json.dumps(resultats))
+`);
+  assert.deepEqual(rendu, [0, 0, 1]);
+});
+
+test(
+  "une MemoryError libère les blocs et rend seulement les Mio purgés",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(String.raw`${PREAMBULE}
+import weakref
+from unittest.mock import patch
+resultats = []
+for limite in [0, 2]:
+    refs = []
+    def allouer(taille):
+        if len(refs) == limite: raise MemoryError()
+        class Bloc(bytearray): pass
+        bloc = Bloc(taille)
+        refs.append(weakref.ref(bloc))
+        return bloc
+    def collecter(): assert all(ref() is None for ref in refs)
+    with patch.object(c, "open", lambda *a: io.StringIO("MemAvailable: 65536 kB\n"), create=True), patch.object(c, "bytearray", allouer, create=True), patch.object(c.gc, "collect", collecter):
+        resultats.append(c._purger_memoire_pour_capture())
+print(json.dumps(resultats))
+`);
+    assert.deepEqual(rendu, [0, 2]);
+  },
+);
+
+test(
+  "la capture purge après effacement et sync, en conservant son contrat",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(String.raw`${PREAMBULE}
+from unittest.mock import patch
+resultats = []
+for efface in [False, True]:
+    evenements = []
+    def effacer():
+        assert c.requetes_retenues()
+        evenements.append("secret")
+        return efface
+    def purger():
+        evenements.append("purge")
+        return 17
+    with patch.object(c.os.path, "exists", return_value=False), patch.object(c.os.path, "lexists", return_value=False), patch.object(c, "effacer_le_secret", effacer), patch.object(c.os, "sync", lambda: evenements.append("sync")), patch.object(c, "_purger_memoire_pour_capture", purger):
+        statut, corps = c.executer(b64({"op": "preparer-capture"}))
+    assert statut == 200
+    assert evenements == ["secret", "sync", "purge"]
+    resultats.append(json.loads(corps))
+print(json.dumps(resultats))
+`);
+    assert.deepEqual(
+      rendu,
+      [false, true].map((efface) => ({
+        retenues: true,
+        secretEfface: efface,
+        memoirePurgeeMio: 17,
+      })),
+    );
   },
 );
