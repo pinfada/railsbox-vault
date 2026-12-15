@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
+import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
 import { createFaultPlan } from "../../src/vm/fault-plan.mjs";
 import { openMemoryVolume } from "../../src/vm/memory-block-backend.mjs";
 import { BLOC_DU_DELTA, encoderLeDelta } from "../../src/vm/instantane-distribue/delta.mjs";
 import {
+  acquerirUnMorceau,
   demarrerAvecRepli,
   preparerLaRepriseDistribuee,
 } from "../../src/vm/instantane-distribue/reprise-distribuee.mjs";
@@ -62,7 +65,7 @@ function distribution({ etat = new Uint8Array([1, 2, 3, 4]), corrompre = null } 
   if (corrompre) corrompre(instantane);
   const recuperer = async (url) =>
     fichiers.has(url) ? new Response(fichiers.get(url)) : new Response("absent", { status: 404 });
-  return { instantane, recuperer };
+  return { instantane, recuperer, bruts: { etat, delta } };
 }
 
 function volume() {
@@ -88,6 +91,7 @@ async function preparer(options) {
     presente: options.presente ?? { ...LIAISON },
     prefixe: "/a/",
     recuperer: options.recuperer,
+    magasin: options.magasin,
     backend,
     adapter,
     disqueOctets: DISQUE,
@@ -196,3 +200,195 @@ test("sans échec, le repli ne reboote pas", async () => {
   assert.equal(appels, 1);
   assert.equal(rendu.repliDistribue, undefined);
 });
+
+test("état et delta servis par le magasin vérifié, sans appel réseau", async () => {
+  const { instantane, bruts } = distribution();
+  const magasin = creerMagasinDArtefacts({ primitives: primitivesEnMemoire() });
+  for (const cle of ["etat", "delta"]) {
+    await magasin.admettre({ sha256: instantane[cle].sha256, octets: bruts[cle] });
+  }
+  const { rendu, backend } = await preparer({
+    instantane,
+    magasin,
+    recuperer: () => assert.fail("aucune requête réseau"),
+  });
+  assert.equal(rendu.utilise, true);
+  assert.equal(rendu.transfereOctets, 0);
+  assert.equal((await backend.read(2 * BLOC_DU_DELTA, 1))[0], 42);
+});
+
+for (const mode of ["absent", "erreur", "corrompu", "tronqué"]) {
+  test(`magasin ${mode} : repli réseau avec les mêmes vérifications`, async () => {
+    const { instantane, recuperer, bruts } = distribution();
+    const primitives = primitivesEnMemoire();
+    const magasin = creerMagasinDArtefacts({ primitives });
+    for (const cle of ["etat", "delta"]) {
+      if (mode === "corrompu")
+        primitives.fichiers.set(instantane[cle].sha256, new Uint8Array(bruts[cle].length));
+      if (mode === "tronqué")
+        primitives.fichiers.set(instantane[cle].sha256, bruts[cle].subarray(1));
+    }
+    if (mode === "erreur")
+      magasin.servir = async () => {
+        throw new Error("OPFS indisponible");
+      };
+    const demandes = [];
+    const { rendu } = await preparer({
+      instantane,
+      magasin,
+      recuperer: async (url) => {
+        demandes.push(url);
+        return recuperer(url);
+      },
+    });
+    assert.equal(rendu.utilise, true);
+    assert.deepEqual(demandes.sort(), ["/a/delta.gz", "/a/etat.gz"]);
+    assert.equal(
+      rendu.transfereOctets,
+      instantane.etat.transfertOctets + instantane.delta.transfertOctets,
+    );
+    instantane.etat.sha256 = hex("0");
+    const refuse = await preparer({ instantane, magasin, recuperer });
+    assert.equal(refuse.rendu.utilise, false);
+    assert.match(refuse.rendu.motif, /^acquisition : etat.gz : empreinte/);
+    assert.equal(refuse.backend.journal.counts().write ?? 0, 0);
+  });
+}
+
+test(
+  "état et delta sont demandés en parallèle avant toute écriture",
+  { timeout: 1000 },
+  async () => {
+    const { instantane, recuperer } = distribution();
+    const partis = Promise.withResolvers();
+    const liberer = Promise.withResolvers();
+    const demandes = [];
+    const backend = volume();
+    const enCours = preparer({
+      instantane,
+      backend,
+      magasin: null,
+      recuperer: async (url) => {
+        demandes.push(url);
+        if (demandes.length === 2) partis.resolve();
+        await liberer.promise;
+        return recuperer(url);
+      },
+    });
+    await partis.promise;
+    assert.equal(backend.journal.counts().write ?? 0, 0);
+    liberer.resolve();
+    assert.equal((await enCours).rendu.utilise, true);
+  },
+);
+
+test("le rejet tardif du second morceau est géré après le refus du premier", async (t) => {
+  const { instantane } = distribution();
+  const tardif = Promise.withResolvers();
+  const nonGeres = [];
+  const relever = (erreur) => nonGeres.push(erreur);
+  process.on("unhandledRejection", relever);
+  t.after(() => process.off("unhandledRejection", relever));
+  const { rendu, backend } = await preparer({
+    instantane,
+    recuperer: async (url) => {
+      if (url.endsWith("etat.gz")) throw new Error("premier refus");
+      return tardif.promise;
+    },
+  });
+  assert.match(rendu.motif, /premier refus/);
+  tardif.reject(new Error("second refus"));
+  await new Promise((resoudre) => setImmediate(resoudre));
+  assert.deepEqual(nonGeres, []);
+  assert.equal(backend.journal.counts().write ?? 0, 0);
+});
+
+test(
+  "un delta refusé annule le signal et le flux d'état en cours sans rejet non géré",
+  { timeout: 1000 },
+  async (t) => {
+    const { instantane } = distribution();
+    const etatEnLecture = Promise.withResolvers();
+    const nonGeres = [];
+    const relever = (erreur) => nonGeres.push(erreur);
+    process.on("unhandledRejection", relever);
+    t.after(() => process.off("unhandledRejection", relever));
+    let signalEtat;
+    let signalDelta;
+    let fluxAnnule = false;
+    const erreur = new Error("delta indisponible");
+    const { rendu, backend } = await preparer({
+      instantane,
+      magasin: null,
+      recuperer: async (url, { signal }) => {
+        if (url.endsWith("delta.gz")) {
+          signalDelta = signal;
+          await etatEnLecture.promise;
+          throw erreur;
+        }
+        signalEtat = signal;
+        return new Response(
+          new ReadableStream(
+            {
+              start(controleur) {
+                signal?.addEventListener(
+                  "abort",
+                  () => {
+                    fluxAnnule = true;
+                    controleur.error(signal.reason);
+                  },
+                  { once: true },
+                );
+              },
+              pull() {
+                etatEnLecture.resolve();
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+        );
+      },
+    });
+    await new Promise((resoudre) => setImmediate(resoudre));
+    assert.equal(rendu.motif, "acquisition : delta indisponible");
+    assert.ok(signalEtat instanceof AbortSignal);
+    assert.equal(signalEtat, signalDelta, "les deux flux partagent l'annulation");
+    assert.equal(signalEtat.aborted, true);
+    assert.equal(signalEtat.reason, erreur);
+    assert.equal(fluxAnnule, true);
+    assert.deepEqual(nonGeres, []);
+    assert.equal(backend.journal.counts().write ?? 0, 0);
+  },
+);
+
+for (const depasse of [false, true]) {
+  test(`le lecteur du morceau est libéré ${depasse ? "et annulé après dépassement" : "après succès"}`, async () => {
+    const octets = new Uint8Array([1, 2, 3, 4]);
+    let annule = false;
+    const corps = new ReadableStream({
+      start(controleur) {
+        controleur.enqueue(octets);
+        if (!depasse) controleur.close();
+      },
+      cancel() {
+        annule = true;
+      },
+    });
+    const acquisition = acquerirUnMorceau(
+      {
+        nom: "etat",
+        octets: depasse ? 3 : 4,
+        sha256: sha(octets),
+      },
+      {
+        prefixe: "/a/",
+        magasin: null,
+        recuperer: async () => new Response(corps),
+      },
+    );
+    if (depasse) await assert.rejects(acquisition, /plus de 3 octets/);
+    else assert.deepEqual((await acquisition).octets, octets);
+    assert.equal(corps.locked, false);
+    assert.equal(annule, depasse);
+  });
+}
