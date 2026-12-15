@@ -261,10 +261,12 @@ COPY --from=application . ./
 RUN set -eu; \
     mkdir -p public/assets app/assets/builds; \
     if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      export PRECOMPILING_ASSETS=true; \
       SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
       export SECRET_KEY_BASE; \
       SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \
       unset SECRET_KEY_BASE; \
+      unset PRECOMPILING_ASSETS; \
       rm -f tmp/local_secret.txt; \
       echo "[assets] $(find public/assets -type f | wc -l) fichiers compilés"; \
     fi

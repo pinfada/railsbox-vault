@@ -51,10 +51,12 @@ const GARDES = "tools/paquet/gardes-de-la-source.mjs";
 const LIENS = "tools/paquet/liens-de-la-source.mjs";
 const RUBY = "tools/paquet/ruby-demande.mjs";
 const BALAYAGE_DU_CONTENU = "tools/paquet/secrets-du-contenu.mjs";
+const VARIABLES_REQUISES = "tools/paquet/variables-requises.mjs";
 
 const EPREUVE_GARDES = "tests/unit/paquet-gardes-de-la-source.test.mjs";
 const EPREUVE_RUBY = "tests/unit/paquet-ruby-demande.test.mjs";
 const EPREUVE_CONTENU = "tests/unit/paquet-secrets-du-contenu.test.mjs";
+const EPREUVE_VARIABLES = "tests/unit/paquet-variables-requises.test.mjs";
 
 // Les gardes d'une application EXTÉRIEURE (#351, ADR 0055).
 const IDENTIFIANTS_CHIFFRES = "tools/paquet/identifiants-chiffres.mjs";
@@ -311,6 +313,31 @@ export const MUTATIONS = Object.freeze([
     avant: "    ...anomaliesDesFichiersSecrets(fichiers),\n",
     apres: "",
     epreuves: [EPREUVE_GARDES],
+  },
+  {
+    nom: "une variable exigée au démarrage non déclarée dans vault-app.json est refusée en une seule passe",
+    garde: "gardesDeLaSource — variablesRequisesNonDeclarees",
+    fichier: GARDES,
+    avant:
+      "  const variables = variablesRequisesNonDeclarees({ fichiers: lisibles, lire, vaultApp });\n",
+    apres: "  const variables = [];\n",
+    epreuves: [EPREUVE_VARIABLES],
+  },
+  {
+    nom: "un initialiseur qui lève une erreur sur ENV[...] sans déclaration est refusé",
+    garde: "variablesRequisesDuFichier — procheDUnRaise",
+    fichier: VARIABLES_REQUISES,
+    avant: "    if (!procheDUnRaise(index, rangsRaise)) return;\n",
+    apres: "    return;\n",
+    epreuves: [EPREUVE_VARIABLES],
+  },
+  {
+    nom: "PRECOMPILING_ASSETS=true est exporté pendant assets:precompile",
+    garde: "guest.Dockerfile — PRECOMPILING_ASSETS=true à l'étage assets",
+    fichier: DOCKERFILE,
+    avant: "      export PRECOMPILING_ASSETS=true; \\\n",
+    apres: "",
+    epreuves: [EPREUVE_EXTERIEURE],
   },
   // --- #351 : une application extérieure, non modifiée, se fabrique et démarre -----------------
   {

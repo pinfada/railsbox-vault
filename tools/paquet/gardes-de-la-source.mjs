@@ -14,9 +14,10 @@ import { join } from "node:path";
 import { liensSymboliques } from "./liens-de-la-source.mjs";
 import { confronterLeRubyDemande } from "./ruby-demande.mjs";
 import { estDuTexte, secretsDuContenu } from "./secrets-du-contenu.mjs";
+import { variablesRequisesNonDeclarees } from "./variables-requises.mjs";
 
 /**
- * Toutes les anomalies des trois gardes, dans l'ordre liens, Ruby, secrets.
+ * Toutes les anomalies des gardes de la source, dans l'ordre liens, Ruby, secrets, variables requises.
  *
  * @param {{ source: string, fichiers: readonly string[], vaultApp: Record<string, any> | null,
  *           rubyDuGuest: string }} entree
@@ -39,5 +40,7 @@ export function gardesDeLaSource({ source, fichiers, vaultApp, rubyDuGuest }) {
     return secretsDuContenu({ chemin: relatif, contenu: octets.toString("utf8"), assumesPublics });
   });
 
-  return [...liens, ...ruby, ...secrets];
+  const variables = variablesRequisesNonDeclarees({ fichiers: lisibles, lire, vaultApp });
+
+  return [...liens, ...ruby, ...secrets, ...variables];
 }

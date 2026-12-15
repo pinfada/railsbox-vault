@@ -311,7 +311,7 @@ test("un refus rapporte EN UNE SEULE PASSE les noms de secrets, le contenu et la
   );
 });
 
-test("une application Rails 8 PostgreSQL réaliste (.env.production.example, validate_encryption_key.rb, DATABASE_URL) passe", () => {
+test("une application Rails 8 PostgreSQL réaliste (.env.production.example, validate_encryption_key.rb, DATABASE_URL, vault-app.json) passe", () => {
   const source = application({
     Gemfile:
       'source "https://rubygems.org"\nruby "~> 3.3"\ngem "rails", "8.0.5"\ngem "pg"\ngem "sidekiq"\ngem "tailwindcss-rails"\n',
@@ -323,8 +323,11 @@ test("une application Rails 8 PostgreSQL réaliste (.env.production.example, val
       'Rails.application.configure do\n  config.secret_key_base = Rails.application.credentials.secret_key_base || ENV["SECRET_KEY_BASE"]\nend\n',
     "config/database.yml":
       'default: &default\n  adapter: postgresql\n  encoding: unicode\nproduction:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+    "vault-app.json": JSON.stringify({
+      parametres: [{ nom: "ENCRYPTION_KEY", mode: "genere" }],
+    }),
   });
-  const examen = examinerLaSource(source, IDENTITE);
+  const examen = examinerLaSource(source, { ...IDENTITE, autoriserParametres: true });
   assert.equal(examen.base, "postgresql");
   assert.equal(
     examen.fichiers.includes(".env.production.example"),
