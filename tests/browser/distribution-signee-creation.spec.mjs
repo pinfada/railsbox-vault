@@ -91,6 +91,7 @@ test("lien de distribution mal formé : fragment effacé, zéro requête relais,
   expect(new URL(page.url()).hash).toBe("");
   expect(requetesRelais).toEqual([]);
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeHidden();
   await expect(page.locator("#parcours-titre")).toHaveText(
     "Cette application n'est pas disponible",
   );
@@ -183,6 +184,11 @@ test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refus�
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeVisible();
+  await expect(page.locator("#proprietaire-indisponible-workflow")).toHaveAttribute(
+    "href",
+    "https://github.com/acme/appli/actions",
+  );
   await expect(page.locator("#parcours-titre")).toHaveText(
     "Cette application n'est pas disponible",
   );
@@ -355,6 +361,7 @@ test("rétrocompatibilité : sans lien de distribution, `#editeur-verifie` reste
   await page.goto(`${SHELL_ORIGIN}/index.html`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   await expect(page.locator("#editeur-verifie")).toBeHidden();
+  await expect(page.locator("#proprietaire-indisponible")).toBeHidden();
   await page.getByRole("button", { name: "Commencer", exact: true }).click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await page.getByRole("button", { name: "Créer mon coffre", exact: true }).click();

@@ -582,6 +582,7 @@ test("projection du résumé de création passe `sansCapacite` et les textes exp
   });
   assert.ok(nonSignee.proprietaire !== null);
   assert.match(nonSignee.proprietaire.diagnostic, /ouvrir-dans-un-coffre\.yml/);
+  assert.equal(nonSignee.proprietaire.lienWorkflow.href, "https://github.com/acme/appli/actions");
 
   const sansEcho = textesApplicationIndisponible({
     depot: "evil/../../secret123",

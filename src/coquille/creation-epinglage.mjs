@@ -301,26 +301,32 @@ const URL_GUIDE_PUBLICATION =
   "https://github.com/pinfada/railsbox-vault/blob/main/docs/publier-son-application.md";
 
 function blocProprietaireIndisponible(depot, nom, raison) {
-  const diagnostic =
-    raison === "indisponible"
-      ? `Pour que ${nom} s'ouvre dans un coffre sans rien installer sur votre poste, publiez une ` +
-        "distribution signée depuis GitHub (GitHub Actions + GitHub Pages). Les dépôts privés ne " +
-        "peuvent pas encore être ouverts par un lien public."
-      : `La distribution trouvée pour ${nom} n'a pas une signature valide issue de ` +
-        ".github/workflows/ouvrir-dans-un-coffre.yml sur une étiquette vX.Y.Z. Publiez-la depuis " +
-        "ce workflow sur GitHub Actions.";
+  const indispo = raison === "indisponible";
+  const diagnostic = indispo
+    ? `Pour que ${nom} s'ouvre dans un coffre sans rien installer sur votre poste, publiez une ` +
+      "distribution signée depuis GitHub (GitHub Actions + GitHub Pages). Les dépôts privés ne " +
+      "peuvent pas encore être ouverts par un lien public."
+    : `La distribution trouvée pour ${nom} n'a pas une signature valide issue de ` +
+      ".github/workflows/ouvrir-dans-un-coffre.yml sur une étiquette vX.Y.Z. Publiez-la depuis " +
+      "ce workflow sur GitHub Actions.";
+  const lienWorkflow = indispo
+    ? Object.freeze({
+        libelle: `Créer le workflow sur ${nom}`,
+        href: `https://github.com/${depot}/new/main?filename=.github/workflows/ouvrir-dans-un-coffre.yml`,
+      })
+    : Object.freeze({
+        libelle: `Vérifier les workflows sur ${nom}`,
+        href: `https://github.com/${depot}/actions`,
+      });
   return Object.freeze({
     titre: "Vous êtes le propriétaire de cette application ?",
     diagnostic,
     etapes: Object.freeze([
-      "Ajouter .github/workflows/ouvrir-dans-un-coffre.yml dans l'interface web de GitHub (sans terminal ni Docker).",
+      "Ajouter .github/workflows/ouvrir-dans-un-coffre.yml sur la branche par défaut (main ou master) depuis l'interface web de GitHub, sans terminal ni Docker.",
       "Activer GitHub Pages avec la source « GitHub Actions » dans les réglages du dépôt.",
       `Publier une version (Release) étiquetée v1.0.0 : le lien #ouvrir=${nom} fonctionnera dès la fin du workflow.`,
     ]),
-    lienWorkflow: Object.freeze({
-      libelle: `Créer le workflow sur ${nom}`,
-      href: `https://github.com/${depot}/new/main?filename=.github/workflows/ouvrir-dans-un-coffre.yml`,
-    }),
+    lienWorkflow,
     lienGuide: Object.freeze({
       libelle: "Suivre le guide de publication (sans terminal)",
       href: URL_GUIDE_PUBLICATION,

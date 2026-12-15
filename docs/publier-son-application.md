@@ -39,6 +39,8 @@ concurrency:
 
 jobs:
   fabrication:
+    permissions:
+      contents: read
     uses: pinfada/railsbox-vault/.github/workflows/distribuer-application.yml@main
     with:
       source: .
@@ -83,7 +85,14 @@ jobs:
 ```
 
 Remplacez `mon-application` par un identifiant court de votre application (deux endroits : `id:` et
-`distribution-…`), puis validez le fichier sur votre branche principale.
+`distribution-…`), puis validez le fichier sur votre branche par défaut (`main`, ou `master` selon
+votre dépôt).
+
+> **Notes de sécurité** : vous pouvez remplacer `@main` par un commit SHA précis de
+> `pinfada/railsbox-vault` si vous souhaitez épingler la version du workflow de fabrication. L'étape
+> facultative `node tools/publier-distribution-signee.mjs verifier` présente dans le dépôt de
+> référence est omise ici pour éviter un second checkout ; la coquille vérifie de toute façon la
+> signature Sigstore avant toute création de coffre.
 
 ### 2. Activer GitHub Pages
 
