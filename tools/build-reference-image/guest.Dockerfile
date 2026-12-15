@@ -261,7 +261,10 @@ COPY --from=application . ./
 RUN set -eu; \
     mkdir -p public/assets app/assets/builds; \
     if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+      export SECRET_KEY_BASE; \
       SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \
+      unset SECRET_KEY_BASE; \
       rm -f tmp/local_secret.txt; \
       echo "[assets] $(find public/assets -type f | wc -l) fichiers compilés"; \
     fi
@@ -433,6 +436,8 @@ COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgres
 COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 RUN set -eu; \
     export SECRET_KEY_BASE_DUMMY=1; \
+    SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+    export SECRET_KEY_BASE; \
     export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"; \
     case "$BASE_DE_DONNEES" in \
       sqlite3 | postgresql) ;; \
@@ -460,7 +465,8 @@ RUN set -eu; \
       sh /opt/vault/postgresql.sh arreter; \
       echo "[disque-app] cluster PostgreSQL : $(du -sh var/pg | cut -f1)"; \
     fi; \
-    rm -rf log/*.log
+    rm -rf log/*.log; \
+    unset SECRET_KEY_BASE
 
 # Pré-chauffage du cache Bootsnap (`config/boot.rb`). Les étapes ci-dessus l'ont
 # déjà rempli en passant — elles chargent toutes `config/environment` —, mais on
@@ -478,8 +484,11 @@ RUN set -eu; \
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
 RUN set -eu; \
+    SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+    export SECRET_KEY_BASE; \
     SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" \
       linux32 ruby -e 'require "./config/environment"'; \
+    unset SECRET_KEY_BASE; \
     rm -f tmp/local_secret.txt; \
     test -d tmp/cache/bootsnap; \
     echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"

@@ -29,6 +29,23 @@
  * Chaque entrée porte son motif, pour que le refus explique ce qu'il refuse plutôt que d'opposer une
  * liste.
  */
+/**
+ * Un modèle `.env.*.example` / `.sample` / `.template` n'est pas refusé sur son seul nom :
+ * `secrets-du-contenu.mjs` inspecte chacune de ses lignes et refuse toute vraie valeur, jeton ou
+ * mot de passe d'URL. Tout autre `.env*` (`.env`, `.env.production`, `.env.local`, `.env.example.local`…)
+ * reste refusé par son nom même vide.
+ */
+export const MODELE_ENV = /(^|\/)\.env(?:\.[a-z0-9_-]+)*\.(example|sample|template)$/i;
+
+/**
+ * Un script Ruby sous `config/initializers/` (ex. `validate_encryption_key.rb`) est du code de
+ * démarrage Rails, pas un fichier de clé : son nom n'est plus bloqué d'office, et son contenu reste
+ * contrôlé ligne par ligne par `secrets-du-contenu.mjs` (littéraux, replis `ENV.fetch`/`||`, jetons,
+ * clés hexadécimales). Les autres fichiers sous `config/` (clés, YAML, JSON, TXT, `config/secret_token.rb`…)
+ * restent refusés par leur nom.
+ */
+export const INITIALISEUR_RAILS = /^config\/initializers\/(?:.+\/)?[^/]+\.rb$/i;
+
 export const SECRETS_REFUSES = Object.freeze([
   { motif: /^config\/master\.key$/i, quoi: "la clé maîtresse de Rails" },
   { motif: /^config\/credentials\.yml\.enc$/i, quoi: "les identifiants chiffrés de Rails" },
@@ -36,7 +53,14 @@ export const SECRETS_REFUSES = Object.freeze([
     motif: /^config\/credentials\/[^/]+\.(key|yml\.enc)$/i,
     quoi: "une clé ou des identifiants chiffrés d'environnement",
   },
-  { motif: /(^|\/)\.env($|\.)/i, quoi: "un fichier d'environnement" },
+  {
+    motif: /(^|\/)\.env($|\.)/i,
+    sauf: MODELE_ENV,
+    quoi: "un fichier d'environnement",
+    changer:
+      "retirez ce fichier du dépôt ou ajoutez-le à .gitignore. Pour un modèle sans valeur réelle, " +
+      "nommez-le .env.example ou .env.<environnement>.example (sans mot de passe ni jeton en clair).",
+  },
   { motif: /\.(pem|p12|pfx|jks|keystore)$/i, quoi: "une clé ou un magasin de certificats" },
   { motif: /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/i, quoi: "une clé SSH privée" },
   {
@@ -45,12 +69,27 @@ export const SECRETS_REFUSES = Object.freeze([
     // n'est pas une clé, et un refus qui crie partout n'est plus lu.
     motif:
       /^config\/(?:.*\/)?[^/]*(secret|_key|key_|\bkey)[^/]*\.(key|pem|yml|yaml|json|txt|rb|enc)$/i,
+    sauf: INITIALISEUR_RAILS,
     quoi: "un fichier de configuration dont le nom annonce un secret",
+    changer:
+      "retirez ce fichier du dépôt s'il contient une clé ou un secret (le secret_key_base est " +
+      "fourni par le coffre) ; s'il s'agit de code Ruby de démarrage sans secret, placez-le dans " +
+      "config/initializers/.",
   },
 ]);
 
 /** Les motifs, en clair, pour un message de refus qui dit ce qu'il refuse. */
 export const SECRETS_REFUSES_LIBELLES = Object.freeze(SECRETS_REFUSES.map(({ quoi }) => quoi));
+
+function normaliserChemin(fichier) {
+  return String(fichier).replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
+function regleDeSecret(chemin) {
+  return (
+    SECRETS_REFUSES.find(({ motif, sauf }) => motif.test(chemin) && !sauf?.test(chemin)) ?? null
+  );
+}
 
 /** Identifiant d'application : minuscules, chiffres et tirets. Il entre dans un nom de fichier. */
 const IDENTIFIANT = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -77,9 +116,35 @@ export const DERIVATION_PAR_DEFAUT =
  * @returns {string[]}
  */
 export function secretsPresents(fichiers) {
-  return fichiers
-    .map((fichier) => String(fichier).replaceAll("\\", "/").replace(/^\.\//, ""))
-    .filter((chemin) => SECRETS_REFUSES.some(({ motif }) => motif.test(chemin)));
+  return fichiers.map(normaliserChemin).filter((chemin) => regleDeSecret(chemin) !== null);
+}
+
+/**
+ * Anomalies structurées pour les fichiers refusés par leur nom, afin de les rapporter en une seule
+ * passe avec les autres gardes de la source (`rapport-de-refus.mjs`) et de donner une issue claire.
+ *
+ * @param {string[]} fichiers
+ * @returns {import("./rapport-de-refus.mjs").AnomalieDeLaSource[]}
+ */
+export function anomaliesDesFichiersSecrets(fichiers) {
+  const anomalies = [];
+  for (const fichier of fichiers) {
+    const chemin = normaliserChemin(fichier);
+    const regle = regleDeSecret(chemin);
+    if (regle === null) continue;
+    anomalies.push({
+      code: "fichier-secret",
+      fichier: chemin,
+      quoi: `ce fichier porte le nom d'un secret (${regle.quoi}).`,
+      pourquoi:
+        "le paquet est servi publiquement : tout visiteur peut télécharger l'image et lire ce " +
+        "fichier ; le secret_key_base est fourni par le coffre au premier démarrage.",
+      changer:
+        regle.changer ??
+        "retirez ce fichier du dépôt ou ajoutez-le à .gitignore afin qu'il n'entre pas dans le paquet.",
+    });
+  }
+  return anomalies;
 }
 
 /**

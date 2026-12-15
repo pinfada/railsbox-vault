@@ -163,6 +163,86 @@ test("une application sans config/database.yml est refusée", () => {
   ]);
 });
 
+test("production avec url: DATABASE_URL est reconnue via default: et/ou Gemfile", () => {
+  const avecDefault = [
+    "default: &default",
+    "  adapter: postgresql",
+    "  encoding: unicode",
+    "production:",
+    '  url: <%= ENV["DATABASE_URL"] %>',
+    "",
+  ].join("\n");
+  assert.deepEqual(
+    baseDeDonneesDeLApplication({ databaseYml: avecDefault, gemfile: 'gem "pg", "~> 1.5"\n' }),
+    { base: "postgresql", anomalies: [] },
+  );
+  // Même sans Gemfile passé, default: postgresql suffit si production n'a que url:.
+  assert.equal(baseDeDonneesDeLApplication({ databaseYml: avecDefault }).base, "postgresql");
+  // Sans section default:, un Gemfile portant uniquement `pg` suffit.
+  assert.equal(
+    baseDeDonneesDeLApplication({
+      databaseYml: 'production:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+      gemfile: 'gem "rails", "~> 8.0"\ngem "pg"\n',
+    }).base,
+    "postgresql",
+  );
+  // Forme à base nommée Rails 8 utilisant url: DATABASE_URL.
+  const nommeeUrl = [
+    "default: &default",
+    "  adapter: postgresql",
+    "production:",
+    "  primary:",
+    '    url: <%= ENV["DATABASE_URL"] %>',
+    "",
+  ].join("\n");
+  assert.equal(baseDeDonneesDeLApplication({ databaseYml: nommeeUrl }).base, "postgresql");
+});
+
+test("production avec url: DATABASE_URL reste refusée en cas d'ambiguïté, contradiction ou moteur non géré", () => {
+  // Deux gemmes de base de données sans default: → ambigu, refusé.
+  assert.deepEqual(
+    codes(
+      baseDeDonneesDeLApplication({
+        databaseYml: 'production:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+        gemfile: 'gem "pg"\ngem "sqlite3"\n',
+      }),
+    ),
+    ["base-de-donnees-indeterminee"],
+  );
+  // Contradiction entre default: postgresql et Gemfile sqlite3 seul → refusé.
+  assert.deepEqual(
+    codes(
+      baseDeDonneesDeLApplication({
+        databaseYml:
+          'default:\n  adapter: postgresql\nproduction:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+        gemfile: 'gem "sqlite3"\n',
+      }),
+    ),
+    ["base-de-donnees-indeterminee"],
+  );
+  // default: mysql2 → refusé comme moteur non pris en charge.
+  assert.deepEqual(
+    codes(
+      baseDeDonneesDeLApplication({
+        databaseYml:
+          'default:\n  adapter: mysql2\nproduction:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+      }),
+    ),
+    ["base-de-donnees-non-prise-en-charge"],
+  );
+  // Un adapter: ERB explicite en production n'est jamais deviné même avec default: postgresql.
+  assert.deepEqual(
+    codes(
+      baseDeDonneesDeLApplication({
+        databaseYml:
+          'default:\n  adapter: postgresql\nproduction:\n  adapter: <%= ENV["DB_ADAPTER"] %>\n',
+        gemfile: 'gem "pg"\n',
+      }),
+    ),
+    ["base-de-donnees-indeterminee"],
+  );
+});
+
 test("chaque refus dit ce qui bloque, pourquoi et quoi changer", () => {
   for (const databaseYml of [null, "production:\n  adapter: mysql2\n", "production:\n  url: x\n"]) {
     for (const anomalie of baseDeDonneesDeLApplication({ databaseYml }).anomalies) {

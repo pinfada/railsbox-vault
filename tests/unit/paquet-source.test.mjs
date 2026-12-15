@@ -22,7 +22,11 @@ import {
   fichiersRetenus,
   MOTIFS_EXCLUS,
 } from "../../tools/paquet/exclusions-de-la-source.mjs";
-import { SECRETS_REFUSES, secretsPresents } from "../../tools/paquet/identite-de-l-application.mjs";
+import {
+  SECRETS_REFUSES,
+  anomaliesDesFichiersSecrets,
+  secretsPresents,
+} from "../../tools/paquet/identite-de-l-application.mjs";
 import { annonceDeRemplacement } from "../../tools/paquet/fabriquer-paquet.mjs";
 
 test("l'historique Git, les dépendances et les journaux n'entrent JAMAIS dans un paquet", () => {
@@ -92,13 +96,26 @@ test("les autres porteurs de secret d'une application Rails sont refusés", () =
     "config/master.key",
     "config/credentials.yml.enc",
     ".env",
+    ".env.local",
     ".env.production",
+    ".env.production.local",
+    ".env.production.example.local",
+    ".env.example.bak",
     "config/certificats/serveur.pem",
     "config/cle.p12",
     "config/secret_token.rb",
     "config/api_key.txt",
+    "config/initializers/secrets.yml",
+    "config/initializers/api_key.txt",
+    "config/initializers/cert.pem",
   ]) {
     assert.deepEqual(secretsPresents([chemin]), [chemin], `${chemin} devrait être refusé`);
+  }
+  const anomalies = anomaliesDesFichiersSecrets([".env.production", "config/master.key"]);
+  assert.equal(anomalies.length, 2);
+  for (const anomalie of anomalies) {
+    assert.equal(anomalie.code, "fichier-secret");
+    assert.ok(anomalie.changer.length > 30, "le refus par nom propose une issue");
   }
 });
 
@@ -111,6 +128,12 @@ test("ce qui n'est pas un secret n'est pas refusé : le refus reste utilisable",
       "config/routes.rb",
       "config/environments/production.rb",
       "lib/tasks/keys.rake",
+      ".env.example",
+      ".env.production.example",
+      ".env.sample",
+      ".env.template",
+      "config/initializers/validate_encryption_key.rb",
+      "config/initializers/devise_secret_key.rb",
     ]),
     [],
   );

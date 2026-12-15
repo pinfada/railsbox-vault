@@ -48,9 +48,8 @@ import { construirePaquet, nomDImage, validerPaquet } from "./contrat-du-paquet.
 import { compresserDeterministe, nomServi } from "./compression.mjs";
 import { racineDeFichier } from "./racine-des-tranches.mjs";
 import {
+  anomaliesDesFichiersSecrets,
   identiteDeLApplication,
-  secretsPresents,
-  SECRETS_REFUSES_LIBELLES,
 } from "./identite-de-l-application.mjs";
 import { cheminExclu, fichiersRetenus } from "./exclusions-de-la-source.mjs";
 import { schemaDeLApplication } from "./schema-de-l-application.mjs";
@@ -234,13 +233,6 @@ export function examinerLaSource(source, options) {
   const retenus = fichiersDeLaSource(source);
   const exclus = identifiantsChiffresSansCle(retenus);
   const fichiers = retenus.filter((relatif) => !exclus.includes(relatif));
-  const secrets = secretsPresents(fichiers);
-  if (secrets.length > 0) {
-    throw new Error(
-      `Source refusée : elle porte ${secrets.join(", ")}. Un paquet ne contient AUCUN secret — ` +
-        `ni ${SECRETS_REFUSES_LIBELLES.join(", ni ")} ; le secret_key_base est fourni par le coffre.`,
-    );
-  }
   const { vaultApp, invariant } = declarationsDeLaSource(source);
   const parametres = vaultApp?.parametres;
   if (
@@ -249,19 +241,30 @@ export function examinerLaSource(source, options) {
   ) {
     throw new Error("Source refusée : déclaration des paramètres indisponible ou invalide.");
   }
-  // Les gardes de #342 : liens, Ruby demandé, secrets par contenu — toutes rapportées d'un coup.
-  const anomalies = gardesDeLaSource({
-    source,
-    fichiers,
-    vaultApp,
-    rubyDuGuest: SOURCES.ruby.version,
-  });
+  // Toutes les gardes (noms de secrets, liens, Ruby, contenu, base de données, bases secondaires)
+  // sont jouées EN UNE SEULE PASSE afin que le rapport de refus dise tout d'un coup.
+  const anomalies = [
+    ...anomaliesDesFichiersSecrets(fichiers),
+    ...gardesDeLaSource({
+      source,
+      fichiers,
+      vaultApp,
+      rubyDuGuest: SOURCES.ruby.version,
+    }),
+  ];
   // La base que la PRODUCTION déclare (#343, ADR 0056) : refusée avec les autres gardes, d'un coup.
-  const cheminDatabaseYml = join(source, "config", "database.yml");
-  const databaseYml = existsSync(cheminDatabaseYml)
-    ? readFileSync(cheminDatabaseYml, "utf8")
-    : null;
-  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({ databaseYml });
+  const lireSiPresent = (relatif) => {
+    const chemin = join(source, relatif);
+    return existsSync(chemin) ? readFileSync(chemin, "utf8") : null;
+  };
+  const databaseYml = lireSiPresent(join("config", "database.yml"));
+  const gemfile = lireSiPresent("Gemfile");
+  const gemfileLock = lireSiPresent("Gemfile.lock");
+  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({
+    databaseYml,
+    gemfile,
+    gemfileLock,
+  });
   anomalies.push(...anomaliesDeLaBase);
   // Une seule base dans le coffre (#360, ADR 0057) : une base secondaire de DONNÉES est refusée.
   anomalies.push(...anomaliesDesBasesSecondaires({ databaseYml }));

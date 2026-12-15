@@ -125,6 +125,87 @@ export function basesNommeesDeProduction(databaseYml) {
     }));
 }
 
+/** Les gemmes Ruby qui identifient un adaptateur ActiveRecord, et le moteur qu'elles portent. */
+const GEMMES_D_ADAPTATEUR = Object.freeze({
+  pg: "postgresql",
+  sqlite3: "sqlite3",
+  mysql2: "mysql2",
+  trilogy: "trilogy",
+  "activerecord-sqlserver-adapter": "sqlserver",
+  "activerecord-oracle_enhanced-adapter": "oracle_enhanced",
+});
+
+/** Adaptateurs déclarés dans le `Gemfile` ou, à défaut, dans les specs de `Gemfile.lock`. */
+export function adaptateursDuGemfile({ gemfile = null, gemfileLock = null } = {}) {
+  const trouves = new Set();
+  if (typeof gemfile === "string") {
+    for (const brute of gemfile.split(/\r?\n/)) {
+      const ligne = brute.replace(/(^|\s)#.*$/, "");
+      const m = ligne.match(
+        /^\s*gem\s+["'](pg|sqlite3|mysql2|trilogy|activerecord-(?:sqlserver|oracle_enhanced)-adapter)["']/,
+      );
+      if (m !== null) trouves.add(GEMMES_D_ADAPTATEUR[m[1]]);
+    }
+  }
+  if (trouves.size === 0 && typeof gemfileLock === "string") {
+    for (const ligne of gemfileLock.split(/\r?\n/)) {
+      const m = ligne.match(
+        /^ {4}(pg|sqlite3|mysql2|trilogy|activerecord-(?:sqlserver|oracle_enhanced)-adapter) \(/,
+      );
+      if (m !== null) trouves.add(GEMMES_D_ADAPTATEUR[m[1]]);
+    }
+  }
+  return [...trouves];
+}
+
+/** Vrai si le nœud déclare une clé `url:` sans déclarer de clé `adapter:` explicite (même ERB). */
+function connexionParUrlSeule(noeud, ancres, profondeur = 0) {
+  if (profondeur > 8) return false;
+  if (noeud.enfants.some((enfant) => enfant.cle === "adapter")) return false;
+  if (noeud.enfants.some((enfant) => enfant.cle === "url")) return true;
+  for (const fusion of noeud.enfants.filter((enfant) => enfant.cle === "<<")) {
+    const cible = fusion.alias === null ? undefined : ancres.get(fusion.alias);
+    if (cible !== undefined && connexionParUrlSeule(cible, ancres, profondeur + 1)) return true;
+  }
+  return false;
+}
+
+/**
+ * Lorsqu'une production Rails ne porte que `url: <%= ENV["DATABASE_URL"] %>` sans `<<: *default`,
+ * reconnaît le moteur de façon univoque depuis la section `default:` du même `config/database.yml`
+ * et/ou l'unique gemme de base de données du `Gemfile`. Ne devine jamais si les signaux manquent,
+ * sont contradictoires, ou si une clé `adapter:` explicite était illisible (ERB).
+ */
+function adaptateurDepuisUrl({ databaseYml, gemfile = null, gemfileLock = null }) {
+  const { racine, ancres } = arbreDuFichier(databaseYml);
+  const production = racine.find(({ cle }) => cle === "production");
+  if (production === undefined) return null;
+  const nommees = production.enfants.filter(
+    (enfant) => enfant.cle !== "<<" && enfant.valeur === "" && enfant.enfants.length > 0,
+  );
+  const connexions = nommees.length > 0 ? nommees : [production];
+  const sansAdaptateur = connexions.filter((c) => adaptateurEffectif(c, ancres) === null);
+  if (sansAdaptateur.length === 0) return null;
+  if (!sansAdaptateur.every((c) => connexionParUrlSeule(c, ancres))) return null;
+
+  const defaut = racine.find((noeud) => noeud.cle === "default");
+  const adaptateurDefaut = defaut === undefined ? null : adaptateurEffectif(defaut, ancres);
+  const adaptateursGem = adaptateursDuGemfile({ gemfile, gemfileLock });
+
+  let infere = null;
+  if (adaptateurDefaut !== null) {
+    if (adaptateursGem.length > 0 && !adaptateursGem.includes(adaptateurDefaut)) return null;
+    infere = adaptateurDefaut;
+  } else if (adaptateursGem.length === 1) {
+    infere = adaptateursGem[0];
+  }
+  if (infere === null) return null;
+  const existants = connexions
+    .map((c) => adaptateurEffectif(c, ancres) ?? infere)
+    .filter((a) => a !== null);
+  return [...new Set(existants)];
+}
+
 /** Une anomalie au format du rapport de refus (`rapport-de-refus.mjs`). */
 function anomalie(code, quoi, pourquoi, changer) {
   return { code, fichier: FICHIER, quoi, pourquoi, changer };
@@ -133,11 +214,12 @@ function anomalie(code, quoi, pourquoi, changer) {
 /**
  * La base de l'application, ou le refus qui dit pourquoi elle n'est pas lisible.
  *
- * @param {{ databaseYml: string | null }} entree contenu de `config/database.yml`, `null` s'il manque
+ * @param {{ databaseYml: string | null, gemfile?: string | null, gemfileLock?: string | null }} entree
+ *   contenu de `config/database.yml` (`null` s'il manque) et, si disponibles, `Gemfile` / `Gemfile.lock`
  * @returns {{ base: "sqlite3" | "postgresql" | null,
  *             anomalies: import("./rapport-de-refus.mjs").AnomalieDeLaSource[] }}
  */
-export function baseDeDonneesDeLApplication({ databaseYml }) {
+export function baseDeDonneesDeLApplication({ databaseYml, gemfile = null, gemfileLock = null }) {
   if (databaseYml === null) {
     return {
       base: null,
@@ -151,7 +233,11 @@ export function baseDeDonneesDeLApplication({ databaseYml }) {
       ],
     };
   }
-  const adaptateurs = adaptateursDeProduction(databaseYml);
+  const lus = adaptateursDeProduction(databaseYml);
+  const adaptateurs =
+    lus.length === 0 || lus.includes(null)
+      ? (adaptateurDepuisUrl({ databaseYml, gemfile, gemfileLock }) ?? lus)
+      : lus;
   const lisibles = adaptateurs.filter((adaptateur) => adaptateur !== null);
   if (lisibles.length === 0 || lisibles.length !== adaptateurs.length) {
     return {

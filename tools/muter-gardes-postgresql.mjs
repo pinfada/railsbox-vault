@@ -146,6 +146,15 @@ export const MUTATIONS = Object.freeze([
     apres: "  if (lisibles.length === 0) {\n",
     epreuves: [EPREUVE_BASE],
   },
+  {
+    nom: "une contradiction entre default: et Gemfile reste refusée sur url: DATABASE_URL",
+    garde: "adaptateurDepuisUrl — cohérence entre default: et Gemfile",
+    fichier: BASE,
+    avant:
+      "    if (adaptateursGem.length > 0 && !adaptateursGem.includes(adaptateurDefaut)) return null;\n",
+    apres: "",
+    epreuves: [EPREUVE_BASE],
+  },
 ]);
 
 function rapporter({ resultats }, json) {

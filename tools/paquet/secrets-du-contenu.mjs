@@ -77,6 +77,14 @@ const CLE_PRIVEE_PEM = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const LITTERAL_ENTRE_GUILLEMETS = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g;
 const AFFECTATION_YAML = /^\s*(?:-\s+)?["']?([A-Za-z0-9_.-]+)["']?\s*:(?:\s+(.*))?$/;
 const AFFECTATION_RUBY = /([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:=>|=(?![=~>])|:)\s*(["'])(.*?)\2/g;
+const AFFECTATION_ENV = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
+const REPLI_ENV_FETCH =
+  /\bENV\.fetch\(\s*(["'])([A-Za-z0-9_]+)\1\s*(?:,\s*(["'])(.*?)\3|\)\s*(?:\{|do)\s*(["'])(.*?)\5)/g;
+const REPLI_ENV_OU = /\bENV\[\s*(["'])([A-Za-z0-9_]+)\1\s*\][^|\n]*\|\|\s*(["'])(.*?)\3/g;
+const CLE_HEX_LONGUE = /^[0-9a-f]{32,}$/i;
+const IDENTIFIANTS_URL = /:\/\/[^:@/\s]*:([^@/\s]+)@/;
+const PLACEHOLDER_ENV =
+  /^(?:<[^>\s][^>]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|change[-_]?me|replace[-_]?me|your[-_][a-z0-9_-]+|example[-_][a-z0-9_-]*|placeholder|todo|xxx+)$/i;
 
 const CODE = "secret-dans-le-contenu";
 const POURQUOI =
@@ -102,14 +110,44 @@ export function ressembleAUnJeton(valeur) {
   return MOTIFS_DE_JETON.some((motif) => motif.test(texte));
 }
 
-/** Vrai si le NOM de clé s'applique à ce fichier : `config/` et les graines. */
+/** Vrai si le fichier est un `.env*` (y compris `.env.example`, `.env.production.example`). */
+function estEnv(chemin) {
+  return /(^|\/)\.env($|\.)/i.test(chemin);
+}
+
+/** Vrai si le NOM de clé s'applique à ce fichier : `config/`, graines et modèles `.env*`. */
 function zoneDeConfiguration(chemin) {
-  return chemin.startsWith("config/") || chemin === "db/seeds.rb" || chemin.startsWith("db/seeds/");
+  return (
+    chemin.startsWith("config/") ||
+    chemin === "db/seeds.rb" ||
+    chemin.startsWith("db/seeds/") ||
+    estEnv(chemin)
+  );
 }
 
 /** Vrai si le fichier est lu comme du YAML (clé: valeur, sans guillemets obligatoires). */
 function estYaml(chemin) {
   return /\.ya?ml$/i.test(chemin);
+}
+
+/** Extrait la valeur brute d'une ligne `.env` (guillemets gérés, commentaire hors guillemets retiré). */
+function valeurEnv(brute) {
+  const rognee = String(brute ?? "").trim();
+  if (rognee === "") return "";
+  const guillemet = rognee[0];
+  if (guillemet === '"' || guillemet === "'") {
+    const fin = rognee.indexOf(guillemet, 1);
+    return fin === -1 ? rognee.slice(1) : rognee.slice(1, fin);
+  }
+  return rognee.replace(/\s+#.*$/, "").trim();
+}
+
+/** Vrai si la valeur `.env` est clairement un emplacement vide ou modèle, jamais un secret réel. */
+function estPlaceholderEnv(valeur) {
+  const propre = String(valeur ?? "").trim();
+  if (propre === "" || /^(~|null|nil)$/i.test(propre)) return true;
+  if (/<%|#\{/.test(propre)) return true;
+  return PLACEHOLDER_ENV.test(propre);
 }
 
 /**
@@ -131,27 +169,53 @@ function valeurYaml(brute) {
   return String(brute ?? "").replace(/(^|\s+)#.*$/, "");
 }
 
-/** Les valeurs candidates d'une ligne : ses littéraux entre guillemets, et sa valeur YAML. */
-function valeursCandidates(ligne, yaml) {
+/** Les valeurs candidates d'une ligne : ses littéraux entre guillemets, sa valeur YAML ou `.env`. */
+function valeursCandidates(ligne, yaml, env = false) {
   const valeurs = [...ligne.matchAll(LITTERAL_ENTRE_GUILLEMETS)].map((t) => t[1] ?? t[2]);
   if (yaml) {
     const affectation = AFFECTATION_YAML.exec(ligne);
     if (affectation?.[2] !== undefined) valeurs.push(valeurYaml(affectation[2]).trim());
   }
+  if (env) {
+    const affectation = AFFECTATION_ENV.exec(ligne);
+    if (affectation?.[2] !== undefined) valeurs.push(valeurEnv(affectation[2]));
+  }
   return valeurs;
 }
 
 /** Les clés de la ligne dont le nom annonce un secret ET dont la valeur est écrite. */
-function clesSecretes(ligne, yaml) {
+function clesSecretes(ligne, yaml, env = false) {
+  if (env) {
+    if (/^\s*#/.test(ligne)) return [];
+    const affectation = AFFECTATION_ENV.exec(ligne);
+    if (affectation === null) return [];
+    const [, cle, brute] = affectation;
+    const valeur = valeurEnv(brute);
+    const mdpUrl = IDENTIFIANTS_URL.exec(valeur)?.[1];
+    if (mdpUrl !== undefined && !estPlaceholderEnv(mdpUrl)) return [cle];
+    if (indiceDeNomSecret(cle) !== null && !estPlaceholderEnv(valeur)) return [cle];
+    return [];
+  }
   if (yaml) {
     const affectation = AFFECTATION_YAML.exec(ligne);
     if (affectation === null || affectation[2] === undefined) return [];
     const [, cle, valeur] = affectation;
     return indiceDeNomSecret(cle) !== null && valeurEcrite(valeurYaml(valeur)) ? [cle] : [];
   }
-  return [...ligne.matchAll(AFFECTATION_RUBY)]
-    .filter(([, cle, , valeur]) => indiceDeNomSecret(cle) !== null && valeurEcrite(valeur))
-    .map(([, cle]) => cle);
+  const trouvees = [];
+  for (const [, cle, , valeur] of ligne.matchAll(AFFECTATION_RUBY)) {
+    const cleSensible =
+      indiceDeNomSecret(cle) !== null || (/(?:^|_)key$/i.test(cle) && CLE_HEX_LONGUE.test(valeur));
+    if (cleSensible && valeurEcrite(valeur)) trouvees.push(cle);
+  }
+  for (const [, , cle, , v1, , v2] of ligne.matchAll(REPLI_ENV_FETCH)) {
+    const valeur = v1 ?? v2 ?? "";
+    if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
+  }
+  for (const [, , cle, , valeur] of ligne.matchAll(REPLI_ENV_OU)) {
+    if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
+  }
+  return trouvees;
 }
 
 /** Vrai si `{ fichier, cle }` est NOMMÉ par la dérogation — comparaison exacte, aucun joker. */
@@ -191,13 +255,21 @@ function constatDeNom(fichier, ligne, cle) {
 }
 
 /** Le constat d'UNE ligne, ou `null` : le jeton d'abord, il n'est jamais dérogé. */
-function constatDeLaLigne({ chemin, ligne, rang, yaml, nomCompte, assumesPublics }) {
+function constatDeLaLigne({ chemin, ligne, rang, yaml, env, nomCompte, assumesPublics }) {
   if (CLE_PRIVEE_PEM.test(ligne) || valeursCandidates(ligne, yaml).some(ressembleAUnJeton)) {
+    return constatDeJeton(chemin, rang);
+  }
+  if (env && valeursCandidates(ligne, false, true).some(ressembleAUnJeton)) {
     return constatDeJeton(chemin, rang);
   }
   if (!nomCompte) return null;
   const cle = clesSecretes(ligne, yaml).find((c) => !assumeePublique(assumesPublics, chemin, c));
-  return cle === undefined ? null : constatDeNom(chemin, rang, cle);
+  const cleEnv =
+    cle === undefined && env
+      ? clesSecretes(ligne, false, true).find((c) => !assumeePublique(assumesPublics, chemin, c))
+      : undefined;
+  const trouvee = cle ?? cleEnv;
+  return trouvee === undefined ? null : constatDeNom(chemin, rang, trouvee);
 }
 
 /**
@@ -211,6 +283,7 @@ function constatDeLaLigne({ chemin, ligne, rang, yaml, nomCompte, assumesPublics
 export function secretsDuContenu({ chemin, contenu, assumesPublics = [] }) {
   const relatif = String(chemin).replaceAll("\\", "/");
   const yaml = estYaml(relatif);
+  const env = estEnv(relatif);
   const nomCompte = zoneDeConfiguration(relatif);
   const constats = [];
   String(contenu)
@@ -221,6 +294,7 @@ export function secretsDuContenu({ chemin, contenu, assumesPublics = [] }) {
         ligne,
         rang: index + 1,
         yaml,
+        env,
         nomCompte,
         assumesPublics,
       });
