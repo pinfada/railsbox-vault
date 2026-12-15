@@ -154,3 +154,115 @@ test("un jeton n'est jamais couvert par une dérogation de nom", () => {
     "secret-dans-le-contenu",
   ]);
 });
+
+test("un modèle .env.production.example sans vraie valeur passe", () => {
+  const contenu = [
+    "# Modèle de production",
+    "RAILS_ENV=production",
+    "DATABASE_URL=postgresql://localhost/genealogy_production",
+    "REDIS_URL=redis://localhost:6379/0",
+    "SECRET_KEY_BASE=",
+    'ENCRYPTION_KEY=""',
+    "API_KEY=<votre-cle-api>",
+    "STRIPE_SECRET_KEY=your_stripe_key",
+    "SIGNING_KEY=${SIGNING_KEY}",
+    "MAIL_PASSWORD=CHANGE_ME",
+    "",
+  ].join("\n");
+  assert.deepEqual(codes(".env.production.example", contenu), []);
+});
+
+test("CAS NÉGATIFS SÉCURITÉ : un modèle .env.production.example portant un vrai secret est REFUSÉ", () => {
+  const casNegatifs = [
+    "SECRET_KEY_BASE=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\n",
+    "ENCRYPTION_KEY=une-vraie-cle-de-production-012345\n",
+    "export DB_PASSWORD='MonVraiMotDePasse42!'\n",
+    "DATABASE_URL=postgresql://admin:VraiMotDePasse99@db.interne/prod\n",
+    "REDIS_URL=redis://:MotDePasseRedis42@redis.interne:6379/0\n",
+    "STRIPE_KEY=sk_live_0123456789abcdef\n",
+    "CUSTOM_VAR=ghp_0123456789abcdefghijklmnopqrstuvwxyz\n",
+    "-----BEGIN PRIVATE KEY-----\n",
+  ];
+  for (const contenu of casNegatifs) {
+    const constats = secretsDuContenu({ chemin: ".env.production.example", contenu });
+    assert.equal(constats.length, 1, `aurait dû être refusé : ${contenu}`);
+    assert.equal(constats[0].code, "secret-dans-le-contenu");
+    assert.equal(JSON.stringify(constats).includes("VraiMotDePasse"), false);
+    assert.equal(JSON.stringify(constats).includes("sk_live_"), false);
+  }
+  // Un jeton dans .env.production.example n'est jamais dérogé même si la clé est listée.
+  assert.deepEqual(
+    codes(".env.production.example", "STRIPE_KEY=sk_live_0123456789abcdef\n", [
+      { fichier: ".env.production.example", cle: "STRIPE_KEY" },
+    ]),
+    ["secret-dans-le-contenu"],
+  );
+});
+
+test("un initialiseur qui vérifie une longueur sans secret en clair passe", () => {
+  const contenu = [
+    "return unless Rails.env.production?",
+    'key = ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] || ENV["ENCRYPTION_KEY"] || Rails.application.credentials.dig(:active_record_encryption, :primary_key)',
+    'salt = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")',
+    'raise "Encryption key must be at least 32 bytes" if key.to_s.bytesize < 32 || salt.to_s.empty?',
+    "",
+  ].join("\n");
+  assert.deepEqual(codes("config/initializers/validate_encryption_key.rb", contenu), []);
+});
+
+test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (clé Rails alphanumérique, ||= / =, Base64, unpack, %(), 0x, symbole, heredoc) est REFUSÉ", () => {
+  const casNegatifs = [
+    'ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef"\n',
+    'Rails.application.config.secret_token = "une-vraie-cle-en-dur"\n',
+    'Rails.application.config.active_record.encryption.primary_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'Rails.application.config.active_record.encryption.deterministic_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] ||= "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["SECRET_KEY_BASE"] ||= "repli-secret"\n',
+    'ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "repli-cle-chiffrement")\n',
+    'key = "0123456789abcdef0123456789abcdef"\n',
+    'key = "0x0123456789abcdef0123456789abcdef"\n',
+    'ENC = "dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    'ENC = :"dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    'Base64.decode64 "dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ=="\n',
+    '"dGhpcyBpcyBhIHJlYWwgc2VjcmV0IGtleQ==".unpack1("m")\n',
+    "key = %(EGY8WhulUOXixybod7ZWwMIL68R9o5kC)\n",
+    'key = ENV.fetch("ENCRYPTION_KEY", "repli-secret-en-dur")\n',
+    'key = ENV.fetch("SECRET_KEY_BASE") { "repli-bloc-secret" }\n',
+    'key = ENV["SECRET_KEY_BASE"] || "repli-ou-secret"\n',
+    'key = ENV["SKB"] || "0123456789abcdef0123456789abcdef"\n',
+    'key = ENV.fetch("SKB", "0123456789abcdef0123456789abcdef")\n',
+    'config.secret_key_base = Base64.decode64("OWY4NmQwODE4ODRjN2Q2NTlhMmZlYWEwYzU1YWQwMTU=")\n',
+    "key = %w[0123456789abcdef0123456789abcdef].first\n",
+    "key = %q(0123456789abcdef0123456789abcdef)\n",
+    'key = ["0123456789abcdef0123456789abcdef"].join\n',
+    "key = <<~K\n",
+    'config.active_record.encryption.key_derivation_salt = "sel-en-dur-interdit"\n',
+    'token = "sk_live_0123456789abcdef"\n',
+    'pem = "-----BEGIN RSA PRIVATE KEY-----"\n',
+  ];
+  for (const contenu of casNegatifs) {
+    const constats = secretsDuContenu({
+      chemin: "config/initializers/validate_encryption_key.rb",
+      contenu,
+    });
+    assert.equal(constats.length, 1, `aurait dû être refusé : ${contenu}`);
+    assert.equal(constats[0].code, "secret-dans-le-contenu");
+    assert.equal(JSON.stringify(constats).includes("repli-"), false);
+  }
+});
+
+test("CAS NÉGATIFS SÉCURITÉ : config/application.rb refuse aussi primary_key, deterministic_key, ENCRYPTION...KEY et ||=", () => {
+  const casNegatifs = [
+    'config.active_record.encryption.primary_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'config.active_record.encryption.deterministic_key = "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] ||= "EGY8WhulUOXixybod7ZWwMIL68R9o5kC"\n',
+    'ENV["SECRET_KEY_BASE"] ||= "repli-secret"\n',
+    'ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "repli-cle")\n',
+  ];
+  for (const contenu of casNegatifs) {
+    const constats = secretsDuContenu({ chemin: "config/application.rb", contenu });
+    assert.equal(constats.length, 1, `aurait dû être refusé : ${contenu}`);
+    assert.equal(constats[0].code, "secret-dans-le-contenu");
+  }
+});

@@ -95,6 +95,21 @@ test("le verrou gagne la plateforme `ruby` avant `bundle install`, et la garde a
   assert.ok(retour > copie, "le verrou augmenté revient après la copie de l'application");
 });
 
+test("la précompilation des assets fournit aussi un SECRET_KEY_BASE factice éphémère, jamais ARG ni ENV", () => {
+  const precompile = DOCKERFILE.indexOf(
+    "SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile;",
+  );
+  assert.ok(precompile > 0);
+  const bloc = DOCKERFILE.slice(precompile - 220, precompile + 180);
+  assert.match(
+    bloc,
+    /SECRET_KEY_BASE="\$\(ruby -rsecurerandom -e 'print SecureRandom\.hex\(64\)'\)"/,
+  );
+  assert.match(bloc, /unset SECRET_KEY_BASE;/);
+  assert.match(bloc, /rm -f tmp\/local_secret\.txt;/);
+  assert.doesNotMatch(DOCKERFILE, /^\s*(?:ARG|ENV)\s+[^\n]*\bSECRET_KEY_BASE\b/m);
+});
+
 // --- L'application `rails new`, toutes gardes jouées ---------------------------------------------
 
 test("la fixture est bien une application `rails new` en CRLF, verrou x86_64-linux seul", () => {

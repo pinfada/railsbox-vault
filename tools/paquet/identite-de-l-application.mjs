@@ -29,6 +29,16 @@
  * Chaque entrée porte son motif, pour que le refus explique ce qu'il refuse plutôt que d'opposer une
  * liste.
  */
+/**
+ * Un initialiseur Rails de VALIDATION (`config/initializers/validate_*.rb`, `check_*.rb`, `verify_*.rb`,
+ * ex. `validate_encryption_key.rb`) vérifie une configuration au démarrage et n'est pas un fichier
+ * de clé : son nom est admis, et son contenu reste contrôlé strictement par `secrets-du-contenu.mjs`.
+ * Tout autre fichier sous `config/` dont le nom porte « secret » ou « key » — y compris
+ * `config/initializers/secret_token.rb` et `config/initializers/sub/master_key.rb` — reste refusé.
+ */
+export const INITIALISEUR_VALIDATION =
+  /^config\/initializers\/(?:validate|check|verify)_[a-z0-9_]*\.rb$/i;
+
 export const SECRETS_REFUSES = Object.freeze([
   { motif: /^config\/master\.key$/i, quoi: "la clé maîtresse de Rails" },
   { motif: /^config\/credentials\.yml\.enc$/i, quoi: "les identifiants chiffrés de Rails" },
@@ -36,7 +46,13 @@ export const SECRETS_REFUSES = Object.freeze([
     motif: /^config\/credentials\/[^/]+\.(key|yml\.enc)$/i,
     quoi: "une clé ou des identifiants chiffrés d'environnement",
   },
-  { motif: /(^|\/)\.env($|\.)/i, quoi: "un fichier d'environnement" },
+  {
+    motif: /(^|\/)\.env($|\.)/i,
+    quoi: "un fichier d'environnement",
+    changer:
+      "retirez ce fichier du dépôt ou ajoutez-le à .gitignore. Les modèles sans valeur réelle " +
+      "(.env.example, .env.<environnement>.example) sont automatiquement exclus du paquet.",
+  },
   { motif: /\.(pem|p12|pfx|jks|keystore)$/i, quoi: "une clé ou un magasin de certificats" },
   { motif: /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/i, quoi: "une clé SSH privée" },
   {
@@ -45,12 +61,27 @@ export const SECRETS_REFUSES = Object.freeze([
     // n'est pas une clé, et un refus qui crie partout n'est plus lu.
     motif:
       /^config\/(?:.*\/)?[^/]*(secret|_key|key_|\bkey)[^/]*\.(key|pem|yml|yaml|json|txt|rb|enc)$/i,
+    sauf: INITIALISEUR_VALIDATION,
     quoi: "un fichier de configuration dont le nom annonce un secret",
+    changer:
+      "retirez ce fichier du dépôt s'il contient une clé ou un secret (le secret_key_base est " +
+      "fourni par le coffre) ; un initialiseur qui valide seulement une variable d'environnement " +
+      "sans secret peut être nommé config/initializers/validate_*.rb.",
   },
 ]);
 
 /** Les motifs, en clair, pour un message de refus qui dit ce qu'il refuse. */
 export const SECRETS_REFUSES_LIBELLES = Object.freeze(SECRETS_REFUSES.map(({ quoi }) => quoi));
+
+function normaliserChemin(fichier) {
+  return String(fichier).replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
+function regleDeSecret(chemin) {
+  return (
+    SECRETS_REFUSES.find(({ motif, sauf }) => motif.test(chemin) && !sauf?.test(chemin)) ?? null
+  );
+}
 
 /** Identifiant d'application : minuscules, chiffres et tirets. Il entre dans un nom de fichier. */
 const IDENTIFIANT = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -77,9 +108,35 @@ export const DERIVATION_PAR_DEFAUT =
  * @returns {string[]}
  */
 export function secretsPresents(fichiers) {
-  return fichiers
-    .map((fichier) => String(fichier).replaceAll("\\", "/").replace(/^\.\//, ""))
-    .filter((chemin) => SECRETS_REFUSES.some(({ motif }) => motif.test(chemin)));
+  return fichiers.map(normaliserChemin).filter((chemin) => regleDeSecret(chemin) !== null);
+}
+
+/**
+ * Anomalies structurées pour les fichiers refusés par leur nom, afin de les rapporter en une seule
+ * passe avec les autres gardes de la source (`rapport-de-refus.mjs`) et de donner une issue claire.
+ *
+ * @param {string[]} fichiers
+ * @returns {import("./rapport-de-refus.mjs").AnomalieDeLaSource[]}
+ */
+export function anomaliesDesFichiersSecrets(fichiers) {
+  const anomalies = [];
+  for (const fichier of fichiers) {
+    const chemin = normaliserChemin(fichier);
+    const regle = regleDeSecret(chemin);
+    if (regle === null) continue;
+    anomalies.push({
+      code: "fichier-secret",
+      fichier: chemin,
+      quoi: `ce fichier porte le nom d'un secret (${regle.quoi}).`,
+      pourquoi:
+        "le paquet est servi publiquement : tout visiteur peut télécharger l'image et lire ce " +
+        "fichier ; le secret_key_base est fourni par le coffre au premier démarrage.",
+      changer:
+        regle.changer ??
+        "retirez ce fichier du dépôt ou ajoutez-le à .gitignore afin qu'il n'entre pas dans le paquet.",
+    });
+  }
+  return anomalies;
 }
 
 /**

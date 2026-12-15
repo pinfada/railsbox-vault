@@ -284,3 +284,52 @@ test("la fabrication refuse AVANT toute étape Docker, et rapporte tout ce qui b
     process.env.PATH = path;
   }
 });
+
+test("un refus rapporte EN UNE SEULE PASSE les noms de secrets, le contenu et la base de données", () => {
+  const source = application({
+    ".env.production": "FOO=bar\n",
+    "config/master.key": "0123456789abcdef0123456789abcdef\n",
+    "config/database.yml":
+      'production:\n  adapter: <%= ENV["DB_ADAPTER"] %>\n  password: s3cr3t-en-clair\n',
+  });
+  assert.throws(
+    () => examinerLaSource(source, IDENTITE),
+    (erreur) => {
+      const codes = erreur.anomalies.map((a) => a.code);
+      assert.ok(codes.includes("fichier-secret"), `fichier-secret attendu, reçu : ${codes}`);
+      assert.ok(
+        codes.includes("secret-dans-le-contenu"),
+        `secret-dans-le-contenu attendu, reçu : ${codes}`,
+      );
+      assert.ok(
+        codes.includes("base-de-donnees-indeterminee"),
+        `base-de-donnees-indeterminee attendu, reçu : ${codes}`,
+      );
+      assert.doesNotMatch(erreur.message, /s3cr3t-en-clair/);
+      return true;
+    },
+  );
+});
+
+test("une application Rails 8 PostgreSQL réaliste (.env.production.example, validate_encryption_key.rb, DATABASE_URL) passe", () => {
+  const source = application({
+    Gemfile:
+      'source "https://rubygems.org"\nruby "~> 3.3"\ngem "rails", "8.0.5"\ngem "pg"\ngem "sidekiq"\ngem "tailwindcss-rails"\n',
+    ".env.production.example":
+      "RAILS_ENV=production\nDATABASE_URL=postgresql://localhost/app_prod\nSECRET_KEY_BASE=\nENCRYPTION_KEY=<32-bytes>\n",
+    "config/initializers/validate_encryption_key.rb":
+      'return unless Rails.env.production?\nkey = ENV["ENCRYPTION_KEY"]\nraise "short" if key.to_s.bytesize < 32\n',
+    "config/environments/production.rb":
+      'Rails.application.configure do\n  config.secret_key_base = Rails.application.credentials.secret_key_base || ENV["SECRET_KEY_BASE"]\nend\n',
+    "config/database.yml":
+      'default: &default\n  adapter: postgresql\n  encoding: unicode\nproduction:\n  url: <%= ENV["DATABASE_URL"] %>\n',
+  });
+  const examen = examinerLaSource(source, IDENTITE);
+  assert.equal(examen.base, "postgresql");
+  assert.equal(
+    examen.fichiers.includes(".env.production.example"),
+    false,
+    "les modèles .env*.example sont exclus du paquet : aucun octet n'entre",
+  );
+  assert.ok(examen.fichiers.includes("config/initializers/validate_encryption_key.rb"));
+});
