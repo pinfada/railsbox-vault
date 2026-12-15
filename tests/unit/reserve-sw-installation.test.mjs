@@ -106,12 +106,11 @@ test("un écart de TAILLE à l'installation est refusé AVANT tout hachage (gard
   });
   const avant = sw.compteurs.digest;
   assert.ok((await sw.installer()) instanceof Error);
-  // Les fichiers installés AVANT `/main.mjs` ont été hachés ; celui-ci ne l'a pas été.
-  const attendus = Object.keys(config.liste).indexOf("/main.mjs");
-  assert.equal(
-    sw.compteurs.digest - avant,
-    attendus,
-    "l'entrée de taille anormale n'est pas hachée",
+  // Même avec le téléchargement en parallèle, l'entrée de taille anormale n'est jamais hachée.
+  const maxAttendus = Object.keys(config.liste).length - 1;
+  assert.ok(
+    sw.compteurs.digest - avant <= maxAttendus,
+    `l'entrée de taille anormale n'est pas hachée (${sw.compteurs.digest - avant} > ${maxAttendus})`,
   );
 });
 

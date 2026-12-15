@@ -91,10 +91,42 @@ test("lien de distribution mal formé : fragment effacé, zéro requête relais,
   expect(new URL(page.url()).hash).toBe("");
   expect(requetesRelais).toEqual([]);
   await expect(page.locator("#editeur-verifie")).toBeHidden();
-  await expect(page.locator("#parcours-refus")).toContainText("signée");
+  await expect(page.locator("#parcours-titre")).toHaveText(
+    "Cette application n'est pas disponible",
+  );
+  await expect(page.locator("#parcours-commencer")).toBeHidden();
+  await expect(page.locator("#parcours-refus")).toHaveText("");
   const textePage = await page.locator("body").textContent();
+  expect(textePage).not.toContain("Une nouvelle version est proposée");
   expect(textePage).not.toContain("piege");
   expect(textePage).not.toContain("secret123");
+});
+
+test("dépôt sans distribution (404, privé, inexistant ou casse) : nomme l'application et ne propose pas d'en créer une autre", async ({
+  page,
+}) => {
+  await page
+    .context()
+    .route("**/distributions/github.com/pinfada/sharemybag/**", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+  await page.goto(`${SHELL_ORIGIN}/index.html#ouvrir=github.com/pinfada/sharemybag`, {
+    waitUntil: "commit",
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  await expect(page.locator("#parcours-titre")).toHaveText(
+    "Cette application n'est pas disponible",
+  );
+  await expect(page.locator("#parcours-ce-qui-va-se-passer")).toContainText(
+    "github.com/pinfada/sharemybag",
+  );
+  await expect(page.locator("#parcours-ce-qui-va-se-passer")).toContainText(
+    "n'est pas disponible à cette adresse",
+  );
+  await expect(page.locator("#parcours-commencer")).toBeHidden();
+  await expect(page.locator("#parcours-j-ai-une-sauvegarde")).toBeHidden();
+  await expect(page.locator("#parcours-refus")).toHaveText("");
+  await expect(page.locator("body")).not.toContainText("Une nouvelle version est proposée");
 });
 
 test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refusé, création bloquée", async ({
@@ -125,18 +157,30 @@ test("vrai bundle Sigstore d'un autre dépôt : vérifié dans le Worker, refus�
     return route.fulfill({ status: 404, body: "" });
   });
 
+  // Vue normale : écran bloquant, nomme l'application, aucun bouton « Commencer ».
   await page.goto(`${SHELL_ORIGIN}/index.html#ouvrir=github.com/acme/appli&tag=v7.7.3`, {
     waitUntil: "commit",
   });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   expect(new URL(page.url()).hash).toBe("");
   await expect(page.locator("#editeur-verifie")).toBeHidden();
-  await expect(page.locator("#parcours-refus")).toContainText("signée");
+  await expect(page.locator("#parcours-titre")).toHaveText(
+    "Cette application n'est pas disponible",
+  );
+  await expect(page.locator("#parcours-ce-qui-va-se-passer")).toContainText(
+    "github.com/acme/appli",
+  );
+  await expect(page.locator("#parcours-commencer")).toBeHidden();
+  await expect(page.locator("#parcours-refus")).toHaveText("");
 
-  // Tenter quand même de créer le coffre : le Worker refuse avant d'écrire quoi que ce soit.
-  await page.getByRole("button", { name: "Commencer", exact: true }).click();
+  // Défense en profondeur : même en contournant le parcours (`?vue=complete`), le Worker refuse.
+  await page.goto(
+    `${SHELL_ORIGIN}/index.html?vue=complete#ouvrir=github.com/acme/appli&tag=v7.7.3`,
+    { waitUntil: "commit" },
+  );
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
-  await page.getByRole("button", { name: "Créer mon coffre", exact: true }).click();
+  await page.locator("#ouvrir-par-phrase").click();
   await expect
     .poll(async () => (await releve(page)).refusDeRequete?.[C.distributionNonSignee] ?? 0, {
       timeout: DELAI,

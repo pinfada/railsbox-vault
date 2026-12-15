@@ -98,24 +98,48 @@ async function telechargerVerifie(chemin) {
 /**
  * Complète un cache : une entrée déjà valide est gardée, une entrée manquante ou altérée est refaite
  * depuis le réseau, vérifiée, PUIS écrite. `tolerant` (réparation) collecte les échecs ; sinon (installation)
- * le premier échec jette.
+ * le premier échec arrête les suivantes et jette une fois les lectures en vol retombées.
  */
-async function completer(cache, tolerant) {
-  const reparees = [];
-  const echecs = [];
-  for (const chemin of Object.keys(CONFIG.liste)) {
-    const lu = await lireVerifiee(cache, chemin);
-    if (lu.etat === "ok") continue;
-    try {
-      if (lu.etat === "alteree") await cache.delete(cleDeCache(chemin));
+const CONCURRENCE_COMPLETION = 12;
+
+async function completerUnChemin(cache, chemin, tolerant, reparees, echecs) {
+  const lu = await lireVerifiee(cache, chemin);
+  try {
+    if (lu.etat === "alteree") await cache.delete(cleDeCache(chemin));
+    if (lu.etat !== "ok") {
       const octets = await telechargerVerifie(chemin);
       await cache.put(cleDeCache(chemin), new Response(octets));
       reparees.push(chemin);
-    } catch (erreur) {
-      if (!tolerant) throw erreur;
-      echecs.push(chemin);
     }
+  } catch (erreur) {
+    if (!tolerant) throw erreur;
+    echecs.push(chemin);
   }
+}
+
+async function completer(cache, tolerant) {
+  const chemins = Object.keys(CONFIG.liste);
+  const reparees = [];
+  const echecs = [];
+  let suivant = 0;
+  let premiereErreur = null;
+  const ouvriers = Array.from(
+    { length: Math.min(CONCURRENCE_COMPLETION, chemins.length) },
+    async () => {
+      while (premiereErreur === null) {
+        const index = suivant++;
+        if (index >= chemins.length) return;
+        try {
+          await completerUnChemin(cache, chemins[index], tolerant, reparees, echecs);
+        } catch (erreur) {
+          if (premiereErreur === null) premiereErreur = erreur;
+          return;
+        }
+      }
+    },
+  );
+  await Promise.all(ouvriers);
+  if (premiereErreur !== null) throw premiereErreur;
   return { reparees, echecs };
 }
 
