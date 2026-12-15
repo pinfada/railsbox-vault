@@ -297,6 +297,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_CONTENU],
   },
   {
+    nom: "un secret dissimulé (Base64, hex, %w/%q, heredoc) dans un initialiseur exempté est refusé",
+    garde: "constatDeLaLigne — secretDissimuleDansInitialiseur",
+    fichier: BALAYAGE_DU_CONTENU,
+    avant: "  if (secretDissimuleDansInitialiseur(chemin, ligne)) {\n",
+    apres: "  if (false) {\n",
+    epreuves: [EPREUVE_CONTENU],
+  },
+  {
     nom: "les fichiers refusés par leur nom entrent dans le rapport en une seule passe",
     garde: "examinerLaSource — anomaliesDesFichiersSecrets",
     fichier: FABRIQUE,

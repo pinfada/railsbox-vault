@@ -326,6 +326,10 @@ test("une application Rails 8 PostgreSQL réaliste (.env.production.example, val
   });
   const examen = examinerLaSource(source, IDENTITE);
   assert.equal(examen.base, "postgresql");
-  assert.ok(examen.fichiers.includes(".env.production.example"));
+  assert.equal(
+    examen.fichiers.includes(".env.production.example"),
+    false,
+    "les modèles .env*.example sont exclus du paquet : aucun octet n'entre",
+  );
   assert.ok(examen.fichiers.includes("config/initializers/validate_encryption_key.rb"));
 });

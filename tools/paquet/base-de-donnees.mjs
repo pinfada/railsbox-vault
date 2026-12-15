@@ -142,7 +142,7 @@ export function adaptateursDuGemfile({ gemfile = null, gemfileLock = null } = {}
     for (const brute of gemfile.split(/\r?\n/)) {
       const ligne = brute.replace(/(^|\s)#.*$/, "");
       const m = ligne.match(
-        /^\s*gem\s+["'](pg|sqlite3|mysql2|trilogy|activerecord-(?:sqlserver|oracle_enhanced)-adapter)["']/,
+        /^\s*gem(?:\s*\(\s*|\s+)["'](pg|sqlite3|mysql2|trilogy|activerecord-(?:sqlserver|oracle_enhanced)-adapter)["']/,
       );
       if (m !== null) trouves.add(GEMMES_D_ADAPTATEUR[m[1]]);
     }
@@ -192,14 +192,12 @@ function adaptateurDepuisUrl({ databaseYml, gemfile = null, gemfileLock = null }
   const adaptateurDefaut = defaut === undefined ? null : adaptateurEffectif(defaut, ancres);
   const adaptateursGem = adaptateursDuGemfile({ gemfile, gemfileLock });
 
-  let infere = null;
-  if (adaptateurDefaut !== null) {
-    if (adaptateursGem.length > 0 && !adaptateursGem.includes(adaptateurDefaut)) return null;
-    infere = adaptateurDefaut;
-  } else if (adaptateursGem.length === 1) {
-    infere = adaptateursGem[0];
-  }
-  if (infere === null) return null;
+  // N'infère que si le Gemfile/Gemfile.lock déclare EXACTEMENT une gemme d'adaptateur (tous groupes
+  // confondus) ET que `default:` est d'accord lorsqu'il existe. Tout cas mixte (ex. sqlite3 + pg)
+  // ou sans gemme lisible reste refusé plutôt que deviné.
+  if (adaptateursGem.length !== 1) return null;
+  const infere = adaptateursGem[0];
+  if (adaptateurDefaut !== null && adaptateurDefaut !== infere) return null;
   const existants = connexions
     .map((c) => adaptateurEffectif(c, ancres) ?? infere)
     .filter((a) => a !== null);

@@ -41,8 +41,22 @@ test("l'historique Git, les dépendances et les journaux n'entrent JAMAIS dans u
     ".bundle/config",
     "coverage/index.html",
     ".github/workflows/ci.yml",
+    ".env.example",
+    ".env.production.example",
+    ".env.sample",
+    ".env.template",
   ]) {
     assert.equal(cheminExclu(chemin), true, `${chemin} devrait être exclu`);
+  }
+  for (const vraiEnv of [
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".env.production.local",
+    ".env.production.example.local",
+    ".env.example.bak",
+  ]) {
+    assert.equal(cheminExclu(vraiEnv), false, `${vraiEnv} doit rester soumis au refus de secret`);
   }
 });
 
@@ -104,6 +118,8 @@ test("les autres porteurs de secret d'une application Rails sont refusés", () =
     "config/certificats/serveur.pem",
     "config/cle.p12",
     "config/secret_token.rb",
+    "config/initializers/secret_token.rb",
+    "config/initializers/sub/master_key.rb",
     "config/api_key.txt",
     "config/initializers/secrets.yml",
     "config/initializers/api_key.txt",
@@ -128,12 +144,8 @@ test("ce qui n'est pas un secret n'est pas refusé : le refus reste utilisable",
       "config/routes.rb",
       "config/environments/production.rb",
       "lib/tasks/keys.rake",
-      ".env.example",
-      ".env.production.example",
-      ".env.sample",
-      ".env.template",
       "config/initializers/validate_encryption_key.rb",
-      "config/initializers/devise_secret_key.rb",
+      "config/initializers/check_secret_key.rb",
     ]),
     [],
   );

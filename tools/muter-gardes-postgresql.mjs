@@ -150,8 +150,7 @@ export const MUTATIONS = Object.freeze([
     nom: "une contradiction entre default: et Gemfile reste refusée sur url: DATABASE_URL",
     garde: "adaptateurDepuisUrl — cohérence entre default: et Gemfile",
     fichier: BASE,
-    avant:
-      "    if (adaptateursGem.length > 0 && !adaptateursGem.includes(adaptateurDefaut)) return null;\n",
+    avant: "  if (adaptateurDefaut !== null && adaptateurDefaut !== infere) return null;\n",
     apres: "",
     epreuves: [EPREUVE_BASE],
   },

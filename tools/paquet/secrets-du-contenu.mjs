@@ -52,6 +52,7 @@ export const INDICES_DE_NOM_SECRET = Object.freeze([
   "ACCESS_KEY",
   "ENCRYPTION_KEY",
   "SIGNING_KEY",
+  "KEY_DERIVATION_SALT",
 ]);
 
 /**
@@ -81,7 +82,11 @@ const AFFECTATION_ENV = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/
 const REPLI_ENV_FETCH =
   /\bENV\.fetch\(\s*(["'])([A-Za-z0-9_]+)\1\s*(?:,\s*(["'])(.*?)\3|\)\s*(?:\{|do)\s*(["'])(.*?)\5)/g;
 const REPLI_ENV_OU = /\bENV\[\s*(["'])([A-Za-z0-9_]+)\1\s*\][^|\n]*\|\|\s*(["'])(.*?)\3/g;
-const CLE_HEX_LONGUE = /^[0-9a-f]{32,}$/i;
+const CLE_HEX_LONGUE = /\b[0-9a-f]{32,}\b/i;
+const BASE64_DECODE_LITTERAL =
+  /\bBase64\.(?:strict_|urlsafe_)?decode64\(\s*(["'])([A-Za-z0-9+/=_-]{16,})\1/;
+const FORME_OPAQUE_INITIALISEUR = /(?:%[qQwW][([{<|/!]|<<[~-]?["']?[A-Za-z_][A-Za-z0-9_]*["']?)/;
+const INITIALISEUR_VALIDATION = /^config\/initializers\/(?:validate|check|verify)_[a-z0-9_]*\.rb$/i;
 const IDENTIFIANTS_URL = /:\/\/[^:@/\s]*:([^@/\s]+)@/;
 const PLACEHOLDER_ENV =
   /^(?:<[^>\s][^>]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|change[-_]?me|replace[-_]?me|your[-_][a-z0-9_-]+|example[-_][a-z0-9_-]*|placeholder|todo|xxx+)$/i;
@@ -204,9 +209,7 @@ function clesSecretes(ligne, yaml, env = false) {
   }
   const trouvees = [];
   for (const [, cle, , valeur] of ligne.matchAll(AFFECTATION_RUBY)) {
-    const cleSensible =
-      indiceDeNomSecret(cle) !== null || (/(?:^|_)key$/i.test(cle) && CLE_HEX_LONGUE.test(valeur));
-    if (cleSensible && valeurEcrite(valeur)) trouvees.push(cle);
+    if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
   }
   for (const [, , cle, , v1, , v2] of ligne.matchAll(REPLI_ENV_FETCH)) {
     const valeur = v1 ?? v2 ?? "";
@@ -216,6 +219,21 @@ function clesSecretes(ligne, yaml, env = false) {
     if (indiceDeNomSecret(cle) !== null && valeurEcrite(valeur)) trouvees.push(cle);
   }
   return trouvees;
+}
+
+/**
+ * Pour un initialiseur de validation exempté par son nom (`validate_*`, `check_*`, `verify_*`),
+ * refuse tout littéral hexadécimal (>= 32 caractères), `Base64.decode64("…")`, `%w`/`%q` ou heredoc
+ * qui pourrait dissimuler une clé en dur (constat P0 de la revue de sécurité).
+ */
+function secretDissimuleDansInitialiseur(chemin, ligne) {
+  if (!INITIALISEUR_VALIDATION.test(chemin)) return false;
+  if (/^\s*#/.test(ligne)) return false;
+  return (
+    CLE_HEX_LONGUE.test(ligne) ||
+    BASE64_DECODE_LITTERAL.test(ligne) ||
+    FORME_OPAQUE_INITIALISEUR.test(ligne)
+  );
 }
 
 /** Vrai si `{ fichier, cle }` est NOMMÉ par la dérogation — comparaison exacte, aucun joker. */
@@ -260,6 +278,9 @@ function constatDeLaLigne({ chemin, ligne, rang, yaml, env, nomCompte, assumesPu
     return constatDeJeton(chemin, rang);
   }
   if (env && valeursCandidates(ligne, false, true).some(ressembleAUnJeton)) {
+    return constatDeJeton(chemin, rang);
+  }
+  if (secretDissimuleDansInitialiseur(chemin, ligne)) {
     return constatDeJeton(chemin, rang);
   }
   if (!nomCompte) return null;

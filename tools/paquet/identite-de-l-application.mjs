@@ -30,21 +30,14 @@
  * liste.
  */
 /**
- * Un modèle `.env.*.example` / `.sample` / `.template` n'est pas refusé sur son seul nom :
- * `secrets-du-contenu.mjs` inspecte chacune de ses lignes et refuse toute vraie valeur, jeton ou
- * mot de passe d'URL. Tout autre `.env*` (`.env`, `.env.production`, `.env.local`, `.env.example.local`…)
- * reste refusé par son nom même vide.
+ * Un initialiseur Rails de VALIDATION (`config/initializers/validate_*.rb`, `check_*.rb`, `verify_*.rb`,
+ * ex. `validate_encryption_key.rb`) vérifie une configuration au démarrage et n'est pas un fichier
+ * de clé : son nom est admis, et son contenu reste contrôlé strictement par `secrets-du-contenu.mjs`.
+ * Tout autre fichier sous `config/` dont le nom porte « secret » ou « key » — y compris
+ * `config/initializers/secret_token.rb` et `config/initializers/sub/master_key.rb` — reste refusé.
  */
-export const MODELE_ENV = /(^|\/)\.env(?:\.[a-z0-9_-]+)*\.(example|sample|template)$/i;
-
-/**
- * Un script Ruby sous `config/initializers/` (ex. `validate_encryption_key.rb`) est du code de
- * démarrage Rails, pas un fichier de clé : son nom n'est plus bloqué d'office, et son contenu reste
- * contrôlé ligne par ligne par `secrets-du-contenu.mjs` (littéraux, replis `ENV.fetch`/`||`, jetons,
- * clés hexadécimales). Les autres fichiers sous `config/` (clés, YAML, JSON, TXT, `config/secret_token.rb`…)
- * restent refusés par leur nom.
- */
-export const INITIALISEUR_RAILS = /^config\/initializers\/(?:.+\/)?[^/]+\.rb$/i;
+export const INITIALISEUR_VALIDATION =
+  /^config\/initializers\/(?:validate|check|verify)_[a-z0-9_]*\.rb$/i;
 
 export const SECRETS_REFUSES = Object.freeze([
   { motif: /^config\/master\.key$/i, quoi: "la clé maîtresse de Rails" },
@@ -55,11 +48,10 @@ export const SECRETS_REFUSES = Object.freeze([
   },
   {
     motif: /(^|\/)\.env($|\.)/i,
-    sauf: MODELE_ENV,
     quoi: "un fichier d'environnement",
     changer:
-      "retirez ce fichier du dépôt ou ajoutez-le à .gitignore. Pour un modèle sans valeur réelle, " +
-      "nommez-le .env.example ou .env.<environnement>.example (sans mot de passe ni jeton en clair).",
+      "retirez ce fichier du dépôt ou ajoutez-le à .gitignore. Les modèles sans valeur réelle " +
+      "(.env.example, .env.<environnement>.example) sont automatiquement exclus du paquet.",
   },
   { motif: /\.(pem|p12|pfx|jks|keystore)$/i, quoi: "une clé ou un magasin de certificats" },
   { motif: /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/i, quoi: "une clé SSH privée" },
@@ -69,12 +61,12 @@ export const SECRETS_REFUSES = Object.freeze([
     // n'est pas une clé, et un refus qui crie partout n'est plus lu.
     motif:
       /^config\/(?:.*\/)?[^/]*(secret|_key|key_|\bkey)[^/]*\.(key|pem|yml|yaml|json|txt|rb|enc)$/i,
-    sauf: INITIALISEUR_RAILS,
+    sauf: INITIALISEUR_VALIDATION,
     quoi: "un fichier de configuration dont le nom annonce un secret",
     changer:
       "retirez ce fichier du dépôt s'il contient une clé ou un secret (le secret_key_base est " +
-      "fourni par le coffre) ; s'il s'agit de code Ruby de démarrage sans secret, placez-le dans " +
-      "config/initializers/.",
+      "fourni par le coffre) ; un initialiseur qui valide seulement une variable d'environnement " +
+      "sans secret peut être nommé config/initializers/validate_*.rb.",
   },
 ]);
 

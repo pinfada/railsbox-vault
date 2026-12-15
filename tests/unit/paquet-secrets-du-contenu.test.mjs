@@ -209,7 +209,7 @@ test("un initialiseur qui vérifie une longueur sans secret en clair passe", () 
   assert.deepEqual(codes("config/initializers/validate_encryption_key.rb", contenu), []);
 });
 
-test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (littéral, repli ENV ou clé hex) est REFUSÉ", () => {
+test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (littéral, repli ENV, Base64, %w/%q, heredoc ou clé hex) est REFUSÉ", () => {
   const casNegatifs = [
     'ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef"\n',
     'Rails.application.config.secret_token = "une-vraie-cle-en-dur"\n',
@@ -217,6 +217,14 @@ test("CAS NÉGATIFS SÉCURITÉ : un initialiseur portant un vrai secret (littér
     'key = ENV.fetch("ENCRYPTION_KEY", "repli-secret-en-dur")\n',
     'key = ENV.fetch("SECRET_KEY_BASE") { "repli-bloc-secret" }\n',
     'key = ENV["SECRET_KEY_BASE"] || "repli-ou-secret"\n',
+    'key = ENV["SKB"] || "0123456789abcdef0123456789abcdef"\n',
+    'key = ENV.fetch("SKB", "0123456789abcdef0123456789abcdef")\n',
+    'config.secret_key_base = Base64.decode64("OWY4NmQwODE4ODRjN2Q2NTlhMmZlYWEwYzU1YWQwMTU=")\n',
+    "key = %w[0123456789abcdef0123456789abcdef].first\n",
+    "key = %q(0123456789abcdef0123456789abcdef)\n",
+    'key = ["0123456789abcdef0123456789abcdef"].join\n',
+    "key = <<~K\n",
+    'config.active_record.encryption.key_derivation_salt = "sel-en-dur-interdit"\n',
     'token = "sk_live_0123456789abcdef"\n',
     'pem = "-----BEGIN RSA PRIVATE KEY-----"\n',
   ];
