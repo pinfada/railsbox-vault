@@ -122,6 +122,7 @@ export class OpfsBlockBackend {
     faults,
     flushDelay,
     generation = null,
+    chiffre = null,
     voisinsRetires = [],
     naissance = false,
   }) {
@@ -135,13 +136,15 @@ export class OpfsBlockBackend {
     this.#generation = generation;
     this.#voisinsRetires = Object.freeze([...voisinsRetires]);
     this.#naissance = naissance === true;
-    this.#chiffre = new VolumeChiffre({
-      volume: name,
-      scellement,
-      disposition,
-      lireSupport: (offset, longueur) => this.#lireOctets(offset, longueur),
-      ecrireSupport: (offset, octets) => this.#ecrireOctets(offset, octets),
-    });
+    this.#chiffre =
+      chiffre ??
+      new VolumeChiffre({
+        volume: name,
+        scellement,
+        disposition,
+        lireSupport: (offset, longueur) => this.#lireOctets(offset, longueur),
+        ecrireSupport: (offset, octets) => this.#ecrireOctets(offset, octets),
+      });
   }
 
   /** Disposition v3 du fichier : où vivent l'en-tête, la région et la charge. */
@@ -414,7 +417,7 @@ export class OpfsBlockBackend {
 
     // La génération EN COURS se superpose au volume : l'écrivain se relit. Elle n'est visible que
     // de lui — un lecteur qui rouvrirait le volume ne verrait que la dernière génération validée.
-    if (this.#generation !== null) {
+    if (this.#generation !== null && this.#generation !== this.#chiffre) {
       await this.#generation.superposer(offset, target, relireSupport);
     }
 
@@ -427,7 +430,9 @@ export class OpfsBlockBackend {
    * laisser « ancien état, nouvel état ou erreur explicite », jamais un mensonge.
    */
   write(offset, bytes) {
-    return this.#suivre(this.#servirEcriture(offset, bytes));
+    const copie =
+      bytes instanceof Uint8Array && this.#generation === this.#chiffre ? bytes.slice() : bytes;
+    return this.#suivre(this.#servirEcriture(offset, copie));
   }
 
   async #servirEcriture(offset, bytes) {
@@ -485,17 +490,7 @@ export class OpfsBlockBackend {
     }
   }
 
-  /**
-   * SCELLE puis écrit DIRECTEMENT dans le volume, sans génération. Réservé aux chemins qui
-   * réécrivent un volume entier et portent leur propre atomicité — préparation d'image,
-   * restauration (ADR 0014).
-   *
-   * La génération employée est celle du magasin s'il y en a un, et ZÉRO sinon : un volume écrit hors
-   * transaction n'a pas de génération à lui, et l'ADR 0016 en fait la génération d'origine. Une
-   * écriture DÉCHIRÉE garde son compte exact : le secteur est scellé entier, mais seuls les
-   * `offerts` premiers octets du chiffré atteignent le support. Le secteur est alors refusé à la
-   * relecture, ce qui est plus strict que la v2 — elle y laissait des octets clairs plausibles.
-   */
+  /** Écrit directement le volume hors transaction. Le versement complet fixe son atomicité. */
   async #ecrireDansLeVolume(offset, bytes, requested, offerts) {
     // Le magasin tenu pour CLORE ne voit pas cette écriture : elle va droit au volume. Lui dire que
     // la RÉGION a changé est ce qui fait que la racine de clôture rescelle une empreinte qui décrit
@@ -746,10 +741,7 @@ export class OpfsBlockBackend {
   async close() {
     if (this.#acces.ferme) return;
     this.#enVolALaFermeture = this.#enVol.size;
-    // Les E/S DÉJÀ ACCEPTÉES rendent la main avant que la fermeture ne commence (#132). Ni la marque
-    // de fermeture — qui les refuserait par `VAULT_STORAGE_CLOSED` — ni le retrait des handles ne
-    // doit passer sous une écriture en vol : le guest verrait une panne du support là où la session
-    // a simplement fermé trop tôt.
+    // Attendre les E/S acceptées avant de condamner et rendre le handle (#132).
     await this.#attendreEnVol();
     if (this.#acces.ferme) return;
     this.#acces.marquerFerme();
@@ -785,9 +777,12 @@ export class OpfsBlockBackend {
     }
 
     try {
-      this.#generation?.close();
-      this.#clotureHorsTransaction?.close();
-      this.#acces.fermer();
+      try {
+        this.#generation?.close();
+        this.#clotureHorsTransaction?.close();
+      } finally {
+        this.#acces.fermer();
+      }
     } catch (cause) {
       throw rangement ?? toStorageError(cause, { operation: "close", volume: this.#name });
     }

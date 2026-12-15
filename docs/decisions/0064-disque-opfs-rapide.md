@@ -127,10 +127,72 @@ millisecondes.
 | Volume initial v4, 64 Mio                 |  2 777,4 |  2 698,3 |  2 881,6 |
 | Volume initial v4, 128 Mio                |  5 256,0 |  5 450,2 |  5 485,6 |
 
-## Suite proposée
+## Option 1 réalisée dans le moteur v5
 
-Comparer ces coûts au temps jusqu'à la première réponse de Rails, avec une graine réellement
-compatible avec la taille d'entrée. Avant de choisir un format, éprouver les coupures autour de la
-barrière, de la racine et du témoin, la troncature, le retour arrière vers un blanc, et l'export
-suivi d'une reprise sous une autre origine. La réduction du coût initial des options 1 et 2 dépend
-d'un protocole de reprise qui conserve ces garanties au premier acquittement et aux suivants.
+Le propriétaire a autorisé l'implémentation et l'épreuve de l'option 1. L'accord avant fusion reste
+requis. Le [format v5 proposé](../format-de-volume-v5.md) conserve les offsets du fichier v4. Le
+support de 512 Mio logiques est étendu à 572 523 008 octets sans écrire les secteurs vierges. La
+carte de 131 072 octets et l'empreinte des sceaux vivent dans la racine, dont le chiffré est lié à
+la séquence, au volume et à la géométrie par AES-256-GCM et la hiérarchie HKDF de l'ADR 0033. Le
+domaine `racine-creuse` utilise une clé à usage unique par publication. Le témoin chiffré dans un
+domaine dédié nomme la séquence et l'empreinte de la racine exacte. Le stockage et les tailles de
+journal ou d'archive peuvent encore révéler des informations sur les écritures.
+[NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)
+
+Le journal engage ensemble chaque secteur scellé, sa transition vers présent et le sceau de l'ancien
+point de contrôle. Quand une coupure laisse une réécriture en place incomplète, le journal permet de
+vérifier dans l'ancienne racine l'état du point de contrôle et de reprendre les secteurs publiés. Le
+nouvel état n'est acquitté qu'après les barrières de la charge, de la racine et du témoin. Le point
+de contrôle barre le support, puis la carte complète et son témoin, avant de retirer la charge
+rejouable. La matrice unitaire simule la perte des écritures non barrées entre chaque geste, ainsi
+que l'arrivée prématurée d'écritures de données avant leur barrière. Les fichiers courts, les
+manipulations de la carte, le recul face au témoin courant et la réinstallation d'une racine
+homonyme sont refusés par un code typé. La campagne couvre douze gardes v5, dont l'engagement de
+l'archive et le rattrapage du témoin avant le point de contrôle. Une coupure qui déchire le témoin
+provoque un refus typé.
+[Contrat de `flush()`](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle/flush)
+
+Comme en v4, un témoin antérieur authentique combiné à une racine courante rendue illisible, même
+par la corruption d'un seul octet, peut faire accepter l'état antérieur si celui-ci reste cohérent
+avec les données et le journal. Ce cas est indiscernable d'une coupure pendant l'écriture de la
+racine. L'ancre monotone externe de [#23](https://github.com/pinfada/railsbox-vault/issues/23) est
+nécessaire pour détecter ce retour arrière et le rejeu cohérent de tout l'OPFS.
+
+L'archive v5 suit les bits authentifiés en ordre d'adresse et contient exactement les secteurs
+présents. La vérification et la restauration ont été jouées dans deux origines Chromium distinctes.
+Le test de migration construit un fichier v4 réel, conserve la source et relit le v5 après
+fermeture. L'épreuve unitaire refuse un dernier secteur v4 corrompu avant d'ouvrir la destination et
+une coupure de la copie laisse sa marque de fin absente. La lecture d'un instantané privé v5
+retrouve la même empreinte après réouverture et refuse une capture devenue périmée après écriture.
+La liaison d'un instantané distribué continue de porter les artefacts acquis et la géométrie logique
+reste identique.
+
+## Mesure du moteur v5
+
+Worker dédié sur OPFS réel, Chrome Headless Shell 156.0.8078.4 via Playwright 1.64.1, Linux
+6.1.155+, AMD EPYC, 4 vCPU, 7,8 Gio de RAM. Une mesure commence juste avant `openOpfsVolume` et
+s'arrête à la fermeture des handles. Trois naissances de 512 Mio, avec un nom neuf à chaque mesure.
+Les valeurs mesurées sont **16,5 ms, 7,8 ms et 7,8 ms**, médiane **7,8 ms**, et le compteur de
+scellements de secteurs reste à zéro. Une seconde série dans la passe navigateur ciblée a donné
+**17,3 ms, 7,1 ms et 7,3 ms**. La série v4 de référence du tableau précédent avait une médiane de
+**23 474,4 ms**. Les deux séries proviennent de passages distincts sur Cloudroom et servent de
+mesure indicative. Elles couvrent l'initialisation du disque et excluent le versement de la graine
+et le démarrage de Rails.
+
+## Intégration restant à valider
+
+L'ouverture du moteur écrit le v5 sur sélection explicite du format. Les parcours existants créent
+encore le v4, notamment l'installation continue avec manifeste de la coquille. La migration et
+l'archive v5 ont des entrées dédiées dans le moteur. L'activation dans le produit requiert la
+coordination du manifeste, de la datation de l'installation et des entrées d'export et de
+restauration, dont l'enveloppe de récupération. Les parcours d'instantané distribué sur un coffre v5
+de production relèvent de cette intégration. Ces fichiers sont hors de la piste assignée pour ce
+changement.
+
+- Le moteur v5 refuse actuellement les sessions non transactionnelles. Le versement de la graine
+  décrit par l'ADR 0034 (section « Le VERSEMENT hors transaction ») et l'installation de la coquille
+  avec `transactionnel: false` utilisent ce mode. L'activation exige un nouveau chemin de versement
+  compatible avec le journal v5. [ADR 0034](0034-archive-authentifiee-et-racine-initiale.md)
+- La médiane de 7,8 ms couvre uniquement la naissance du disque. La mesure de bout en bout, du début
+  du versement de la graine à la première réponse de Rails, reste à faire lors de l'activation.
+- La validation du v5 en navigateur tourne actuellement sous Chromium uniquement.

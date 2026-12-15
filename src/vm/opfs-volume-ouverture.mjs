@@ -21,16 +21,20 @@ import { SECTOR_SIZE, assertBlockGeometry, isBlockGeometry } from "./block-geome
 import { BlockJournal } from "./block-journal.mjs";
 import { exigerCleDeVolume } from "./cle-de-volume.mjs";
 import { createFaultPlan } from "./fault-plan.mjs";
+import {
+  FORMAT_VOLUME_V5,
+  decoderEnTeteV5,
+  encoderEnTeteV5,
+  porteEnTeteV5,
+  refuserV5,
+} from "./generation-v5-format.mjs";
+import { ouvrirVolumeV5, refuserNaissanceV4SousTemoinV5 } from "./generation-v5-opfs.mjs";
+import { abandonHandle, retirerVoisinsOrphelins } from "./generation-voisins-orphelins.mjs";
 import { OpfsBlockBackend } from "./opfs-block-backend.mjs";
 import { installerGenerationOuFermer, ouvrirGeneration } from "./opfs-generation-voisins.mjs";
 import { MOTIFS_DE_RACINE_INITIALE, autorisationSansRacine } from "./opfs-racine-initiale.mjs";
 import { toStorageError, writeCountFailure } from "./opfs-error-mapping.mjs";
-import {
-  ENVELOPPE_SIDECAR_SUFFIX,
-  migrationJournalName,
-  openOpfsSyncAccess,
-  voisinsDunVolume,
-} from "./opfs-sync-access.mjs";
+import { openOpfsSyncAccess } from "./opfs-sync-access.mjs";
 import { assertVolumeLibre, reserverVolume } from "./opfs-volume-registry.mjs";
 import { Scellement } from "./scellement.mjs";
 import { STORAGE_ERROR_CODES, StorageError, geometryMismatch } from "./storage-errors.mjs";
@@ -64,20 +68,6 @@ export function prendreCreationContinue(backend) {
   return options;
 }
 
-/** Ferme un handle après une ouverture ratée, sans jamais masquer l'erreur d'origine. */
-function abandonHandle(handle, name, original) {
-  try {
-    handle.close();
-  } catch (cause) {
-    return new StorageError(
-      STORAGE_ERROR_CODES.supportFailure,
-      `${original.message} La fermeture de secours du volume « ${name} » a elle aussi échoué : ${cause?.name ?? cause}.`,
-      { volume: name, initial: original.code, cause: cause?.name ?? "Error" },
-    );
-  }
-  return original;
-}
-
 /** Lit le premier secteur du fichier : l'en-tête v3, ou ce qui prétend l'être. */
 function lireEnTete(handle, name) {
   const octets = new Uint8Array(EN_TETE_OCTETS);
@@ -92,25 +82,27 @@ function lireEnTete(handle, name) {
   return octets;
 }
 
-/**
- * Résout la disposition d'un volume EXISTANT à partir de son en-tête.
- *
- * Un fichier non vide qui ne porte pas d'en-tête v3 est refusé, et le message dit ce qui est vrai :
- * son MANIFESTE se lit encore — c'est ce que `MIN_READABLE_FORMAT_VERSION` couvre —, mais le
- * FICHIER ne s'ouvre pas ici, faute de région d'authentification où loger le sceau d'un secteur.
- * Le message a longtemps promis trois remèdes de plus — « se lit, s'exporte et se migre » —, dont
- * aucun n'existait : l'export passe par cet ouvreur, qui refuse, et la migration vers v3 est
- * l'objet de #101.
- */
-function dispositionExistante({ name, handle, declared, observed, identifiantVolume }) {
+/** Confronte l'en-tête existant, la géométrie du support et les attentes du manifeste. */
+function dispositionExistante({
+  name,
+  handle,
+  declared,
+  observed,
+  identifiantVolume,
+  formatVersion,
+}) {
   const octets = lireEnTete(handle, name);
-  const lu = decoderEnTeteV4(octets);
+  const version = porteEnTeteV5(octets) ? FORMAT_VOLUME_V5 : FORMAT_VOLUME_V4;
+  const lu = version === FORMAT_VOLUME_V5 ? decoderEnTeteV5(octets) : decoderEnTeteV4(octets);
   if (!lu.valide) {
     throw geometryMismatch(name, {
       observed,
       expected: null,
       reason: `${lu.raison} ${raisonDUnEnTeteRefuse(octets)}`,
     });
+  }
+  if (formatVersion !== undefined && formatVersion !== version) {
+    throw refuserV5(name, "L'en-tête ne correspond pas au format demandé.");
   }
   if (!lu.enTete.scellementComplet) throw creationInachevee(name, observed);
   const disposition = dispositionDuVolume(lu.enTete.tailleLogique);
@@ -129,10 +121,7 @@ function dispositionExistante({ name, handle, declared, observed, identifiantVol
     });
   }
   const surLeDisque = identifiantVolumeEnTexte(lu.enTete.identifiantVolume);
-  // Deux sources qui divergent ne se départagent pas, elles se refusent. L'en-tête n'est pas
-  // authentifié — c'est un localisateur —, et l'identité qui entrera dans les données associées est
-  // celle que le MANIFESTE déclare. Confronter les deux ici sert au diagnostic : « ce fichier n'est
-  // pas le volume que le manifeste décrit » se corrige autrement qu'un sceau refusé.
+  // L'identité déclarée doit concorder avec le localisateur avant tout accès authentifié.
   if (identifiantVolume !== undefined && identifiantVolume !== surLeDisque) {
     throw new StorageError(
       STORAGE_ERROR_CODES.identiteVolume,
@@ -140,7 +129,7 @@ function dispositionExistante({ name, handle, declared, observed, identifiantVol
       { volume: name, surLeDisque, declare: identifiantVolume },
     );
   }
-  return { disposition, identifiantVolume: surLeDisque };
+  return { disposition, identifiantVolume: surLeDisque, formatVersion: version };
 }
 
 /**
@@ -202,9 +191,10 @@ export function raisonDUnEnTeteRefuse(octets) {
 }
 
 /** Alloue le fichier à sa taille support et y pose l'en-tête v4. Le scellement vient après. */
-function poserEnTete(handle, name, disposition, identifiantVolume) {
+function poserEnTete(handle, name, disposition, identifiantVolume, formatVersion) {
   handle.truncate(disposition.tailleSupport);
-  const entete = encoderEnTeteV4({
+  const encoder = formatVersion === FORMAT_VOLUME_V5 ? encoderEnTeteV5 : encoderEnTeteV4;
+  const entete = encoder({
     tailleLogique: disposition.tailleLogique,
     identifiantVolume,
   });
@@ -241,66 +231,6 @@ function poserEnTeteOuRendre(handle, name, disposition, identifiantVolume) {
 }
 
 /**
- * Les voisins ORPHELINS qu'une NAISSANCE retire (#145), dérivés de `voisinsDunVolume` — jamais
- * recopiés — pour rester la MÊME liste que `removeOpfsVolume`, à deux différences près :
- *
- *  - l'ENVELOPPE DE CLÉ (`.cles`) est EXCLUE. La création d'un volume chiffré l'écrit AVANT le
- *    volume (`preparerEnveloppeDeVolume`, ADR 0020 : « une coupure laisse au pire une enveloppe
- *    orpheline, jamais un volume qu'aucune clé n'ouvre »), et une naissance qui la retirerait
- *    détruirait l'enveloppe qu'on vient de poser pour CE volume ;
- *  - le JOURNAL DE MIGRATION est AJOUTÉ. Il n'est pas dans `voisinsDunVolume` — c'est le geste qui
- *    inscrit le manifeste restauré ou créé (`writeVolumeManifest`) qui le retire d'ordinaire —, mais
- *    un volume qui NAÎT n'a hérité d'aucune migration en cours.
- */
-function voisinsOrphelinsALaNaissance(name) {
-  return [
-    ...voisinsDunVolume(name).filter((voisin) => !voisin.endsWith(ENVELOPPE_SIDECAR_SUFFIX)),
-    migrationJournalName(name),
-  ];
-}
-
-/**
- * RETIRE, à la naissance, chaque voisin orphelin qui porte encore des octets — un témoin, un journal
- * de génération, un instantané ou un journal de migration laissés par un volume du MÊME NOM,
- * supprimé sans passer par `removeOpfsVolume` (#145). Sans ce retrait, un témoin périmé fait refuser
- * le volume neuf par `VAULT_STORAGE_SCEAU_REFUSE` dès la récupération de sa génération, puisqu'il
- * atteste une identité que ce volume-ci n'a jamais portée.
- *
- * Un voisin déjà VIDE n'est pas ÉCRIT : c'est ce qu'un voisin qui n'a jamais existé laisse dans ce
- * même support (`lireTemoinDuSupport`), et une naissance sans aucun orphelin — le cas le plus
- * fréquent, de loin — ne doit tronquer et barrer aucun fichier pour rien.
- *
- * Rend la liste des voisins RÉELLEMENT retirés — jamais celle des voisins visés — pour que le compte
- * rendu de l'ouverture ne publie qu'un retrait qui a eu lieu.
- */
-async function retirerVoisinsOrphelins(name, openHandle) {
-  const retires = [];
-  for (const voisin of voisinsOrphelinsALaNaissance(name)) {
-    let handle;
-    try {
-      handle = await openHandle(voisin);
-    } catch (cause) {
-      throw toStorageError(cause, { operation: "open-orphelin", volume: voisin });
-    }
-    try {
-      if (handle.getSize() > 0) {
-        handle.truncate(0);
-        handle.flush();
-        retires.push(voisin);
-      }
-    } catch (cause) {
-      throw abandonHandle(
-        handle,
-        voisin,
-        toStorageError(cause, { operation: "retirer-orphelin", volume: voisin }),
-      );
-    }
-    handle.close();
-  }
-  return Object.freeze(retires);
-}
-
-/**
  * Pose la marque de SCELLEMENT COMPLET, et la matérialise.
  *
  * Huit octets écrits dans la réserve de l'en-tête déjà allouée, puis une barrière. Ce geste est le
@@ -331,7 +261,14 @@ function marquerScellementComplet(handle, name) {
  * Elle n'écrit RIEN, pas même l'en-tête d'un volume qui naît : la pose est faite par l'appelant,
  * après le contrôle de la clé. Voir `poserEnTeteOuRendre`.
  */
-async function saisirSupport({ name, size, identifiantVolume, openHandle }) {
+async function saisirSupport({
+  name,
+  size,
+  identifiantVolume,
+  openHandle,
+  formatVersion,
+  nouveauSeulement,
+}) {
   let handle;
   try {
     handle = await openHandle(name);
@@ -349,9 +286,22 @@ async function saisirSupport({ name, size, identifiantVolume, openHandle }) {
   const naissance = observed === 0;
   let resolue;
   try {
+    if (nouveauSeulement && !naissance) {
+      throw refuserV5(name, "La destination existe déjà.", STORAGE_ERROR_CODES.busy);
+    }
     resolue = naissance
-      ? dispositionNeuve({ name, declared: size, identifiantVolume })
-      : dispositionExistante({ name, handle, declared: size, observed, identifiantVolume });
+      ? {
+          ...dispositionNeuve({ name, declared: size, identifiantVolume }),
+          formatVersion: formatVersion ?? FORMAT_VOLUME_V4,
+        }
+      : dispositionExistante({
+          name,
+          handle,
+          declared: size,
+          observed,
+          identifiantVolume,
+          formatVersion,
+        });
   } catch (error) {
     throw abandonHandle(handle, name, error);
   }
@@ -395,21 +345,6 @@ async function marquerLaCreationAchevee(backend, name, handle) {
   }
 }
 
-/**
- * ÉCRIT la RACINE INITIALE d'un volume qui naît SANS transaction (#181).
- *
- * Un volume ouvert hors transaction n'a pas de magasin, et n'en aura pas : ce chemin est celui du
- * VERSEMENT d'un disque applicatif (ADR 0030) et des bancs, qui écrivent le fichier entier sans
- * passer par le journal. Sa création doit pourtant écrire sa racine, comme toute autre — sans quoi
- * le volume serait refusé à sa première ouverture transactionnelle.
- *
- * Le magasin est donc ouvert le temps d'un geste, puis refermé. Il n'est pas installé sur le
- * backend : le volume reste NON transactionnel, et `describe()` continue de le dire.
- *
- * **Un appelant qui ÉCRIT le fichier ensuite doit le RE-DATER** par `daterLaCreation` : cette racine
- * scelle l'empreinte de la région telle qu'elle est à cet instant, et une écriture hors transaction
- * la périme. L'oubli coûte un REFUS à la première ouverture, jamais un silence.
- */
 /**
  * Ce que cette ouverture a le droit de faire d'un volume SANS RACINE (#181).
  *
@@ -481,8 +416,17 @@ async function saisirLireEtAllouer({
   identifiantVolume,
   openHandle,
   sousLeHandle,
+  formatVersion,
+  nouveauSeulement,
 }) {
-  const saisi = await saisirSupport({ name, size, identifiantVolume, openHandle });
+  const saisi = await saisirSupport({
+    name,
+    size,
+    identifiantVolume,
+    openHandle,
+    formatVersion,
+    nouveauSeulement,
+  });
   try {
     exigerCleDeVolume(name, cle);
     // Le crochet de #311 : l'appelant REVALIDE sa clé SOUS le handle, avant la première écriture et
@@ -491,9 +435,21 @@ async function saisirLireEtAllouer({
   } catch (refus) {
     throw abandonHandle(saisi.handle, name, refus);
   }
-  if (!saisi.naissance) return { ...saisi, voisinsRetires: Object.freeze([]) };
+  if (!saisi.naissance || saisi.formatVersion === FORMAT_VOLUME_V5) {
+    return { ...saisi, voisinsRetires: Object.freeze([]) };
+  }
+  try {
+    await refuserNaissanceV4SousTemoinV5(name, openHandle);
+  } catch (refus) {
+    throw abandonHandle(saisi.handle, name, refus);
+  }
   poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);
-  const voisinsRetires = await retirerVoisinsOrphelins(name, openHandle);
+  let voisinsRetires;
+  try {
+    voisinsRetires = await retirerVoisinsOrphelins(name, openHandle);
+  } catch (refus) {
+    throw abandonHandle(saisi.handle, name, refus);
+  }
   return { ...saisi, voisinsRetires };
 }
 
@@ -513,40 +469,7 @@ function construireBackend({ name, saisi, scellement, journal, faults, flushDela
   });
 }
 
-/**
- * Ouvre un volume OPFS en exclusivité.
- *
- * @param {{ name?: string, size?: number, cle?: Uint8Array, identifiantVolume?: string,
- *           journal?: BlockJournal, faults?: import("./fault-plan.mjs").FaultPlan,
- *           flushDelay?: number,
- *           openHandle?: (name: string) => Promise<FileSystemSyncAccessHandle> }} options
- *   `size` est la taille LOGIQUE, facultative : à la réouverture, elle est RELUE de l'en-tête v3 au
- *   lieu d'être supposée. Fournie, elle doit correspondre exactement.
- *   `cle` est la clé de volume, OBLIGATOIRE : le format v3 est chiffré, et un volume sans clé est
- *   refusé par `VAULT_STORAGE_CLE_REQUISE` avant toute lecture. Aucun chemin du produit n'en
- *   fabrique une avant #21 ; les bancs la reçoivent du harnais sous jeton (`cle-de-volume.mjs`).
- *   `identifiantVolume` est l'identifiant que le MANIFESTE déclare. À la création il est inscrit
- *   dans l'en-tête ; à la réouverture il est confronté à celui du fichier.
- *   `sousLeHandle` (#311) est un crochet ASYNCHRONE que l'ouvreur appelle une fois le handle
- *   exclusif pris et la clé exigée — après la lecture de l'en-tête, qui est publique, et AVANT toute
- *   écriture (pose d'en-tête, retrait d'orphelins, scellement) et tout accès authentifié (racine,
- *   génération, secteurs). Il sert à l'appelant qui a obtenu `cle` AVANT d'être seul : il y relit ce
- *   qui la lui a donnée. S'il lève, le handle est rendu et l'erreur est relancée telle quelle.
- *   `openHandle` est le point d'injection du support : le vrai OPFS en production, un double
- *   déterministe dans les tests unitaires.
- *   `fautesFraicheur` vise les VOISINS de fraîcheur (#19) — la région d'authentification et le
- *   témoin — et il est SÉPARÉ de `faults`, qui vise les gestes du guest : mêler les deux décalerait
- *   les occurrences de la matrice de coupures de #15.
- *   `empreinteVersee` est l'empreinte SHA-256 du fichier que le VERSEMENT a rendue, et elle n'a de
- *   sens qu'avec `creation` : elle est ce qui relie le geste qui a écrit le fichier hors transaction
- *   au geste qui le date, par-dessus la fenêtre où personne ne le tient (#181, revue de sécurité de
- *   la PR #184).
- *   `datationContinue` (#408) réserve la datation au backend né ici, hors transaction avec
- *   `clotureParDatation`. L'appelant le garde jusqu'au manifeste ; une réouverture n'obtient
- *   jamais cette capacité. Le chemin historique avec `empreinteVersee` reste inchangé.
- * @returns {Promise<OpfsBlockBackend>}
- */
-export async function openOpfsVolume({
+function optionsDOuverture({
   name = "vault",
   size,
   cle,
@@ -564,12 +487,97 @@ export async function openOpfsVolume({
   clotureParDatation = false,
   sousLeHandle = null,
   datationContinue = false,
+  formatVersion,
+  nouveauSeulement = false,
+  initialiser = null,
 } = {}) {
+  return {
+    name,
+    size,
+    cle,
+    identifiantVolume,
+    journal,
+    faults,
+    fautesFraicheur,
+    flushDelay,
+    openHandle,
+    transactionnel,
+    creation,
+    empreinteVersee,
+    scellementsReportes,
+    seuilPointDeControle,
+    clotureParDatation,
+    sousLeHandle,
+    datationContinue,
+    formatVersion,
+    nouveauSeulement,
+    initialiser,
+  };
+}
+
+function verifierOptions({ name, size, formatVersion, initialiser, nouveauSeulement }) {
   assertVolumeLibre(name);
   if (size !== undefined) assertBlockGeometry(size);
+  if (
+    formatVersion !== undefined &&
+    formatVersion !== FORMAT_VOLUME_V4 &&
+    formatVersion !== FORMAT_VOLUME_V5
+  ) {
+    throw new RangeError(`Format de volume inconnu : ${formatVersion}.`);
+  }
+  if (initialiser !== null && (formatVersion !== FORMAT_VOLUME_V5 || !nouveauSeulement)) {
+    throw new TypeError("L'initialisation exige une destination v5 neuve.");
+  }
+}
 
-  const lecture = { name, size, cle, identifiantVolume, openHandle, sousLeHandle };
-  const saisi = await saisirLireEtAllouer(lecture);
+/**
+ * Ouvre un volume OPFS en exclusivité. `size` fixe la géométrie logique à la naissance et
+ * doit concorder avec l'en-tête à la réouverture. `sousLeHandle` revalide la clé et le contexte
+ * après la prise du handle, avant tout accès authentifié ou toute écriture.
+ *
+ * `formatVersion` impose le format attendu et choisit celui d'une naissance. `initialiser`
+ * permet de verser une restauration ou une migration sous le handle exclusif d'une destination
+ * v5 neuve. La marque de fin est posée après sa dernière barrière et son point de contrôle.
+ */
+export async function openOpfsVolume(options) {
+  const ouverture = optionsDOuverture(options);
+  verifierOptions(ouverture);
+  const saisi = await saisirLireEtAllouer(ouverture);
+  const backend =
+    saisi.formatVersion === FORMAT_VOLUME_V5
+      ? await ouvrirVolumeV5(saisi, ouverture, {
+          preparer: () =>
+            poserEnTete(
+              saisi.handle,
+              ouverture.name,
+              saisi.disposition,
+              saisi.identifiantVolume,
+              FORMAT_VOLUME_V5,
+            ),
+          marquer: (backend) => marquerLaCreationAchevee(backend, ouverture.name, saisi.handle),
+        })
+      : await ouvrirVolumeV4(saisi, ouverture);
+  reserverVolume(ouverture.name, backend);
+  return backend;
+}
+
+async function ouvrirVolumeV4(saisi, options) {
+  const {
+    name,
+    cle,
+    openHandle,
+    seuilPointDeControle,
+    journal,
+    faults,
+    flushDelay,
+    scellementsReportes,
+    fautesFraicheur,
+    transactionnel,
+    creation,
+    empreinteVersee,
+    clotureParDatation,
+    datationContinue,
+  } = options;
   const scellement = await scellementDeLaSession(saisi, cle, scellementsReportes);
   const backend = construireBackend({ name, saisi, scellement, journal, faults, flushDelay });
   if (saisi.naissance) await scellerLeVolumeNeuf(backend, name);
@@ -592,7 +600,6 @@ export async function openOpfsVolume({
   // `VLTSEAL1` reste celui qui la clôt.
   if (saisi.naissance) await marquerLaCreationAchevee(backend, name, saisi.handle);
 
-  reserverVolume(name, backend);
   return backend;
 }
 
@@ -614,31 +621,8 @@ function scellementDeLaSession(saisi, cle, scellementsReportes) {
 }
 
 /**
- * INSTALLE le magasin de générations, ou — hors transaction — le tient pour CLORE PAR UNE RACINE.
- *
- * Extrait de `openOpfsVolume` parce que c'est une DÉCISION entière : ce qui autorise une ouverture
- * sans racine (#181), et ce que le mode transactionnel fait de cette autorisation. Une naissance
- * s'autorise elle-même ; hors naissance, seul `creation` — posé par la migration, ou par le geste
- * qui date une création — ou l'engagement d'une archive restaurée le peut.
- *
- * ## Hors transaction : le TROISIÈME chemin, fermé par T2b (#182)
- *
- * La décision 4 de l'ADR 0033 donne deux conduites à une session qui scelle sous une clé à
- * compteur : clore par une racine, ou être en LECTURE SEULE. Le volume de COQUILLE ne pouvait être
- * ni l'une ni l'autre — il ÉCRIT un secteur à chaque déverrouillage, et l'E2E `reprise-coquille-
- * boot-froid` a RÉFUTÉ la lecture seule par exécution. T2a a donc mesuré l'écart plutôt que de le
- * taire ; T2b livre le geste qui manquait.
- *
- * **Le magasin est OUVERT mais pas INSTALLÉ**, et c'est là toute la conception. L'installer
- * détournerait les écritures vers le journal, ce qu'une session hors transaction ne veut pas : la
- * coquille écrit son secteur de serrure directement, et c'est ce que son E2E mesure. Le tenir
- * apporte deux choses, et rien d'autre :
- *
- *  1. les COMPTEURS de la racine qui fait autorité sont repris à l'ouverture, au lieu de repartir
- *    de zéro à chaque session ;
- *  2. la racine de CLÔTURE les republie à la fermeture — et rescelle au passage l'empreinte de
- *    région, ce qui referme la seconde moitié de l'écart : une écriture hors transaction périmait
- *    la fraîcheur de la dernière racine, et un ouvreur transactionnel refusait ensuite le volume.
+ * Établit la génération v4. Hors transaction, le magasin reste tenu pour publier les compteurs
+ * et l'empreinte sans détourner les écritures directes. Voir ADR 0033 et ADR 0036.
  */
 async function etablirLaGeneration(backend, options) {
   const {
