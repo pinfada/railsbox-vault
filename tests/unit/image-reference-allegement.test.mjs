@@ -99,7 +99,7 @@ const SCRIPT_ATTENTE_RACINE = new URL(
   import.meta.url,
 ).pathname;
 
-test("initramfs-tools embarque le script local-top d'attente bornée de /dev/sda1 sans pata_legacy", () => {
+test("initramfs-tools embarque le script local-top d'attente bornée de /dev/sda1 sans MODULES=list", () => {
   const copie = DOCKERFILE.indexOf(
     "COPY tools/build-reference-image/guest/initramfs-attendre-racine.sh /etc/initramfs-tools/scripts/local-top/vault-attendre-racine",
   );
@@ -108,14 +108,10 @@ test("initramfs-tools embarque le script local-top d'attente bornée de /dev/sda
     copie >= 0 && maj > copie,
     "le script local-top doit être copié avant update-initramfs",
   );
-  const ligneModules = DOCKERFILE.match(
-    /printf '%s\\n' ([^\n]+) > \/etc\/initramfs-tools\/modules/,
-  );
-  assert.ok(ligneModules, "la liste de modules initramfs-tools doit être présente");
   assert.equal(
-    ligneModules[1].includes("pata_legacy"),
+    DOCKERFILE.includes("vault-v86.conf"),
     false,
-    "pata_legacy ne doit plus être chargé",
+    "MODULES=list ne doit pas être forcé dans l'initrd",
   );
 
   const prereqs = spawnSync("sh", [SCRIPT_ATTENTE_RACINE, "prereqs"], { encoding: "utf8" });
