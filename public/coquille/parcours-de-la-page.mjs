@@ -182,10 +182,13 @@ export function creerParcoursDeLaPage({
     }
   }
 
+  let ecrituresEnVol = 0;
+
   function persister() {
     if (vueComplete || typeof navigateur.storage?.getDirectory !== "function")
       return Promise.resolve();
     const texte = ecrireProgression(etat.progression);
+    ecrituresEnVol += 1;
     ecritureEnCours = ecritureEnCours.then(async () => {
       try {
         const flux = await (await fichierDeProgression(true)).createWritable();
@@ -196,6 +199,8 @@ export function creerParcoursDeLaPage({
         // Non écrite, la progression reste en mémoire : un rechargement ramènera à une étape plus
         // prudente, jamais plus loin. L'échec est publié, pas avalé.
         dire("parcours-progression-etat", `progression:non-ecrite:${erreur?.name ?? "Error"}`);
+      } finally {
+        ecrituresEnVol -= 1;
       }
     });
     return ecritureEnCours;
@@ -694,5 +699,6 @@ export function creerParcoursDeLaPage({
     noterLaRevocation,
     terminerSansRevoquer,
     revenirALApplication,
+    attendrePersistance: () => (ecrituresEnVol > 0 ? ecritureEnCours : null),
   });
 }

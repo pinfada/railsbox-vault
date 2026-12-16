@@ -2635,8 +2635,9 @@ son épreuve.
    sur `archive-recuperation-inter-origine`). **`rootdelay=` n'est pas le remède** : le `init` de la
    même version fait d'abord `sleep "$ROOTDELAY"` sans condition, si bien que `rootdelay=120`
    ajoutait 120 s à CHAQUE boot et a fait tomber `tests/vm/migration-coupee.test.mjs` 2 fois sur 2
-   (PR #263, 3 octobre 2026). Allonger l'attente sans dormir demande un script `local-top` dans
-   l'initrd, donc une refabrication de l'image ;
+   (PR #263, 3 octobre 2026). Le remède est le script `local-top`
+   `tools/build-reference-image/guest/initramfs-attendre-racine.sh` embarqué dans l'initrd (attente
+   bornée à 120 s qui rend la main dès que `/dev/sda1` existe) ;
 3. `espace-pendant-e2e.jsonl` — mémoire disponible et espace disque de l'exécutant, échantillonnés
    toutes les cinq secondes, à recouper avec les horodatages de la chronologie ;
 4. `<scénario>.json` — le relevé complet, quand le scénario est allé jusqu'au bout.

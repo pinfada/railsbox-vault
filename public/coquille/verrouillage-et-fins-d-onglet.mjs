@@ -39,9 +39,24 @@ export function creerVerrouillageEtFinsDOnglet({ rapport, publier, terminer, pon
 
   brancherLesSignauxDActivite({ racine: document, surveillance });
 
-  /** RECHARGE la coquille, au tour de boucle SUIVANT. */
+  /** RECHARGE la coquille, au tour de boucle SUIVANT, après la persistance en cours du parcours. */
   function rechargerLaCoquille() {
-    setTimeout(() => location.reload(), 0);
+    const recharger = () => setTimeout(() => location.reload(), 0);
+    const attente = pont.parcours?.attendrePersistance?.();
+    if (attente && typeof attente.then === "function") {
+      let minuterie;
+      void Promise.race([
+        attente,
+        new Promise((resoudre) => {
+          minuterie = setTimeout(resoudre, 2_000);
+        }),
+      ]).finally(() => {
+        clearTimeout(minuterie);
+        recharger();
+      });
+      return;
+    }
+    recharger();
   }
 
   brancherLesFinsDOnglet({

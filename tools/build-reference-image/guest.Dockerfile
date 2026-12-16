@@ -121,9 +121,16 @@ RUN set -eu; \
       libsqlite3-0 libxml2 libxslt1.1 zlib1g libyaml-0-2 \
       libssl3 libffi8 libgmp10 libreadline8 \
       python3 iproute2 procps; \
-    rm -rf /var/lib/apt/lists/*; \
+    rm -rf /var/lib/apt/lists/*
+
+# `local-top` allonge l'attente de `/dev/sda1` à 120 s sans dormir quand le disque est déjà prêt
+# (#165 : le défaut d'initramfs-tools 0.142 abandonne à 30 s ; `pata_legacy` est retiré car v86
+# n'émule que le contrôleur PCI PIIX3 IDE géré par `ata_piix`).
+COPY tools/build-reference-image/guest/initramfs-attendre-racine.sh /etc/initramfs-tools/scripts/local-top/vault-attendre-racine
+RUN set -eu; \
+    chmod 0755 /etc/initramfs-tools/scripts/local-top/vault-attendre-racine; \
     printf 'MODULES=list\n' > /etc/initramfs-tools/conf.d/vault-v86.conf; \
-    printf '%s\n' ata_piix ata_generic pata_legacy sd_mod ext4 crc32c_generic > /etc/initramfs-tools/modules; \
+    printf '%s\n' ata_piix ata_generic sd_mod ext4 crc32c_generic > /etc/initramfs-tools/modules; \
     update-initramfs -u -k all
 
 # Les modules du noyau pèsent 188 Mio sur un rootfs que chaque visiteur

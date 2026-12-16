@@ -230,6 +230,26 @@ function creerAttenteCadencee({ cadence, lireTranscript }) {
  *   onSerial?: (fragment: string) => void,
  * }} options
  */
+const DELAI_DRAIN_FERMETURE_MS = 15_000;
+
+/** Attend que `estAuRepos()` devienne vrai ou que `delaiMs` expire. */
+function attendreDrain({ estAuRepos, attentes, delaiMs }) {
+  return new Promise((resoudre) => {
+    const verifier = () => {
+      if (!estAuRepos()) return;
+      clearTimeout(minuterie);
+      attentes.delete(verifier);
+      resoudre(true);
+    };
+    const minuterie = setTimeout(() => {
+      attentes.delete(verifier);
+      resoudre(estAuRepos());
+    }, delaiMs);
+    attentes.add(verifier);
+    verifier();
+  });
+}
+
 export function createReferenceGuestSession({
   V86,
   artifacts,
@@ -259,6 +279,8 @@ export function createReferenceGuestSession({
   let canalParametres = null;
   let pontPret = false;
   let requetesEnCours = 0;
+  const attentesDeRepos = new Set();
+  const estAuRepos = () => client.pendingCount() === 0 && requetesEnCours === 0;
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
     onLog: (texte) => {
@@ -397,6 +419,13 @@ export function createReferenceGuestSession({
       return true;
     },
 
+    /** Pose la barrière et attend (borné) la fin des échanges déjà en vol avant fermeture. */
+    async attendreReposEtRetenir({ delaiMs = DELAI_DRAIN_FERMETURE_MS } = {}) {
+      client.retenir();
+      if (estAuRepos()) return true;
+      return attendreDrain({ estAuRepos, attentes: attentesDeRepos, delaiMs });
+    },
+
     /** Lève la barrière après les crochets de reprise ou après une capture au repos. */
     libererLesRequetes() {
       client.liberer();
@@ -410,6 +439,9 @@ export function createReferenceGuestSession({
         return await client.request(methode, chemin, reglages);
       } finally {
         requetesEnCours -= 1;
+        if (estAuRepos()) {
+          for (const verifier of [...attentesDeRepos]) verifier();
+        }
       }
     },
 

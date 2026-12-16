@@ -93,3 +93,44 @@ test("le nettoyage Debian conserve aussi les copyright imbriqués", () => {
     rmSync(dossier, { recursive: true, force: true });
   }
 });
+
+const SCRIPT_ATTENTE_RACINE = new URL(
+  "../../tools/build-reference-image/guest/initramfs-attendre-racine.sh",
+  import.meta.url,
+).pathname;
+
+test("initramfs-tools embarque le script local-top d'attente bornée de /dev/sda1 sans pata_legacy", () => {
+  const copie = DOCKERFILE.indexOf(
+    "COPY tools/build-reference-image/guest/initramfs-attendre-racine.sh /etc/initramfs-tools/scripts/local-top/vault-attendre-racine",
+  );
+  const maj = DOCKERFILE.indexOf("update-initramfs -u -k all");
+  assert.ok(
+    copie >= 0 && maj > copie,
+    "le script local-top doit être copié avant update-initramfs",
+  );
+  const ligneModules = DOCKERFILE.match(
+    /printf '%s\\n' ([^\n]+) > \/etc\/initramfs-tools\/modules/,
+  );
+  assert.ok(ligneModules, "la liste de modules initramfs-tools doit être présente");
+  assert.equal(
+    ligneModules[1].includes("pata_legacy"),
+    false,
+    "pata_legacy ne doit plus être chargé",
+  );
+
+  const prereqs = spawnSync("sh", [SCRIPT_ATTENTE_RACINE, "prereqs"], { encoding: "utf8" });
+  assert.equal(prereqs.status, 0, prereqs.stderr);
+  assert.equal(prereqs.stdout.trim(), "");
+
+  const horsDev = spawnSync("sh", [SCRIPT_ATTENTE_RACINE], {
+    encoding: "utf8",
+    env: { ...process.env, ROOT: "UUID=test-ignore", VAULT_INITRAMFS_ATTENTE_MAX_S: "1" },
+  });
+  assert.equal(horsDev.status, 0, horsDev.stderr);
+
+  const absent = spawnSync("sh", [SCRIPT_ATTENTE_RACINE], {
+    encoding: "utf8",
+    env: { ...process.env, ROOT: "/dev/vault-inexistant-test", VAULT_INITRAMFS_ATTENTE_MAX_S: "1" },
+  });
+  assert.equal(absent.status, 0, absent.stderr);
+});

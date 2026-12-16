@@ -210,16 +210,29 @@ async function dephasage(page) {
   return (await releve(page)).dephasage;
 }
 
+/** Attend deux trames de composition pour synchroniser le hit-test d'un cadre inter-origine après défilement ou redimensionnement. */
+async function attendreComposition(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resoudre) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
+      ),
+  );
+}
+
 /** Ouvre la note dans la page servie et rend ce qui s'y lit. */
 async function relireLaNote(page, identifiant) {
   const servie = pageServie(page);
   await expect(servie.locator("body")).toHaveAttribute("data-application-de-reference", "rendue", {
     timeout: BUDGET_PREMIERE_PAGE_MS,
   });
-  await expect(servie.locator(`[data-note="${identifiant}"]`)).toHaveText(LIBELLE, {
+  const lien = servie.locator(`[data-note="${identifiant}"]`);
+  await expect(lien).toHaveText(LIBELLE, {
     timeout: 120_000,
   });
-  await servie.locator(`[data-note="${identifiant}"]`).click();
+  await lien.scrollIntoViewIfNeeded();
+  await attendreComposition(page);
+  await lien.click();
   await expect(servie.locator("#piece-note")).toHaveAttribute("data-piece-sha256", PIECE_SHA256, {
     timeout: 120_000,
   });
@@ -351,6 +364,7 @@ test("un coffre 1.0.0 se met à jour en 1.1.0 sans rien perdre ; « Plus tard »
     path: join(DOSSIER_RAPPORTS, "mise-a-jour-reussie.png"),
     fullPage: true,
   });
+  await attendreComposition(page);
   const sous110 = await relireLaNote(page, identifiant);
   expect(sous110).toEqual({ colonne: 1, commentaire: "(aucun commentaire)" });
   noter("mise-a-jour-faite", mesures);

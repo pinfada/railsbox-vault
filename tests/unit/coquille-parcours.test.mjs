@@ -906,3 +906,14 @@ test("à la REPRISE, le même coffre redevient verrouillé : l'écran d'un coffr
   assert.notEqual(ecran, "creer");
   assert.notEqual(ecran, "inaccessible");
 });
+
+test("le rechargement après verrouillage attend la persistance en cours de parcours.json", async () => {
+  const parcours = await lire("public/coquille/parcours-de-la-page.mjs");
+  const verrouillage = await lire("public/coquille/verrouillage-et-fins-d-onglet.mjs");
+  assert.match(
+    parcours,
+    /attendrePersistance:\s*\(\)\s*=>\s*\(ecrituresEnVol > 0 \? ecritureEnCours : null\)/,
+  );
+  assert.match(verrouillage, /pont\.parcours\?\.attendrePersistance\?\.\(\)/);
+  assert.match(verrouillage, /Promise\.race\(\[\s*attente,/);
+});
