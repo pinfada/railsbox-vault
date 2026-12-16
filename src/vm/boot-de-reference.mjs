@@ -296,16 +296,18 @@ function garderLeMontage({ montage, guet, capturerApres }) {
   repos?.planifier(); // La sonde Rails a répondu et la lecture de l'invariant est terminée.
 
   return {
-    fermer({ capturer = true } = {}) {
+    fermer({ capturer = true, delaiDrainMs } = {}) {
       if (fermeture !== null) return fermeture;
       const captureEnCours = repos?.arreter();
       fermeture = (async () => {
         await captureEnCours;
+        const drain = delaiDrainMs === undefined ? undefined : { delaiMs: delaiDrainMs };
         const capturerALaFermeture =
           capturer &&
           capturerApres !== null &&
           !echangeInterrompu &&
-          session.retenirLesRequetesAuRepos();
+          (await session.attendreReposEtRetenir(drain)) &&
+          !echangeInterrompu;
         return fermerLeMontage({
           montage,
           guet,

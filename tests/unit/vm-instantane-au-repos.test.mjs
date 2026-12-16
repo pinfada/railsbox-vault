@@ -439,3 +439,57 @@ for (const capturerALaFermeture of [true, false]) {
     },
   );
 }
+
+test(
+  "le verrouillage attend une requête HTTP en vol, bloque les suivantes et capture l'instantané",
+  { timeout: 2_000 },
+  async (t) => {
+    const banc = await demarrer(t);
+    banc.retenirReponse = true;
+    const enVol = banc.session.requeteHttp("GET", "/vault.css", { timeoutMs: 500 });
+    await tour();
+    const fermeture = banc.session.fermer({ capturer: true });
+    await assert.rejects(banc.session.requeteHttp("GET", "/vault.js"), {
+      message: MOTIF_DE_SESSION_FERMEE,
+    });
+    await tour();
+    assert.equal(banc.gestes.includes("capture"), false);
+
+    repondre(banc, "r3");
+    assert.equal((await enVol).statut, 200);
+    const rapport = await fermeture;
+    assert.equal(rapport?.capture, true);
+    assert.equal(new TextDecoder().decode(banc.store.snapshot(VOISIN).subarray(0, 8)), "VLTSNP02");
+  },
+);
+
+test(
+  "le verrouillage renonce à capturer si une requête en vol expire pendant le drain",
+  { timeout: 2_000 },
+  async (t) => {
+    const banc = await demarrer(t);
+    banc.retenirReponse = true;
+    const enVol = banc.session.requeteHttp("POST", "/notes", { timeoutMs: 25 });
+    const rejet = assert.rejects(enVol, /aucune réponse/);
+    await tour();
+    const rapport = await banc.session.fermer({ capturer: true });
+    await rejet;
+    assert.equal(rapport, null);
+    assert.equal(banc.store.sizeOf(VOISIN), 0);
+  },
+);
+
+test(
+  "le verrouillage ne se bloque pas si une requête en vol dépasse le délai de drain",
+  { timeout: 2_000 },
+  async (t) => {
+    const banc = await demarrer(t);
+    banc.retenirReponse = true;
+    const enVol = banc.session.requeteHttp("GET", "/notes", { timeoutMs: 500 });
+    enVol.catch(() => {});
+    await tour();
+    const rapport = await banc.session.fermer({ capturer: true, delaiDrainMs: 20 });
+    assert.equal(rapport, null);
+    assert.equal(banc.store.sizeOf(VOISIN), 0);
+  },
+);
