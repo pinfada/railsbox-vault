@@ -216,20 +216,6 @@ function creerAttenteCadencee({ cadence, lireTranscript }) {
     });
 }
 
-/**
- * @param {{
- *   V86: Function,
- *   artifacts: { wasm: BufferSource, bios: BufferSource, vgaBios: BufferSource,
- *                kernel: BufferSource, initrd: BufferSource, disqueSysteme: BufferSource },
- *   appAdapter: object,
- *   journal: import("./block-journal.mjs").BlockJournal,
- *   cmdline: string,
- *   memoryBytes?: number,
- *   mode?: string,
- *   onJournal?: (ligne: string) => void,
- *   onSerial?: (fragment: string) => void,
- * }} options
- */
 const DELAI_DRAIN_FERMETURE_MS = 15_000;
 
 /** Attend que `estAuRepos()` devienne vrai ou que `delaiMs` expire. */
@@ -250,6 +236,20 @@ function attendreDrain({ estAuRepos, attentes, delaiMs }) {
   });
 }
 
+/**
+ * @param {{
+ *   V86: Function,
+ *   artifacts: { wasm: BufferSource, bios: BufferSource, vgaBios: BufferSource,
+ *                kernel: BufferSource, initrd: BufferSource, disqueSysteme: BufferSource },
+ *   appAdapter: object,
+ *   journal: import("./block-journal.mjs").BlockJournal,
+ *   cmdline: string,
+ *   memoryBytes?: number,
+ *   mode?: string,
+ *   onJournal?: (ligne: string) => void,
+ *   onSerial?: (fragment: string) => void,
+ * }} options
+ */
 export function createReferenceGuestSession({
   V86,
   artifacts,
