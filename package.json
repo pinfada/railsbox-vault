@@ -63,7 +63,7 @@
     "@eslint/js": "^10.0.1",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.5.0",
-    "@playwright/test": "~1.64.1",
+    "@playwright/test": "~1.66.0",
     "@sigstore/verify": "4.1.4",
     "buffer": "6.0.3",
     "esbuild": "0.28.2",
