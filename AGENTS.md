@@ -11,6 +11,29 @@ qui le lance.
 - Réserver le numéro d'un ADR avant de l'écrire.
 - La mesure d'avancement est le test de bout en bout du scénario, pas le nombre de PR.
 
+## Prendre un ticket
+
+La file de travail est l'issue #446, épinglée. Elle est ordonnée de haut en bas. GitHub est la seule
+mémoire du projet : ce qui n'est écrit ni dans une issue, ni dans une PR, ni dans le dépôt n'existe
+pas pour la session suivante.
+
+- Lire la file, et prendre le premier ticket libre. Ne pas en choisir un autre, ne pas en inventer.
+- Libre : `status:ready`, sans `status:blocked`, sans `status:pris`.
+- Prendre : poser `status:pris`, s'assigner, et commenter « Pris par <outil, modèle, fil> le <date>
+  ». Relire ensuite l'issue : si un autre commentaire « Pris » précède le sien, se retirer et
+  prendre le suivant. Tous les agents écrivent sous le même compte : c'est le commentaire qui dit
+  qui travaille.
+- Ouvrir aussitôt une PR en brouillon qui ferme l'issue. Un ticket, une branche, une PR.
+- Ne pas prendre un ticket dont le territoire (les fichiers notés dans la file) recoupe celui d'un
+  ticket déjà pris.
+- Un ticket pris sans commit depuis 48 heures redevient libre. Celui qui le reprend le dit en
+  commentaire et repart de la branche existante.
+- Un défaut découvert en route devient une nouvelle issue. Il n'élargit pas le ticket en cours.
+- En quittant un ticket, fini ou non, laisser sur l'issue un passage de relais en quatre lignes :
+  branche et PR, dernière commande jouée, son résultat, prochain résultat attendu. Retirer
+  `status:pris` si le ticket n'est pas fini.
+- Changer l'ordre de la file revient au propriétaire.
+
 ## Fils courts
 
 - Un fil par lot. Quand le lot est livré ou abandonné, écrire l'état dans le suivi du projet (issue
