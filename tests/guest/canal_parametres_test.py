@@ -298,15 +298,48 @@ class CanalParametres(unittest.TestCase):
     def test_la_verification_exige_un_disque_bloc_identique_au_point_de_montage(self):
         bloc = SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=123)
         montage = SimpleNamespace(st_dev=123)
-        with patch.object(canal.os.path, "realpath", return_value="/app/var"), \
-             patch.object(canal.os.path, "ismount", return_value=True), \
-             patch.object(canal.os, "stat", side_effect=[bloc, montage]):
-            canal.exiger_volume_du_guest("/app/var")
-        with patch.object(canal.os.path, "realpath", return_value="/app/var"), \
-             patch.object(canal.os.path, "ismount", return_value=True), \
-             patch.object(canal.os, "stat", side_effect=[bloc, SimpleNamespace(st_dev=124)]):
-            with self.assertRaises(ValueError):
+        with tempfile.TemporaryDirectory() as dossier:
+            designe = Path(dossier) / "peripherique"
+            designe.write_text("/dev/sdb\n", encoding="ascii")
+            with patch.object(canal, "PERIPHERIQUE_DE_DONNEES", str(designe)), \
+                 patch.object(canal.os.path, "realpath", return_value="/app/var"), \
+                 patch.object(canal.os.path, "ismount", return_value=True):
+                with patch.object(canal.os, "stat", side_effect=[bloc, montage]):
+                    canal.exiger_volume_du_guest("/app/var")
+                with patch.object(canal.os, "stat",
+                                  side_effect=[bloc, SimpleNamespace(st_dev=124)]):
+                    with self.assertRaises(ValueError):
+                        canal.exiger_volume_du_guest("/app/var")
+
+    def test_la_verification_suit_le_disque_designe_par_l_init_et_non_un_nom_fige(self):
+        """#165 : le noyau peut nommer le disque de données `sda` ; l'init le désigne par son rôle."""
+        bloc = SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=123)
+        montage = SimpleNamespace(st_dev=123)
+        with tempfile.TemporaryDirectory() as dossier:
+            designe = Path(dossier) / "peripherique"
+            designe.write_text("/dev/sda\n", encoding="ascii")
+            with patch.object(canal, "PERIPHERIQUE_DE_DONNEES", str(designe)), \
+                 patch.object(canal.os.path, "realpath", return_value="/app/var"), \
+                 patch.object(canal.os.path, "ismount", return_value=True), \
+                 patch.object(canal.os, "stat", side_effect=[bloc, montage]) as releve:
                 canal.exiger_volume_du_guest("/app/var")
+            self.assertEqual(releve.call_args_list[0].args, ("/dev/sda",))
+
+    def test_la_verification_refuse_une_designation_absente_ou_malformee(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            for contenu in (None, "", "/dev/sda1\n", "/tmp/disque\n", "/dev/sdb\n/dev/sda\n"):
+                designe = Path(dossier) / "peripherique"
+                if contenu is None:
+                    designe.unlink(missing_ok=True)
+                else:
+                    designe.write_text(contenu, encoding="ascii")
+                with patch.object(canal, "PERIPHERIQUE_DE_DONNEES", str(designe)), \
+                     patch.object(canal.os.path, "realpath", return_value="/app/var"), \
+                     patch.object(canal.os.path, "ismount", return_value=True), \
+                     patch.object(canal.os, "stat") as releve:
+                    with self.assertRaises(ValueError):
+                        canal.exiger_volume_du_guest("/app/var")
+                    releve.assert_not_called()
 
 
 if __name__ == "__main__":

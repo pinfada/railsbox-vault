@@ -2636,7 +2636,15 @@ son épreuve.
    même version fait d'abord `sleep "$ROOTDELAY"` sans condition, si bien que `rootdelay=120`
    ajoutait 120 s à CHAQUE boot et a fait tomber `tests/vm/migration-coupee.test.mjs` 2 fois sur 2
    (PR #263, 3 octobre 2026). Allonger l'attente sans dormir demande un script `local-top` dans
-   l'initrd, donc une refabrication de l'image ;
+   l'initrd, donc une refabrication de l'image . **Cause établie le 27/12/2026** : ce n'est pas un
+   délai. Le noyau nomme `sda` et `sdb` dans l'ordre où la détection asynchrone de chaque disque se
+   termine ; sur une machine ralentie, le disque système reçoit `sdb` et le disque de données, qui
+   n'a pas de table de partitions, reçoit `sda`. `/dev/sda1` n'existera donc JAMAIS, quelle que soit
+   l'attente — c'est pourquoi les 120 s de l'essai du 16/12 n'ont rien changé. Relevé noyau bavard
+   (`ignore_loglevel`) du rejeu local de `portabilite-coquille` : `sd 0:0:0:0: [sdb] 1118208` puis
+   `sdb: sdb1 sdb2`, puis `ALERT! /dev/sda1 does not exist`. Depuis, les disques sont désignés par
+   leur RÔLE (ADR 0041, note du 27/12/2026) : cette signature ne doit plus se produire, et si elle
+   revient, la série porte `[initramfs] racine : aucun disque maitre avec une partition 1` ;
 3. `espace-pendant-e2e.jsonl` — mémoire disponible et espace disque de l'exécutant, échantillonnés
    toutes les cinq secondes, à recouper avec les horodatages de la chronologie ;
 4. `<scénario>.json` — le relevé complet, quand le scénario est allé jusqu'au bout.
