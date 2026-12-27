@@ -2160,6 +2160,21 @@ protocole verts pour quatre d'entre eux. La scission ne change ni les épreuves 
 elle sépare la preuve de durabilité (Chromium) du fait de compatibilité (le guest démarre sur les
 trois moteurs).
 
+**Le chargement du Worker est constaté, pas supposé (#243).** Le banc de `public/vm/` n'annonce
+« Worker runtime prêt. » qu'après une réponse du Worker à une sonde (`public/vm/chargement-du-worker.mjs`).
+Avant, il l'annonçait dès `new Worker(...)`. Les traces des nocturnes des 17, 22 et 26/12/2026 montrent
+la même chose sur la première épreuve de la suite : 0,3 à 0,5 s après son lancement, Chromium annule
+des requêtes du graphe de modules du Worker (`net::ERR_NETWORK_CHANGED`) ; le Worker ne charge pas
+et son événement `error` ne porte aucun message. Reçu avant la demande du scénario, cet événement
+était perdu et l'épreuve attendait 300 s ; reçu après, il était publié comme une « mort du Worker ».
+Un chargement manqué sans message est maintenant rejoué, trois tentatives au plus, et le relevé
+`boot-trois-moteurs-<moteur>.json` porte `chargementDuWorker` (tentatives et motifs) : un rejeu se
+lit dans l'artefact. L'épreuve n'exige pas une tentative unique — ce serait remettre dans la suite
+un fait du moteur étranger au boot du guest. `tests/vm/chargement-du-worker.spec.mjs` provoque
+l'annulation avec `page.route`, sans artefact v86 ; `tests/unit/chargement-du-worker.test.mjs` couvre
+les cas sous Node. Limite : seul le banc de `/vm/` est branché sur ce module ; les autres bancs de
+`public/vm/` créent encore leur Worker sans constater son chargement.
+
 Un moteur qui ne démarrerait plus fait désormais **rougir la suite**. C'est le changement de nature
 apporté par #74 : jusque-là, un moteur qui ne faisait pas battre le runtime était un fait consigné
 dans un ADR ; c'est maintenant une épreuve.

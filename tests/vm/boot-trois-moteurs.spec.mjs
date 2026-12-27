@@ -54,6 +54,10 @@ test("le guest démarre et écrit depuis le Worker runtime, sous la CSP servie",
     boucleOrdonnancement: rapport.boucleOrdonnancement,
     counts: rapport.counts,
     verdict: rapport.verdict,
+    // Tentatives de chargement du Worker et motif de celles qui ont manqué (#243). Consigné, pas
+    // exigé à 1 : le moteur annule parfois le graphe de modules à son lancement, et c'est un fait
+    // du moteur, pas du guest. Le relevé le montre ; l'épreuve juge le boot.
+    chargementDuWorker: await page.evaluate(() => globalThis.bancVault.chargementDuWorker()),
     observationsRuntime: rapport.observationsRuntime,
     failures: rapport.failures,
   };
