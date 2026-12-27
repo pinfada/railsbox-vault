@@ -259,10 +259,10 @@ depuis le 6 septembre.
 
 Ce qui change, dans l'image seulement :
 
-- **l'initramfs** porte un script `local-top` (`guest/initramfs-racine-par-contenu.sh`) qui cherche
-  le disque PARTITIONNÉ — le disque système est le seul à l'être, par la décision 1 ci-dessus — et,
-  s'il ne s'appelle pas `sda`, corrige la racine par `/conf/param.conf`, le mécanisme
-  d'initramfs-tools. La recette échoue si l'initramfs fabriqué ne le contient pas ;
+- **l'initramfs** porte un script `local-top` (`guest/initramfs-racine-par-cablage.sh`) qui cherche
+  le disque câblé en MAÎTRE du premier canal — `hda` de v86, adresse SCSI `<hôte>:0:0:0` — et, s'il
+  ne s'appelle pas `sda`, corrige la racine par `/conf/param.conf`, le mécanisme d'initramfs-tools.
+  La recette échoue si l'initramfs fabriqué ne le contient pas ;
 - **`guest-init.sh`** lit le disque système dans `/proc/mounts` (celui qui porte la racine), prend
   l'AUTRE pour disque de données, et dépose ce dernier dans `/run/vault-peripherique-de-donnees` ;
 - **`canal-parametres.py`** vérifie `/app/var` contre ce périphérique désigné, et non plus contre
@@ -276,14 +276,31 @@ désigner la racine par `PARTUUID=` ou `LABEL=` aurait rompu ces trois contrats 
 La recette pose aussi `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la
 partition d'échange de la machine qui construit, et le guest l'attend 30 s à chaque boot.
 
+**Le câblage, et non le contenu.** Une première écriture cherchait « le seul disque qui porte une
+table de partitions ». La relecture l'a écartée : le contenu du disque de données appartient à la
+personne, et à quiconque lui fait restaurer une sauvegarde. Les 1024 premiers octets d'un ext4 sont
+libres ; un MBR à deux partitions s'y écrit sans abîmer le système de fichiers, et le disque de
+données se serait fait passer pour le disque système — sa partition 1 montée en racine, son
+`guest-init.sh` exécuté en PID 1, hors du rootfs dont le manifeste porte l'empreinte. Le câblage est
+posé par l'hôte ; rien dans le guest ne le déplace. La même exposition existait AVANT ce correctif
+chaque fois que le noyau nommait `sda` le disque de données : elle est fermée du même geste.
+
 Preuve jouée le 27/12/2026, sur l'image reconstruite :
 
-- brancher les deux disques À L'ENVERS produit l'inversion à coup sûr.
-  `tests/vm/disques-intervertis.test.mjs` le fait : le guest dit `systeme=sdb, donnees=sda`,
-  `/vault/health` répond et l'invariant durable est conforme (82 s). Le même boot sur l'image
-  d'avant finit en `ALERT! /dev/sda1 does not exist` ;
-- neuf boots sur neuf, dont huit lancés ensemble, atteignent le pont série avec les noms inversés ;
-- `portabilite-coquille` passe dans Chromium (boot de A 82 s, boot de B 75 s).
+- la DÉCISION, dans les deux ordres de nommage et devant un disque de données qui porte deux
+  partitions, est jouée par `tests/unit/guest-initramfs-racine.test.mjs` : le script tourne tel quel
+  sur une arborescence factice de `/sys/block` (6 sur 6 sous Linux ; ignoré sous Windows, qui refuse
+  les deux-points d'une adresse SCSI dans un nom de fichier) ;
+- `tests/vm/racine-par-cablage.test.mjs` boote l'image réelle : le script est dans l'initramfs, il y
+  tourne, il trouve le disque maître dans le `/sys` du noyau 6.1, l'init monte chaque disque selon
+  ce rôle, `/vault/health` répond et l'invariant durable est conforme. L'épreuve accepte l'ordre de
+  nommage que le boot a reçu et exige que les deux relais disent la même chose ;
+- seize boots de l'image réelle, huit à la fois, noyau bavard (`ignore_loglevel`) : le noyau a
+  interverti les noms de lui-même dans treize d'entre eux (`sd 0:0:0:0: [sdb]`), et les seize
+  atteignent le pont série — treize par `racine /dev/sdb1`, trois par `/dev/sda1` ;
+- « Reprise MVP » jouée sur la branche avec la première écriture (run 52090545199) : les lots 1 et
+  3, rouges sur `main` la nuit du 26/12 en `VAULT_COQUILLE_APPLICATION_EN_ECHEC`, sont verts.
 
-Limite : dans le navigateur, l'inversion spontanée ne se commande pas. Le scénario de bout en bout
-prouve que le correctif ne casse rien ; c'est l'épreuve sous Node qui prouve qu'il répare.
+Limite : l'inversion des noms ne se commande pas depuis l'hôte — brancher les disques à l'envers
+changerait le câblage, que le script lit. Sur l'image réelle, elle n'est donc éprouvée que les fois
+où le noyau la produit de lui-même.

@@ -2644,7 +2644,7 @@ son épreuve.
    (`ignore_loglevel`) du rejeu local de `portabilite-coquille` : `sd 0:0:0:0: [sdb] 1118208` puis
    `sdb: sdb1 sdb2`, puis `ALERT! /dev/sda1 does not exist`. Depuis, les disques sont désignés par
    leur RÔLE (ADR 0041, note du 27/12/2026) : cette signature ne doit plus se produire, et si elle
-   revient, la série porte `[initramfs] racine : aucun disque partitionne` ;
+   revient, la série porte `[initramfs] racine : aucun disque maitre avec une partition 1` ;
 3. `espace-pendant-e2e.jsonl` — mémoire disponible et espace disque de l'exécutant, échantillonnés
    toutes les cinq secondes, à recouper avec les horodatages de la chronologie ;
 4. `<scénario>.json` — le relevé complet, quand le scénario est allé jusqu'au bout.

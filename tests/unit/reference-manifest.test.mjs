@@ -404,10 +404,15 @@ test("aucun montage du guest ne dépend du NOM que le noyau donne aux disques (#
 
   assert.doesNotMatch(guest("canal-parametres.py"), /os\.stat\("\/dev\/sd[a-z]"\)/);
 
-  // L'initramfs corrige la racine quand le disque partitionné n'est pas `sda`, par le mécanisme
-  // d'initramfs-tools (`/conf/param.conf`), et l'image échoue à se construire s'il n'y est pas.
-  const racine = guest("initramfs-racine-par-contenu.sh");
-  assert.match(racine, /ROOT=\/dev\/\$\{systeme\}1" >> \/conf\/param\.conf/);
+  // L'initramfs corrige la racine quand le disque MAÎTRE du premier canal n'est pas `sda`, par le
+  // mécanisme d'initramfs-tools (`/conf/param.conf`), et l'image échoue à se construire s'il n'y
+  // est pas. Il lit le CÂBLAGE (adresse SCSI `:0:0:0`), jamais le contenu : un disque de données
+  // qui porterait une table de partitions ne doit pas devenir la racine. La décision elle-même est
+  // jouée par `guest-initramfs-racine.test.mjs`.
+  const racine = guest("initramfs-racine-par-cablage.sh");
+  assert.match(racine, /ROOT=\/dev\/\$\{systeme\}1" >> "\$\{PARAM_CONF\}"/);
+  assert.match(racine, /PARAM_CONF=\$\{VAULT_RACINE_PARAM_CONF:-\/conf\/param\.conf\}/);
+  assert.match(racine, /\/device\/scsi_device\/\*:0:0:0/);
   assert.match(racine, /\[ "\$\{ROOT\}" = "\/dev\/sda1" \] \|\| exit 0/);
   const recette = readFileSync(
     join(racineDepot, "tools", "build-reference-image", "guest.Dockerfile"),
@@ -415,7 +420,7 @@ test("aucun montage du guest ne dépend du NOM que le noyau donne aux disques (#
   );
   assert.match(
     recette,
-    /COPY tools\/build-reference-image\/guest\/initramfs-racine-par-contenu\.sh \/etc\/initramfs-tools\/scripts\/local-top\/vault-racine/,
+    /COPY tools\/build-reference-image\/guest\/initramfs-racine-par-cablage\.sh \/etc\/initramfs-tools\/scripts\/local-top\/vault-racine/,
   );
   assert.match(recette, /lsinitramfs .*grep -qx 'scripts\/local-top\/vault-racine'/);
 });

@@ -122,7 +122,7 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la partition d'échange de la
 # machine QUI CONSTRUIT (celle de Docker Desktop, par exemple), et le guest, qui n'a pas d'échange,
 # l'attend 30 s à chaque boot (`Gave up waiting for suspend/resume device`, relevé le 27/12/2026).
-COPY tools/build-reference-image/guest/initramfs-racine-par-contenu.sh /etc/initramfs-tools/scripts/local-top/vault-racine
+COPY tools/build-reference-image/guest/initramfs-racine-par-cablage.sh /etc/initramfs-tools/scripts/local-top/vault-racine
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
