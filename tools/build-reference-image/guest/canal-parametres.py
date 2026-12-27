@@ -9,15 +9,28 @@ import stat
 import termios
 
 PREFIXE = b"@VLP2 "
+PERIPHERIQUE_DE_DONNEES = "/run/vault-peripherique-de-donnees"
 MAX_LIGNE = 16384
 TAILLE_TRANCHE = 1024
 
 
 def exiger_volume_du_guest(dossier):
-    """Exige le point /app/var monté sur le disque invité /dev/sdb, sans prouver le backend hôte."""
+    """Exige le point /app/var monté sur le disque de DONNÉES de l'invité, sans prouver le backend hôte.
+
+    Le disque de données est celui que `guest-init.sh` a désigné par son rôle (#165) : le noyau peut
+    le nommer `sda` ou `sdb` selon l'ordre de détection, et un nom figé le confondrait avec le
+    disque système.
+    """
     if os.path.realpath(dossier) != "/app/var" or not os.path.ismount(dossier):
         raise ValueError("volume indisponible")
-    peripherique = os.stat("/dev/sdb")
+    try:
+        with open(PERIPHERIQUE_DE_DONNEES, encoding="ascii") as fichier:
+            chemin = fichier.read().strip()
+    except (OSError, UnicodeError) as erreur:
+        raise ValueError("volume indisponible") from erreur
+    if re.fullmatch(r"/dev/sd[a-z]", chemin) is None:
+        raise ValueError("volume indisponible")
+    peripherique = os.stat(chemin)
     if not stat.S_ISBLK(peripherique.st_mode) or os.stat(dossier).st_dev != peripherique.st_rdev:
         raise ValueError("volume indisponible")
 
