@@ -283,6 +283,23 @@ export const MUTATIONS = Object.freeze([
     apres: "        void captureEnCours;",
     epreuves: [EPREUVE_REPOS],
   },
+  {
+    nom: "verrouillage : une requête en vol fait renoncer à la capture sans drainer",
+    garde: "fermer — drain borné des échanges HTTP avant capture",
+    fichier: BOOT,
+    avant: "await session.attendreReposEtRetenir(drain)",
+    apres: "session.retenirLesRequetesAuRepos()",
+    epreuves: [EPREUVE_REPOS],
+  },
+  {
+    nom: "verrouillage : une requête expirée pendant le drain est quand même capturée",
+    garde: "fermer — contrôle de echangeInterrompu après drain",
+    fichier: BOOT,
+    avant:
+      "          (await session.attendreReposEtRetenir(drain)) &&\n          !echangeInterrompu;",
+    apres: "          (await session.attendreReposEtRetenir(drain));",
+    epreuves: [EPREUVE_REPOS],
+  },
 ]);
 
 /** Ce que la copie emporte : le code, les épreuves, et les outils que celles-ci importent. */

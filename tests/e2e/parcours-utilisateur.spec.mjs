@@ -418,7 +418,17 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
   // « Où suis-je ? » résume les neuf étapes. L'application de B tourne : le panneau du coffre, où il vit,
   // est `visibility: hidden` menu fermé (ADR 0043, Conséquences) — on ouvre le menu « Coffre » d'abord (#302).
   await b.locator("#menu-du-coffre > summary").click();
-  await b.getByText("Où suis-je ?").click();
+  // L'ouverture du menu rétrécit le cadre inter-origine (`right: 440px`) et fait défiler le panneau :
+  // deux trames de composition assurent que le hit-test OOPIF de Chromium est à jour avant le clic.
+  const ouSuisJe = b.getByText("Où suis-je ?");
+  await ouSuisJe.scrollIntoViewIfNeeded();
+  await b.evaluate(
+    () =>
+      new Promise((resoudre) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
+      ),
+  );
+  await ouSuisJe.click();
   await expect(b.getByRole("listitem")).toHaveCount(9);
   expect(erreurs, "aucune erreur de page").toEqual([]);
 

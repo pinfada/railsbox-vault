@@ -153,7 +153,7 @@ export function creerParcoursDeLaPage({
 
   // --- La PROGRESSION : lue une fois, réécrite à chaque pas --------------------------------------------
 
-  let ecritureEnCours = Promise.resolve();
+  let ecritureEnCours = null;
   const premiereReponse = memoriserLaPremiereReponse(navigateur, vueComplete);
   const rendreLeRappel = monterLeRappel({ doc, noeud, dire, rendre, etat, allerA, revocation });
 
@@ -186,19 +186,20 @@ export function creerParcoursDeLaPage({
     if (vueComplete || typeof navigateur.storage?.getDirectory !== "function")
       return Promise.resolve();
     const texte = ecrireProgression(etat.progression);
-    ecritureEnCours = ecritureEnCours.then(async () => {
+    const suite = (ecritureEnCours ?? Promise.resolve()).then(async () => {
       try {
         const flux = await (await fichierDeProgression(true)).createWritable();
         await flux.write(texte);
         await flux.close();
         dire("parcours-progression-etat", "progression:ecrite");
       } catch (erreur) {
-        // Non écrite, la progression reste en mémoire : un rechargement ramènera à une étape plus
-        // prudente, jamais plus loin. L'échec est publié, pas avalé.
         dire("parcours-progression-etat", `progression:non-ecrite:${erreur?.name ?? "Error"}`);
+      } finally {
+        if (ecritureEnCours === suite) ecritureEnCours = null;
       }
     });
-    return ecritureEnCours;
+    ecritureEnCours = suite;
+    return suite;
   }
 
   function pas(evenement, valeur = null) {
@@ -694,5 +695,6 @@ export function creerParcoursDeLaPage({
     noterLaRevocation,
     terminerSansRevoquer,
     revenirALApplication,
+    attendrePersistance: () => ecritureEnCours,
   });
 }

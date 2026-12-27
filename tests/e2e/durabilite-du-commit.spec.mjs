@@ -200,7 +200,18 @@ async function ecrireUneNote(page, rang) {
 /** VERROUILLE et attend la coquille rechargée, verrouillée et prête. */
 async function verrouiller(page) {
   const origine = await sansNavigation(page, () => performance.timeOrigin);
-  await page.click("#verrouiller-le-coffre");
+  // Sous `?vue=complete`, le clic juste après `scrollIntoViewIfNeeded()` peut devancer la mise à
+  // jour du hit-test Chromium du cadre inter-origine (`localhost:4180`). Deux trames de composition
+  // garantissent que le clic atteint bien `#verrouiller-le-coffre` et non le cadre défilé.
+  const bouton = page.locator("#verrouiller-le-coffre");
+  await bouton.scrollIntoViewIfNeeded();
+  await page.evaluate(
+    () =>
+      new Promise((resoudre) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
+      ),
+  );
+  await bouton.click();
   await expect
     .poll(
       () =>
