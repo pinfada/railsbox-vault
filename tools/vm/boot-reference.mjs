@@ -84,6 +84,7 @@ export async function empreintesObservees(manifeste, dossierArtefacts = DOSSIER_
  *   dossierArtefacts?: string,
  *   surJournal?: (ligne: string) => void,
  *   autostart?: boolean,
+ *   disquesIntervertis?: boolean,
  * }} options
  */
 export async function demarrerVm({
@@ -95,6 +96,7 @@ export async function demarrerVm({
   paquet = null,
   donnees: donneesEnMemoire = null,
   cmdlineEnPlus = "",
+  disquesIntervertis = false,
 }) {
   const { V86 } = await import("v86");
   const chemin = (nom) => join(dossierArtefacts, nom);
@@ -114,6 +116,7 @@ export async function demarrerVm({
   const donnees =
     donneesEnMemoire === null ? disque(manifeste.boot.graine) : { buffer: donneesEnMemoire.buffer };
 
+  const systeme = { url: compose.chemin, size: compose.octets, async: true };
   const emulateur = new V86({
     wasm_path: join(RACINE_DEPOT, "node_modules", "v86", "build", "v86.wasm"),
     memory_size: manifeste.boot.memoryMiB * 1024 * 1024,
@@ -123,8 +126,10 @@ export async function demarrerVm({
     bzimage: { url: chemin(manifeste.boot.kernel) },
     initrd: { url: chemin(manifeste.boot.initrd) },
     cmdline: [manifeste.boot.cmdline, cmdlineEnPlus].filter((partie) => partie !== "").join(" "),
-    hda: { url: compose.chemin, size: compose.octets, async: true },
-    hdb: donnees,
+    // `disquesIntervertis` (#165) branche le disque système en `hdb` et les données en `hda` : le
+    // noyau nomme alors le disque système `sdb`, ce qu'il fait de lui-même sur un hôte ralenti.
+    hda: disquesIntervertis ? donnees : systeme,
+    hdb: disquesIntervertis ? systeme : donnees,
     autostart,
     disable_speaker: true,
     disable_keyboard: true,

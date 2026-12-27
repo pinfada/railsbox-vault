@@ -246,3 +246,44 @@ origine**, via le fragment `#ouvrir=<id>` :
 - la page transmet `location.hash` au Worker de confiance sur le canal privilégié ; le fragment
   survit aux rechargements et n'est jamais déplacé dans une query string. La CSP
   (`connect-src 'self'`) reste inchangée.
+
+## Note du 27/12/2026 — les disques sont désignés par leur rôle, pas par leur nom (#165)
+
+`root=/dev/sda1`, `/dev/sda2` et `/dev/sdb` supposaient que le noyau nomme toujours `sda` le disque
+système (`hda`) et `sdb` le disque de données (`hdb`). C'est faux : sous Linux 6.1, la détection de
+chaque disque est asynchrone, et les noms sont attribués dans l'ordre où elle SE TERMINE. Sur un
+hôte ralenti — un exécutant de CI, un navigateur chargé —, le disque système reçoit `sdb`. Le noyau
+cherchait alors la partition 1 du disque de données, qui n'en a pas, et finissait dans `(initramfs)`
+: c'est le rouge de « Reprise MVP » des nuits du 24 au 26/12/2026, et la panne intermittente ouverte
+depuis le 6 septembre.
+
+Ce qui change, dans l'image seulement :
+
+- **l'initramfs** porte un script `local-top` (`guest/initramfs-racine-par-contenu.sh`) qui cherche
+  le disque PARTITIONNÉ — le disque système est le seul à l'être, par la décision 1 ci-dessus — et,
+  s'il ne s'appelle pas `sda`, corrige la racine par `/conf/param.conf`, le mécanisme
+  d'initramfs-tools. La recette échoue si l'initramfs fabriqué ne le contient pas ;
+- **`guest-init.sh`** lit le disque système dans `/proc/mounts` (celui qui porte la racine), prend
+  l'AUTRE pour disque de données, et dépose ce dernier dans `/run/vault-peripherique-de-donnees` ;
+- **`canal-parametres.py`** vérifie `/app/var` contre ce périphérique désigné, et non plus contre
+  `/dev/sdb`.
+
+Ce qui ne change PAS : `boot.cmdline` reste `root=/dev/sda1`. Le descripteur l'exige mot pour mot
+(`RACINE_EXIGEE`), les lecteurs déjà distribués aussi, et les descripteurs signés la portent ;
+désigner la racine par `PARTUUID=` ou `LABEL=` aurait rompu ces trois contrats pour le même effet.
+`/dev/sda1` y dit désormais « la partition 1 du disque système », que l'initramfs résout.
+
+La recette pose aussi `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la
+partition d'échange de la machine qui construit, et le guest l'attend 30 s à chaque boot.
+
+Preuve jouée le 27/12/2026, sur l'image reconstruite :
+
+- brancher les deux disques À L'ENVERS produit l'inversion à coup sûr.
+  `tests/vm/disques-intervertis.test.mjs` le fait : le guest dit `systeme=sdb, donnees=sda`,
+  `/vault/health` répond et l'invariant durable est conforme (82 s). Le même boot sur l'image
+  d'avant finit en `ALERT! /dev/sda1 does not exist` ;
+- neuf boots sur neuf, dont huit lancés ensemble, atteignent le pont série avec les noms inversés ;
+- `portabilite-coquille` passe dans Chromium (boot de A 82 s, boot de B 75 s).
+
+Limite : dans le navigateur, l'inversion spontanée ne se commande pas. Le scénario de bout en bout
+prouve que le correctif ne casse rien ; c'est l'épreuve sous Node qui prouve qu'il répare.

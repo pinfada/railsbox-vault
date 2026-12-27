@@ -114,6 +114,15 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # le processus 1, sa mort devient une panique du noyau — observé le 2026-08-23,
 # diagnostic invisible sans la boucle de garde de `guest-init.sh`. L'écart de
 # taille (~15 Mio) est le prix d'un guest qui démarre.
+# La racine est désignée par le CONTENU des disques, pas par leur nom (#165) : le noyau nomme `sda`
+# et `sdb` dans l'ordre où leur détection asynchrone se termine. Le script est posé AVANT
+# l'installation du noyau, pour que l'initramfs que celle-ci fabrique le porte ; la dernière ligne
+# du RUN échoue si ce n'est pas le cas.
+#
+# `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la partition d'échange de la
+# machine QUI CONSTRUIT (celle de Docker Desktop, par exemple), et le guest, qui n'a pas d'échange,
+# l'attend 30 s à chaque boot (`Gave up waiting for suspend/resume device`, relevé le 27/12/2026).
+COPY tools/build-reference-image/guest/initramfs-racine-par-contenu.sh /etc/initramfs-tools/scripts/local-top/vault-racine
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -124,7 +133,10 @@ RUN set -eu; \
     rm -rf /var/lib/apt/lists/*; \
     printf 'MODULES=list\n' > /etc/initramfs-tools/conf.d/vault-v86.conf; \
     printf '%s\n' ata_piix ata_generic pata_legacy sd_mod ext4 crc32c_generic > /etc/initramfs-tools/modules; \
-    update-initramfs -u -k all
+    printf 'RESUME=none\n' > /etc/initramfs-tools/conf.d/vault-sans-reprise.conf; \
+    chmod 0755 /etc/initramfs-tools/scripts/local-top/vault-racine; \
+    update-initramfs -u -k all; \
+    lsinitramfs /boot/initrd.img-* | grep -qx 'scripts/local-top/vault-racine'
 
 # Les modules du noyau pèsent 188 Mio sur un rootfs que chaque visiteur
 # télécharge, et ne servent à rien après le boot : l'initrd embarque ceux dont
