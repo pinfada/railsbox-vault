@@ -75,16 +75,16 @@ test("après le nombre borné de tentatives, l'échec nomme le chargement et son
   );
   await assert.rejects(
     chargerLeWorker({ creer, nom: "runtime" }),
-    /Chargement du Worker runtime manqué 3 fois de suite .*Dernier motif : .*sans message/,
+    /Chargement du Worker runtime manqué 3 fois de suite : .*module introuvable.*Dernier motif : .*sans message/,
   );
   assert.equal(crees.length, TENTATIVES_DE_CHARGEMENT, "pas une tentative de plus");
   assert.ok(crees.every((worker) => worker.termine));
 });
 
-test("une erreur qui porte un message n'est PAS rejouée : elle est déterministe", async () => {
+test("une exception à l'évaluation porte un message : elle n'est PAS rejouée", async () => {
   const exception = (worker) => {
     const evenement = new Event("error");
-    evenement.message = "Uncaught SyntaxError: Unexpected token";
+    evenement.message = "Uncaught Error: boum";
     evenement.filename = "http://127.0.0.1:4176/vm/runtime-worker.mjs";
     evenement.lineno = 12;
     worker.dispatchEvent(evenement);
@@ -92,7 +92,7 @@ test("une erreur qui porte un message n'est PAS rejouée : elle est déterminist
   const { creer, crees } = fabrique([exception, repondre]);
   await assert.rejects(
     chargerLeWorker({ creer, nom: "runtime" }),
-    /Erreur du Worker runtime : Uncaught SyntaxError: Unexpected token \(.*runtime-worker\.mjs:12\)/,
+    /Erreur du Worker runtime : Uncaught Error: boum \(.*runtime-worker\.mjs:12\)/,
   );
   assert.equal(crees.length, 1);
   assert.equal(crees[0].termine, true);
@@ -110,10 +110,42 @@ test("un message étranger à la sonde ne vaut pas preuve de chargement", async 
   assert.equal(charge.tentatives, 1);
 });
 
-test("après le chargement, le module n'écoute plus le Worker", async () => {
+test("après le chargement, le module a retiré chacun de ses écouteurs", async () => {
   const { creer, crees } = fabrique([repondre]);
-  await chargerLeWorker({ creer, nom: "runtime" });
-  // Un `error` ultérieur appartient au banc : il ne doit ni lever ni relancer un chargement.
-  crees[0].dispatchEvent(new Event("error"));
+  const poses = [];
+  const creerEspionne = () => {
+    const worker = creer();
+    const ajouter = worker.addEventListener.bind(worker);
+    const retirer = worker.removeEventListener.bind(worker);
+    worker.addEventListener = (type, ecouteur) => {
+      poses.push({ type, ecouteur });
+      ajouter(type, ecouteur);
+    };
+    worker.removeEventListener = (type, ecouteur) => {
+      const rang = poses.findIndex((pose) => pose.type === type && pose.ecouteur === ecouteur);
+      if (rang >= 0) poses.splice(rang, 1);
+      retirer(type, ecouteur);
+    };
+    return worker;
+  };
+  await chargerLeWorker({ creer: creerEspionne, nom: "runtime" });
   assert.equal(crees.length, 1);
+  assert.deepEqual(poses, [], "un écouteur du chargement est resté sur le Worker");
+});
+
+test("un Worker muet au-delà du délai de la sonde est une tentative manquée, rejouée", async () => {
+  const muet = () => {};
+  const rejeux = [];
+  const { creer, crees } = fabrique([muet, repondre]);
+  const charge = await chargerLeWorker({
+    creer,
+    nom: "runtime",
+    delaiMs: 20,
+    surRejeu: (motif, tentative) => rejeux.push({ motif, tentative }),
+  });
+
+  assert.equal(charge.tentatives, 2);
+  assert.deepEqual(charge.echecs, ["Worker runtime sans réponse à la sonde après 20 ms"]);
+  assert.deepEqual(rejeux, [{ motif: charge.echecs[0], tentative: 1 }]);
+  assert.equal(crees[0].termine, true);
 });

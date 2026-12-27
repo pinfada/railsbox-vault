@@ -39,7 +39,7 @@ test.beforeAll(() => {
 
 async function executer(page, payload) {
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
   return page.evaluate((options) => globalThis.bancVault.executer(options), payload);
 }
 

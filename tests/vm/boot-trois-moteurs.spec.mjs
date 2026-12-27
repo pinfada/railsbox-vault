@@ -38,7 +38,7 @@ test("le guest démarre et écrit depuis le Worker runtime, sous la CSP servie",
 }, testInfo) => {
   testInfo.setTimeout(300_000);
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
 
   const debut = Date.now();
   const rapport = await page.evaluate(() =>

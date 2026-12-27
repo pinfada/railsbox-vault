@@ -35,7 +35,7 @@ test("le guest lit et écrit un volume OPFS qui survit à la fermeture du handle
   page,
 }, testInfo) => {
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
 
   const rapport = await page.evaluate(() =>
     globalThis.bancVault.executer({ scenario: "opfs-persistence" }),

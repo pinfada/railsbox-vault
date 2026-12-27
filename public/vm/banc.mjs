@@ -20,9 +20,13 @@ etat.textContent = "Chargement du Worker runtime…";
 // de la coquille (`worker-src 'self'`) refuse — l'émulateur ne bat alors jamais. Voir l'ADR 0003.
 //
 // Le chargement est CONSTATÉ avant d'annoncer « prêt » (#243, `chargement-du-worker.mjs`) : un
-// graphe de modules que le moteur annule ne laisse plus une demande sans réponse.
+// graphe de modules que le moteur annule, ou un Worker muet au-delà du délai de la sonde, ne laisse
+// plus une demande sans réponse.
 const chargement = chargerLeWorker({
   nom: "runtime",
+  // Dans la console de la page, donc dans la trace de TOUTE épreuve qui passe par ce banc.
+  surRejeu: (motif, tentative) =>
+    console.warn(`Chargement du Worker runtime manqué (tentative ${tentative}) : ${motif}`),
   creer: () =>
     new Worker("/vm/runtime-worker.mjs?use-scheduling-api", {
       type: "module",
@@ -41,6 +45,7 @@ const chargement = chargerLeWorker({
     // Gardée, et pas seulement distribuée : sans demande en attente, l'erreur était perdue et la
     // demande suivante attendait un Worker mort jusqu'au délai de l'épreuve.
     mort = new Error(messageDErreurDuWorker("runtime", event));
+    etat.textContent = `Échec : ${mort.message}`;
     for (const attente of enCours.values()) attente.reject(mort);
     enCours.clear();
   });

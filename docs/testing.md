@@ -2167,14 +2167,21 @@ nocturnes des 17, 22 et 26/12/2026 montrent la même chose sur la première épr
 à 0,5 s après son lancement, Chromium annule des requêtes du graphe de modules du Worker
 (`net::ERR_NETWORK_CHANGED`) ; le Worker ne charge pas et son événement `error` ne porte aucun
 message. Reçu avant la demande du scénario, cet événement était perdu et l'épreuve attendait 300 s ;
-reçu après, il était publié comme une « mort du Worker ». Un chargement manqué sans message est
-maintenant rejoué, trois tentatives au plus, et le relevé `boot-trois-moteurs-<moteur>.json` porte
-`chargementDuWorker` (tentatives et motifs) : un rejeu se lit dans l'artefact. L'épreuve n'exige pas
-une tentative unique — ce serait remettre dans la suite un fait du moteur étranger au boot du guest.
-`tests/vm/chargement-du-worker.spec.mjs` provoque l'annulation avec `page.route`, sans artefact v86
-; `tests/unit/chargement-du-worker.test.mjs` couvre les cas sous Node. Limite : seul le banc de
-`/vm/` est branché sur ce module ; les autres bancs de `public/vm/` créent encore leur Worker sans
-constater son chargement.
+reçu après, il était publié comme une « mort du Worker ». Un chargement manqué sans message, ou un
+Worker muet après 20 s, est maintenant rejoué, trois tentatives au plus. Chaque rejeu est écrit par
+`console.warn` dans la page, donc dans la trace de toute épreuve du banc ; seul le relevé
+`boot-trois-moteurs-<moteur>.json` le porte en clair (`chargementDuWorker`, tentatives et motifs),
+et seulement quand le scénario a rendu son rapport. L'épreuve n'exige pas une tentative unique — ce
+serait remettre dans la suite un fait du moteur étranger au boot du guest. Mesuré sur Chromium le
+27/12/2026 : une requête annulée, un 404, une erreur de syntaxe et un export absent donnent tous un
+`error` sans message ; les trois derniers sont donc rejoués pour rien, manquent trois fois, et
+l'échec final les cite parmi ses causes. Seule une exception à l'évaluation porte un message : elle
+n'est pas rejouée. Non mesuré sur Firefox ni WebKit. `tests/vm/chargement-du-worker.spec.mjs`
+provoque ces cas avec `page.route`, sans artefact v86 ; `tests/unit/chargement-du-worker.test.mjs`
+couvre le module sous Node. Les attentes de « Worker runtime prêt. » ont un délai explicite de 60 s
+: le chargement n'est plus absorbé par le délai de l'épreuve. Limite : seul le banc de `/vm/` est
+branché sur ce module ; les autres bancs de `public/vm/` créent encore leur Worker sans constater
+son chargement.
 
 Un moteur qui ne démarrerait plus fait désormais **rougir la suite**. C'est le changement de nature
 apporté par #74 : jusque-là, un moteur qui ne faisait pas battre le runtime était un fait consigné

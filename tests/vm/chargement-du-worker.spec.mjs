@@ -24,14 +24,37 @@ test("un chargement annulé une fois est rejoué, et le rejeu se lit", async ({ 
     return route.continue();
   });
 
+  const avertissements = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning") avertissements.push(message.text());
+  });
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
   expect(annulations, "la requête du Worker a bien été interceptée").toBe(1);
 
   const chargement = await page.evaluate(() => globalThis.bancVault.chargementDuWorker());
   expect(chargement.tentatives).toBe(2);
   expect(chargement.echecs).toHaveLength(1);
   expect(chargement.echecs[0]).toMatch(/erreur du Worker sans message/);
+  // Le rejeu se lit aussi dans la console de la page, donc dans la trace de toute épreuve du banc.
+  expect(avertissements.join("\n")).toMatch(/Chargement du Worker runtime manqué \(tentative 1\)/);
+});
+
+test("une exception à l'évaluation d'un module n'est pas rejouée : son message est publié", async ({
+  page,
+}) => {
+  let demandes = 0;
+  await page.route(MODULE_DU_WORKER, (route) => {
+    demandes += 1;
+    return route.fulfill({
+      contentType: "text/javascript",
+      body: "throw new Error('boum'); export const openMemoryVolume = null;",
+    });
+  });
+
+  await page.goto("/vm/");
+  await expect(page.locator("#etat")).toHaveText(/^Échec : Erreur du Worker runtime : .*boum/);
+  expect(demandes, "une seule tentative de chargement").toBe(1);
 });
 
 test("un chargement toujours annulé échoue en le disant, sans laisser de demande en attente", async ({
