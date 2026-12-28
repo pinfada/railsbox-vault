@@ -23,6 +23,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { CODES_DE_SORTIE, verdictGardeMemoire } from "./isolation-analyse-wasm.mjs";
+import { telecharger } from "./telechargement-rejoue.mjs";
 import {
   describeVerdict,
   extractTgzEntries,
@@ -51,12 +52,9 @@ async function readIfPresent(path) {
   }
 }
 
-async function download(url) {
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok) {
-    throw new Error(`Téléchargement refusé (${response.status} ${response.statusText}) : ${url}`);
-  }
-  return new Uint8Array(await response.arrayBuffer());
+/** Un échec passager (5xx, 429, transport) est rejoué et écrit ; un 404 ne l'est pas (#452). */
+function download(url) {
+  return telecharger(url, { journal: (ligne) => process.stdout.write(`${ligne}\n`) });
 }
 
 /**
