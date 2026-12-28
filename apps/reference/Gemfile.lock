@@ -78,7 +78,7 @@ GEM
       prism (~> 1.5)
     msgpack (1.8.8)
     nio4r (2.8.1)
-    nokogiri (1.19.7)
+    nokogiri (1.19.8)
       mini_portile2 (~> 2.8.2)
       racc (~> 1.4)
     pp (0.6.4)
