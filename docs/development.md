@@ -249,6 +249,11 @@ jamais d'un binaire non identifié. Environ 9,9 Mio sont transférés au premier
 de version n'écrase plus les octets d'hier, elle écrit à côté — et ce qui traîne partirait chez
 l'hébergeur pour un an de cache immuable. Chaque retrait est nommé sur la sortie.
 
+Un échec passager du téléchargement — réponse 5xx ou 429, connexion coupée — est rejoué, quatre
+tentatives au plus (2, 4 puis 8 s d'attente), et chaque rejeu est écrit sur la sortie
+(`tools/telechargement-rejoue.mjs`, #452). Un 404 ou une empreinte fausse échouent toujours aussitôt
+: l'adresse est épinglée, et un octet faux n'est jamais redemandé jusqu'à ce qu'il passe.
+
 Le **contrôle de mémoire partagée fait partie de `vm:check`** (#75). C'est une vérification
 distincte de l'empreinte : elle lit la section « memory » de `v86.wasm` et refuse un module qui
 déclare ou importe une mémoire `shared` — code de sortie **2**, message nommant l'ADR 0010, dont la
