@@ -187,9 +187,24 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   await ouvrirLaCoquille(page);
   await expect(page.locator("#document-applicatif")).toHaveCount(1);
 
-  await page.locator("#verrouiller-le-coffre").click();
-  // Le verrouillage se termine par un rechargement de la coquille. Ce qui est exigé ici est que le
-  // cadre ait disparu — et il disparaît AVANT le rechargement depuis #192, parce que le cadre porte
-  // désormais ce que Rails rend, et non plus une place tenante.
-  await expect(page.locator("#document-applicatif")).toHaveCount(0, { timeout: 60000 });
+  // Le nouveau document recrée son propre cadre. Mesurer le retrait dans celui
+  // que l'on quitte, sans confondre ce retrait avec un DOM encore vide au chargement.
+  await page.evaluate(() => {
+    window.addEventListener(
+      "pagehide",
+      () =>
+        sessionStorage.setItem(
+          "test-cadre-retire",
+          String(!document.querySelector("#document-applicatif")),
+        ),
+      { once: true },
+    );
+  });
+  // Ne pas fermer le contexte Chromium en plein rechargement.
+  await Promise.all([
+    page.waitForEvent("load", { timeout: 60000 }),
+    page.locator("#verrouiller-le-coffre").click(),
+  ]);
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
+  expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
 });
