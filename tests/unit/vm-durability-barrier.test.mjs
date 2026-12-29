@@ -64,20 +64,23 @@ class FakeIdeInterface {
   }
 }
 
-/** Laisse la file de microtâches ET de macrotâches se vider : l'adaptateur acquitte en `.then`. */
-/**
- * Laisse la boucle d'événements dérouler ce que la commande ATA a lancé.
- *
- * PLUSIEURS tours, et non un seul : depuis #18 la validation d'une génération scelle son
- * enregistrement et sa racine par `crypto.subtle`, dont chaque appel rend une promesse. Un tour
- * unique observait le journal AVANT que la barrière n'ait rendu la main, et l'épreuve mesurait alors
- * l'ordonnancement de l'épreuve elle-même plutôt que celui du produit.
- */
-const tick = async (tours = 8) => {
-  for (let tour = 0; tour < tours; tour += 1) {
+// Le nombre de tours avant l'IRQ dépend de l'ordonnancement du support.
+// La borne sert uniquement à signaler une absence de progression.
+async function attendre(condition, message) {
+  const limite = performance.now() + 5000;
+  while (!condition()) {
+    if (performance.now() >= limite) assert.fail(message);
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-};
+}
+
+function attendreIrq(master, rang = 1) {
+  return attendre(() => master.irqs >= rang, `IRQ ATA n°${rang} absente`);
+}
+
+function attendreFlushBloque(store, fichier) {
+  return attendre(() => store.isFlushPending(fichier), `Flush non atteint sur ${fichier}`);
+}
 
 /** Écriture PIO du guest : `set` copie le tampon et rappelle son callback au succès. */
 function ecrire(adapter, offset, bytes) {
@@ -170,7 +173,7 @@ test("l'ordre écriture → flush → acquittement traverse le backend OPFS rée
     await ecrire(adapter, 2 * SECTOR_SIZE, motif(SECTOR_SIZE, 2));
 
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreIrq(master);
 
     const [flushSeq] = seqs(journal, JOURNAL_OPERATIONS.flush);
     const [ackSeq] = seqs(journal, JOURNAL_OPERATIONS.flushAck);
@@ -227,7 +230,7 @@ test("aucune barrière n'est acquittée au guest avant que le flush OPFS ait ren
     // posée sur le JOURNAL DE GÉNÉRATION, seul fichier que la barrière franchit depuis #16.
     store.blockFlush(nomJournal);
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreFlushBloque(store, nomJournal);
 
     // Le flush OPFS n'a pas rendu la main. Le guest DOIT rester occupé, et rien ne doit être
     // annoncé durable : ni acquittement, ni flush-ack, ni flush réel du support.
@@ -253,7 +256,7 @@ test("aucune barrière n'est acquittée au guest avant que le flush OPFS ait ren
 
     // Le flush OPFS rend enfin la main : l'acquittement peut alors, et seulement alors, remonter.
     store.releaseFlush(nomJournal);
-    await tick();
+    await attendreIrq(master);
 
     assert.equal(
       store.flushCount(nomJournal) - banc0.barrieresDuJournalALaCreation,
@@ -275,12 +278,12 @@ test("deux flush consécutifs sans écriture intermédiaire restent sûrs et mes
     await ecrire(adapter, 0, motif(SECTOR_SIZE, 5));
 
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreIrq(master);
     assert.equal(master.irqs, 1, "première barrière acquittée");
 
     // Aucune écriture entre les deux barrières : la seconde doit tout de même aboutir proprement.
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreIrq(master, 2);
     assert.equal(master.irqs, 2, "seconde barrière acquittée");
 
     // Deux pour la première validation, puis UNE pour la barrière à vide : rien n'a été déposé entre
@@ -308,12 +311,12 @@ test("un échec du support PENDANT la barrière remonte au guest et à la coquil
 
     store.blockFlush(nomJournal);
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreFlushBloque(store, nomJournal);
     assert.equal(master.status_reg, ATA.srBsy, "le guest attend la barrière");
 
     // Le support disparaît PENDANT l'écriture de la barrière : la barrière échoue.
     store.releaseFlush(nomJournal, { fail: "InvalidStateError" });
-    await tick();
+    await attendreIrq(master);
 
     // Le guest observe une erreur d'E/S (registre ABRT), pas un délai de garde muet…
     assert.equal(master.error_reg, ATA.erAbrt, "le guest reçoit une erreur d'E/S");
@@ -347,7 +350,7 @@ test("une barrière refusée immédiatement par le support est typée et jamais 
     // JOURNAL DE GÉNÉRATION qui manque de place, puisque c'est lui que la barrière franchit.
     store.starve(nomJournal);
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreIrq(master);
 
     assert.equal(master.error_reg, ATA.erAbrt, "le guest reçoit une erreur d'E/S");
     assert.equal(master.status_reg, ATA.srDrdy | ATA.srErr);
@@ -380,7 +383,8 @@ test("le RANGEMENT d'une génération ne retient pas la commande ATA du guest", 
     // La barrière du VOLUME reste en vol : le rangement ne peut pas finir.
     store.blockFlush(name);
     master.ata_command(ATA.cmdFlushCache);
-    await tick();
+    await attendreFlushBloque(store, name);
+    await attendreIrq(master);
 
     // Le guest est acquitté — la génération est validée, le journal l'a scellée — alors que le
     // rangement, lui, attend toujours le support.
