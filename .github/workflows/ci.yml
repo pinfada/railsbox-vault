@@ -75,8 +75,9 @@ jobs:
           cache: npm
       - name: Installation des dépendances
         run: npm ci
-      - name: Installation des moteurs de navigateur
-        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium firefox webkit
       - name: Courses entre onglets
         run: npm run test:course-onglets
       - name: Rapport Playwright en cas d'échec
@@ -159,8 +160,9 @@ jobs:
       - name: Installation des dépendances
         run: npm ci
 
-      - name: Installation des moteurs de navigateur
-        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium firefox webkit
 
       # `xvfb-run` : voir le commentaire historique du job « parcours » ci-dessous — la mesure du
       # bfcache de #170 exige un Chromium FENÊTRÉ, donc un affichage.
@@ -284,8 +286,10 @@ jobs:
       - name: Installation des dépendances
         run: npm ci
 
-      - name: Installation des moteurs de navigateur
-        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Installation des moteurs Playwright
+        id: moteurs
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium firefox webkit
 
       - name: Lint, format et unitaires
         run: npm run check:statique
@@ -305,7 +309,7 @@ jobs:
           playwright-report/rapport-fins-d-onglet.json reports/apparence/resultats.json
 
       - name: Accessibilité, contrastes et captures du parcours
-        if: always()
+        if: always() && steps.moteurs.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apparence-parcours

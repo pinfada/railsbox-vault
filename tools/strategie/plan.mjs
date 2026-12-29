@@ -60,10 +60,13 @@ export function planifier(fichiers, absents = []) {
       }
       continue;
     }
+    if (fichier === "tools/installer-playwright.sh")
+      unitaires.add("workflows-installation-playwright");
     if (fichier.startsWith(".github/workflows/")) {
       for (const nom of [
         "workflows-actions-epinglees",
         "workflows-controles-requis",
+        "workflows-installation-playwright",
         "workflows-scission-des-jobs",
         "workflows-sans-interpolation",
         "workflows-image-sur-ubuntu-24-04",

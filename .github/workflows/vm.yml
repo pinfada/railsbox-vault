@@ -74,8 +74,10 @@ jobs:
 
       # `--with-deps` est réexécuté même sur cache retrouvé : le cache porte les BINAIRES des moteurs,
       # jamais les paquets système du runner, qui sont remis à zéro à chaque job.
-      - name: Installation du moteur
-        run: npx playwright install --with-deps chromium
+      - name: Installation des moteurs Playwright
+        id: moteurs
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium
 
       - name: Récupération vérifiée des artefacts v86
         run: npm run vm:fetch
@@ -84,7 +86,7 @@ jobs:
         run: npm run test:vm -- --project=chromium
 
       - name: Protocole de mesure
-        if: always()
+        if: always() && steps.moteurs.outcome == 'success'
         run: npm run vm:protocol -- --boots 5
 
       - name: Mesures
@@ -141,8 +143,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ms-playwright-temoin-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      - name: Installation des moteurs
-        run: npx playwright install --with-deps firefox webkit
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh firefox webkit
 
       - name: Récupération vérifiée des artefacts v86
         run: npm run vm:fetch

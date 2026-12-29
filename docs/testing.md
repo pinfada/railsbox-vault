@@ -17,6 +17,23 @@ Ces durées sont des cibles à mesurer. Elles ne remplacent aucun délai de sûr
 séparé du budget T1, démarre deux fois une vraie VM. Le premier démarrage et la fabrication d'une
 image absente du cache peuvent à eux seuls dépasser le budget de retour.
 
+### Si l’installation de Playwright échoue sur GitHub (#449)
+
+Sur les exécutants Ubuntu, les quatre workflows qui installent des navigateurs passent par
+`tools/installer-playwright.sh`. Le script conserve les moteurs de chaque job et installe aussi
+leurs dépendances système. Chaque tentative est limitée à 150 s. GNU timeout envoie TERM au groupe
+de processus puis, si nécessaire, KILL après 10 s. Après un premier échec, le script attend 3 s et
+rejoue uniquement l’installation. Deux échecs produisent une annotation d’erreur et le dernier code
+de sortie. L’étape entière est bornée à 6 min, sans changement du plafond du job.
+
+Lire les lignes `Get:` et `Fetched` d’APT avant celles de téléchargement des moteurs. Sur
+[la PR #438](https://github.com/pinfada/railsbox-vault/actions/runs/50117270822/job/154529727400),
+les paquets système ont pris 14 min 51 s. Les tests ont commencé puis ont atteint la limite du job.
+Sur
+[la PR #448](https://github.com/pinfada/railsbox-vault/actions/runs/52090229395/job/161067045651),
+APT téléchargeait encore les paquets à l’annulation. Un échec d’installation ne qualifie aucun
+scénario. Après correction de l’incident, relancer les jobs concernés sur le même commit.
+
 ### Choisir et reproduire
 
 Après `npm ci`, installer les moteurs concernés avec
