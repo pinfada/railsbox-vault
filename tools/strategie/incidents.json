@@ -31,8 +31,8 @@
     "spec": "mise-a-jour-du-paquet",
     "contient": "1.0.0",
     "ticket": 450,
-    "cause": "Relecture de la pièce à diagnostiquer",
-    "correction": "à vérifier"
+    "cause": "Sous 1.1.0, après le clic, le cadre reste sur la liste sans navigation visible vers la note (instantané absent suivi en #474)",
+    "correction": "#437 puis #467 attendent la composition et vérifient la navigation du cadre avant la pièce jointe"
   },
   {
     "spec": "coquille-premier-clic",
