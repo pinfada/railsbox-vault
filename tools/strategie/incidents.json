@@ -47,5 +47,12 @@
     "ticket": 458,
     "cause": "Cache recréé en lecture",
     "correction": "#459"
+  },
+  {
+    "spec": "reserve-retrait",
+    "contient": "SCRIPT DE RETRAIT",
+    "ticket": 340,
+    "cause": "Première navigation WebKit expirée dans un contexte privé sans instrumentation, signature exacte non établie",
+    "correction": "Brancher la récupération mesurée de #217 sur chaque page de réserve"
   }
 ]

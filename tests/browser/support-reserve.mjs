@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { chromium, firefox, webkit } from "@playwright/test";
+import { chromium, firefox, test, webkit } from "@playwright/test";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +21,8 @@ import {
   fabriquerLeScriptDeRetrait,
   moduleDePage,
 } from "../../tools/publier-reserve.mjs";
+
+import { instrumenterNavigationWebkit } from "../support/navigation-webkit.mjs";
 
 export const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const PORT_COQUILLE = 4193;
@@ -332,6 +334,17 @@ export async function ouvrirUnNavigateur(nomDuMoteur, { profil = null, options =
   await contexte.addInitScript(SONDE_DES_WORKERS);
   await contexte.addInitScript(SONDE_DES_CHANGEMENTS);
   await verifierLaSonde(contexte);
+  // #340 : ces contextes privés échappent à la fixture commune. Un profil persistant
+  // peut déjà avoir une page ouverte, réutilisée lors de la reprise hors connexion.
+  if (nomDuMoteur === "webkit") {
+    const brancher = (page) =>
+      instrumenterNavigationWebkit(page, {
+        browserName: nomDuMoteur,
+        annoter: (annotation) => test.info().annotations.push(annotation),
+      });
+    contexte.on("page", brancher);
+    for (const page of contexte.pages()) brancher(page);
+  }
   return {
     contexte,
     async page() {
