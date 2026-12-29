@@ -320,8 +320,11 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
       // #457 : le clic a abouti pour Playwright, mais le panneau peut encore afficher le travail.
       // Lire sans attendre et sans publier le contenu du coffre ni le texte d'un éventuel refus.
       const etat = await Promise.all([
+        a.locator("#menu-du-coffre[open]").isVisible(),
         ecran(a, "Travailler dans l'application").isVisible(),
         continuer.isVisible(),
+        // Le gestionnaire de clic efface ce message. Sa présence est un indice sur
+        // la réception du geste, pas une mesure de l’état du moteur.
         a
           .getByRole("status")
           .filter({ hasText: "L'application est démarrée." })
@@ -330,11 +333,18 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
         alerte(a).filter({ hasText: /\S/ }).first().isVisible(),
       ]).catch(() => null);
       if (etat) {
-        const [travailVisible, continuerVisible, demarrageAnnonce, alerteVisible] = etat;
-        noter("6-retour-restauration-absente", {
+        const [
+          menuOuvert,
           travailVisible,
           continuerVisible,
-          demarrageAnnonce,
+          messageDemarrageVisible,
+          alerteVisible,
+        ] = etat;
+        noter("6-retour-restauration-absente", {
+          menuOuvert,
+          travailVisible,
+          continuerVisible,
+          messageDemarrageVisible,
           alerteVisible,
         });
       } else {
