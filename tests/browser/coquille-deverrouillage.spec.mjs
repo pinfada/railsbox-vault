@@ -998,7 +998,10 @@ test("une PASSKEY crée le coffre et le rouvre ; sans authentificateur, le refus
   await attacher(info, "passkey", { moteur: info.project.name, etat: rapport.etat });
   if (await exigerLaLimiteDuMoteur(page, info, "passkey")) return;
   expect(rapport.etat).toBe(ETATS_DU_VOLUME.ouvert);
-  expect((await releveDeLInterface(page)).moyensProposes).toContain("webauthn-prf");
+  // Le volume est ouvert avant que la relecture de l'inventaire soit publiée.
+  await expect
+    .poll(async () => (await releveDeLInterface(page)).moyensProposes, { timeout: 10000 })
+    .toContain("webauthn-prf");
 
   // SECONDE assertion, après rechargement : c'est elle qui prouve que la KEK se REFAIT sous les
   // paramètres publics écrits dans l'enveloppe, et non qu'on a gardé la première.
