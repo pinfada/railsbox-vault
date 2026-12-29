@@ -156,7 +156,19 @@ async function fermer({ bridge, backend, store, name, nomJournal }) {
   for (const fichier of [name, nomJournal]) {
     if (store.isFlushPending(fichier)) store.releaseFlush(fichier);
   }
-  await backend.close();
+  // Si le flush n'a pas été atteint, la fermeture peut déclencher elle-même
+  // la barrière restée armée. Garder la fin du test bornée dans ce cas aussi.
+  let minuteur;
+  try {
+    await Promise.race([
+      backend.close(),
+      new Promise((_, refuser) => {
+        minuteur = setTimeout(() => refuser(new Error("Fermeture du banc bloquée")), 5000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(minuteur);
+  }
 }
 
 /** Numéros de séquence du journal, par opération. */
@@ -231,6 +243,11 @@ test("aucune barrière n'est acquittée au guest avant que le flush OPFS ait ren
     store.blockFlush(nomJournal);
     master.ata_command(ATA.cmdFlushCache);
     await attendreFlushBloque(store, nomJournal);
+
+    // Épreuve négative : maintenir le support bloqué pour laisser une validation
+    // qui oublierait d'attendre le premier flush aller jusqu'à l'IRQ (#468).
+    // Cette fenêtre ne sert jamais à conclure au succès d'une commande.
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     // Le flush OPFS n'a pas rendu la main. Le guest DOIT rester occupé, et rien ne doit être
     // annoncé durable : ni acquittement, ni flush-ack, ni flush réel du support.
