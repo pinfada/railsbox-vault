@@ -1,0 +1,37 @@
+[
+  {
+    "spec": "coquille-service-applicatif",
+    "contient": "VERROUILLAGE",
+    "ticket": 464,
+    "cause": "Fermeture concurrente avec le rechargement suspectée",
+    "correction": "#465"
+  },
+  {
+    "spec": "coquille-deverrouillage",
+    "contient": "une PASSKEY crée",
+    "ticket": 461,
+    "cause": "Inventaire lu avant publication",
+    "correction": "#462"
+  },
+  {
+    "spec": "durabilite-du-commit",
+    "contient": "note et sa pièce",
+    "ticket": 460,
+    "cause": "Requête absente après le clic, origine à confirmer",
+    "correction": "#463 (écriture)"
+  },
+  {
+    "spec": "mise-a-jour-du-paquet",
+    "contient": "1.0.0",
+    "ticket": 450,
+    "cause": "Relecture de la pièce à diagnostiquer",
+    "correction": "à vérifier"
+  },
+  {
+    "spec": "reserve-retrait",
+    "contient": "Retirer la copie",
+    "ticket": 458,
+    "cause": "Cache recréé en lecture",
+    "correction": "#459"
+  }
+]

@@ -1,5 +1,99 @@
 # Stratégie de test
 
+## Boucle de validation
+
+Les deux contrôles protégés, **Qualité et tests** et **Campagnes de mutation**, continuent de
+s’exécuter sur chaque PR et sur `main`. Les niveaux ci-dessous rendent le premier résultat plus tôt.
+Un passage ciblé ne permet jamais de déduire qu'un autre scénario a réussi.
+
+| Niveau | Quand                                                                       | Commande ou job                                              | Objectif de retour |
+| ------ | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ |
+| T0     | Pendant l’écriture                                                          | `npm run test:watch` ou `npm run test:t0`                    | 30 s               |
+| T1     | Avant publication                                                           | `npm run test:t1` rejoue T0 et les scénarios ciblés Chromium | 3 min              |
+| T2     | Ouverture, réouverture et mise à jour de la PR                              | Tests ciblés sur Linux, premier échec remonté immédiatement  | 10 min             |
+| T3     | Risque élevé avant fusion, impact inconnu, demande explicite et chaque nuit | Sept lots de Reprise MVP                                     | 30 à 50 min        |
+
+Ces durées sont des cibles à mesurer. Elles ne remplacent aucun délai de sûreté. Le parcours court,
+séparé du budget T1, démarre deux fois une vraie VM. Le premier démarrage et la fabrication d'une
+image absente du cache peuvent à eux seuls dépasser le budget de retour.
+
+### Choisir et reproduire
+
+Après `npm ci`, installer les moteurs concernés avec
+`npx playwright install chromium firefox webkit`. Lancer `npm run test:plan` depuis la racine. Le
+plan compare l’arbre de travail au point de divergence avec `origin/main`. Il inclut l’index, les
+fichiers non suivis non ignorés et les deux noms d’un renommage. Pour une autre base, employer
+`npm run test:plan -- --base=HEAD~2`. Pour isoler une piste en local, passer des chemins relatifs
+explicites, par exemple `npm run test:t1 -- tests/browser/coquille-deverrouillage.spec.mjs`. Les
+chemins explicites remplacent le diff pour cette commande uniquement. La CI recalcule le diff avec
+la base de la PR. Le détail est dans `reports/strategie/plan.json`.
+
+`npm run test:watch` rejoue T0 à la sauvegarde et regroupe les modifications arrivées pendant une
+exécution. Arrêter avec Ctrl+C. `npm run test:t2` reproduit le volet navigateur sur les moteurs
+définis par chaque projet. Sur Linux sans écran, employer
+`xvfb-run --auto-servernum npm run test:t2`. Pour l'apparence, T1 cible le fichier modifié ou
+l'écran d'entrée et le parcours clair. T2 étend la vérification aux étapes du parcours et aux autres
+moteurs prévus. La suite intégrale continue dans `check:parcours`. Les suites d'apparence et de
+concurrence gardent leurs propres configurations. Ne pas lancer deux campagnes navigateur identiques
+dans le même répertoire.
+
+| Surface modifiée                         | Première vérification                 | Complément                                       |
+| ---------------------------------------- | ------------------------------------- | ------------------------------------------------ |
+| Déverrouillage, passkey                  | Dérivation, inventaire et réouverture | Refus attendus selon le moteur                   |
+| Réserve et Service Worker                | Lecture, retrait et refus             | Réserve complète dans les contrôles protégés     |
+| Verrouillage et relais                   | Cycle de vie du cadre                 | Fermeture sur Chromium complet                   |
+| CSS et parcours                          | Parcours et apparence                 | Contrôles d’accessibilité de la suite habituelle |
+| OPFS, volume, archive, runtime, paquet   | Tests de domaine et navigation        | MVP court puis qualification                     |
+| Chemin inconnu, diff vide ou suppression | Contrôles de stratégie et du cadre    | Qualification complète immédiate                 |
+
+Les règles cumulatives sont dans `tools/strategie/plan.mjs`. Un fichier de test unitaire ou
+navigateur modifié est sélectionné directement. Les correspondances de noms ne sont pas un graphe de
+dépendances. Ajouter une règle et une preuve unitaire pour chaque nouveau domaine. Les workflows
+d’image et d’intégration VM conservent leurs propres déclencheurs.
+
+### Premier cycle et qualification
+
+Pour `npm run test:court`, préparer `npm run vm:fetch` et `npm run image:build` ou reprendre
+l'image, son descripteur et le manifeste correspondant d'un même run. Le projet `mvp-court` échoue
+si des préalables manquent. Il écrit une note et une pièce, attend le POST puis l’acquittement,
+verrouille immédiatement, retire les instantanés et compare le libellé et l’empreinte au redémarrage
+à froid. Les contrôles du disque restent actifs. Rapports dans `reports/e2e/mvp-court.json` et
+`reports/e2e/chronologie-mvp-court.json`. Le projet Chromium de T3 conserve neuf cycles avec trois
+essais à chacun des délais de 0, 5 et 30 secondes.
+
+Les jobs court et complet peuvent démarrer en parallèle après préparation de l'image. Le job image
+emploie l’empreinte Git de la recette de publication, la plateforme, l’architecture et la version
+Node, sans restauration par préfixe. Un cache obtenu doit présenter exactement les mêmes fichiers et
+empreintes, y compris le manifeste, et passer les validations du publieur. Une incohérence arrête le
+job. Supprimer l’entrée CI concernée ou changer sa version après diagnostic. Chaque nuit reconstruit
+l’image et alimente le cache de la branche principale. Le cache de test n’est pas utilisé pour
+publier.
+
+### Lire un échec et son historique
+
+Dans Actions, ouvrir le job en cours dès la première annotation. Les lancements ciblés s'arrêtent au
+premier échec. Les lots de qualification poursuivent la collecte des preuves. Les contrôles de clic
+distinguent le chargement, la composition du cadre et la réponse applicative. En durabilité, la
+requête est exigée. Dans la mise à jour, l'interception du descripteur peut masquer le POST suivi de
+sa redirection. On attend alors la navigation du cadre Rails vers la note puis on compare son URL à
+l'identifiant rendu. Ne jamais rejouer une écriture pour obtenir un succès.
+
+`npm run test:bilan` produit `reports/strategie/bilan.html`, `bilan.md` et `bilan.json`. Ouvrir le
+HTML hors ligne et importer les fichiers `bilan.json` des autres machines pour les comparer. Dans
+Actions, consulter le résumé et l’artefact `bilan-*` du job, conservé 30 jours. L’historique
+glissant garde 30 passages par identifiant Playwright et environnement, dans le périmètre de cache
+de la branche et du lot. Le cache peut être évincé. La médiane et le p95 utilisent le rang
+supérieur. Les tests ignorés sont exclus. Une alternance rouge/vert au même SHA dans le même
+environnement est signalée. Une copie de travail modifiée n’est pas considérée comme une révision
+comparable. Comparer les lignes local et GitHub à machine, moteur et version de Node connus. Le
+temps d’attente d’un runner et la fabrication de l’image ne sont pas inclus dans les temps de
+scénario.
+
+Les fichiers navigateur ciblés dont le dernier résultat connu est rouge passent en premier. Les
+autres scénarios sélectionnés restent au programme si ce premier groupe réussit. Consigner la cause
+établie ou l’hypothèse, le ticket et la dernière correction dans `tools/strategie/incidents.json`.
+Ce registre contextualise le scénario, sans attribuer automatiquement deux échecs à la même cause.
+
 ## Suites disponibles
 
 La couverture native est exécutée dans un job CI séparé sur Node 22 et 24. `npm test` conserve les
@@ -2404,19 +2498,16 @@ PR récente, quatre exécutions annulées par `cancel-in-progress` ont consommé
 le passage complet — une recette de cinquante minutes payée plusieurs fois pour des états
 intermédiaires que personne ne fusionne.
 
-**Le déclencheur retenu** ne change rien de ce qui la rend nécessaire, seulement QUAND elle tourne :
+**Déclenchement actuel.** À chaque ouverture, réouverture et mise à jour de PR, le job de sélection
+lit le diff. Un brouillon à risque connu joue le parcours court et les tests ciblés. Le passage en
+revue ou un nouveau commit sur une PR prête à risque lance les sept lots. Une suppression ou un
+impact inconnu impose ces lots dès le brouillon. Le label `recette` permet de les demander
+indépendamment des chemins. Un autre label ne doit ni lancer ni annuler la qualification en cours.
+Les contrôles protégés restent indépendants de ce choix.
 
-- `pull_request` avec `types: [ready_for_review, labeled]` — la PR passe « prête pour revue », ou le
-  superviseur y pose l'étiquette `recette` une fois qu'elle est stabilisée (`if` du job compare
-  nommément `github.event.label.name`, pour qu'une étiquette de tri sans rapport ne déclenche rien)
-  ; `paths` reste inchangé, donc seule une PR qui touche réellement le runtime, l'OPFS ou l'E2E peut
-  la déclencher ;
-- le nocturne (`schedule`, `41 4 * * *`) et `workflow_dispatch` sont inchangés ;
-- `concurrency` (`cancel-in-progress: true` sur `reprise-${{ github.ref }}`) reste : une nouvelle
-  pose du label ou un nouveau nocturne annule toujours un passage en cours de la même branche.
-
-Les pushes intermédiaires d'une PR ne satisfont donc plus que la CI rapide (`Vérifications`,
-`npm run check`) ; la recette complète attend la stabilisation.
+La nuit et sur déclenchement manuel, la qualification est toujours complète. Les exécutions
+obsolètes sont annulées pour la même référence. Voir
+[la boucle de validation](#boucle-de-validation).
 
 **Quand elle est EXIGÉE avant fusion** (recommandation du mainteneur, #200, reprise telle quelle) :
 `Reprise MVP` reste un contrôle **non bloquant** de la protection de branche — elle ne l'a jamais
@@ -2428,9 +2519,7 @@ déclencheur** avant de fusionner une PR qui touche réellement :
 - les **migrations** de format de volume ;
 - les scénarios **E2E** eux-mêmes (`tests/e2e/**`, `playwright.e2e.config.mjs`, `tools/serve.mjs`).
 
-C'est exactement l'ensemble que `paths` couvre déjà : une PR qui le déclenche est une PR qui doit le
-voir vert avant fusion. Une PR qui ne touche AUCUN de ces chemins ne déclenche pas la recette et n'a
-pas à en exiger une : `npm run check` suffit, comme avant #200.
+Le plan étend cette obligation aux changements non classés et aux suppressions.
 
 **Un ou deux ouvriers, puis deux LOTS** : ce que la mesure a tranché, en détail (durée, mémoire,
 disque, par scénario), vit dans [`quality-attributes.md`](quality-attributes.md), § « Reprise MVP :
