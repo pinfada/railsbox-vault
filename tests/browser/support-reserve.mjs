@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { chromium, firefox, webkit } from "@playwright/test";
+import { chromium, firefox, test, webkit } from "@playwright/test";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +21,8 @@ import {
   fabriquerLeScriptDeRetrait,
   moduleDePage,
 } from "../../tools/publier-reserve.mjs";
+
+import { instrumenterNavigationWebkit } from "../support/navigation-webkit.mjs";
 
 export const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const PORT_COQUILLE = 4193;
@@ -336,6 +338,11 @@ export async function ouvrirUnNavigateur(nomDuMoteur, { profil = null, options =
     contexte,
     async page() {
       const page = await contexte.newPage();
+      // #340 : ces contextes privés échappent à la fixture commune de tests/support/test.mjs.
+      instrumenterNavigationWebkit(page, {
+        browserName: nomDuMoteur,
+        annoter: (annotation) => test.info().annotations.push(annotation),
+      });
       page.moteur = nomDuMoteur;
       page.erreurs = [];
       page.on("pageerror", (erreur) => page.erreurs.push(erreur.message));

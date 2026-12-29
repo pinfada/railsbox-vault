@@ -7,7 +7,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { aller } from "../browser/support-reserve.mjs";
+import { webkit } from "@playwright/test";
+
+import { aller, ouvrirUnNavigateur } from "../browser/support-reserve.mjs";
+import { instrumenterNavigationWebkit } from "../support/navigation-webkit.mjs";
+
+test("réserve #340 : chaque page WebKit du profil a déjà la récupération mesurée", async (t) => {
+  const contexte = {
+    addInitScript: async () => {},
+    newPage: async () => ({
+      goto: async () => {},
+      evaluate: async () => [0, 1], // contrôle initial de la sonde des Workers
+      on() {},
+      close: async () => {},
+    }),
+    close: async () => {},
+  };
+  t.mock.method(webkit, "launchPersistentContext", async () => contexte);
+  const navigateur = await ouvrirUnNavigateur("webkit", { profil: "profil-factice" });
+  try {
+    for (const page of [await navigateur.page(), await navigateur.page()]) {
+      // Un second branchement doit être refusé par la garde d'idempotence.
+      assert.equal(instrumenterNavigationWebkit(page, { browserName: "webkit" }), false);
+    }
+  } finally {
+    await navigateur.fermer();
+  }
+});
 
 const URL_ATTENDUE = "http://127.0.0.1:4195/index.html";
 const interrompue = (cible = URL_ATTENDUE) =>
