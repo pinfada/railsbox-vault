@@ -331,12 +331,7 @@ export function creerParcoursDeLaPage({
       }
     };
     if (enCours) poser();
-    // Une pression peut commencer entre le rendu et la seconde image (#470).
-    // Relire l'état après le clic si le bouton est maintenant sous le doigt.
-    else
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => pression.differer("gestes-longs", poser)),
-      );
+    else pression.apresDeuxImages("gestes-longs", poser);
     // Le bouton du geste REÇU se dit occupé tant que le geste court : un clic pris se VOIT (#251).
     const occupe = etat.boutonDuGeste === null ? null : noeud(etat.boutonDuGeste);
     if (occupe !== null) occupe.setAttribute("aria-busy", String(enCours));

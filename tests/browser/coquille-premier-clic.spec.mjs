@@ -122,7 +122,7 @@ test("#251 : un bouton fermé puis rouvert PENDANT qu'il est pressé ne perd pas
   // La faire tomber pendant la pression, quelle que soit la vitesse du runner.
   const origine = Date.now();
   await page.clock.install({ time: origine });
-  await page.clock.pauseAt(origine + 1000);
+  await page.clock.pauseAt(origine + 10_000);
   await page.evaluate(() => {
     document.getElementById("portabilite-etat").textContent = "portabilite:au-repos";
   });
