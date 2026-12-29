@@ -114,7 +114,7 @@ jobs:
         if: needs.plan.outputs.cible == 'true'
         run: xvfb-run --auto-servernum npm run test:t2
       - name: Fiabilité et temps par scénario
-        if: always()
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
         run: node tools/strategie/bilan.mjs
       - name: Conserver les échecs et les succès
         if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
@@ -281,7 +281,7 @@ jobs:
         env:
           VAULT_E2E_EXIGER: "1"
       - name: Fiabilité et temps par scénario
-        if: always()
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
         run: node tools/strategie/bilan.mjs
       - name: Conserver les échecs et les succès
         if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
@@ -513,7 +513,7 @@ jobs:
           "reports/e2e/espace-disque-lot-${VAULT_E2E_LOT}.jsonl"
 
       - name: Fiabilité et temps par scénario
-        if: always()
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
         run: node tools/strategie/bilan.mjs
       - name: Conserver les échecs et les succès
         if: always() && hashFiles('reports/strategie/historique.jsonl') != ''

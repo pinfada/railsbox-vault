@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 test("les neuf installations Playwright ont une borne propre et gardent leurs moteurs", () => {
@@ -28,7 +30,56 @@ test("les neuf installations Playwright ont une borne propre et gardent leurs mo
   assert.deepEqual(trouves, attendus);
 });
 
-// Doubler uniquement les commandes externes. Le shell joue le script livré aux runners.
+test(
+  "sous Linux la tentative suivante retrouve le verrou libéré par le processus enfant",
+  { skip: process.platform !== "linux" },
+  (t) => {
+    const dossier = mkdtempSync(join(tmpdir(), "playwright-verrou-"));
+    t.after(() => rmSync(dossier, { recursive: true, force: true }));
+    // Remplacer sudo et le téléchargement. Le vrai GNU timeout doit interrompre
+    // le groupe qui détient le verrou, y compris le fils de l'installateur.
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        `
+    export verrou="$1/verrou"
+    essais=0
+    sudo() {
+      [[ "$1 $2" == "-n /usr/bin/timeout" ]] || exit 91
+      if [[ $5 == env ]]; then
+        flock -n "$verrou" true || exit 92
+        return 0
+      fi
+      essais=$((essais+1))
+      if ((essais == 1)); then
+        command timeout --kill-after=1s 0.5s bash -c '
+          exec 9>"$verrou"
+          flock -n 9 || exit 93
+          echo verrouille
+          sleep 20 &
+          wait
+        '
+      else
+        flock -n "$verrou" true || exit 94
+      fi
+    }
+    sleep() { :; }
+    timeout() { [[ $essais == 2 ]] || exit 95; }
+    source tools/installer-playwright.sh chromium
+  `,
+        "bash",
+        dossier,
+      ],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.match(r.stdout, /verrouille/);
+    assert.match(r.stdout, /code 124/);
+  },
+);
+
+// Doubler les commandes externes sans lancer APT ni télécharger les moteurs.
 function jouer(codes) {
   const r = spawnSync(
     "bash",
@@ -37,11 +88,33 @@ function jouer(codes) {
       `
     codes=("$@")
     i=0
-    timeout() {
-      echo "appel $*"
+    resultat() {
       local code=\${codes[i]:-99}
       i=$((i + 1))
       return "$code"
+    }
+    sudo() {
+      [[ "$1 $2" == "-n /usr/bin/timeout" ]] || exit 90
+      shift 2
+      if [[ $1 == --kill-after=5s ]]; then
+        [[ "$*" == "--kill-after=5s 15s env DEBIAN_FRONTEND=noninteractive dpkg --configure -a" ]] || exit 91
+        echo "appel reprise"
+        return 0
+      fi
+      [[ "$1 $2" == "--kill-after=10s 150s" ]] || exit 92
+      shift 2
+      [[ "$1" == "$(command -v node)" ]] || exit 93
+      shift
+      echo "appel root $*"
+      resultat
+    }
+    timeout() {
+      [[ "$1" == "--kill-after=10s" && "$2" =~ ^[0-9]+s$ ]] || exit 94
+      shift 2
+      [[ "$1" == "$(command -v node)" ]] || exit 95
+      shift
+      echo "appel runner $*"
+      resultat
     }
     sleep() { :; }
     source tools/installer-playwright.sh chromium firefox webkit
@@ -53,34 +126,40 @@ function jouer(codes) {
   );
   if (r.error) throw r.error;
   const appels = r.stdout.split(/\r?\n/).filter((l) => l.startsWith("appel "));
-  assert.deepEqual(
-    appels,
-    codes.map(
-      () =>
-        "appel --kill-after=10s 150s npx playwright install --with-deps chromium firefox webkit",
-    ),
-  );
-  return { code: r.status, journal: r.stdout + r.stderr };
+  return { code: r.status, journal: r.stdout + r.stderr, appels };
 }
 
-test("un succès immédiat ne lance qu'une installation", () => {
-  const r = jouer([0]);
+const apt = "appel root node_modules/playwright/cli.js install-deps chromium firefox webkit";
+const moteurs = "appel runner node_modules/playwright/cli.js install chromium firefox webkit";
+const reprise = "appel reprise";
+
+test("un succès installe les paquets puis les moteurs sous le compte des tests", () => {
+  const r = jouer([0, 0]);
+  assert.deepEqual(r.appels, [apt, moteurs]);
   assert.equal(r.code, 0);
   assert.doesNotMatch(r.journal, /::warning|::error/);
 });
-test("un délai dépassé ou une erreur transitoire rejoue seulement l'installation", () => {
+test("un délai dépassé ou une erreur transitoire rejoue seulement l'installation nécessaire", () => {
   for (const code of [124, 137, 1]) {
-    const r = jouer([code, 0]);
+    const r = jouer([code, 0, 0]);
+    assert.deepEqual(r.appels, [apt, reprise, apt, moteurs]);
     assert.equal(r.code, 0);
     assert.match(r.journal, /::warning.*Installation Playwright/);
     assert.doesNotMatch(r.journal, /::error/);
   }
+  const r = jouer([0, 1, 0]);
+  assert.deepEqual(r.appels, [apt, moteurs, moteurs]);
+  assert.equal(r.code, 0);
 });
-test("deux échecs nomment l'installation et conservent le dernier code", () => {
+test("deux échecs nomment la phase et conservent le dernier code", () => {
   for (const code of [124, 137, 42]) {
     const r = jouer([1, code]);
+    assert.deepEqual(r.appels, [apt, reprise, apt]);
     assert.equal(r.code, code);
-    assert.match(r.journal, /::error.*Installation Playwright.*2\/2/);
-    if (code === 124) assert.match(r.journal, /150 s/);
+    assert.match(r.journal, /::error.*Installation Playwright.*paquets Ubuntu.*2\/2/);
+    if (code === 124) assert.match(r.journal, /::error.*150 s/);
   }
+  const r = jouer([0, 1, 42]);
+  assert.equal(r.code, 42);
+  assert.match(r.journal, /::error.*navigateurs.*2\/2/);
 });

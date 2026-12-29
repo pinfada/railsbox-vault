@@ -180,7 +180,7 @@ jobs:
         run: xvfb-run --auto-servernum npm run test:browser -- --shard=${{ matrix.shard }}/2
 
       - name: Fiabilité et temps par scénario
-        if: always()
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
         run: node tools/strategie/bilan.mjs
       - name: Conserver les échecs et les succès
         if: always() && hashFiles('reports/strategie/historique.jsonl') != ''

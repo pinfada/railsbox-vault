@@ -119,7 +119,8 @@ jobs:
     # mesures justifient ici. Ce job porte l'installation de WebKit (~190 paquets système) : sur le
     # miroir lent du 17 au 19/11/2026, `apt` a pris jusqu'à 32,8 min, soit ~35 min avec les épreuves
     # (0,6 min mesurées, 25/11/2026) et la mise en place. Un plafond plus court l'aurait tué pour la
-    # même cause que la barrière.
+    # même cause que la barrière. Depuis #449, l'installation a sa propre borne de 6 min,
+    # même si le miroir aurait fini par répondre dans le temps imparti au job.
     timeout-minutes: 45
     steps:
       - name: Récupération du dépôt

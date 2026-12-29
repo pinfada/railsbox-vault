@@ -21,10 +21,14 @@ image absente du cache peuvent à eux seuls dépasser le budget de retour.
 
 Sur les exécutants Ubuntu, les quatre workflows qui installent des navigateurs passent par
 `tools/installer-playwright.sh`. Le script conserve les moteurs de chaque job et installe aussi
-leurs dépendances système. Chaque tentative est limitée à 150 s. GNU timeout envoie TERM au groupe
-de processus puis, si nécessaire, KILL après 10 s. Après un premier échec, le script attend 3 s et
-rejoue uniquement l’installation. Deux échecs produisent une annotation d’erreur et le dernier code
-de sortie. L’étape entière est bornée à 6 min, sans changement du plafond du job.
+leurs dépendances système. Chaque tentative partage 150 s entre les deux phases. Le délai
+d’`install-deps` s’exécute sous `sudo` pour pouvoir arrêter APT. Celui d’`install` et les
+navigateurs restent sous le compte des tests. GNU timeout envoie TERM au groupe de processus puis,
+si nécessaire, KILL après 10 s. Après un échec système, le script laisse 3 s au nettoyage puis tente
+de terminer la configuration des paquets interrompus avec `dpkg --configure -a` (15 s et 5 s de
+grâce). Quand seuls les navigateurs échouent, la seconde tentative réutilise les dépendances
+installées. Deux échecs produisent une annotation d’erreur portant le nom de la phase et le dernier
+code de sortie. L’étape entière est bornée à 6 min, sans changement du plafond du job.
 
 Lire les lignes `Get:` et `Fetched` d’APT avant celles de téléchargement des moteurs. Sur
 [la PR #438](https://github.com/pinfada/railsbox-vault/actions/runs/50117270822/job/154529727400),
