@@ -367,7 +367,7 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
   // Constat 3 de la revue de la PR #166 : quarante messages dont le seul champ `type` faisait
   // 200 000 caractères faisaient passer `#coquille-rapport` de 606 à 8 003 678 caractères. Le
   // relevé recopiait les octets du guest et se re-sérialisait entier à chaque refus.
-  await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
+  const { etat } = await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
   // Attendre la fin des sondes AVANT de chercher le cadre : sur Firefox et WebKit, le document
   // encadré n'est pas encore chargé quand la coquille se dit prête, et `page.frames()` ne le
   // connaît donc pas. Chercher trop tôt mesurerait la vitesse du moteur.
@@ -377,8 +377,22 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
     { timeout: 60000 },
   );
   const cadre = page.frames().find((frame) => frame.url().startsWith(APP_ORIGIN));
-  const avant = await relevéDeLaCoquille(page);
-  const tailleAvant = (await page.locator("#coquille-rapport").textContent()).length;
+  // #320 : une fois le coffre ouvert, le constat de déphasage arrive indépendamment
+  // des sondes du cadre. Sa publication seule peut ajouter plus de 350 caractères.
+  // Sans volume (WebKit éphémère), aucun constat n'est demandé.
+  if (etat === ETATS_DU_VOLUME.ouvert) {
+    await expect
+      .poll(async () => (await relevéDeLaCoquille(page)).dephasage?.issue ?? null, {
+        timeout: 60000,
+      })
+      .not.toBeNull();
+  } else {
+    expect(etatsSansVolume(page)).toContain(etat);
+  }
+  const rapport = page.locator("#coquille-rapport");
+  const texteAvant = await rapport.textContent();
+  const avant = JSON.parse(texteAvant);
+  const tailleAvant = texteAvant.length;
 
   const ENVOYES = 1000;
   await cadre.evaluate((combien) => {
@@ -398,8 +412,9 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
     .poll(async () => (await relevéDeLaCoquille(page)).requetesRefusees, { timeout: 30000 })
     .toBeGreaterThanOrEqual(avant.requetesRefusees + ENVOYES);
 
-  const tailleApres = (await page.locator("#coquille-rapport").textContent()).length;
-  const apres = await relevéDeLaCoquille(page);
+  const texteApres = await rapport.textContent();
+  const apres = JSON.parse(texteApres);
+  const tailleApres = texteApres.length;
 
   // Les mille messages sont COMPTÉS — et rien d'eux n'est retenu : le relevé ne grandit pas. Deux
   // cents millions de caractères sont entrés dans la coquille ; elle en a gardé un entier par code.
