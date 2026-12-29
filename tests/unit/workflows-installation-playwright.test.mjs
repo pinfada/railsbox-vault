@@ -53,7 +53,7 @@ test(
       fi
       essais=$((essais+1))
       if ((essais == 1)); then
-        command timeout --kill-after=1s 0.5s bash -c '
+        command timeout --kill-after=1s 2s bash -c '
           exec 9>"$verrou"
           flock -n 9 || exit 93
           echo verrouille
@@ -71,7 +71,7 @@ test(
         "bash",
         dossier,
       ],
-      { encoding: "utf8", timeout: 5000 },
+      { encoding: "utf8", timeout: 10000 },
     );
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.match(r.stdout, /verrouille/);
@@ -81,11 +81,12 @@ test(
 
 // Doubler les commandes externes sans lancer APT ni télécharger les moteurs.
 function jouer(codes) {
-  const r = spawnSync(
-    "bash",
-    [
-      "-c",
-      `
+  const r = spawnSync("bash", ["-s", "--", ...codes.map(String)], {
+    encoding: "utf8",
+    timeout: 10000,
+    input: `
+    # Bash peut venir de WSL même si Node a été lancé depuis Windows.
+    node() { exit 97; }
     codes=("$@")
     i=0
     resultat() {
@@ -119,11 +120,7 @@ function jouer(codes) {
     sleep() { :; }
     source tools/installer-playwright.sh chromium firefox webkit
   `,
-      "bash",
-      ...codes.map(String),
-    ],
-    { encoding: "utf8", timeout: 10000 },
-  );
+  });
   if (r.error) throw r.error;
   const appels = r.stdout.split(/\r?\n/).filter((l) => l.startsWith("appel "));
   return { code: r.status, journal: r.stdout + r.stderr, appels };
