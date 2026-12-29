@@ -105,6 +105,10 @@ function fabriquerLesCaches(operations) {
   return {
     magasins,
     api: {
+      async match(requete, { cacheName }) {
+        if (!magasins.has(cacheName)) return undefined;
+        return fabriquerCache(cacheName).match(requete);
+      },
       async open(nom) {
         operations.push(["open", nom]);
         if (!magasins.has(nom)) magasins.set(nom, new Map());

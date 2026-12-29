@@ -33,62 +33,113 @@ on:
   schedule:
     - cron: "41 4 * * *"
   pull_request:
-    # Plus de run à chaque `synchronize` (#200) : la recette complète est longue et coûteuse, et
-    # un push intermédiaire n'a que la CI rapide (`Vérifications`) à satisfaire. Elle se déclenche
-    # quand la PR est jugée stabilisée — passage en « prêt pour revue », ou pose du label
-    # `recette` par le superviseur (`if` des jobs, plus bas, l'exige nommément) — plus le nocturne et
-    # le déclenchement manuel ci-dessus. `docs/testing.md` dit QUAND l'exiger avant fusion.
-    types: [ready_for_review, labeled]
-    paths:
-      - "src/vm/**"
-      - "src/coquille/**"
-      - "public/vm/**"
-      - "public/main.mjs"
-      - "public/coquille/**"
-      - "public/document-applicatif.html"
-      - "public/document-applicatif.mjs"
-      - "public/cadre/**"
-      - "public/service-worker-du-cadre.mjs"
-      - "public/relais-du-worker.mjs"
-      - "public/runtime-worker.mjs"
-      - "public/runtime-worker-deverrouillage.mjs"
-      # L'APPLICATION elle-même (#192) : la surface HTML qu'elle sert entre dans l'image, et le
-      # scénario `parcours-page-rails.spec.mjs` clique dedans. Une page changée sans reconstruction
-      # d'image ferait échouer la recette pour une raison qui n'est pas la sienne.
-      - "apps/reference/**"
-      - "public/index.html"
-      - "tests/e2e/**"
-      - "playwright.e2e.config.mjs"
-      - "tools/serve.mjs"
-      - "tools/serve-headers.mjs"
-      - "tools/build-reference-image/manifest.mjs"
-      # Le chemin d'une application EXTÉRIEURE (#351) : sa fabrication, son guest, et sa source.
-      - "tools/paquet/**"
-      - "tools/build-reference-image/guest.Dockerfile*"
-      - "tools/build-reference-image/guest/**"
-      - "tests/fixtures/application-rails-new/**"
-      - "tests/fixtures/parametres-applicatifs/**"
-      - ".github/workflows/reprise.yml"
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: reprise-${{ github.ref }}
+  group:
+    reprise-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name !=
+    'recette' && github.run_id || 'validation' }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Sélection selon le diff
+    if: github.event.action != 'labeled' || github.event.label.name == 'recette'
+    outputs:
+      court: ${{ steps.plan.outputs.court }}
+      complet: ${{ steps.plan.outputs.complet }}
+      cible: ${{ steps.plan.outputs.cible }}
+    env:
+      VAULT_BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
+      VAULT_ACTION: ${{ github.event.action || github.event_name }}
+      VAULT_LABEL: ${{ github.event.label.name }}
+      VAULT_BROUILLON: ${{ github.event.pull_request.draft }}
+    # PROVISOIRE (#295) : même image que la qualification, avec les bibliothèques WebKit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - id: plan
+        run: npm run test:plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: reports/strategie/plan.json
+          retention-days: 7
+
+  retour:
+    name: Tests ciblés T0 et T2
+    needs: plan
+    if: github.event_name == 'pull_request'
+    env:
+      VAULT_BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
+      VAULT_ACTION: ${{ github.event.action || github.event_name }}
+      VAULT_LABEL: ${{ github.event.label.name }}
+      VAULT_BROUILLON: ${{ github.event.pull_request.draft }}
+    # PROVISOIRE (#295) : même image que la qualification, avec les bibliothèques WebKit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Tests unitaires ciblés
+        run: npm run test:t0
+      - if: needs.plan.outputs.cible == 'true'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Historique des scénarios
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-cible-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vault-hist-v1-cible-
+      - name: Scénarios ciblés sous Linux
+        if: needs.plan.outputs.cible == 'true'
+        run: xvfb-run --auto-servernum npm run test:t2
+      - name: Fiabilité et temps par scénario
+        if: always()
+        run: node tools/strategie/bilan.mjs
+      - name: Conserver les échecs et les succès
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-cible-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Tableau de bord
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bilan-cible
+          path: reports/strategie/
+          retention-days: 30
+      - name: Traces du premier échec
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-cible
+          path: reports/traces-cible/**/trace.zip
+          retention-days: 7
+
   image:
-    name: Construire l'image de référence
-    # `labeled` se déclenche pour N'IMPORTE QUEL label : sans ce garde-fou, poser une étiquette de
-    # tri sans rapport lancerait toute la recette. Seul `recette`, posé par le superviseur une fois
-    # la PR stabilisée, doit le faire ; `ready_for_review`, le nocturne et le déclenchement manuel
-    # passent. `reprise` en hérite par la cascade de `needs` ; `fusion` la répète (elle tourne avec
-    # `always()`, qui court-circuite cette cascade — `if:` d'un job n'a de toute façon pas accès à
-    # `env`, un `env:` de haut de fichier n'aurait donc rien épargné).
-    if: >-
-      github.event_name != 'pull_request' || github.event.action != 'labeled' ||
-      github.event.label.name == 'recette'
+    name: Préparer l'image de référence
+    needs: plan
+    if: needs.plan.outputs.court == 'true' || needs.plan.outputs.complet == 'true'
     # PROVISOIRE (#295) : ubuntu-24.04 et non ubuntu-latest, qui bascule vers ubuntu-26.04 (déploiement progressif du
     # 19/10 au 19/11/2026, runner-images#14748 ; premier rouge observé ici le 29/10/2026).
     # Sur 26.04, Docker 29.4.2 donne ENOSYS à `socket` aux processus 32 bits des étapes `RUN` (l'étage
@@ -117,8 +168,46 @@ jobs:
       - name: Épinglage de la chaîne de construction
         run: node tools/build-reference-image/verify-pinning.mjs
 
+      - name: Empreinte de la recette et des sources
+        id: entrees
+        run: node tools/strategie/image.mjs cle
+
+      # Aucune clé de repli. La nocturne continue à éprouver la construction entière.
+      - name: Image de test à entrées identiques
+        id: cache-image
+        if: github.event_name != 'schedule'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+            artifacts/empreintes-ci.json
+            tools/build-reference-image/manifest.json
+          key: vault-image-ci-v1-ubuntu24-${{ steps.entrees.outputs.cle }}
+
+      - name: Vérifier chaque fichier et sa cohérence avec le descripteur
+        if: steps.cache-image.outputs.cache-hit == 'true'
+        run: node tools/strategie/image.mjs verifier
+
       - name: Construction de l'image de référence
-        run: npm run image:build
+        if: steps.cache-image.outputs.cache-hit != 'true'
+        run: |
+          npm run image:build
+          node tools/strategie/image.mjs indexer
+
+      # Amorcer le cache de la branche principale après une fabrication nocturne
+      # indépendante. Un cache de PR ne sert jamais à publier une image.
+      - name: Conserver la fabrication nocturne
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+            artifacts/empreintes-ci.json
+            tools/build-reference-image/manifest.json
+          key: vault-image-ci-v1-ubuntu24-${{ steps.entrees.outputs.cle }}
 
       # Partagée avec les lots : construite une seule fois (≈ 6 min), elle ne l'est plus deux
       # fois. `application.json` est le DESCRIPTEUR SERVI (ADR 0030) : `image:build` l'écrit du même
@@ -151,9 +240,73 @@ jobs:
           path: tools/build-reference-image/manifest.json
           retention-days: 1
 
+  court:
+    name: MVP court — une relecture à froid
+    needs: [plan, image]
+    if: needs.plan.outputs.court == 'true' && github.event_name == 'pull_request'
+    # PROVISOIRE (#295) : même image que la qualification, avec les bibliothèques WebKit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-de-reference
+          path: artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifeste-de-l-image
+          path: tools/build-reference-image
+      - run: npm run vm:fetch
+      - name: Historique des scénarios
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-court-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vault-hist-v1-court-
+      - run: npm run test:court
+        env:
+          VAULT_E2E_EXIGER: "1"
+      - name: Fiabilité et temps par scénario
+        if: always()
+        run: node tools/strategie/bilan.mjs
+      - name: Conserver les échecs et les succès
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-court-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Tableau de bord
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bilan-court
+          path: reports/strategie/
+          retention-days: 30
+      - name: Mesures et trace du parcours court
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preuves-court
+          path: |
+            reports/e2e/
+            reports/traces-court/**/trace.zip
+          retention-days: 7
+
   reprise:
     name: Reprise MVP — lot ${{ matrix.lot }}
-    needs: image
+    needs: [plan, image]
+    if: needs.plan.outputs.complet == 'true'
     # PROVISOIRE (#295) : ubuntu-24.04, voir la raison plus haut dans ce fichier.
     runs-on: ubuntu-24.04
     # Chaque lot boote plusieurs fois un guest Rails i386 complet, en séquence dans le lot (un seul
@@ -312,6 +465,13 @@ jobs:
           node tools/instantane-distribue/fabriquer-l-instantane.mjs \
             --descripteur artifacts/application.json --sortie artifacts/application.json
 
+      - name: Historique des scénarios
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-e2e-${{ matrix.lot }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vault-hist-v1-e2e-${{ matrix.lot }}-
       # Mesures d'espace disque (#73), PAR LOT : le quota OPFS que Chromium accorde à une origine est
       # dérivé de l'espace RÉELLEMENT libre du disque de l'exécutant du lot. Le journal porte le
       # numéro du lot pour que la fusion n'écrase pas celui d'un autre (seul fichier que les lots
@@ -347,6 +507,23 @@ jobs:
           node tools/mesure-espace-disque.mjs --etape apres-e2e --journal
           "reports/e2e/espace-disque-lot-${VAULT_E2E_LOT}.jsonl"
 
+      - name: Fiabilité et temps par scénario
+        if: always()
+        run: node tools/strategie/bilan.mjs
+      - name: Conserver les échecs et les succès
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key: vault-hist-v1-e2e-${{ matrix.lot }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Tableau de bord
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bilan-e2e-${{ matrix.lot }}
+          path: reports/strategie/
+          retention-days: 30
       - name: Mesures du lot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -360,13 +537,12 @@ jobs:
 
   fusion:
     name: Fusionner les mesures et le rapport des lots
-    needs: [image, reprise]
+    needs: [plan, image, reprise]
     # `always()` : un lot rouge ne doit pas priver la PR du rapport qui daterait son échec (§ DATER
     # un échec, docs/testing.md). `needs.image.result` évite de fusionner du vide quand `image` a été
     # ignoré (déclencheur non pertinent) ou a échoué — auquel cas aucun lot n'a même démarré.
     if: >-
-      always() && needs.image.result == 'success' && (github.event_name != 'pull_request' ||
-      github.event.action != 'labeled' || github.event.label.name == 'recette')
+      always() && needs.image.result == 'success' && needs.plan.outputs.complet == 'true'
     # PROVISOIRE (#295) : ubuntu-24.04, voir la raison plus haut dans ce fichier.
     runs-on: ubuntu-24.04
     timeout-minutes: 15

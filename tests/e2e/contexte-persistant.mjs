@@ -116,7 +116,7 @@ export const test = base.extend({
       const suffixeDeRepetition =
         testInfo.repeatEachIndex > 0 ? `-r${testInfo.repeatEachIndex + 1}` : "";
       const chronologie = creerChronologie({
-        scenario: `${basename(testInfo.file, ".spec.mjs")}${suffixeDuScenario}${suffixeDeRepetition}`,
+        scenario: `${testInfo.project.name === "mvp-court" ? "mvp-court" : basename(testInfo.file, ".spec.mjs")}${suffixeDuScenario}${suffixeDeRepetition}`,
         dossier: DOSSIER_RAPPORTS,
       });
       chronologie.etape("ouverture", { titre: testInfo.title, tentative: testInfo.retry });
