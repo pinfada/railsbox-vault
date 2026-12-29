@@ -1,5 +1,12 @@
 [
   {
+    "spec": "coquille-frontiere",
+    "contient": "mille messages hostiles",
+    "ticket": 320,
+    "cause": "Sur Firefox, une publication tardive du déphasage peut gonfler le relevé entre les deux mesures (+371 reproduit)",
+    "correction": "Attendre le déphasage avant la mesure initiale quand le volume est disponible, sans relever les seuils"
+  },
+  {
     "spec": "vm-durability-barrier",
     "contient": "aucune barrière",
     "ticket": 468,
@@ -31,8 +38,8 @@
     "spec": "mise-a-jour-du-paquet",
     "contient": "1.0.0",
     "ticket": 450,
-    "cause": "Relecture de la pièce à diagnostiquer",
-    "correction": "à vérifier"
+    "cause": "Sous 1.1.0, après le clic, le cadre reste sur la liste sans navigation visible vers la note (instantané absent suivi en #474)",
+    "correction": "#437 puis #467 attendent la composition et vérifient la navigation du cadre avant la pièce jointe"
   },
   {
     "spec": "coquille-premier-clic",
