@@ -1,5 +1,12 @@
 [
   {
+    "spec": "coquille-frontiere",
+    "contient": "mille messages hostiles",
+    "ticket": 320,
+    "cause": "Sur Firefox, une publication tardive du déphasage peut gonfler le relevé entre les deux mesures (+371 reproduit)",
+    "correction": "Attendre le déphasage avant la mesure initiale quand le volume est disponible, sans relever les seuils"
+  },
+  {
     "spec": "vm-durability-barrier",
     "contient": "aucune barrière",
     "ticket": 468,
