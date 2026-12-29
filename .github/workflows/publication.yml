@@ -281,8 +281,9 @@ jobs:
       - name: Installation des dépendances
         run: npm ci
 
-      - name: Installation des moteurs de navigateur
-        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium firefox webkit
 
       # Le runtime v86 fait partie de l'artefact publié. Sans cette étape la construction sortirait
       # en code 6 (« arbre incomplet ») plutôt que de publier un artefact amputé en silence.

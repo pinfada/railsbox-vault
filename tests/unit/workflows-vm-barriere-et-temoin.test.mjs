@@ -40,9 +40,9 @@ function jobs(texte) {
   return new Map([...blocs].map(([cle, lignesDuJob]) => [cle, lignesDuJob.join("\n")]));
 }
 
-/** @returns {string[]} les navigateurs passés à `npx playwright install` dans le bloc */
+/** @returns {string[]} les navigateurs passés à `installer-playwright.sh` dans le bloc */
 function navigateursInstalles(bloc) {
-  const commande = /npx playwright install\s+([^\n]*)/.exec(bloc);
+  const commande = /bash tools\/installer-playwright\.sh\s+([^\n]*)/.exec(bloc);
   if (!commande) return [];
   return commande[1].split(/\s+/).filter((mot) => mot !== "" && !mot.startsWith("-"));
 }
