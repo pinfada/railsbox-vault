@@ -334,15 +334,21 @@ export async function ouvrirUnNavigateur(nomDuMoteur, { profil = null, options =
   await contexte.addInitScript(SONDE_DES_WORKERS);
   await contexte.addInitScript(SONDE_DES_CHANGEMENTS);
   await verifierLaSonde(contexte);
-  return {
-    contexte,
-    async page() {
-      const page = await contexte.newPage();
-      // #340 : ces contextes privés échappent à la fixture commune de tests/support/test.mjs.
+  // #340 : ces contextes privés échappent à la fixture commune. Un profil persistant
+  // peut déjà avoir une page ouverte, réutilisée lors de la reprise hors connexion.
+  if (nomDuMoteur === "webkit") {
+    const brancher = (page) =>
       instrumenterNavigationWebkit(page, {
         browserName: nomDuMoteur,
         annoter: (annotation) => test.info().annotations.push(annotation),
       });
+    contexte.on("page", brancher);
+    for (const page of contexte.pages()) brancher(page);
+  }
+  return {
+    contexte,
+    async page() {
+      const page = await contexte.newPage();
       page.moteur = nomDuMoteur;
       page.erreurs = [];
       page.on("pageerror", (erreur) => page.erreurs.push(erreur.message));
