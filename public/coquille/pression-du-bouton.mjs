@@ -19,6 +19,7 @@ export const DELAI_MAX_MS = 2_000;
  *
  * @param {Document} doc
  * @returns {{ differer: (cle: string, ecrire: () => void) => void,
+ *             apresDeuxImages: (cle: string, ecrire: () => void) => void,
  *             differerLeRendu: (rendre: () => void) => boolean }}
  */
 export function surveillerLaPression(doc) {
@@ -55,15 +56,22 @@ export function surveillerLaPression(doc) {
   doc.addEventListener("pointerup", relacherApresLeClic, { capture: true });
   doc.addEventListener("pointercancel", relacherApresLeClic, { capture: true });
 
+  /** Écrit tout de suite, ou retient l'écriture jusqu'au relâchement ; la dernière gagne. */
+  function differer(cle, ecrire) {
+    if (pression.bouton === null) {
+      pression.ecritures.delete(cle);
+      ecrire();
+      return;
+    }
+    pression.ecritures.set(cle, ecrire);
+  }
+
   return Object.freeze({
-    /** Écrit tout de suite, ou retient l'écriture jusqu'au relâchement ; la dernière gagne. */
-    differer(cle, ecrire) {
-      if (pression.bouton === null) {
-        pression.ecritures.delete(cle);
-        ecrire();
-        return;
-      }
-      pression.ecritures.set(cle, ecrire);
+    differer,
+    // Une pression peut commencer entre le rendu et la seconde image (#470).
+    // Vérifier la pression au moment de l'écriture, même si elle était déjà programmée.
+    apresDeuxImages(cle, ecrire) {
+      requestAnimationFrame(() => requestAnimationFrame(() => differer(cle, ecrire)));
     },
     /** Vrai si le rendu est RETENU jusqu'au relâchement : l'appelant ne rend pas maintenant. */
     differerLeRendu(rendre) {

@@ -35,6 +35,13 @@
     "correction": "à vérifier"
   },
   {
+    "spec": "coquille-premier-clic",
+    "contient": "un bouton fermé puis rouvert",
+    "ticket": 470,
+    "cause": "Une mise à jour programmée avant la pression désactivait le bouton avant le relâchement",
+    "correction": "Différer aussi la mise à jour planifiée pendant la pression"
+  },
+  {
     "spec": "reserve-retrait",
     "contient": "Retirer la copie",
     "ticket": 458,

@@ -118,15 +118,26 @@ test("#251 : un bouton fermé puis rouvert PENDANT qu'il est pressé ne perd pas
   await expect(cible).toBeEnabled();
   const boite = await cible.boundingBox();
   await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  // Un rendu au repos programme une mise à jour deux images plus tard.
+  // La faire tomber pendant la pression, quelle que soit la vitesse du runner.
+  const origine = Date.now();
+  await page.clock.install({ time: origine });
+  await page.clock.pauseAt(origine + 10_000);
+  await page.evaluate(() => {
+    document.getElementById("portabilite-etat").textContent = "portabilite:au-repos";
+  });
   await page.mouse.down();
   // Pendant la pression, un relevé publié fait RENDRE la page : un geste long s'annonce puis finit.
   await page.evaluate(() => {
     const ligne = document.getElementById("portabilite-etat");
     ligne.textContent = "portabilite:sauvegarde-en-cours";
   });
+  await page.clock.runFor(48);
+  expect(await cible.isEnabled(), "le bouton reste actif pendant la pression").toBe(true);
   await page.evaluate(() => {
     document.getElementById("portabilite-etat").textContent = "portabilite:au-repos";
   });
+  await page.clock.resume();
   const recharge = page.waitForEvent("load", { timeout: 20_000 });
   await page.mouse.up();
   await recharge;
