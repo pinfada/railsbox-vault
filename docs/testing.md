@@ -66,8 +66,9 @@ emploie l’empreinte Git de la recette de publication, la plateforme, l’archi
 Node, sans restauration par préfixe. Un cache obtenu doit présenter exactement les mêmes fichiers et
 empreintes, y compris le manifeste, et passer les validations du publieur. Une incohérence arrête le
 job. Supprimer l’entrée CI concernée ou changer sa version après diagnostic. Chaque nuit reconstruit
-l’image et alimente le cache de la branche principale. Le cache de test n’est pas utilisé pour
-publier.
+l’image et crée l’entrée de cache de la branche principale si la clé est absente. Une clé existante
+reste immuable. Le déclenchement manuel peut réutiliser une image vérifiée. Le cache de test n’est
+pas utilisé pour publier.
 
 ### Lire un échec et son historique
 

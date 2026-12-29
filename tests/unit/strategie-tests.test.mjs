@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { inventaire, verifier } from "../../tools/strategie/image.mjs";
-import { synthese, echecsRecents } from "../../tools/strategie/bilan.mjs";
+import { synthese, echecsRecents, decouvrirMesures } from "../../tools/strategie/bilan.mjs";
 import assert from "node:assert/strict";
 import { planifier, qualification, ordonner } from "../../tools/strategie/plan.mjs";
 
@@ -54,6 +54,13 @@ test("le plan Git couvre ensemble les changements indexés, non indexés et non 
   const plan = JSON.parse(await readFile(join(cwd, "reports/strategie/plan.json"), "utf8"));
   assert.deepEqual(plan.fichiers.sort(), ["docs/a.md", "docs/b.md", "inconnu"]);
   assert.ok(plan.complet);
+});
+
+test("une mesure corrompue ne masque pas les échecs valides du cache", () => {
+  const mesure = { id: "1", environnement: "linux", ok: false, ms: 420, spec: "durabilite" };
+  const lignes = decouvrirMesures(["null", JSON.stringify(mesure), '{"id":'].join("\n"));
+  assert.deepEqual(lignes, [mesure]);
+  assert.deepEqual(echecsRecents(lignes), ["durabilite"]);
 });
 
 test("les rapports distinguent les environnements, les échecs suivis de succès et les tests ignorés", () => {
@@ -135,6 +142,21 @@ test("une suppression, un chemin inconnu ou un diff vide n'autorisent aucune omi
     assert.equal(qualification(p, { action: "synchronize", draft: true }), true);
   }
 });
+test("les applications de recette et leur rapporteur gardent la qualification sur une PR prête", () => {
+  for (const fichier of [
+    "tests/fixtures/application-rails-new/public/404.html",
+    "tests/fixtures/application-rails-new/app/assets/stylesheets/application.css",
+    "tests/fixtures/parametres-applicatifs/public/accueil.html",
+    "tests/fixtures/parametres-applicatifs/empreinte.html.erb",
+    "tools/strategie/mesures.mjs",
+  ]) {
+    const plan = planifier([fichier]);
+    assert.ok(plan.court, fichier);
+    assert.ok(qualification(plan, { action: "ready_for_review", draft: false }), fichier);
+    assert.ok(qualification(plan, { action: "synchronize", draft: false }), fichier);
+  }
+});
+
 test("le risque le plus élevé est conservé sur un diff mixte", () => {
   const p = planifier(["docs/vision.md", "src/vm/volume-chiffre.mjs", "public/accueil.css"]);
   assert.ok(p.court && p.apparence);

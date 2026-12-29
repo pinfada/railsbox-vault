@@ -5,10 +5,29 @@ const dossier = "reports/strategie";
 const fichier = dossier + "/historique.jsonl";
 export function lire() {
   if (!existsSync(fichier)) return [];
-  return readFileSync(fichier, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((s) => JSON.parse(s));
+  return decouvrirMesures(readFileSync(fichier, "utf8"));
+}
+export function decouvrirMesures(texte) {
+  const lignes = [];
+  for (const ligne of texte.split("\n")) {
+    if (!ligne.trim()) continue;
+    try {
+      const mesure = JSON.parse(ligne);
+      if (
+        typeof mesure?.id === "string" &&
+        typeof mesure.environnement === "string" &&
+        typeof mesure.ok === "boolean" &&
+        Number.isFinite(mesure.ms)
+      ) {
+        lignes.push(mesure);
+        continue;
+      }
+    } catch {
+      // Un arrêt pendant l'écriture peut laisser la dernière ligne incomplète.
+    }
+    console.warn("Mesure historique illisible ignorée");
+  }
+  return lignes;
 }
 export function echecsRecents(lignes = lire()) {
   const derniers = new Map();

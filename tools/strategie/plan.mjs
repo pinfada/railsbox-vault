@@ -53,6 +53,7 @@ export function planifier(fichiers, absents = []) {
     if (/^(docs\/.*|[^/]+)\.md$/.test(fichier)) continue;
     if (fichier.startsWith("tools/strategie/")) {
       unitaires.add("strategie-tests");
+      if (fichier === "tools/strategie/mesures.mjs") risque = true;
       if (fichier === "tools/strategie/image.mjs") {
         unitaires.add("reemployer-image-publiee");
         risque = true;
@@ -96,7 +97,7 @@ export function planifier(fichiers, absents = []) {
     )
       risque = true;
     if (
-      /^(?:src\/vm|tests\/e2e|tools\/build-reference-image|apps|vendor|public\/vm)\/|(?:runtime|enveloppe|derivation|frontiere|relais|archive|cle-|chiffre|opfs)/.test(
+      /^(?:src\/vm|tests\/e2e|tests\/fixtures\/(?:application-rails-new|parametres-applicatifs)|tools\/build-reference-image|apps|vendor|public\/vm)\/|(?:runtime|enveloppe|derivation|frontiere|relais|archive|cle-|chiffre|opfs)/.test(
         fichier,
       )
     )

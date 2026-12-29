@@ -18,7 +18,7 @@
     "contient": "note et sa pièce",
     "ticket": 460,
     "cause": "Requête absente après le clic, origine à confirmer",
-    "correction": "#463 (écriture)"
+    "correction": "#467 (contrôle du POST et du clic)"
   },
   {
     "spec": "mise-a-jour-du-paquet",
