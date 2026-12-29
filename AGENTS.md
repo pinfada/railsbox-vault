@@ -43,6 +43,18 @@ pas pour la session suivante.
 - Un relecteur est un fil neuf par PR. Il reçoit le diff, le brief et la plage de commits, pas
   l'historique.
 
+## Validation à chaque évolution
+
+- Lire `npm run test:plan` avant de coder. Conserver une preuve rouge et commencer par le scénario
+  qui échoue. Pendant le développement, lancer `npm run test:watch` ou `npm run test:t0`.
+- Avant de publier, jouer `npm run test:t1`. Si le plan demande le MVP court, le jouer sur une image
+  vérifiée ou contrôler le job court de la PR. Ne pas annoncer neuf cycles sur un seul passage.
+- Suivre T2 dès le premier échec. Consulter le résumé, la chronologie et les traces. Consigner la
+  cause et la correction dans `tools/strategie/incidents.json` quand le défaut est intermittent.
+- Attendre le T3 requis par le plan sur le dernier commit avant fusion. Une exécution partielle ou
+  annulée ne vaut pas qualification. Conserver les deux contrôles obligatoires et la revue
+  indépendante. Voir [la stratégie et les commandes](docs/testing.md#boucle-de-validation).
+
 ## Attendre sans consommer
 
 - Pour attendre la CI, utiliser l'attente de CI de l'outil d'orchestration quand elle existe, sinon

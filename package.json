@@ -5,6 +5,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:watch": "node tools/strategie/surveiller.mjs",
+    "test:plan": "node tools/strategie/selection.mjs plan",
+    "test:t0": "node tools/strategie/selection.mjs t0",
+    "test:t1": "node tools/strategie/selection.mjs t1",
+    "test:t2": "node tools/strategie/selection.mjs t2",
+    "test:court": "playwright test -c playwright.court.config.mjs",
+    "test:bilan": "node tools/strategie/bilan.mjs",
     "start": "node tools/serve.mjs",
     "test": "npm run test:unit && npm run test:browser",
     "test:unit": "node --test \"tests/unit/**/*.test.mjs\"",
