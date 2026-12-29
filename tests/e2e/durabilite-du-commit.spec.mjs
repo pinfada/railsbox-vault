@@ -44,7 +44,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
-import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
+import { E2E_ORIGIN_COQUILLE, E2E_ORIGIN_COQUILLE_APP } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
 
@@ -175,6 +175,17 @@ async function relireLaNote(page, note) {
   return { listee, libelle, pieceSha256, pieceEtat };
 }
 
+// Laisser Chromium mettre à jour la cible du clic dans le cadre inter-origine après défilement.
+async function preparerLeClic(page, bouton) {
+  await bouton.scrollIntoViewIfNeeded();
+  await page.evaluate(
+    () =>
+      new Promise((resoudre) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
+      ),
+  );
+}
+
 /** ÉCRIT une note et sa pièce ; rend ce que la page d'acquittement a affiché. */
 async function ecrireUneNote(page, rang) {
   const servie = pageServie(page);
@@ -186,7 +197,24 @@ async function ecrireUneNote(page, rang) {
     mimeType: "application/octet-stream",
     buffer: piece.octets,
   });
-  await servie.locator("#enregistrer").click();
+  // Le formulaire peut encore se déplacer à l'arrivée de la feuille de style.
+  // Attendre le chargement du document servi, puis la composition après défilement.
+  const bouton = servie.locator("#enregistrer");
+  await expect
+    .poll(() => bouton.evaluate((element) => element.ownerDocument.readyState), {
+      timeout: BUDGET_PREMIERE_PAGE_MS,
+    })
+    .toBe("complete");
+  await preparerLeClic(page, bouton);
+  // Observer l'envoi avant de chercher l'acquittement. Ne jamais rejouer un POST.
+  await Promise.all([
+    page.waitForRequest(
+      (requete) =>
+        requete.method() === "POST" && requete.url() === `${E2E_ORIGIN_COQUILLE_APP}/notes`,
+      { timeout: 30000 },
+    ),
+    bouton.click(),
+  ]);
   await expect(servie.locator("#libelle-note")).toHaveText(libelle, { timeout: 120_000 });
   // L'ACQUITTEMENT : la page de la note est rendue, et elle affiche la pièce relue à l'octet.
   await expect(servie.locator("#piece-note")).toHaveAttribute("data-piece-sha256", piece.sha256, {
@@ -200,17 +228,8 @@ async function ecrireUneNote(page, rang) {
 /** VERROUILLE et attend la coquille rechargée, verrouillée et prête. */
 async function verrouiller(page) {
   const origine = await sansNavigation(page, () => performance.timeOrigin);
-  // Sous `?vue=complete`, le clic juste après `scrollIntoViewIfNeeded()` peut devancer la mise à
-  // jour du hit-test Chromium du cadre inter-origine (`localhost:4180`). Deux trames de composition
-  // garantissent que le clic atteint bien `#verrouiller-le-coffre` et non le cadre défilé.
   const bouton = page.locator("#verrouiller-le-coffre");
-  await bouton.scrollIntoViewIfNeeded();
-  await page.evaluate(
-    () =>
-      new Promise((resoudre) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
-      ),
-  );
+  await preparerLeClic(page, bouton);
   await bouton.click();
   await expect
     .poll(
