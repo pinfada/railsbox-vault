@@ -64,6 +64,9 @@ test("GESTE « Retirer la copie » : l'inscription de la coquille et les `reserv
   const [issue, encore] = await page.evaluate(async () => {
     const { retirerLaCopie } = await import("/src/coquille/reserve-retrait.mjs");
     const premiere = await retirerLaCopie({ conteneur: navigator.serviceWorker, caches });
+    // Un module peut arriver après le retrait dans l'onglet encore contrôlé (#458).
+    // Forcer cette lecture avant le second geste, sans dépendre de la vitesse du chargement.
+    if (navigator.serviceWorker.controller) await fetch("/index.html");
     // Idempotent : rejouable après une interruption, sans erreur ni effet de plus.
     return [premiere, await retirerLaCopie({ conteneur: navigator.serviceWorker, caches })];
   });
