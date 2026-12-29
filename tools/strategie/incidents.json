@@ -1,5 +1,12 @@
 [
   {
+    "spec": "vm-durability-barrier",
+    "contient": "aucune barrière",
+    "ticket": 468,
+    "cause": "Le test lisait le registre après huit tours, parfois avant l’interruption ATA",
+    "correction": "Attendre la barrière bloquée puis l’interruption de chaque commande"
+  },
+  {
     "spec": "coquille-service-applicatif",
     "contient": "VERROUILLAGE",
     "ticket": 464,
