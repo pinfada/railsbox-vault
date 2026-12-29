@@ -312,8 +312,36 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await attendreLEcran(a, "Travailler dans l'application");
     await relireLaNote(a);
     await a.locator("#menu-du-coffre > summary").click();
-    await bouton(a, "Continuer : Restaurer sur un autre appareil").click();
-    await attendreLEcran(a, "Restaurer sur un autre appareil");
+    const continuer = bouton(a, "Continuer : Restaurer sur un autre appareil");
+    await continuer.click();
+    try {
+      await attendreLEcran(a, "Restaurer sur un autre appareil");
+    } catch (erreur) {
+      // #457 : le clic a abouti pour Playwright, mais le panneau peut encore afficher le travail.
+      // Lire sans attendre et sans publier le contenu du coffre ni le texte d'un éventuel refus.
+      const etat = await Promise.all([
+        ecran(a, "Travailler dans l'application").isVisible(),
+        continuer.isVisible(),
+        a
+          .getByRole("status")
+          .filter({ hasText: "L'application est démarrée." })
+          .first()
+          .isVisible(),
+        alerte(a).filter({ hasText: /\S/ }).first().isVisible(),
+      ]).catch(() => null);
+      if (etat) {
+        const [travailVisible, continuerVisible, demarrageAnnonce, alerteVisible] = etat;
+        noter("6-retour-restauration-absente", {
+          travailVisible,
+          continuerVisible,
+          demarrageAnnonce,
+          alerteVisible,
+        });
+      } else {
+        noter("6-retour-restauration-absente", { etatIllisible: true });
+      }
+      throw erreur;
+    }
   });
 
   // --- Sur A : les étapes 8 et 9, et la sortie SANS révoquer (décision du 19/09/2026) -------------
