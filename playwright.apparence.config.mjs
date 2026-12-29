@@ -11,7 +11,11 @@ export default defineConfig({
   workers: 2,
   retries: 0,
   outputDir: "test-results/apparence",
-  reporter: [["list"], ["json", { outputFile: "reports/apparence/resultats.json" }]],
+  reporter: [
+    ["list"],
+    ["./tools/strategie/mesures.mjs"],
+    ["json", { outputFile: "reports/apparence/resultats.json" }],
+  ],
   use: { baseURL: ORIGINE_APPARENCE, trace: "retain-on-failure" },
   projects: ["chromium", "firefox", "webkit"].map((browserName) => ({
     name: browserName,

@@ -261,9 +261,10 @@ export default defineConfig({
     ? [
         ["html", { open: "never" }],
         ["github"],
+        ["./tools/strategie/mesures.mjs"],
         ["json", { outputFile: "playwright-report/rapport.json" }],
       ]
-    : "list",
+    : [["list"], ["./tools/strategie/mesures.mjs"]],
   use: {
     baseURL: `http://${SHELL_HOST}:${SHELL_PORT}`,
     trace: "retain-on-failure",

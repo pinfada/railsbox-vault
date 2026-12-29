@@ -165,9 +165,37 @@ jobs:
       # `xvfb-run` : voir le commentaire historique du job « parcours » ci-dessous — la mesure du
       # bfcache de #170 exige un Chromium FENÊTRÉ, donc un affichage.
       # Les tranches incluent le projet chromium-complet (canal chromium) pour le relais et le parcours.
+      - name: Historique des scénarios
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key:
+            vault-hist-v1-navigateur-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt
+            }}
+          restore-keys: vault-hist-v1-navigateur-${{ matrix.shard }}-
       - name: Vérifications
         run: xvfb-run --auto-servernum npm run test:browser -- --shard=${{ matrix.shard }}/2
 
+      - name: Fiabilité et temps par scénario
+        if: always()
+        run: node tools/strategie/bilan.mjs
+      - name: Conserver les échecs et les succès
+        if: always() && hashFiles('reports/strategie/historique.jsonl') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: reports/strategie/historique.jsonl
+          key:
+            vault-hist-v1-navigateur-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt
+            }}
+      - name: Tableau de bord
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bilan-navigateur-${{ matrix.shard }}
+          path: reports/strategie/
+          retention-days: 30
       - name: Stabilité des navigations Firefox
         if: always()
         run: node tools/compter-reprises.mjs playwright-report/rapport.json
