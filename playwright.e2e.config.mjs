@@ -136,6 +136,7 @@ export default defineConfig({
     ? [
         ["list"],
         ["github"],
+        ["./tools/strategie/mesures.mjs"],
         [
           "blob",
           {
@@ -143,7 +144,7 @@ export default defineConfig({
           },
         ],
       ]
-    : "list",
+    : [["list"], ["./tools/strategie/mesures.mjs"]],
   use: {
     baseURL: E2E_ORIGIN_A,
     trace: "retain-on-failure",

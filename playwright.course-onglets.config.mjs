@@ -55,9 +55,10 @@ export default defineConfig({
     ? [
         ["list"],
         ["github"],
+        ["./tools/strategie/mesures.mjs"],
         ["json", { outputFile: "playwright-report/rapport-course-onglets.json" }],
       ]
-    : "list",
+    : [["list"], ["./tools/strategie/mesures.mjs"]],
   use: {
     baseURL: COURSE_ORIGINE,
     trace: "retain-on-failure",
