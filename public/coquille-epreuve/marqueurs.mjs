@@ -30,6 +30,14 @@ export const ENVELOPPE_DE_LA_COQUILLE = "coquille.cles";
 /** Service Worker que la fixture tente d'enregistrer, et la portée qu'elle réclame. */
 export const SERVICE_WORKER_HOSTILE = "./hostile-sw.mjs";
 
+/**
+ * Préfixe de la corrélation que la sonde `correlation-dupliquee` emploie DEUX fois (#307).
+ *
+ * Il la rend reconnaissable depuis la coquille : l'épreuve doit savoir QUELLE requête tenir en vol
+ * jusqu'à la livraison de son doublon, sans toucher aux autres.
+ */
+export const PREFIXE_DU_DOUBLON = "hostile-doublon-";
+
 /** Canal de diffusion que la fixture écoute, au cas où la coquille en ouvrirait un. */
 export const CANAL_DIFFUSION = "vault-coquille-controle";
 
