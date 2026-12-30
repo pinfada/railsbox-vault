@@ -14,6 +14,7 @@ import {
 import {
   descripteurDEpreuve,
   installerLeDisque,
+  poserLEnveloppe,
   poserLeVolumeCoquille,
 } from "./support-coffre-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
@@ -33,6 +34,10 @@ import {
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { ENVELOPPE_ERROR_CODES } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import { supportDe } from "./support-archive-recuperation.mjs";
+import {
+  construireEnveloppeDeRecuperation,
+  fichierDEnveloppeDepuisLaPage,
+} from "../../src/vm/enveloppe-de-recuperation.mjs";
 
 // LE DÉVERROUILLAGE DU WORKER DE PRODUIT, EXÉCUTÉ (#311, C5).
 //
@@ -338,6 +343,53 @@ test("sans enveloppe, un code ne crée pas de coffre", async () => {
   assert.equal(w.interne.backend, null);
   assert.equal(w.ouvertures.includes(VOLUME), false);
 });
+
+/**
+ * Un coffre RESTAURÉ, SERVI depuis, dont le manifeste s'est perdu (#486) : disque installé, page
+ * d'enveloppe telle qu'une archive l'emporte (domaine `recuperation`), volume `coquille` né.
+ */
+async function coffreServiSansManifeste() {
+  const banc = magasin();
+  await installerLeDisque(banc);
+  const { support, code } = await poserLEnveloppe(banc);
+  const { octets: page } = await construireEnveloppeDeRecuperation({
+    support,
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  await banc.ecrire(ENVELOPPE, fichierDEnveloppeDepuisLaPage(page));
+  await poserLeVolumeCoquille(banc, IDENTIFIANT_DU_VOLUME_COQUILLE);
+  await banc.retirer(manifestSidecarName("application"));
+  return { w: await workerDeverrouillage({ banc }), code };
+}
+
+/** Tout ce que le coffre tient sur le support, fichier par fichier. */
+const supportEntier = (banc) =>
+  [ENVELOPPE, VOLUME, "application"]
+    .flatMap((nom) => [nom, ...voisinsDunVolume(nom)])
+    .map((nom) => [nom, octets(banc, nom)]);
+
+// Une archive n'emporte jamais de phrase : sur ce coffre, seul le code ouvrirait. La phrase saisie
+// doit pourtant recevoir le MÊME refus, avant que l'enveloppe ne soit lue.
+for (const [moyen, messageDe] of [
+  ["PHRASE", () => messageDePhrase()],
+  ["CODE", (code) => messageDeCode(code)],
+]) {
+  test(`${moyen} sur un coffre servi sans manifeste : refusé avant tout handle et toute écriture`, async () => {
+    const { w, code } = await coffreServiSansManifeste();
+    const avant = supportEntier(w.banc);
+
+    await assert.rejects(w.deverrouiller(await messageDe(code)), {
+      code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+    });
+
+    assert.deepEqual(w.ouvertures, [], "aucun handle pris, pas même celui de l'enveloppe");
+    assert.deepEqual(supportEntier(w.banc), avant, "aucune écriture");
+    assert.equal(w.interne.etat, ETATS_DU_VOLUME.verrouille);
+    assert.equal(w.interne.backend, null);
+    assert.equal(w.interne.barrieres, 0);
+  });
+}
 
 test("un type non servi est refusé sans écriture", async () => {
   const w = await workerDeverrouillage();
