@@ -193,7 +193,7 @@ const INATTEIGNABLE = "inatteignable depuis le parcours parce que ";
  * écrite, jamais un oubli ; son motif dit POURQUOI aucun geste de la personne ne la produit.
  */
 export const CODES_HORS_DU_CHEMIN = Object.freeze({
-  [E.emplacementAmbigu]: `${INATTEIGNABLE}seule l'API générique ouvrirVolumeParDerivateur exige ce choix ; le parcours ouvre par ses propres moyens identifiés`,
+  [E.emplacementAmbigu]: `${INATTEIGNABLE}le code est conservé dans le contrat de format mais aucun chemin ne l’émet`,
   [C.contratRefuse]: `${INATTEIGNABLE}seul le document applicatif d'un autre dialecte le reçoit, sur le port restreint`,
   [C.typeInconnu]: `${INATTEIGNABLE}c'est un message hors contrat, jamais un geste de la page`,
   [C.kek]: `${INATTEIGNABLE}c'est l'application qui demande une clé, sur le port restreint`,

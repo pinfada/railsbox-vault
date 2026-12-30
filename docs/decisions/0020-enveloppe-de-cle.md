@@ -228,6 +228,16 @@ lisible dans la queue de la page — ne serait pas une révocation.
 
 ## Décision 5 — Le déverrouillage est une COUCHE au-dessus de l'ouvreur unique
 
+> **Note du 30 décembre 2026 (#313).** Les ouvreurs génériques de `ouverture-par-enveloppe.mjs` ont
+> été retirés : seuls des tests les appelaient. Le Worker de produit
+> `public/runtime-worker-deverrouillage.mjs` ouvre l'enveloppe et efface la clé après usage ;
+> `src/coquille/revalidation-sous-le-handle.mjs` revalide sous le handle. Le volume applicatif passe
+> par `openVolumeForWrite`, qui vérifie son manifeste. Les épreuves du Worker, de la revalidation et
+> de l'ouvreur sont respectivement `coquille-worker-deverrouillage.test.mjs`,
+> `coquille-revalidation-sous-le-handle.test.mjs` et `vm-opfs-volume-open.test.mjs`. Le tableau de
+> mutation ci-dessous décrit la campagne historique, dont les gardes des ouvreurs retirés ont été
+> remplacées par des mutations du Worker servi.
+
 `src/vm/ouverture-par-enveloppe.mjs` lit le manifeste, en retient l'identifiant de volume, ouvre
 l'enveloppe sous cet identifiant, puis appelle `openVolumeForWrite` INCHANGÉ avec la clé développée.
 **Aucune ligne de `opfs-volume-ouverture.mjs` ni de `opfs-volume-open.mjs` n'est modifiée par #21.**
