@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   ruby:
-    name: Compilation, démarrage i386 et sonde v86
+    name: Ruby i386, Rails SQLite et comparaison sous v86
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 90
     env:
       RUBY_VERSION: "4.0.10"
       RUBY_URL: https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz
@@ -64,3 +64,27 @@ jobs:
       - name: Exécuter Ruby sous v86
         timeout-minutes: 8
         run: node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/essai-ruby" "$RUBY_VERSION"
+      - name: Fabriquer le paquet Rails SQLite pour Ruby 4.0
+        run: bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/rails-4" rails
+      - name: Charger la page Rails, écrire et relire une note
+        timeout-minutes: 13
+        run:
+          node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/rails-4" "$RUBY_VERSION" preuve
+      - name: Fabriquer le même paquet pour le Ruby de référence
+        run: |
+          sources=tools/build-reference-image/sources.json
+          RUBY_VERSION="$(jq -er .ruby.version "$sources")" \
+          RUBY_URL="$(jq -er .ruby.url "$sources")" \
+          RUBY_SHA256="$(jq -er .ruby.sha256 "$sources")" \
+            bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/rails-3" rails
+      - name: Comparer trois paires sur le même exécutant
+        timeout-minutes: 70
+        run: |
+          version_reference="$(jq -er .ruby.version tools/build-reference-image/sources.json)"
+          for ordre in '3 4' '4 3' '3 4'; do
+            for bras in $ordre; do
+              version="$RUBY_VERSION"
+              if [ "$bras" = 3 ]; then version="$version_reference"; fi
+              node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/rails-$bras" "$version" mesure
+            done
+          done
