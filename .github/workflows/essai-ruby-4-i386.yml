@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   ruby:
-    name: Compilation et démarrage hors v86
+    name: Compilation, démarrage i386 et sonde v86
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -53,3 +53,14 @@ jobs:
               '"'"'
               du -sb /usr/local
             '
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run vm:fetch
+      - name: Préparer le disque de la sonde Ruby
+        run: bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/essai-ruby"
+      - name: Exécuter Ruby sous v86
+        timeout-minutes: 8
+        run: node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/essai-ruby" "$RUBY_VERSION"
