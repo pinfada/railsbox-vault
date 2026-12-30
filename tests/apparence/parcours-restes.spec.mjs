@@ -508,4 +508,83 @@ test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte
   await simulerPremiereReponseRails(page);
   await expect(boutonBandeau).toBeVisible();
   await verifierEtat("avec-bouton");
+
+  // Mode clair : aucune régression d'accessibilité ni de géométrie aux petites fenêtres.
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 667, height: 375 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `clair-${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+      };
+    });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+  }
+
+  // Grossissement du texte à 200 % : aucun recouvrement nouveau ni défilement horizontal.
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    for (const selecteur of [
+      "#rappel-de-recuperation p",
+      "#rappel-de-recuperation button",
+      "#cycle-description",
+      "#parcours-attente",
+    ]) {
+      const el = document.querySelector(selecteur);
+      if (!el) continue;
+      const taille = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = `${taille * 2}px`;
+    }
+  });
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 844, height: 390 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `zoom200-${fenetre.width}x${fenetre.height}`;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `aucun défilement horizontal à ${etiquette}`,
+    ).toBeLessThanOrEqual(fenetre.width);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+      };
+    });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(boites.bandeau.bottom, `bandeau au-dessus du titre à ${etiquette}`).toBeLessThanOrEqual(
+      boites.titre.top + 0.5,
+    );
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(boites.titre.bottom, `titre au-dessus de la barre à ${etiquette}`).toBeLessThanOrEqual(
+      boites.barre.top + 0.5,
+    );
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+    expect(boites.barre.bottom, `barre au-dessus de la carte à ${etiquette}`).toBeLessThanOrEqual(
+      boites.carte.top + 0.5,
+    );
+  }
 });
