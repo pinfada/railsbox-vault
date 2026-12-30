@@ -14,6 +14,7 @@ import {
 import {
   descripteurDEpreuve,
   installerLeDisque,
+  poserLEnveloppe,
   poserLeVolumeCoquille,
 } from "./support-coffre-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
@@ -33,6 +34,10 @@ import {
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { ENVELOPPE_ERROR_CODES } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import { supportDe } from "./support-archive-recuperation.mjs";
+import {
+  construireEnveloppeDeRecuperation,
+  fichierDEnveloppeDepuisLaPage,
+} from "../../src/vm/enveloppe-de-recuperation.mjs";
 
 // LE DÉVERROUILLAGE DU WORKER DE PRODUIT, EXÉCUTÉ (#311, C5).
 //
@@ -338,6 +343,119 @@ test("sans enveloppe, un code ne crée pas de coffre", async () => {
   assert.equal(w.interne.backend, null);
   assert.equal(w.ouvertures.includes(VOLUME), false);
 });
+
+/**
+ * Un coffre RESTAURÉ, SERVI depuis, dont le manifeste s'est perdu (#486) : disque installé, page
+ * d'enveloppe telle qu'une archive l'emporte (domaine `recuperation`), volume `coquille` né.
+ */
+async function coffreServiSansManifeste() {
+  const banc = magasin();
+  await installerLeDisque(banc);
+  const { support, code } = await poserLEnveloppe(banc);
+  const { octets: page } = await construireEnveloppeDeRecuperation({
+    support,
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  await banc.ecrire(ENVELOPPE, fichierDEnveloppeDepuisLaPage(page));
+  await poserLeVolumeCoquille(banc, IDENTIFIANT_DU_VOLUME_COQUILLE);
+  await banc.retirer(manifestSidecarName("application"));
+  return { w: await workerDeverrouillage({ banc }), code };
+}
+
+/**
+ * Le JOURNAL des mutations du support, à poser après la mise en place du coffre. Il note les gestes et
+ * non les octets : une réécriture à l'identique, ou sur un fichier absent, y paraît aussi. Ouvrir un
+ * fichier absent le CRÉE. Le banc ne sait pas renommer : un renommage passerait par l'OPFS, espionné.
+ */
+function journalDesMutations(t, banc) {
+  const gestes = [];
+  const noter = (geste, nom, faire) => {
+    gestes.push(`${geste} ${nom}`);
+    return faire();
+  };
+  const { store, ecrire, retirer } = banc;
+  banc.ecrire = (nom, contenu) => noter("écrire", nom, () => ecrire(nom, contenu));
+  banc.retirer = (nom) => noter("supprimer", nom, () => retirer(nom));
+  banc.store = {
+    ...store,
+    resize: (nom, taille) => noter("tronquer", nom, () => store.resize(nom, taille)),
+    async openHandle(nom) {
+      if (store.sizeOf(nom) === 0) gestes.push(`créer ${nom}`);
+      const handle = await store.openHandle(nom);
+      return {
+        ...handle,
+        write: (...args) => noter("écrire", nom, () => handle.write(...args)),
+        truncate: (taille) => noter("tronquer", nom, () => handle.truncate(taille)),
+      };
+    },
+  };
+  poserUnOpfsEspion(t, noter);
+  return gestes;
+}
+
+/**
+ * Sous Node, les portes OPFS réelles refusent avant d'atteindre le support (« hors Worker ») : un
+ * retrait y serait sans effet, donc invisible. Le temps de l'épreuve, elles le croient atteint.
+ */
+function poserUnOpfsEspion(t, noter) {
+  const racine = {
+    getDirectoryHandle: async () => racine,
+    removeEntry: async (nom) => noter("supprimer", nom, () => {}),
+    getFileHandle: async (nom) => noter("atteindre", nom, () => assert.fail("OPFS espion")),
+  };
+  const poser = (cible, cle, value) => {
+    const avant = Object.getOwnPropertyDescriptor(cible, cle);
+    Object.defineProperty(cible, cle, { configurable: true, value });
+    t.after(() => {
+      if (avant) Object.defineProperty(cible, cle, avant);
+      else delete cible[cle];
+    });
+  };
+  poser(
+    globalThis,
+    "WorkerGlobalScope",
+    class {
+      static [Symbol.hasInstance]() {
+        return true;
+      }
+    },
+  );
+  poser(navigator, "storage", { getDirectory: async () => racine });
+}
+
+test("le journal des mutations voit les écritures d'une ouverture normale", async (t) => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await fermer(w);
+  const gestes = journalDesMutations(t, w.banc);
+
+  await w.deverrouiller(await messageDePhrase());
+
+  assert.ok(gestes.includes(`écrire ${VOLUME}`), gestes.join(", "));
+});
+
+// Une archive n'emporte jamais de phrase : sur ce coffre, seul le code ouvrirait. La phrase saisie
+// doit pourtant recevoir le MÊME refus, avant que l'enveloppe ne soit lue.
+for (const [moyen, messageDe] of [
+  ["PHRASE", () => messageDePhrase()],
+  ["CODE", (code) => messageDeCode(code)],
+]) {
+  test(`${moyen} sur un coffre servi sans manifeste : refusé avant tout handle et toute écriture`, async (t) => {
+    const { w, code } = await coffreServiSansManifeste();
+    const gestes = journalDesMutations(t, w.banc);
+
+    await assert.rejects(w.deverrouiller(await messageDe(code)), {
+      code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+    });
+
+    assert.deepEqual(gestes, [], "aucune écriture");
+    assert.deepEqual(w.ouvertures, [], "aucun handle pris, pas même celui de l'enveloppe");
+    assert.equal(w.interne.etat, ETATS_DU_VOLUME.verrouille);
+    assert.equal(w.interne.backend, null);
+    assert.equal(w.interne.barrieres, 0);
+  });
+}
 
 test("un type non servi est refusé sans écriture", async () => {
   const w = await workerDeverrouillage();
