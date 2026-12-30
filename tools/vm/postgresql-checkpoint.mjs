@@ -132,14 +132,15 @@ const NOTES_PENDANT = 200;
  * Le script qui ÉCRIT : des notes, un premier checkpoint, des modifications acquittées, puis un
  * second checkpoint pendant que d'autres notes sont acquittées. C'est ce second que l'on coupe.
  *
- * `pleinesPages: false` est le TÉMOIN : seule la ligne de commande du lanceur change, dans la copie
- * en mémoire du disque système. `log_checkpoints` est posé dans le volume d'épreuve, sans quoi le
- * serveur ne dit pas quand un checkpoint commence ; il ne change rien à ce qui est écrit.
+ * `pleinesPages: false` est le TÉMOIN. Dans les deux cas, seule la ligne de commande du lanceur
+ * change, dans la copie en mémoire du disque système. `log_checkpoints` y est ajouté, sans quoi le
+ * serveur ne dit pas quand un checkpoint commence. Rien n'est écrit dans le VOLUME par le banc : un
+ * ajout non synchronisé à `postgresql.auto.conf` y était lui-même abîmé par la coupure.
  */
 export function scriptDuCheckpoint({ pleinesPages }) {
   return `
 ${pleinesPages ? "" : `sed -i '/^DURABILITE=/s/full_page_writes=on/full_page_writes=off/' /opt/vault/postgresql.sh`}
-echo "log_checkpoints = on" >> /app/var/pg/postgresql.auto.conf
+sed -i '/^DURABILITE=/s/"$/ -c log_checkpoints=on"/' /opt/vault/postgresql.sh
 sh /opt/vault/postgresql.sh demarrer
 sh /opt/vault/postgresql.sh verifier
 tail -n 0 -f /var/log/postgresql.log &
@@ -213,6 +214,7 @@ export function bornesDuCheckpoint(suite) {
   const debut = suite.findLastIndex(
     ({ genre, texte }) => genre === "ligne" && /LOG: {2}checkpoint starting/.test(texte),
   );
+  if (debut === -1) throw new Error("le serveur n'a annoncé aucun checkpoint : rien à couper");
   let publie = null;
   for (let rang = 0; rang < suite.length; rang += 1) {
     if (suite[rang].genre !== "ecriture") continue;
