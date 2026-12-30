@@ -34,6 +34,35 @@ test.afterEach(async () => {
 const normaliser = (entetes) =>
   Object.fromEntries(Object.entries(entetes).map(([nom, valeur]) => [nom.toLowerCase(), valeur]));
 
+// Un navigateur peut déclencher de lui-même un recontrôle asynchrone du script du Service Worker
+// (soft update après navigation, sans API pour l'attendre lorsque le script est inchangé — #492).
+// On n'écarte du relevé CSP que cette requête exacte : GET /sw-coquille.mjs de destination
+// `serviceworker` (en-tête `Sec-Fetch-Dest` interdit aux scripts de la page).
+const estUnRecontroleDuSW = (requete) =>
+  requete.methode === "GET" &&
+  requete.chemin === "/sw-coquille.mjs" &&
+  requete.destination === "serviceworker";
+
+const requetesHorsRecontroleDuSW = (source) =>
+  source.requetes((requete) => !estUnRecontroleDuSW(requete));
+
+const provoquerViolationScriptInline = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resoudre) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (e) => resoudre({ violation: e.violatedDirective }),
+          { once: true },
+        );
+        window.__inline = false;
+        const balise = document.createElement("script");
+        balise.textContent = "window.__inline = true;";
+        document.head.append(balise);
+        setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
+      }),
+  );
+
 test("ÉGALITÉ des en-têtes : ce que le SW sert est, chemin par chemin, ce que le serveur de production sert (critère 9)", async ({
   browserName,
 }) => {
@@ -86,27 +115,92 @@ test("CSP EFFECTIVE sous le SW : un script inline est REFUSÉ et la violation es
   await visiter(page, origine);
   // La VISITE réussie lance le téléchargement anticipé (#348), qui lit le descripteur public — exclu
   // de la réserve par l'ADR 0048 (ADR 0053, Conséquences). Ce qui est mesuré ici est ce que la
-  // VIOLATION fait partir : la visite finit d'abord, puis le journal repart de zéro.
+  // VIOLATION fait partir : la visite finit d'abord, puis le journal repart de zéro. Seul le
+  // recontrôle asynchrone du script SW par le navigateur (GET /sw-coquille.mjs, destination
+  // `serviceworker`) est écarté (#492) ; toute autre requête reste relevée.
   await attendreLeTelechargementAnticipe(page);
   origine.vider();
-  const issue = await page.evaluate(
-    () =>
-      new Promise((resoudre) => {
-        document.addEventListener(
-          "securitypolicyviolation",
-          (e) => resoudre({ violation: e.violatedDirective }),
-          { once: true },
-        );
-        window.__inline = false;
-        const balise = document.createElement("script");
-        balise.textContent = "window.__inline = true;";
-        document.head.append(balise);
-        setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
-      }),
-  );
+  const issue = await provoquerViolationScriptInline(page);
   expect(issue.violation).toMatch(/script-src/);
   expect(await page.evaluate(() => window.__inline)).toBe(false);
-  expect(origine.requetes()).toEqual([]);
+  expect(requetesHorsRecontroleDuSW(origine)).toEqual([]);
+});
+
+test("CSP EFFECTIVE sous le SW (ordre forcé #492) : un recontrôle du script SW pendant la mesure ne fait pas échouer l'épreuve", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  await attendreLeTelechargementAnticipe(page);
+  origine.vider();
+  const [issue] = await Promise.all([
+    provoquerViolationScriptInline(page),
+    page.evaluate(async () => {
+      const inscription = await navigator.serviceWorker.getRegistration("/");
+      await inscription.update();
+    }),
+  ]);
+  expect(issue.violation).toMatch(/script-src/);
+  expect(await page.evaluate(() => window.__inline)).toBe(false);
+  expect(
+    origine.requetes(estUnRecontroleDuSW).length,
+    "le recontrôle forcé du script SW a bien atteint l'origine",
+  ).toBeGreaterThanOrEqual(1);
+  expect(requetesHorsRecontroleDuSW(origine)).toEqual([]);
+});
+
+test("CSP EFFECTIVE sous le SW (témoin négatif #492) : une requête réelle pendant la violation reste détectée malgré le filtre du recontrôle SW", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  await attendreLeTelechargementAnticipe(page);
+  origine.vider();
+  const [issue] = await Promise.all([
+    page.evaluate(
+      () =>
+        new Promise((resoudre) => {
+          document.addEventListener(
+            "securitypolicyviolation",
+            (e) => {
+              fetch("/artifacts/temoin-violation-csp")
+                .catch(() => {})
+                .finally(() => resoudre({ violation: e.violatedDirective }));
+            },
+            { once: true },
+          );
+          window.__inline = false;
+          const balise = document.createElement("script");
+          balise.textContent = "window.__inline = true;";
+          document.head.append(balise);
+          setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
+        }),
+    ),
+    page.evaluate(async () => {
+      const inscription = await navigator.serviceWorker.getRegistration("/");
+      await inscription.update();
+    }),
+  ]);
+  expect(issue.violation).toMatch(/script-src/);
+  expect(await page.evaluate(() => window.__inline)).toBe(false);
+  expect(requetesHorsRecontroleDuSW(origine)).toEqual([
+    expect.objectContaining({
+      methode: "GET",
+      chemin: "/artifacts/temoin-violation-csp",
+    }),
+  ]);
+  // Le filtre n'écarte ni une autre méthode, ni une autre destination, ni un autre chemin.
+  for (const proche of [
+    { methode: "POST", chemin: "/sw-coquille.mjs", destination: "serviceworker" },
+    { methode: "GET", chemin: "/sw-coquille.mjs", destination: "empty" },
+    { methode: "GET", chemin: "/sw-coquille.mjs", destination: "script" },
+    { methode: "GET", chemin: "/sw-coquille.mjs", destination: null },
+    { methode: "GET", chemin: "/index.html", destination: "serviceworker" },
+  ]) {
+    expect(estUnRecontroleDuSW(proche), JSON.stringify(proche)).toBe(false);
+  }
 });
 
 test("DEUX ORIGINES (sens coquille → application) : la requête inter-origine du propre client du SW est REFUSÉE et l'autre origine reçoit ZÉRO requête (critère 11)", async ({
