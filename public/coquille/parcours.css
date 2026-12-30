@@ -1724,8 +1724,40 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
 
 html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recuperation {
   order: -1;
+  align-self: stretch;
+  flex-shrink: 0;
   margin: 0;
   border-bottom: 1px solid var(--separateur);
+}
+
+/* Au démarrage avec le bandeau de récupération (#445) : le bandeau reste ancré en tête, et le
+   cadran comme le titre se placent dans l'espace libre en dessous sans aucun recouvrement. */
+html[data-travail-pret="true"]
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+  justify-content: flex-start;
+  --cadran: min(620px, 92vw, calc(100vh - 280px));
+}
+html[data-travail-pret="true"]
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))
+  #cycle-description {
+  margin: auto 16px;
+  padding-bottom: 120px;
+  font-size: clamp(22px, 4.5vw, 40px);
+}
+html[data-travail-pret="true"]:has(
+    [data-application="attente"] > #rappel-de-recuperation:not([hidden])
+  )
+  #parcours-progression:not([hidden]) {
+  top: calc(50% + 92px);
+}
+html[data-travail-pret="true"]
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
+html[data-travail-pret="true"]
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
+  top: calc(50% + 16px);
+  width: var(--cadran);
+  height: var(--cadran);
+  margin: calc(var(--cadran) / -2) 0 0 calc(var(--cadran) / -2);
 }
 
 .valeur-parametre-applicatif {
