@@ -12,8 +12,10 @@ import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { bootEtVerifier, boucleOrdonnancement } from "../../src/vm/boot-de-reference.mjs";
 import {
   capturerApresPointDeControle,
+  demarrerLaSession,
   etatPresentDuVolume,
 } from "../../src/vm/instantane-du-boot.mjs";
+import { CODE_DELTA_PAQUET_TROP_GRAND } from "../../src/vm/instantane/delta-paquet.mjs";
 import { capturerInstantane } from "../../src/vm/instantane-de-reprise.mjs";
 import { supportInstantaneOpfs } from "../../src/vm/instantane/support-opfs.mjs";
 import { createSyncAccessStore } from "../../src/vm/sync-access-double.mjs";
@@ -320,3 +322,34 @@ test("un ancien instantané qui dépasse le budget du paquet est retiré puis le
   assert.equal(suivante.instantane.motif, "absent");
   assert.deepEqual(gestes, ["restaurer", "détruire", "run-à-froid", "run-à-froid"]);
 });
+
+async function verifierInstantaneConserve(t, code, distribue) {
+  const store = installerOpfs(t);
+  const voisin = Uint8Array.of(21, 42);
+  const handle = await store.openHandle(VOISIN);
+  handle.write(voisin);
+  handle.close();
+  const cause = Object.assign(new Error("Restauration refusée"), { code });
+  const instantane = { utilise: true, distribue, etat: Uint8Array.of(1) };
+  const gestes = [];
+  const session = {
+    async boot(options) {
+      gestes.push(options ? "restaurer" : "booter à froid");
+      if (options) throw cause;
+    },
+    async abandonnerRestauration() {
+      gestes.push("abandonner");
+    },
+  };
+  const resultat = await demarrerLaSession(session, instantane, VOLUME).catch((erreur) => erreur);
+  assert.deepEqual(store.snapshot(VOISIN), voisin, "le voisin local reste intact");
+  assert.equal(resultat, cause);
+  assert.equal(instantane.utilise, true);
+  assert.deepEqual(gestes, ["restaurer"]);
+}
+
+test("un autre code de restauration conserve l'instantané local", (t) =>
+  verifierInstantaneConserve(t, "VAULT_STORAGE_SUPPORT_FAILURE", false));
+
+test("le delta trop grand d'un instantané distribué conserve le voisin local", (t) =>
+  verifierInstantaneConserve(t, CODE_DELTA_PAQUET_TROP_GRAND, true));

@@ -272,7 +272,8 @@ Les instantanés gardent le format `[taille HDA, 4096, pages modifiées]`, pages
 Leur identité d'image est inchangée. Après l'arrêt de v86, la capture attend **toutes les E/S HDA et
 leurs callbacks IDE** ; une E/S en cours ou en échec interdit la sérialisation. Un ancien delta
 valide est accepté sous le même plafond ; un delta mal formé ou trop grand est refusé avant
-mutation.
+mutation. Si le delta du paquet d'un instantané local dépasse le plafond, le runtime retire cet
+instantané et démarre à froid sur le volume validé, selon l'ADR 0024.
 
 ## Note du 27/12/2026 — les disques sont désignés par leur rôle, pas par leur nom (#165)
 

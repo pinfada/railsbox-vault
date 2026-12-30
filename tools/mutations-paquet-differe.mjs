@@ -125,6 +125,22 @@ export const MUTATIONS_PAQUET_DIFFERE = [
     epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
   },
   {
+    nom: "reprise : conserver l'instantané si le refus ne porte pas sur le budget du paquet",
+    garde: "demarrerLaSession — seul le dépassement du budget autorise le retrait",
+    fichier: "src/vm/instantane-du-boot.mjs",
+    avant: "cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND",
+    apres: "false",
+    epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
+  },
+  {
+    nom: "reprise : un instantané distribué ne fait pas retirer l'instantané local",
+    garde: "demarrerLaSession — le retrait vise seulement l'instantané local",
+    fichier: "src/vm/instantane-du-boot.mjs",
+    avant: "      instantane.distribue ||\n",
+    apres: "",
+    epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
+  },
+  {
     nom: "COW : budget vérifié à la restauration",
     garde: "COW : budget vérifié à la restauration",
     fichier: "src/vm/instantane/delta-paquet.mjs",
