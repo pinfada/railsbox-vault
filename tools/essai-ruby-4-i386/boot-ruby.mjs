@@ -73,7 +73,14 @@ async function sonderRails() {
     if (mode === "preuve") {
       const libelle = "Note SQLite créée sous v86 pour le ticket 497";
       const formulaire = await preparerUneNote(vm, libelle);
-      const { statut } = await vm.requete("POST", "/notes", formulaire);
+      // Le scaffold SQLite utilise « body ». Le témoin PostgreSQL utilise « libelle ».
+      const champs = new URLSearchParams(new TextDecoder().decode(formulaire.corps));
+      champs.delete("note[libelle]");
+      champs.set("note[body]", libelle);
+      const { statut } = await vm.requete("POST", "/notes", {
+        ...formulaire,
+        corps: new TextEncoder().encode(champs.toString()),
+      });
       if (![302, 303].includes(statut) || !(await noteListee(vm, libelle))) {
         throw new Error(`L’écriture SQLite n’a pas été relue après le POST (HTTP ${statut}).`);
       }
