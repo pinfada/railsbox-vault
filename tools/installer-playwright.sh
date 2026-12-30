@@ -36,7 +36,7 @@ basculer_miroir_ubuntu() {
 
   local nouveau="" voisin="${fichier}.playwright.$$"
   if ! nouveau=$(mktemp) || ! printf '%s\n' "${secours[@]}" >"$nouveau"; then
-    rm -f -- "$nouveau"
+    rm -f -- "$nouveau" || true
     echo "::warning::Installation Playwright — impossible de basculer $fichier ; nouvel essai sans changement de miroir."
     return 0
   fi
@@ -49,7 +49,7 @@ basculer_miroir_ubuntu() {
     sudo -n rm -f -- "$voisin" >/dev/null 2>&1 || true
     echo "::warning::Installation Playwright — impossible de basculer $fichier ; nouvel essai sans changement de miroir."
   fi
-  rm -f -- "$nouveau"
+  rm -f -- "$nouveau" || true
 }
 
 installer() {

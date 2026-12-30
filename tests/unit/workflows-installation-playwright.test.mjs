@@ -91,7 +91,16 @@ test(
 // Doubler les commandes externes sans lancer APT ni télécharger les moteurs.
 function jouer(
   codes,
-  { miroirs = null, echecCopie = false, ecriturePartielle = false, echecMv = false } = {},
+  {
+    miroirs = null,
+    echecCopie = false,
+    ecriturePartielle = false,
+    echecChmod = false,
+    echecCmp = false,
+    echecMv = false,
+    echecMktemp = false,
+    echecRmNouveau = false,
+  } = {},
 ) {
   const dossier = mkdtempSync(join(tmpdir(), "playwright-script-"));
   const fichierMiroirs = join(dossier, "apt-mirrors.txt");
@@ -109,12 +118,17 @@ function jouer(
       timeout: 10000,
       env: {
         ...process.env,
+        TMPDIR: dossier,
         PLAYWRIGHT_FICHIER_MIROIRS_APT: fichierMiroirs,
         PLAYWRIGHT_JOURNAL_MIROIRS_TEST: journalMiroirs,
         PLAYWRIGHT_JOURNAL_ECRITURES_TEST: journalEcritures,
         PLAYWRIGHT_ECHEC_COPIE_TEST: echecCopie ? "1" : "0",
         PLAYWRIGHT_ECRITURE_PARTIELLE_TEST: ecriturePartielle ? "1" : "0",
+        PLAYWRIGHT_ECHEC_CHMOD_TEST: echecChmod ? "1" : "0",
+        PLAYWRIGHT_ECHEC_CMP_TEST: echecCmp ? "1" : "0",
         PLAYWRIGHT_ECHEC_MV_TEST: echecMv ? "1" : "0",
+        PLAYWRIGHT_ECHEC_MKTEMP_TEST: echecMktemp ? "1" : "0",
+        PLAYWRIGHT_ECHEC_RM_NOUVEAU_TEST: echecRmNouveau ? "1" : "0",
       },
       input: `
     # Bash peut venir de WSL même si Node a été lancé depuis Windows.
@@ -125,6 +139,18 @@ function jouer(
       local code=\${codes[i]:-99}
       i=$((i + 1))
       return "$code"
+    }
+    mktemp() {
+      if [[ $PLAYWRIGHT_ECHEC_MKTEMP_TEST == 1 ]]; then
+        return 1
+      fi
+      command mktemp "$@"
+    }
+    rm() {
+      if [[ $PLAYWRIGHT_ECHEC_RM_NOUVEAU_TEST == 1 ]]; then
+        return 13
+      fi
+      command rm "$@"
     }
     sudo() {
       if [[ "$1 $2" == "-n cp" ]]; then
@@ -144,11 +170,17 @@ function jouer(
       fi
       if [[ "$1 $2" == "-n chmod" ]]; then
         shift 2
+        if [[ $PLAYWRIGHT_ECHEC_CHMOD_TEST == 1 ]]; then
+          return 1
+        fi
         command chmod "$@"
         return $?
       fi
       if [[ "$1 $2" == "-n cmp" ]]; then
         shift 2
+        if [[ $PLAYWRIGHT_ECHEC_CMP_TEST == 1 ]]; then
+          return 1
+        fi
         command cmp "$@"
         return $?
       fi
@@ -371,7 +403,7 @@ test("aucune bascule vers une source non officielle : seuls les miroirs *.ubuntu
   assert.equal(r2.miroirsApres, "https://archive.ubuntu.com/ubuntu/\tpriority:3\n");
 });
 
-test("un seul miroir, une copie en échec, une écriture partielle ou un mv en échec laissent la liste d'origine intacte", () => {
+test("un seul miroir ou un échec avant mv (cp, écriture partielle, chmod, cmp, mv) laisse la liste d'origine intacte", () => {
   const unique = "https://archive.ubuntu.com/ubuntu/\tpriority:1\n";
   const rUnique = jouer([124, 0, 0], { miroirs: unique });
   assert.equal(rUnique.code, 0);
@@ -379,13 +411,50 @@ test("un seul miroir, une copie en échec, une écriture partielle ou un mv en �
   assert.equal(rUnique.miroirsApres, unique);
   assert.match(rUnique.journal, /aucun autre miroir officiel Ubuntu/);
 
-  for (const opts of [{ echecCopie: true }, { ecriturePartielle: true }, { echecMv: true }]) {
+  for (const opts of [
+    { echecCopie: true },
+    { ecriturePartielle: true },
+    { echecChmod: true },
+    { echecCmp: true },
+    { echecMv: true },
+  ]) {
     const r = jouer([124, 0, 0], { miroirs: MIROIRS_OFFICIELS_AZURE, ...opts });
     assert.equal(r.code, 0, r.journal);
     assert.equal(r.ecrituresMiroirs, 0);
     assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
     assert.equal(r.miroirsVus[1], MIROIRS_OFFICIELS_AZURE);
     assert.deepEqual(r.voisinsRestants, []);
+    assert.match(r.journal, /::warning::Installation Playwright — impossible de basculer/);
+  }
+});
+
+test("un échec du nettoyage du fichier temporaire n'interrompt pas le second essai et garde le code final", () => {
+  // Branche bascule réussie : le second essai tourne sur le miroir suivant et garde son code final.
+  for (const [codes, codeAttendu, appelsAttendus] of [
+    [[124, 0, 0], 0, [apt, reprise, apt, moteurs]],
+    [[124, 42], 42, [apt, reprise, apt]],
+  ]) {
+    const r = jouer(codes, { miroirs: MIROIRS_OFFICIELS_AZURE, echecRmNouveau: true });
+    assert.equal(r.code, codeAttendu, r.journal);
+    assert.deepEqual(r.appels, appelsAttendus);
+    assert.equal(r.miroirsVus[1], MIROIRS_BASCULES);
+    assert.deepEqual(r.voisinsRestants, []);
+  }
+
+  // Branche préparation en échec : le second essai tourne sur la liste d'origine intacte avec le bon code.
+  for (const [codes, codeAttendu, appelsAttendus] of [
+    [[124, 0, 0], 0, [apt, reprise, apt, moteurs]],
+    [[124, 42], 42, [apt, reprise, apt]],
+  ]) {
+    const r = jouer(codes, {
+      miroirs: MIROIRS_OFFICIELS_AZURE,
+      echecMktemp: true,
+      echecRmNouveau: true,
+    });
+    assert.equal(r.code, codeAttendu, r.journal);
+    assert.deepEqual(r.appels, appelsAttendus);
+    assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
+    assert.equal(r.miroirsVus[1], MIROIRS_OFFICIELS_AZURE);
     assert.match(r.journal, /::warning::Installation Playwright — impossible de basculer/);
   }
 });
