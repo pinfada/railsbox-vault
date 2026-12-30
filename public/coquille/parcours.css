@@ -1794,9 +1794,6 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   #parcours {
   order: 3;
   flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   width: min(560px, calc(100% - 24px));
   margin: 0 auto 6px;
 }
@@ -1811,17 +1808,40 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   display: none;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
-  #parcours
-  > :has(#rouvrir-la-coquille:not([hidden])) {
-  margin: 0;
+  #parcours:has(#parcours-refus:not(:empty))
+  > #parcours-attente {
+  display: none;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
-  :is(#parcours-attente, #parcours-refus):not(:empty),
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
-  #rouvrir-la-coquille:not([hidden]) {
+  :is(#parcours-attente, #parcours-refus):not(:empty) {
   position: static;
   width: 100%;
   transform: none;
+}
+/* Menu « Coffre » ouvert pendant le démarrage (#496) : la barre de progression reste visible en
+   tête du panneau, sans le traverser ni sortir quand le panneau défile. */
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) main {
+  display: flex;
+  flex-direction: column;
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"])
+  main
+  > * {
+  flex-shrink: 0;
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) #cycle {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 10px var(--espace);
+  background: var(--fond);
+  border-bottom: 1px solid var(--separateur);
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"])
+  #parcours-titre {
+  scroll-margin-top: 36px;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]::before,
