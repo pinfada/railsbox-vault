@@ -54,6 +54,10 @@ async function cleDeScellement(cleDeVolume) {
   }
 }
 
+/** Le nom d'une erreur, s'il a la forme d'un nom : un nom est libre, et pourrait porter une donnée. */
+const nomAuJournal = (nom) =>
+  typeof nom === "string" && /^[A-Za-z]{1,64}$/.test(nom) ? nom : "erreur";
+
 const sansDescripteur = (code, motif = messageDeRefus(code)) => ({
   present: false,
   horsConnexion: true,
@@ -86,7 +90,7 @@ export function repliHorsConnexion({
     } catch (erreur) {
       // Lever n'est pas manquer : le magasin rend `null` pour un fichier absent (#511). Au journal, le
       // NOM de l'erreur seul : son message peut porter un chemin ou un nom de fichier.
-      signaler(`${C.horsLigneLectureEchouee} : ${erreur?.name ?? "erreur"}.`);
+      signaler(`${C.horsLigneLectureEchouee} : ${nomAuJournal(erreur?.name)}.`);
       return sansDescripteur(C.horsLigneLectureEchouee);
     }
     if (octets === null || octets === undefined) return sansDescripteur(C.horsLigneSansCopie);

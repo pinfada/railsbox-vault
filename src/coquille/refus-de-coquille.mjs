@@ -346,7 +346,7 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   horsLigneSansCopie: "VAULT_COQUILLE_HORS_LIGNE_SANS_COPIE",
   /**
    * La lecture du descripteur rangé a levé (fichier tenu, erreur du navigateur) : on ne sait pas si
-   * la copie est bonne, et surtout pas qu'elle manque (#511). Aucun repli, rien n'est effacé.
+   * une copie existe (#511). Aucun repli, et ce chemin n'efface rien.
    */
   horsLigneLectureEchouee: "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE",
   /**
@@ -507,7 +507,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.horsLigneSansCopie]:
     "L'origine est injoignable et aucune version vérifiée de l'application n'est gardée sur cet appareil : rien n'est démarré.",
   [CODES_REFUS_COQUILLE.horsLigneLectureEchouee]:
-    "L'origine est injoignable, et la lecture de la version gardée sur cet appareil a échoué : rien n'est démarré ni effacé. Réessayez.",
+    "L'origine est injoignable, et cet appareil n'a pas pu vérifier s'il garde une version de l'application : rien n'est démarré, cette tentative n'a rien effacé.",
   [CODES_REFUS_COQUILLE.horsLigneDescripteurRefuse]:
     "L'origine est injoignable, et la version gardée sur cet appareil n'a pas passé la vérification : elle n'est pas utilisée, rien n'est démarré.",
   [CODES_REFUS_COQUILLE.horsLigneSansCoffre]:

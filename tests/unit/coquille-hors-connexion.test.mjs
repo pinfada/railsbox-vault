@@ -145,6 +145,32 @@ for (const [titre, erreur] of [
   });
 }
 
+test("au journal, un nom d'erreur qui n'a pas la forme d'un nom devient « erreur »", async () => {
+  const journalDe = async (name) => {
+    const magasin = {
+      lireLeDescripteurScelle: async () => Promise.reject(Object.assign(new Error("x"), { name })),
+    };
+    const journal = [];
+    await lire({ recuperer: reseauCoupe, magasin, journal });
+    return journal;
+  };
+  const borne = "a".repeat(64);
+  assert.deepEqual(await journalDe(borne), [`${LECTURE_ECHOUEE} : ${borne}.`]);
+  for (const name of [
+    "a".repeat(65),
+    "/chemin/descripteur.scelle",
+    "Erreur sur le fichier",
+    "Erreur42",
+    "Nom\n",
+    "",
+    42,
+    ["Nom"],
+    undefined,
+  ]) {
+    assert.deepEqual(await journalDe(name), [`${LECTURE_ECHOUEE} : erreur.`], String(name));
+  }
+});
+
 for (const [titre, recuperer] of [
   ["HTTP 500", reponse(500, {})],
   ["HTTP 503", reponse(503, {})],

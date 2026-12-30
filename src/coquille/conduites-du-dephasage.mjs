@@ -136,11 +136,9 @@ function conduitesHorsConnexion(K, RIEN_PERDU) {
     ],
     [C.horsLigneLectureEchouee]: [
       K.recommencer,
-      "Cette adresse ne répond pas, et la version de l'application gardée sur cet appareil n'a pas " +
-        "pu être lue. " +
-        RIEN_PERDU +
-        " Réessayez : verrouillez le coffre, puis rouvrez-le. Si cela se reproduit, " +
-        "reconnectez-vous.",
+      "Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de " +
+        "l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis " +
+        "rouvrez-le. Si cela se reproduit, reconnectez-vous.",
     ],
     [C.horsLigneDescripteurRefuse]: [
       K.attendre,
