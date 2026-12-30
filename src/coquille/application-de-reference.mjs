@@ -368,8 +368,8 @@ async function ouvrirLeVolumeNeuf({ ouvrir, cleDeVolume, nom, octets }) {
  *
  * `openVolumeForWrite` refuse d'abord le volume qui n'est pas identifié, d'un format futur ou d'une
  * autre application (`SEC-UPDATE-001`), puis ouvre sous la clé. Les octets de celle-ci sont effacés
- * dès que l'ouvreur a rendu la main — la même réduction de fenêtre que `ouverture-par-enveloppe.mjs`
- * pratique, et avec la même réserve : c'est FAIT, ce n'est pas GARANTI (ADR 0021, décision 7).
+ * dès que l'ouvreur a rendu la main : c'est FAIT, ce n'est pas GARANTI
+ * (ADR 0021, décision 7).
  *
  * @param {{ cleDeVolume: () => Promise<Uint8Array> }} options
  */
