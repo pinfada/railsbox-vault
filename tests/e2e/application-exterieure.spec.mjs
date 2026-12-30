@@ -133,7 +133,7 @@ function pageServie(page) {
  * navigation part APRÈS le retour de l'évaluation : partie pendant, elle détruit le contexte que
  * Playwright attend encore (« Execution context was destroyed »).
  */
-async function allerA(page, chemin) {
+export async function allerA(page, chemin) {
   await pageServie(page)
     .locator("body")
     .evaluate((corps, vers) => {
