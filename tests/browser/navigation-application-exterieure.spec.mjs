@@ -1,32 +1,85 @@
-import { test, expect } from "@playwright/test";
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { test as base, expect } from "@playwright/test";
 import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
 
-async function installerPages(page, destination = "normale", avantReponse = async () => {}) {
-  await page.route("http://exemple.test/**", async (route) => {
-    const chemin = new URL(route.request().url()).pathname;
-    if (chemin === "/notes") {
-      await avantReponse();
-      if (destination === "bloquee") return route.abort();
-      if (destination === "ailleurs")
-        return route.fulfill({ status: 302, headers: { location: "/autre" } });
-    }
-    return route.fulfill({
-      contentType: "text/html",
-      body:
+// Copie inchangée de turbo-rails 2.0.23, déjà verrouillée par la fixture Rails.
+const turbo = readFileSync(
+  new URL("../fixtures/turbo-rails-2.0.23/turbo.min.txt", import.meta.url),
+);
+const test = base.extend({
+  // Playwright exige une liste de fixtures déstructurée, même vide.
+  // eslint-disable-next-line no-empty-pattern
+  serveur: async ({}, use) => {
+    const etat = {
+      destination: "normale",
+      avantReponse: async () => {},
+      arrivee: 0,
+      redirections: 0,
+    };
+    const serveur = createServer(async (req, res) => {
+      const chemin = new URL(req.url, "http://localhost").pathname;
+      if (chemin === "/turbo.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript" });
+        res.end(turbo);
+        return;
+      }
+      if (chemin === "/notes") {
+        await etat.avantReponse();
+        if (etat.destination === "ailleurs") {
+          etat.redirections++;
+          res.writeHead(302, { Location: "/autre" });
+          res.end();
+          return;
+        }
+      }
+      if (chemin === "/autre") etat.arrivee++;
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end(
         chemin === "/"
           ? '<iframe id="document-applicatif" src="/cadre"></iframe>'
           : chemin === "/cadre"
             ? '<iframe id="application-servie" src="/depart"></iframe>'
-            : `<body>${chemin}</body>`,
+            : `<html><head><script type="module" src="/turbo.js"></script></head><body>${chemin}</body></html>`,
+      );
     });
-  });
-  await page.goto("http://exemple.test/");
+    await new Promise((resolve) => serveur.listen(0, "127.0.0.1", resolve));
+    etat.url = `http://127.0.0.1:${serveur.address().port}`;
+    try {
+      await use(etat);
+    } finally {
+      await new Promise((resolve, reject) =>
+        serveur.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  },
+});
+
+async function installerPages(
+  page,
+  serveur,
+  destination = "normale",
+  avantReponse = async () => {},
+) {
+  serveur.destination = destination;
+  serveur.avantReponse = avantReponse;
+  if (destination === "bloquee") await page.route(`${serveur.url}/notes`, (route) => route.abort());
+  await page.goto(serveur.url);
+  await expect(pageServie(page).locator("body")).toHaveText("/depart");
+  await expect
+    .poll(() =>
+      pageServie(page)
+        .locator("html")
+        .evaluate(() => !!window.Turbo),
+    )
+    .toBe(true);
 }
 
 test("#513 : la navigation ne détruit pas la réponse de l'évaluation initiale", async ({
   page,
+  serveur,
 }) => {
-  await installerPages(page);
+  await installerPages(page, serveur);
   const prototypeLocator = Object.getPrototypeOf(page.locator("body"));
   const evaluer = prototypeLocator.evaluate;
   let evaluations = 0;
@@ -54,13 +107,14 @@ test("#513 : la navigation ne détruit pas la réponse de l'évaluation initiale
 
 test("#513 : une lecture d'arrivée pendant le changement de document détruit le contexte", async ({
   page,
+  serveur,
 }) => {
   let liberer;
   const reponsePermise = new Promise((resolve) => {
     liberer = resolve;
   });
   await page.exposeBinding("libererNavigationEpreuve", () => liberer());
-  await installerPages(page, "normale", () => reponsePermise);
+  await installerPages(page, serveur, "normale", () => reponsePermise);
 
   // L'ancien suivi lit le document APRÈS le clic. Il doit être détruit pendant cette lecture.
   // Le nouveau suivi arme waitForURL AVANT le clic et peut donc libérer la réponse directement.
@@ -108,36 +162,61 @@ test("#513 : une lecture d'arrivée pendant le changement de document détruit l
 });
 
 for (const destination of ["bloquee", "ailleurs"]) {
-  test(`#513 : une navigation ${destination} échoue`, async ({ page }) => {
-    await installerPages(page, destination);
-    await expect(allerA(page, "/notes", 500)).rejects.toThrow();
+  test(`#513 : une navigation ${destination} échoue`, async ({ page, serveur }) => {
+    await installerPages(page, serveur, destination);
+    const demandeEchouee =
+      destination === "bloquee"
+        ? page.waitForEvent("requestfailed", {
+            predicate: (requete) => requete.url() === `${serveur.url}/notes`,
+          })
+        : null;
+    const erreur = await allerA(page, "/notes", 1000).then(
+      () => null,
+      (e) => e,
+    );
+    expect(erreur).not.toBeNull();
+    if (destination === "ailleurs") {
+      await expect(pageServie(page).locator("body")).toContainText("/autre");
+      expect(serveur.redirections).toBe(1);
+      expect(serveur.arrivee).toBeGreaterThan(0);
+      expect(erreur.message).toMatch(/Timeout|timeout/);
+    } else {
+      const requete = await demandeEchouee;
+      expect(requete.failure()?.errorText).toBeTruthy();
+      expect(erreur.message).toMatch(
+        /ERR_FAILED|NS_ERROR|cancelled|canceled|Blocked by Web Inspector/i,
+      );
+    }
   });
 }
 
-test("#513 : une navigation qui ne part pas échoue", async ({ page }) => {
-  await installerPages(page);
+test("#513 : une navigation qui ne part pas échoue", async ({ page, serveur }) => {
+  await installerPages(page, serveur);
   await pageServie(page)
     .locator("body")
     .evaluate((corps) => {
       corps.addEventListener("click", (evenement) => evenement.preventDefault());
     });
-  await expect(allerA(page, "/notes", 500)).rejects.toThrow();
+  await expect(allerA(page, "/notes", 500)).rejects.toThrow(/framenavigated/);
+  await expect(pageServie(page).locator("body")).toContainText("/depart");
 });
 
 test("#513 : une URL déjà affichée ne prouve pas que la navigation est partie", async ({
   page,
+  serveur,
 }) => {
-  await installerPages(page);
+  await installerPages(page, serveur);
   await pageServie(page)
     .locator("body")
     .evaluate((corps) => {
       corps.addEventListener("click", (evenement) => evenement.preventDefault());
     });
-  await expect(allerA(page, "/depart", 500)).rejects.toThrow();
+  await expect(allerA(page, "/depart", 500)).rejects.toThrow(/framenavigated/);
+  await expect(pageServie(page).locator("body")).toContainText("/depart");
 });
 
-test("#513 : une vraie navigation vers l'URL déjà affichée réussit", async ({ page }) => {
-  await installerPages(page);
+test("#513 : une vraie navigation vers l'URL déjà affichée réussit", async ({ page, serveur }) => {
+  await installerPages(page, serveur);
   await allerA(page, "/depart", 3000);
   await expect(pageServie(page).locator("body")).toHaveText("/depart");
 });
