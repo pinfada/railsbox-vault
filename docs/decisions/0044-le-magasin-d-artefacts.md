@@ -113,10 +113,11 @@ octet servi.
 ## Note du 07/12/2026 — Lecteur du paquet à la demande (#238)
 
 `ouvrirLecture` vérifie la taille et la liste contre la racine **du descripteur**, sans lire le
-paquet entier. Le lecteur sérialise ses lectures et conserve un seul tampon privé de **8 Mio**.
-Chaque tranche nouvellement chargée est lue entièrement et confrontée à son SHA-256 avant la copie
-des octets demandés. Une plage chevauchante n'est rendue qu'après vérification de toutes ses
-tranches. Une tranche évincée est relue et revérifiée ; les sorties ne partagent jamais le cache.
+paquet entier. Le lecteur sérialise ses lectures et conserve au plus **deux tampons privés de 8
+Mio**. Chaque tranche nouvellement chargée est lue entièrement et confrontée à son SHA-256 avant la
+copie des octets demandés. Une plage chevauchante n'est rendue qu'après vérification de toutes ses
+tranches. Le cache évince la tranche la moins récemment utilisée. Une tranche évincée est relue et
+revérifiée ; les sorties ne partagent jamais le cache.
 
 Après ouverture, une lecture courte, une altération, une suppression, une erreur OPFS ou un délai de
 20 s dépassé condamne le lecteur et arrête la VM. Aucun repli réseau ne remplace silencieusement une

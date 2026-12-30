@@ -46,21 +46,23 @@ test("la lecture différée n'ouvre que la liste, puis deux tranches pour 4 Kio 
   const sortie = await lecture.lire(TRANCHE_OCTETS - 2048, 4096);
   assert.deepEqual(sortie, new Uint8Array(4096).fill(37));
   assert.deepEqual(primitives.lectures, [TRANCHE_OCTETS, TRANCHE_OCTETS]);
-  assert.equal(lecture.cacheOctets(), TRANCHE_OCTETS);
+  assert.equal(lecture.cacheOctets(), 2 * TRANCHE_OCTETS);
   sortie.fill(0);
-  assert.equal((await lecture.lire(TRANCHE_OCTETS, 1))[0], 37);
-  await lecture.lire(0, 1);
-  assert.equal(primitives.lectures.length, 3, "la première tranche a été évincée");
+  assert.equal((await lecture.lire(0, 1))[0], 37);
+  assert.equal(primitives.lectures.length, 2, "la première tranche vérifiée est encore en cache");
+  await lecture.lire(2 * TRANCHE_OCTETS, 512);
+  await lecture.lire(TRANCHE_OCTETS, 1);
+  assert.deepEqual(primitives.lectures, [TRANCHE_OCTETS, TRANCHE_OCTETS, 512, TRANCHE_OCTETS]);
+  assert.equal(lecture.cacheOctets(), 2 * TRANCHE_OCTETS);
   assert.equal(primitives.ecritures.length, ecritures, "aucune écriture OPFS au service");
   const { lectureOpfsMs, verificationSha256Ms, ...compteurs } = lecture.profil();
   assert.ok(lectureOpfsMs >= 0 && verificationSha256Ms >= 0);
   assert.deepEqual(compteurs, {
-    accesTranches: 4,
-    lecturesOpfs: 3,
-    octetsOpfs: 3 * TRANCHE_OCTETS,
-    verificationsSha256: 3,
+    accesTranches: 5,
+    lecturesOpfs: 4,
+    octetsOpfs: 3 * TRANCHE_OCTETS + 512,
+    verificationsSha256: 4,
     relectures: 1,
-    relecturesEvitablesAvecDeuxTranches: 1,
   });
 });
 
@@ -72,14 +74,16 @@ test("une seconde tranche altérée refuse toute la plage et condamne le lecteur
   await assert.rejects(lecture.lire(0, 1), /tranche.*intégrité/);
 });
 
-test("une tranche évincée est revérifiée, y compris la dernière tranche courte", async () => {
+test("la tranche la moins récente est évincée, même si elle est courte, et revérifiée", async () => {
   const { morceau, primitives, magasin } = await reserve();
   const lecture = await magasin.ouvrirLecture(morceau);
+  const fin = 2 * TRANCHE_OCTETS;
+  await lecture.lire(fin, 512);
   await lecture.lire(0, 1);
-  await lecture.lire(TRANCHE_OCTETS * 2, 512);
-  assert.equal(lecture.cacheOctets(), TRANCHE_OCTETS);
-  primitives.fichiers.get(morceau.sha256)[0] ^= 1;
-  await assert.rejects(lecture.lire(0, 1), /intégrité/);
+  await lecture.lire(TRANCHE_OCTETS, 1);
+  assert.equal(lecture.cacheOctets(), 2 * TRANCHE_OCTETS);
+  primitives.fichiers.get(morceau.sha256)[fin] ^= 1;
+  await assert.rejects(lecture.lire(fin, 512), /intégrité/);
 });
 
 test("lecture courte, suppression et erreur OPFS échouent sans livrer d'octets", async () => {
@@ -123,7 +127,7 @@ test("plages invalides refusées avant allocation ou lecture", async () => {
   assert.deepEqual(primitives.lectures, []);
 });
 
-test("les lectures concurrentes partagent une seule tranche et n'exposent jamais le cache", async () => {
+test("les lectures concurrentes réutilisent une tranche vérifiée et n'exposent jamais le cache", async () => {
   const { morceau, primitives, magasin } = await reserve();
   const lecture = await magasin.ouvrirLecture(morceau);
   const sorties = await Promise.all([

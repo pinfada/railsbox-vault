@@ -1,5 +1,35 @@
 # Lecture du paquet à la demande — mesure du 08/12/2026 (#238)
 
+## Diagnostic du 30/12/2026 après fusion de main
+
+Source :
+[« Reprise MVP », run 52738276077, lot 1](https://github.com/pinfada/railsbox-vault/actions/runs/52738276077/job/163230435524),
+tête `66c6f1f`. Dans l'artefact `mesures-reprise`, les relevés de `live.json` et de
+`reprise-boot-froid.json` donnent le coût cumulé jusqu'à la première réponse de Rails, sous Chromium
+sur Linux x64. Les quatre invariants passent et aucun instantané n'est utilisé.
+
+| Passage           | Santé Rails | Lectures OPFS | Vérifications SHA-256 | OPFS cumulé | SHA-256 cumulé |
+| ----------------- | ----------: | ------------: | --------------------: | ----------: | -------------: |
+| Premier démarrage |     96,32 s |         1 183 |                 1 183 |      3,37 s |        11,20 s |
+| Réouverture 1     |     89,21 s |         1 183 |                 1 183 |      2,93 s |        10,41 s |
+| Réouverture 2     |     91,72 s |         1 183 |                 1 183 |      2,92 s |        10,44 s |
+| Réouverture 3     |     89,25 s |         1 183 |                 1 183 |      3,01 s |        10,56 s |
+
+Chacun des quatre boots accède 2 519 fois à une tranche. Il lit et vérifie 9,23 Gio dans un paquet
+dont seulement 11 tranches distinctes sont sollicitées. Sur les 1 183 lectures physiques, 1 172 sont
+des relectures. Le SHA-256 cumule environ 77 à 78 % du temps relevé sur les deux opérations. Ces
+temps décrivent le travail réalisé par le lecteur. Un écart de durée de bout en bout demande une
+comparaison séparée avec le mode RAM sur le même exécutant.
+
+Sur ces mêmes accès, le cache de deux tranches simulé aurait évité 524 lectures et autant de
+vérifications par boot (44,3 %), pour un tampon privé supplémentaire de 8 Mio. La correction garde
+les deux tranches vérifiées les plus récentes et revérifie tout tampon rechargé. Son contrôle
+Chromium compare trois paires sur le même exécutant GitHub, sur un accès OPFS synthétique en
+alternance. La mesure de santé Rails et du pic navigateur avant/après exige encore plusieurs
+premiers démarrages et réouvertures sur un seul exécutant, en alternant les variantes.
+
+## Relevé historique du 8 décembre
+
 Le pic du premier boot passe de **1 768,9 à 1 689,8 Mio résidents** (−79,1 Mio) et de **1 436,3 à 1
 350,4 Mio privés** (−85,9 Mio). La cible de **1,2 Gio = 1 228,8 Mio** n'est pas atteinte : il reste
 environ **461 Mio** au pic. Le rootfs demeure intégralement en RAM (#247).

@@ -1868,10 +1868,10 @@ lors du démarrage ni lors de la restauration d’une archive.
 ## Note du 07/12/2026 — Paquet lu à la demande (#238)
 
 La source OPFS du paquet est immuable pour le lecteur. La racine de tranches épinglée authentifie la
-liste ; chaque tranche de 8 Mio est vérifiée par SHA-256 avant remise au guest. Le cache privé ne
-retient qu'une tranche, et les plages livrées sont copiées. Une erreur de lecture ou d'intégrité
-condamne le lecteur, arrête la VM et interdit la capture : aucun octet partiellement vérifié n'est
-livré, aucun repli réseau n'est tenté en cours de session.
+liste ; chaque tranche de 8 Mio est vérifiée par SHA-256 avant remise au guest. Le cache privé
+retient au plus deux tranches vérifiées, et les plages livrées sont copiées. Une erreur de lecture
+ou d'intégrité condamne le lecteur, arrête la VM et interdit la capture : aucun octet partiellement
+vérifié n'est livré, aucun repli réseau n'est tenté en cours de session.
 
 Les écritures de `/dev/sda2` restent éphémères, dans un delta RAM de pages de 4 Kio plafonné à 32
 Mio, conformément à l'ADR 0041 § 2. Elles n'écrivent jamais l'artefact OPFS ni le volume de données

@@ -1,5 +1,5 @@
 // Lecture différée d'un artefact dont la LISTE a été authentifiée contre le descripteur (#238).
-// Une seule tranche privée réutilisée ; les plages rendues sont des copies, jamais le cache.
+// Deux tranches privées au plus ; les plages rendues sont des copies, jamais le cache.
 const LECTURES = new WeakSet();
 export const estLectureVerifiee = (valeur) => LECTURES.has(valeur);
 
@@ -30,11 +30,36 @@ function verifierPlage(debut, longueur, total, maximum) {
   }
 }
 
-function creerCache({ primitives, hacher, morceau: { sha256, octets }, tranches, trancheOctets }) {
-  let cache = null;
-  let indexCache = -1;
-  let indexPrecedent = -1;
+async function lireEtVerifier(
+  { primitives, hacher, morceau, tranches, trancheOctets },
+  index,
+  cache,
+  bilan,
+) {
+  const debut = index * trancheOctets;
+  const vue = cache.subarray(0, Math.min(trancheOctets, morceau.octets - debut));
+  const refus = () => new Error(`Lecture de tranche ${index} refusée : intégrité du paquet`);
+
+  const debutLecture = performance.now();
+  const recus = await primitives.lire(morceau.sha256, debut, vue);
+  bilan.lectureOpfsMs += performance.now() - debutLecture;
+  bilan.lecturesOpfs += 1;
+  bilan.octetsOpfs += recus;
+  if (recus !== vue.length) throw refus();
+
+  const debutVerification = performance.now();
+  const obtenue = await hacher(vue);
+  bilan.verificationSha256Ms += performance.now() - debutVerification;
+  bilan.verificationsSha256 += 1;
+  if (obtenue !== tranches[index]) throw refus();
+}
+
+function creerCache(options) {
+  const tamponOctets = Math.min(options.trancheOctets, options.morceau.octets);
+  const capacite = options.cacheUneTranche ? 1 : 2;
+  const caches = new Map();
   const tranchesVues = new Set();
+  let cacheOctets = 0;
   const bilan = {
     accesTranches: 0,
     lecturesOpfs: 0,
@@ -43,40 +68,36 @@ function creerCache({ primitives, hacher, morceau: { sha256, octets }, tranches,
     verificationsSha256: 0,
     verificationSha256Ms: 0,
     relectures: 0,
-    relecturesEvitablesAvecDeuxTranches: 0,
   };
+
+  function prendreTampon() {
+    if (caches.size < capacite) {
+      cacheOctets += tamponOctets;
+      return new Uint8Array(tamponOctets);
+    }
+    // L'ordre d'insertion place la tranche la moins récente en tête.
+    const [ancienIndex, tampon] = caches.entries().next().value;
+    caches.delete(ancienIndex);
+    return tampon;
+  }
+
   return {
     async charger(index) {
       bilan.accesTranches += 1;
-      if (indexCache === index) return cache;
-      // Simule deux tranches LRU avec leurs seuls index, sans conserver d'octets de plus.
-      if (index === indexPrecedent) bilan.relecturesEvitablesAvecDeuxTranches += 1;
+      const cache = caches.get(index);
+      if (cache) {
+        caches.delete(index);
+        caches.set(index, cache);
+        return cache;
+      }
       if (tranchesVues.has(index)) bilan.relectures += 1;
-      indexPrecedent = indexCache;
-      indexCache = -1;
-      cache ??= new Uint8Array(Math.min(trancheOctets, octets));
-      const debut = index * trancheOctets;
-      const vue = cache.subarray(0, Math.min(trancheOctets, octets - debut));
-      const debutLecture = performance.now();
-      const recus = await primitives.lire(sha256, debut, vue);
-      bilan.lectureOpfsMs += performance.now() - debutLecture;
-      bilan.lecturesOpfs += 1;
-      bilan.octetsOpfs += recus;
-      if (recus !== vue.length) {
-        throw new Error(`Lecture de tranche ${index} refusée : intégrité du paquet`);
-      }
-      const debutVerification = performance.now();
-      const obtenue = await hacher(vue);
-      bilan.verificationSha256Ms += performance.now() - debutVerification;
-      bilan.verificationsSha256 += 1;
-      if (obtenue !== tranches[index]) {
-        throw new Error(`Lecture de tranche ${index} refusée : intégrité du paquet`);
-      }
-      indexCache = index;
+      const tampon = prendreTampon();
+      await lireEtVerifier(options, index, tampon, bilan);
+      caches.set(index, tampon);
       tranchesVues.add(index);
-      return cache;
+      return tampon;
     },
-    cacheOctets: () => cache?.byteLength ?? 0,
+    cacheOctets: () => cacheOctets,
     profil: () => ({ ...bilan }),
   };
 }
