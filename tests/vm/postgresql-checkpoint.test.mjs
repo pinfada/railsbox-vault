@@ -26,13 +26,16 @@
 //
 // Chaque coupure conserve TOUTES les commandes qui la précèdent, dans l'ordre. Ni une perte partielle,
 // ni un réordonnancement par le cache volatil d'un disque ne sont joués, et seules trois barrières du
-// checkpoint le sont.
+// checkpoint le sont. Une barrière entre les deux moitiés d'une page reste possible en théorie ; sa
+// fréquence n'est pas mesurée ; `full_page_writes=on` la couvre.
 //
 // Le checkpoint est demandé par `CHECKPOINT`, pas par `checkpoint_timeout` ni `max_wal_size`. L'OPFS
 // d'un navigateur n'est pas exercé : le backend tourne sur le double calibré du dépôt.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -57,7 +60,8 @@ import {
   disqueDechire,
   jouerDansLeGuest,
   pagesDechirables,
-  pagesSepareesParUneBarriere,
+  rejeuVerifie,
+  releveDuRejeu,
   scriptDeReprise,
   scriptDuCheckpoint,
   sommeInscrite,
@@ -128,14 +132,11 @@ async function enregistrerUnPassage(pleinesPages) {
     pages.some(({ rang }) => rang < barrieres.at(-1)?.rang),
     "aucune barrière du checkpoint ne suit l'écriture d'une page de notes",
   );
-  const releve = pagesSepareesParUneBarriere(suite, bornes);
   bilan.push({
     pleinesPages,
     bornes,
     pagesDeNotesDechirables: pages.length,
-    pagesEcrites: releve.pages,
-    barrieres: releve.barrieres,
-    pagesSepareesParUneBarriere: releve.separees,
+    barrieres: barrieres.length,
     acquitteesPendantLeCheckpoint:
       acquitteesAvant(suite, bornes.fin).length - acquitteesAvant(suite, bornes.debut).length,
   });
@@ -220,7 +221,7 @@ async function exigerUneBaseIntacte(nom, disque, acquittees, page = null) {
  * périmée a changé sur le disque. PostgreSQL ne relit pas la page déchirée : il l'écrase.
  */
 function exigerUnePageRestauree({ fichier, bloc, moities }, journal, disque, perimee) {
-  const rejeu = journal.filter((ligne) => ligne.startsWith("@@rejeu rmgr: "));
+  const rejeu = rejeuVerifie(journal);
   const image = `rel ${fichier.replace(/^base/, "1663")} blk ${bloc} FPW`;
   assert.ok(
     rejeu[0]?.split(", ").some((reference) => reference.endsWith(image)),
@@ -228,7 +229,7 @@ function exigerUnePageRestauree({ fichier, bloc, moities }, journal, disque, per
   );
   const restauree = disque.subarray(moities[1], moities[1] + DEMI_PAGE);
   assert.notDeepEqual(restauree, perimee, "la seconde moitié est restée celle d'avant");
-  bilan.push({ pageRestauree: `${fichier} bloc ${bloc}`, premierRejeu: rejeu[0].slice(8) });
+  bilan.push({ pageRestauree: `${fichier} bloc ${bloc}`, premierRejeu: rejeu[0] });
 }
 
 for (const [laquelle, choisir] of [
@@ -255,26 +256,27 @@ for (const [laquelle, choisir] of [
   );
 }
 
-// Ce qu'un coffre retient d'une coupure est l'état à la barrière précédente. Trois instants du même
-// checkpoint : sa première barrière, la première qui suit une page de notes, et la dernière avant la
-// publication.
-for (const [laquelle, choisir] of [
-  ["première barrière", (barrieres) => barrieres[0]],
-  [
-    "première barrière après une page de notes",
-    (barrieres, pages) => {
-      const premiere = Math.min(...pages.map((page) => page.rang));
-      return barrieres.find(({ rang }) => rang > premiere);
-    },
-  ],
-  ["dernière barrière", (barrieres) => barrieres.at(-1)],
-]) {
+// Ce qu'un coffre retient d'une coupure est l'état à la barrière précédente. Trois instants DISTINCTS
+// du même checkpoint : sa première barrière, la première qui suit une page de notes, et la dernière
+// avant la publication.
+const COUPURES_DU_COFFRE = {
+  "première barrière": ({ barrieres }) => barrieres[0],
+  "première barrière après une page de notes": ({ barrieres, pages }) => {
+    const premiere = Math.min(...pages.map((page) => page.rang));
+    return barrieres.find(({ rang }) => rang > premiere);
+  },
+  "dernière barrière": ({ barrieres }) => barrieres.at(-1),
+};
+for (const [laquelle, choisir] of Object.entries(COUPURES_DU_COFFRE)) {
   test(`E3 : ${laquelle} du checkpoint, la base du coffre est intacte`, options, async () => {
-    const { depart, suite, pages, barrieres } = await passage(true);
-    const { rang, fin } = choisir(barrieres, pages);
+    const enregistre = await passage(true);
+    const { depart, suite, pages } = enregistre;
+    const rangs = Object.values(COUPURES_DU_COFFRE).map((choix) => choix(enregistre).rang);
+    assert.equal(new Set(rangs).size, 3, `trois barrières distinctes attendues : ${rangs}`);
+    const { rang, fin } = choisir(enregistre);
     const ecrites = pages.filter((page) => page.rang < rang).length;
     await exigerUneBaseIntacte(
-      `livrée, ${laquelle} (${ecrites} pages de notes sur ${pages.length} déjà écrites)`,
+      `livrée, ${laquelle}, rang ${rang} (${ecrites} pages de notes sur ${pages.length} déjà écrites)`,
       disqueApres(depart, suite, rang),
       // Tout ce qui est acquitté avant la barrière SUIVANTE : un accusé suppose sa barrière.
       acquitteesAvant(suite, fin),
@@ -345,32 +347,61 @@ test(
   },
 );
 
-// Le compteur de pages séparées, sans machine : un relevé de zéro ne vaut que s'il sait compter.
-const PAGE_CONNUE = { fichier: "base/1/2", bloc: 7, moities: [40_960, 45_056] };
-const PAGE_EN_DEUX_MORCEAUX = { ...PAGE_CONNUE, moities: [40_960, 409_600] };
-const barriere = { genre: "barriere" };
-const moitieEcrite = ({ moities }, moitie) => ({
-  genre: "ecriture",
-  offset: moities[moitie],
-  octets: new Uint8Array(DEMI_PAGE),
-});
-for (const [cas, page, gestes, attendues] of [
-  ["l'en-tête d'abord", PAGE_CONNUE, [0, barriere, 1], [0, 1]],
-  ["la suite d'abord", PAGE_CONNUE, [1, barriere, 0], [1, 0]],
-  ["deux morceaux éloignés, la suite d'abord", PAGE_EN_DEUX_MORCEAUX, [1, barriere, 0], [1, 0]],
-  ["deux commandes sans barrière entre elles", PAGE_CONNUE, [1, 0], []],
+// Le relevé du journal, sans machine : le VRAI fragment de shell, devant un `pg_waldump` factice. Un
+// relevé tronqué ou un outil en échec doit être refusé, même s'il montre une image complète.
+const enregistrement = (lsn, image) =>
+  `rmgr: Heap len (rec/tot): 54/54, tx: 7, lsn: 0/${lsn}, prev 0/00000000, desc: LOCK , blkref #0: rel 1663/1/2 blk 0${image}`;
+const [ANNONCE, MILIEU, DERNIER, SUIVANT] = [
+  enregistrement("01B7A1B0", " FPW"),
+  enregistrement("01B7A200", ""),
+  enregistrement("01B7A300", " FPW"),
+  enregistrement("01B7A400", ""),
+];
+for (const [cas, { lignes, erreur = "", code = 0 }, refus] of [
+  ["entier, dernier enregistrement compris", { lignes: [ANNONCE, MILIEU, DERNIER] }, null],
+  ["tronqué avant le dernier", { lignes: [ANNONCE, MILIEU] }, /relevé tronqué : dernier/],
+  ["tronqué au début", { lignes: [MILIEU, DERNIER] }, /relevé tronqué : premier/],
+  ["pg_waldump en échec", { lignes: [ANNONCE, MILIEU, DERNIER], code: 1 }, /a échoué : .*releve 1/],
+  [
+    "diagnostic sans échec",
+    { lignes: [ANNONCE, MILIEU, DERNIER], erreur: "invalid record" },
+    /a dit : invalid record/,
+  ],
 ]) {
-  test(`compteur de pages séparées : ${cas}`, () => {
-    const suite = [barriere, ...gestes, barriere].map((geste) =>
-      typeof geste === "number" ? moitieEcrite(page, geste) : geste,
-    );
-    const { separees } = pagesSepareesParUneBarriere(suite, { debut: 0, fin: suite.length }, [
-      page,
-    ]);
-    assert.deepEqual(
-      separees.map(({ bloc, moitie }) => ({ bloc, moitie })),
-      attendues.map((moitie) => ({ bloc: 7, moitie })),
-    );
+  test(`relevé du journal rejoué : ${cas}`, () => {
+    const dossier = mkdtempSync(join(tmpdir(), "e3-releve-"));
+    try {
+      const chemin = (nom, contenu) => {
+        writeFileSync(join(dossier, nom), contenu);
+        return join(dossier, nom);
+      };
+      chemin("suivant", `${DERNIER}\n${SUIVANT}\n`);
+      chemin("releve", `${lignes.join("\n")}\n`);
+      // Seule la borne juste, le début de l'enregistrement SUIVANT, obtient le relevé.
+      const factice = chemin(
+        "waldump.sh",
+        `case "$*" in
+  *"-s 0/1B7A300 -n 2") cat ${dossier}/suivant ;;
+  *"-s 0/1B7A1B0 -e 0/01B7A400") cat ${dossier}/releve; ${erreur === "" ? "" : `echo "${erreur}" >&2;`} exit ${code} ;;
+  *) echo "arguments inattendus : $*" >&2; exit 9 ;;
+esac
+`,
+      );
+      const serveur = chemin(
+        "serveur.log",
+        "LOG:  redo starts at 0/1B7A1B0\nLOG:  redo done at 0/1B7A300 system usage: CPU\n",
+      );
+      const script = releveDuRejeu(
+        { fichier: "base/1/2", bloc: 0 },
+        { waldump: `sh ${factice}`, serveur, dossier },
+      );
+      const { stdout } = spawnSync("sh", ["-c", script], { encoding: "utf8" });
+      const juger = () => rejeuVerifie(stdout.split("\n"));
+      if (refus === null) assert.deepEqual(juger(), lignes, stdout);
+      else assert.throws(juger, refus, stdout);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
   });
 }
 

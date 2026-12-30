@@ -213,7 +213,7 @@ NOM=demarrer; dire_le_code sh /opt/vault/postgresql.sh demarrer
 if [ ! -S /run/postgresql/.s.PGSQL.5432 ]; then echo "@@fin"; return; fi
 sed 's/^/[journal] /' /var/log/postgresql.log
 NOM=verifier; dire_le_code sh /opt/vault/postgresql.sh verifier
-${page === null ? "" : rejeuDeLaPage(page)}
+${page === null ? "" : releveDuRejeu(page)}
 ${PG_BIN}/psql -X -A -t -P pager=off -d "$(sh /opt/vault/postgresql.sh url)" \\
   -c "SELECT '@@relue ' || split_part(libelle, ' ', 3) FROM notes ORDER BY id" \\
   -c "SELECT '@@index ' || indexrelid::regclass FROM pg_index WHERE indrelid = 'notes'::regclass"
@@ -227,13 +227,74 @@ echo "@@fin"
 `;
 }
 
-function rejeuDeLaPage({ fichier, bloc }) {
+/**
+ * Le relevé de ce que la reprise a REJOUÉ, du premier au dernier enregistrement compris. La borne
+ * `-e` de `pg_waldump` est EXCLUSIVE, et `redo done at` désigne le début du dernier enregistrement :
+ * la borne est donc le début du suivant. Chaque code est dit sans passer par un tube, et ce que
+ * `pg_waldump` écrit sur sa sortie d'erreur est relayé à part. `rejeuVerifie` juge le tout.
+ *
+ * @param {{ fichier: string, bloc: number }} page
+ * @param {{ waldump?: string, wal?: string, serveur?: string, dossier?: string }} [chemins]
+ */
+export function releveDuRejeu(
+  { fichier, bloc },
+  {
+    waldump = `${PG_BIN}/pg_waldump`,
+    wal = "/app/var/pg/pg_wal",
+    serveur = "/var/log/postgresql.log",
+    dossier = "/run",
+  } = {},
+) {
+  const reference = `rel ${fichier.replace(/^base/, "1663")} blk ${bloc}( |,|$)`;
   return `
-DEBUT=$(sed -n 's/.*redo starts at \\([0-9A-F/]*\\).*/\\1/p' /var/log/postgresql.log)
-FIN=$(sed -n 's/.*redo done at \\([0-9A-F/]*\\).*/\\1/p' /var/log/postgresql.log)
-${PG_BIN}/pg_waldump -p /app/var/pg/pg_wal -s "$DEBUT" -e "$FIN" \\
-  -R ${fichier.replace(/^base/, "1663")} -B ${bloc} 2>&1 | sed 's/^/@@rejeu /'
+PREMIER=$(sed -n 's/.*redo starts at \\([0-9A-F/]*\\).*/\\1/p' ${serveur})
+DERNIER=$(sed -n 's/.*redo done at \\([0-9A-F/]*\\).*/\\1/p' ${serveur})
+echo "@@wal-attendu $PREMIER $DERNIER"
+${waldump} -p ${wal} -s "$DERNIER" -n 2 > ${dossier}/e3-suivant 2> ${dossier}/e3-diagnostic
+echo "@@wal-code borne $?"
+FIN=$(sed -n '2s/.*, lsn: \\([0-9A-F/]*\\),.*/\\1/p' ${dossier}/e3-suivant)
+${waldump} -p ${wal} -s "$PREMIER" -e "$FIN" > ${dossier}/e3-rejeu 2>> ${dossier}/e3-diagnostic
+echo "@@wal-code releve $?"
+sed 's/^/@@wal-diagnostic /' ${dossier}/e3-diagnostic
+sed -n '1s/^/@@wal-premier /p' ${dossier}/e3-rejeu
+sed -n '$s/^/@@wal-dernier /p' ${dossier}/e3-rejeu
+grep -E '${reference}' ${dossier}/e3-rejeu | sed 's/^/@@rejeu /'
 `;
+}
+
+/** `0/1B7A1B0` et `0/01B7A1B0` sont la même adresse : le serveur et `pg_waldump` l'écrivent chacun. */
+const adresse = (texte) =>
+  texte
+    ?.split("/")
+    .map((partie) => Number.parseInt(partie, 16))
+    .join("/");
+
+/**
+ * Les enregistrements rejoués qui touchent la page, ou une ERREUR si le relevé n'est pas entier :
+ * `pg_waldump` en échec, un diagnostic, un premier ou un dernier enregistrement qui n'est pas celui
+ * que le serveur a annoncé.
+ *
+ * @param {readonly string[]} journal
+ * @returns {string[]}
+ */
+export function rejeuVerifie(journal) {
+  const lignes = (prefixe) =>
+    journal.filter((l) => l.startsWith(`${prefixe} `)).map((l) => l.slice(prefixe.length + 1));
+  const codes = lignes("@@wal-code").join(", ");
+  if (codes !== "borne 0, releve 0") throw new Error(`pg_waldump a échoué : ${codes}`);
+  const diagnostics = lignes("@@wal-diagnostic");
+  if (diagnostics.length > 0) throw new Error(`pg_waldump a dit : ${diagnostics.join(" ; ")}`);
+  const [premier, dernier] = lignes("@@wal-attendu")[0].split(" ");
+  for (const [lequel, attendu] of [
+    ["premier", premier],
+    ["dernier", dernier],
+  ]) {
+    const lu = lignes(`@@wal-${lequel}`)[0]?.match(/^rmgr: .*, lsn: ([0-9A-F/]+),/)?.[1];
+    if (lu === undefined || adresse(lu) !== adresse(attendu)) {
+      throw new Error(`relevé tronqué : ${lequel} enregistrement ${lu}, le serveur dit ${attendu}`);
+    }
+  }
+  return lignes("@@rejeu");
 }
 
 const lireU32 = (octets, position) =>
@@ -356,52 +417,6 @@ export function barrieresDuCheckpoint(suite, { debut, fin }) {
     if (suite[rang].genre === "barriere") rangs.push(rang);
   }
   return rangs.map((rang, index) => ({ rang, fin: rangs[index + 1] ?? fin }));
-}
-
-/**
- * Les pages dont une barrière du checkpoint SÉPARE les deux moitiés. C'est la seule façon pour un
- * coffre, dont une génération est validée d'un bloc, de retenir une page déchirée.
- *
- * Entre deux barrières, les deux moitiés d'une page doivent avoir été écrites, ou aucune. Une seule,
- * la première OU la seconde, et la page est comptée. Les places viennent de la carte : ni l'ordre
- * des moitiés, ni leur voisinage sur le disque n'est supposé. Le relevé part de la dernière barrière
- * d'avant le checkpoint, pour qu'une moitié écrite juste avant son début ne soit pas oubliée.
- *
- * @param {readonly object[]} suite
- * @param {{ debut: number, fin: number }} bornes
- * @param {ReturnType<typeof pagesDesRelations>} [pages]
- */
-export function pagesSepareesParUneBarriere(
-  suite,
-  { debut, fin },
-  pages = pagesDesRelations(suite),
-) {
-  const placesConnues = new Map(
-    pages.flatMap((page) => page.moities.map((place, moitie) => [place, { page, moitie }])),
-  );
-  const ecrites = new Set();
-  const separees = [];
-  let barrieres = 0;
-  let enCours = new Map();
-  const depuis = suite.slice(0, debut).findLastIndex(({ genre }) => genre === "barriere") + 1;
-  for (let rang = depuis; rang < fin; rang += 1) {
-    const { genre, offset, octets } = suite[rang];
-    if (genre === "barriere") {
-      if (rang >= debut) barrieres += 1;
-      for (const [{ fichier, bloc }, moities] of enCours) {
-        if (moities.size === 1) separees.push({ rang, fichier, bloc, moitie: [...moities][0] });
-      }
-      enCours = new Map();
-    }
-    if (genre !== "ecriture") continue;
-    for (let place = offset; place < offset + octets.byteLength; place += DEMI_PAGE) {
-      const connue = placesConnues.get(place);
-      if (connue === undefined) continue;
-      ecrites.add(connue.page);
-      enCours.set(connue.page, (enCours.get(connue.page) ?? new Set()).add(connue.moitie));
-    }
-  }
-  return { barrieres, pages: ecrites.size, separees };
 }
 
 /** Les écritures acquittées avant `rang` : leur accusé est sorti du guest avant la coupure. */
