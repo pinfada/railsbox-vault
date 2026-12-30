@@ -1880,3 +1880,21 @@ Instruments : ceux du lot D-0 (`docs/mesures/2026-10-lot-d-reference.md`) et l'�
    (confiance de l'origine, ADR 0046 § 6, #299). Le coût des empreintes de cinq artefacts de plus au
    premier démarrage et la taille du magasin restent à mesurer en CI : aucune mesure n'est donc
    inscrite ici.
+
+## Le premier démarrage à froid dans la coquille (#444, 30/12/2026)
+
+Exécutant GitHub de 4 processeurs virtuels et 16 Gio, Chromium, 100 Mbit/s, profil neuf, dix essais
+après échauffement, du clic « Démarrer l'application » à la première page affichée. Protocole,
+décomposition et relevés bruts :
+[`mesures/2026-12-30-premier-demarrage.md`](mesures/2026-12-30-premier-demarrage.md) ;
+[run 52744793199](https://github.com/pinfada/railsbox-vault/actions/runs/52744793199).
+
+| Application (processeur) |     p50 |     p95 | Chargement de Rails (p50) |
+| ------------------------ | ------: | ------: | ------------------------: |
+| Référence (EPYC 7763)    | 171,3 s | 171,9 s |                    98,1 s |
+| `home-hq` (EPYC 9V74)    | 155,4 s | 162,6 s |                    91,7 s |
+
+**La cible de 60 secondes n'est pas tenue à froid**, et le chargement de Rails pèse le plus. Le
+processeur de l'exécutant change beaucoup le résultat : un essai unique sur EPYC 9V45 a donné 110,5
+s pour la référence. Les deux lignes ne comparent donc pas les deux applications. Le démarrage par
+instantané distribué n'est pas mesuré ici.
