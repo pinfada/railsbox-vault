@@ -86,8 +86,12 @@ export function repliHorsConnexion({
     } catch (erreur) {
       // Lever n'est pas manquer : le magasin rend `null` pour un fichier absent (#511). Au journal, le
       // nom d'une `DOMException` seul, qui vient du navigateur ; rien n'est lu sur une autre valeur.
-      const nom = erreur instanceof DOMException ? erreur.name : "erreur";
-      signaler(`${C.horsLigneLectureEchouee} : ${nom}.`);
+      try {
+        const nom = erreur instanceof DOMException ? erreur.name : "erreur";
+        signaler(`${C.horsLigneLectureEchouee} : ${nom}.`);
+      } catch {
+        // Le journal ne décide pas du refus.
+      }
       return sansDescripteur(C.horsLigneLectureEchouee);
     }
     if (octets === null || octets === undefined) return sansDescripteur(C.horsLigneSansCopie);

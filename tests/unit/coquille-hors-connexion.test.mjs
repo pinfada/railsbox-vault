@@ -142,6 +142,24 @@ for (const [titre, erreur, nom] of [
     "erreur",
   ],
   ["null", null, "erreur"],
+  [
+    "DOMException dont le nom lève",
+    Object.defineProperty(new DOMException("détail-sensible"), "name", {
+      get() {
+        throw new Error("détail-sensible");
+      },
+    }),
+    null,
+  ],
+  [
+    "Proxy révoqué",
+    (() => {
+      const { proxy, revoke } = Proxy.revocable({}, {});
+      revoke();
+      return proxy;
+    })(),
+    null,
+  ],
 ]) {
   test(`une lecture qui lève (${titre}) n'est pas annoncée comme une copie absente`, async () => {
     const { primitives } = await magasinAvecDescripteur();
@@ -154,10 +172,22 @@ for (const [titre, erreur, nom] of [
     assert.equal(lu.code, LECTURE_ECHOUEE);
     assert.equal(lu.present, false);
     assert.equal(lu.horsConnexion, true);
-    assert.deepEqual(journal, [`${LECTURE_ECHOUEE} : ${nom}.`]);
+    assert.deepEqual(journal, nom === null ? [] : [`${LECTURE_ECHOUEE} : ${nom}.`]);
     assert.equal(cle.rendues.length, 0, "la clé du coffre n'est pas demandée");
   });
 }
+
+test("un journal qui lève ne change pas le refus d'une lecture échouée", async () => {
+  const magasin = { lireLeDescripteurScelle: async () => Promise.reject(new Error("x")) };
+  const repli = repliHorsConnexion({
+    magasin,
+    cleDeVolume: cleDeVolumeDe().cleDeVolume,
+    signaler: () => {
+      throw new Error("journal");
+    },
+  });
+  assert.equal((await repli()).code, LECTURE_ECHOUEE);
+});
 
 for (const [titre, recuperer] of [
   ["HTTP 500", reponse(500, {})],
