@@ -37,11 +37,6 @@ const NOM = "coffre";
 const VOLUME_A = identifiantDeVolume(0x0a);
 const KEK = suiteDOctets(0x80, 32);
 
-const ATTENTES = {
-  app: { id: "railsbox-vault-reference" },
-  runtime: { version: "0.1.0" },
-};
-
 function manifeste(identifiantVolume = VOLUME_A) {
   return serializeManifest(
     createManifest({

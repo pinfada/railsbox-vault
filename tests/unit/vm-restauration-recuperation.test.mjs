@@ -26,7 +26,6 @@ import test from "node:test";
 import { ARCHIVE_ERROR_CODES, isArchiveError } from "../../src/vm/archive-errors.mjs";
 import { ouvrirParLeCode } from "../../src/coquille/ouverture-par-le-code.mjs";
 import { creerMoyenDeRecuperation } from "../../src/vm/moyen-de-recuperation.mjs";
-import { derivateurRecuperation } from "../../src/vm/derivation/derivateur-recuperation.mjs";
 import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-recuperation.mjs";
 import {
   PAGE_OCTETS,

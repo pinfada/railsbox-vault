@@ -298,9 +298,8 @@ l'épreuve qui prouve l'ancre : sans ancre tenue hors du fichier, une page anté
 ACCEPTÉE, et la clé révoquée ouvre le volume.
 
 Ici, pas d'interface : le **Worker de confiance** et les bancs acceptent `versionMinimale` de leur
-appelant et le passent aux ouvreurs (`ouvrirVolumeParDerivateur`, `ouvrirVolumeParKek`,
-`ouvrirEnveloppe`). C'est le chemin de production par lequel l'ancre est alimentée, et il n'y en a
-pas d'autre tant que #24 n'existe pas.
+appelant et le passent à `ouvrirEnveloppe`. La coquille transmet aussi la version saisie au Worker
+de production.
 
 **L'ancre est une SAISIE de l'utilisateur dans la coquille, jamais une valeur lue d'un stockage de
 l'appareil.** La règle est écrite ici avant que quiconque ait à l'implémenter, parce qu'elle est le
@@ -394,8 +393,8 @@ aucune épreuve ne les tenait.
 | 6   | l'en-tête est confronté à la page, jamais cru                | TUÉ     | `vm-restauration-recuperation`                            |
 | 7   | l'ordre contenu → enveloppe → manifeste                      | TUÉ     | `vm-restauration-recuperation`, `vm-volume-import`        |
 | 8   | le consentement exigé sous une feuille plus récente          | TUÉ     | `vm-restauration-recuperation`                            |
-| 9   | `versionMinimale` transmis par `ouvrirVolumeParKek`          | TUÉ     | `vm-enveloppe-ancre-version`                              |
-| 10  | `versionMinimale` transmis par `ouvrirVolumeParDerivateur`   | TUÉ     | `vm-enveloppe-ancre-version`                              |
+| 9   | Ancien ouvreur générique retiré (#313)                       | RETIRÉ  | Voir la campagne de revalidation de la coquille           |
+| 10  | Ancien ouvreur par dérivateur retiré (#313)                  | RETIRÉ  | Voir la campagne de revalidation de la coquille           |
 | 11  | l'enveloppe embarquée décrit le MÊME volume que le manifeste | TUÉ     | `vm-restauration-recuperation`                            |
 | 12  | une archive qui emporte une enveloppe DÉCLARE son volume     | TUÉ     | `vm-restauration-recuperation`                            |
 | 13  | un en-tête v2 déclare toujours `recovery`, fût-ce à `null`   | TUÉ     | `vm-archive-recuperation`                                 |

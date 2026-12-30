@@ -53,7 +53,6 @@ const RECUPERATION = "src/vm/enveloppe-de-recuperation.mjs";
 const SECTION = "src/vm/archive-recuperation.mjs";
 const EXPORT = "src/vm/volume-export.mjs";
 const IMPORT = "src/vm/volume-import.mjs";
-const OUVERTURE = "src/vm/ouverture-par-enveloppe.mjs";
 const ENGAGEMENT = "src/vm/archive-engagement.mjs";
 const DOMAINE = "src/vm/derivation/cle-de-domaine.mjs";
 const OUVREUR = "src/vm/opfs-volume-ouverture.mjs";
@@ -64,7 +63,6 @@ const MIGRATION = "src/vm/volume-migration.mjs";
 
 const ARCHIVE = "tests/unit/vm-archive-recuperation.test.mjs";
 const RESTAURATION = "tests/unit/vm-restauration-recuperation.test.mjs";
-const ANCRE = "tests/unit/vm-enveloppe-ancre-version.test.mjs";
 const VECTEURS = "tests/unit/vm-archive-vecteurs.test.mjs";
 const IMPORT_EPREUVE = "tests/unit/vm-volume-import.test.mjs";
 const MELANGE = "tests/unit/vm-archive-melange-etats.test.mjs";
@@ -325,39 +323,12 @@ export const MUTATIONS = Object.freeze([
     epreuves: [RESTAURATION],
   },
   {
-    nom: "`versionMinimale` traverse l'ouvreur de production sans se perdre",
-    garde: "ouvrirVolumeParKek — la feuille passée à `ouvrirEnveloppe`",
-    fichier: OUVERTURE,
-    avant:
-      "  const ouverte = await ouvrirEnveloppe({\n" +
-      "    support: support ?? supportEnveloppeOpfs(name),\n" +
-      "    identifiantVolume,\n" +
-      "    kek,\n" +
-      "    versionMinimale,\n" +
-      "  });",
-    apres:
-      "  const ouverte = await ouvrirEnveloppe({\n" +
-      "    support: support ?? supportEnveloppeOpfs(name),\n" +
-      "    identifiantVolume,\n" +
-      "    kek,\n" +
-      "  });",
-    epreuves: [ANCRE],
-  },
-  {
-    nom: "`ouvrirVolumeParDerivateur` transmet la feuille à `ouvrirVolumeParKek`",
-    garde: "ouvrirVolumeParDerivateur — la feuille passée d'un ouvreur à l'autre",
-    fichier: OUVERTURE,
-    avant: "    size,\n    expectations,\n    versionMinimale,\n    support: supportEmploye,",
-    apres: "    size,\n    expectations,\n    support: supportEmploye,",
-    epreuves: [ANCRE],
-  },
-  {
-    nom: "plusieurs codes exigent un choix explicite avant dérivation (#220)",
-    garde: "emplacementADeriver — refus du choix ambigu",
-    fichier: OUVERTURE,
-    avant: "if (identifiant === undefined && homologues.length > 1)",
-    apres: "if (identifiant === undefined && homologues.length > 8)",
-    epreuves: ["tests/unit/vm-derivation-branchement.test.mjs"],
+    nom: "le Worker transmet la feuille à l'ouverture par phrase",
+    garde: "ouvrirSousLaPage — versionMinimale passée à ouvrirEnveloppe",
+    fichier: "public/runtime-worker-deverrouillage.mjs",
+    avant: "    kek,\n    versionMinimale,\n  });\n  return { ...ouverte, kek };",
+    apres: "    kek,\n    versionMinimale: null,\n  });\n  return { ...ouverte, kek };",
+    epreuves: ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   },
 
   // --- Les gardes de #181 : l'ENGAGEMENT, le chemin d'OUVERTURE, et la CRÉATION ----------------

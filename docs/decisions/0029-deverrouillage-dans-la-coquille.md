@@ -532,8 +532,8 @@ l'exécutent, et n'annonce rien : c'est la condition de la décision 1 de l'ADR 
     **Ce que cela ne tient pas** — et c'est écrit dans `SECURITY.md`, limite 13 : (a) un détenteur
     antérieur de la clé de volume la garde (limite 12 : révoquer ne rechiffre pas ; la rotation de
     la clé de volume reste hors périmètre) ; (b) le verrou est celui de l'OPFS : il lie le code qui
-    le prend. `ouvrirVolumeParKek` et les bancs `public/vm/*` gardent l'ancien ordre, hors du chemin
-    servi ([#313](https://github.com/pinfada/railsbox-vault/issues/313)) ; (c) la restauration n'est
+    le prend. les bancs `public/vm/*` gardent l'ancien ordre, hors du chemin servi
+    ([#313](https://github.com/pinfada/railsbox-vault/issues/313)) ; (c) la restauration n'est
     toujours pas atomique : une coupure en cours d'import laisse une restauration interrompue, que
     le même geste répare (ADR 0039) ; (d) la suspension réelle d'un onglet d'arrière-plan et WebKit
     (pas d'OPFS synchrone) ne sont pas mesurés ; la course est rejouée sous Chromium et Firefox.

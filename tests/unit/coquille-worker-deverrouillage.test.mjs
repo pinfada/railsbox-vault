@@ -25,7 +25,7 @@ import {
 } from "../../src/coquille/identite-editeur.mjs";
 import { manifestSidecarName, voisinsDunVolume } from "../../src/vm/opfs-sync-access.mjs";
 import { IDENTIFIANT_DU_VOLUME_COQUILLE } from "../../src/coquille/identites-du-coffre.mjs";
-import { revoquerToutSauf } from "../../src/vm/enveloppe-de-cle.mjs";
+import { ouvrirEnveloppe, revoquerToutSauf } from "../../src/vm/enveloppe-de-cle.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { ENVELOPPE_ERROR_CODES } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import { supportDe } from "./support-archive-recuperation.mjs";
@@ -206,6 +206,58 @@ test("une enveloppe en page v2 s'ouvre sans migration, sous la même version", a
   assert.equal(reponse.versionEnveloppe, 1);
   assert.deepEqual(octets(w.banc, ENVELOPPE), avant, "ouvrir n'écrit pas une enveloppe v2");
   assert.equal(w.interne.etat, ETATS_DU_VOLUME.ouvert);
+});
+
+test("la DEK de première passe est effacée après une ouverture réussie", async () => {
+  const w = await workerDeverrouillage();
+  const message = await messageDePhrase();
+  await w.deverrouiller(message);
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const temoin = await ouvrirEnveloppe({
+    support: supportDe(w.banc, VOLUME),
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  const attendue = Uint8Array.from(temoin.dek);
+  temoin.dek.fill(0);
+  const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+  const tampons = [];
+  crypto.subtle.decrypt = async (...args) => {
+    const resultat = await decrypt(...args);
+    const vue = new Uint8Array(resultat);
+    if (vue.length === attendue.length && vue.every((octet, i) => octet === attendue[i])) {
+      tampons.push(vue);
+    }
+    return resultat;
+  };
+  try {
+    await w.deverrouiller(message);
+  } finally {
+    delete crypto.subtle.decrypt;
+    attendue.fill(0);
+  }
+  assert.equal(w.interne.etat, ETATS_DU_VOLUME.ouvert);
+  assert.ok(tampons.length >= 2, "les deux passes ont développé la DEK");
+  assert.ok(
+    tampons[0].every((octet) => octet === 0),
+    "la DEK de première passe est effacée",
+  );
+});
+
+test("le Worker transmet l'ancre saisie et refuse une enveloppe antérieure", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const avant = octets(w.banc, ENVELOPPE);
+  await assert.rejects(w.deverrouiller(await messageDePhrase({ versionMinimale: 99 })), {
+    code: ENVELOPPE_ERROR_CODES.rejeu,
+  });
+  assert.equal(w.interne.backend, null);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
 });
 
 test("un emplacement RÉVOQUÉ entre l'enveloppe et le handle est refusé : rien d'ouvert, handle rendu", async () => {
