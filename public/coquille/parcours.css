@@ -1730,34 +1730,152 @@ html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recu
   border-bottom: 1px solid var(--separateur);
 }
 
-/* Au démarrage avec le bandeau de récupération (#445) : le bandeau reste ancré en tête, et le
-   cadran comme le titre se placent dans l'espace libre en dessous sans aucun recouvrement. */
-html[data-travail-pret="true"]
-  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
-  justify-content: flex-start;
-  --cadran: min(620px, 92vw, calc(100vh - 280px));
+/* Au démarrage (#445, #484) : le bandeau reste ancré en tête, et le titre, la barre de
+   progression et la carte d'attente se suivent dans une colonne flex. Le défilement éventuel
+   (très petite fenêtre ou zoom 200 %) vit sur `body` pour ne jamais décaler le panneau du menu
+   `main` à son ouverture, et `overflow: clip` empêche le cadran tournant d'agrandir la zone
+   défilable. */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  body {
+  overflow-x: hidden;
+  overflow-y: auto;
 }
-html[data-travail-pret="true"]
-  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: var(--barre);
+  background: radial-gradient(700px 700px at 50% 50%, #17414c 0%, #0b2229 55%, #071519 100%);
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  main
+  > :not(header, [data-bloc="espace-de-travail"], #cycle, #parcours) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) [data-application="attente"] {
+  position: relative;
+  inset: auto;
+  order: 1;
+  width: 100%;
+  flex: 1 0 auto;
+  justify-content: flex-start;
+  align-items: center;
+  overflow: clip;
+  background: transparent;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]
   #cycle-description {
   margin: auto 16px;
-  padding-bottom: 120px;
-  font-size: clamp(22px, 4.5vw, 40px);
+  padding: 4px 0;
+  font-size: clamp(20px, min(4.5vw, 5.5vh), 40px);
 }
-html[data-travail-pret="true"]:has(
-    [data-application="attente"] > #rappel-de-recuperation:not([hidden])
-  )
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #cycle {
+  order: 2;
+  flex: 0 0 auto;
+  width: min(420px, 80vw);
+  margin: 0 auto 6px;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #cycle
+  > :not([data-bloc="application"]) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
   #parcours-progression:not([hidden]) {
-  top: calc(50% + 92px);
+  position: static;
+  width: 100%;
+  transform: none;
 }
-html[data-travail-pret="true"]
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours {
+  order: 3;
+  flex: 0 0 auto;
+  width: min(560px, calc(100% - 24px));
+  margin: 0 auto 6px;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours
+  > :not(
+    #parcours-titre,
+    #parcours-attente:not(:empty),
+    #parcours-refus:not(:empty),
+    :has(#rouvrir-la-coquille:not([hidden]))
+  ) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours-attente:not(:empty) {
+  position: static;
+  width: 100%;
+  transform: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]::before,
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]::after {
+  top: 50%;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+  --cadran: min(540px, 88vw, calc(100vh - 360px));
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
-html[data-travail-pret="true"]
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
-  top: calc(50% + 16px);
+  top: calc(50% + 52px);
   width: var(--cadran);
   height: var(--cadran);
   margin: calc(var(--cadran) / -2) 0 0 calc(var(--cadran) / -2);
+}
+@media (max-height: 450px) and (min-width: 560px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    p {
+    flex: 1 1 260px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    button {
+    width: auto;
+    max-width: min(100%, 24ch);
+    flex: 0 1 auto;
+    margin-top: 0;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    #cycle-description {
+    max-width: 34ch;
+  }
+}
+@media (max-height: 580px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+    main {
+    background: Canvas;
+  }
 }
 
 .valeur-parametre-applicatif {
