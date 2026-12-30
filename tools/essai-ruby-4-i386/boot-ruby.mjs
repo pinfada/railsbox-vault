@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 
 import { empreinteFichier } from "../build-reference-image/manifest.mjs";
+import { cheminsDesArtefacts } from "../v86-paths.mjs";
 import { demarrerVm } from "../vm/boot-reference.mjs";
 
 const [dossierArtefacts, version] = process.argv.slice(2);
@@ -30,6 +31,13 @@ const manifeste = {
     ...empreinteFichier(join(dossierArtefacts, name)),
   })),
 };
+
+const chemins = cheminsDesArtefacts();
+for (const nom of [manifeste.boot.bios, manifeste.boot.vgaBios]) {
+  const source = chemins.get(nom);
+  if (!source) throw new Error(`Micrologiciel absent du manifeste v86 : ${nom}`);
+  copyFileSync(source, join(dossierArtefacts, nom));
+}
 
 const serie = new PassThrough();
 const lignes = createInterface({ input: serie });

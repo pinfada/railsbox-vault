@@ -28,6 +28,3 @@ docker export "$conteneur" | docker run --rm -i --network none \
 
 # Le harnais garde la géométrie à deux disques. La sonde ne monte pas ces espaces vides.
 truncate -s 1M "$dossier/vide.img"
-for nom in seabios.bin vgabios.bin; do
-  cp "vendor/v86/artefacts/$nom" "$dossier/"
-done
