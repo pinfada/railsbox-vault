@@ -1,3 +1,5 @@
+import { attendreComposition } from "../e2e/clic-rails.mjs";
+
 /** Le cadre imbriqué où vit ce que Rails rend. */
 export function pageServie(page) {
   return page.frameLocator("#document-applicatif").frameLocator("#application-servie");
@@ -10,6 +12,7 @@ export async function allerA(page, chemin, timeout = 120_000) {
     const lien = corps.ownerDocument.createElement("a");
     lien.id = "navigation-epreuve";
     lien.href = vers;
+    lien.dataset.turbo = "false";
     lien.textContent = "Naviguer";
     corps.append(lien);
     return lien.href;
@@ -20,6 +23,8 @@ export async function allerA(page, chemin, timeout = 120_000) {
     .elementHandle({ timeout });
   const frame = await element.contentFrame();
   if (!frame) throw new Error("Le cadre applicatif est introuvable");
+  await cadre.locator("#navigation-epreuve").scrollIntoViewIfNeeded({ timeout });
+  await attendreComposition(page);
   await Promise.all([
     page.waitForEvent("framenavigated", {
       predicate: (cadreNavigue) => cadreNavigue === frame && cadreNavigue.url() === url,
