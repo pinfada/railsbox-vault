@@ -138,3 +138,83 @@ test("les octets RENDUS sont les octets HACHÉS : une lecture tardive du cache n
     sw.config.liste["/src/coquille/a.mjs"].sha256,
   );
 });
+
+test("un rejet transitoire de la lecture du cache est repris UNE fois, vérifié et compté (#479, ADR 0047)", async () => {
+  const sw = await installe(FICHIERS);
+  const entrees = sw.caches.get(sw.nomDuCache);
+  const getOriginal = entrees.get.bind(entrees);
+  let lectures = 0;
+  entrees.get = (cle) => {
+    lectures += 1;
+    if (lectures === 1) throw new TypeError("Internal error");
+    return getOriginal(cle);
+  };
+  sw.appels.length = 0;
+  const avantDigest = sw.compteurs.digest;
+  const { repondu, reponse, erreur } = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(erreur, undefined);
+  assert.equal(repondu, true);
+  assert.equal(reponse.status, 200);
+  assert.equal(await texteDe(reponse), FICHIERS["/main.mjs"]);
+  assert.equal(lectures, 2, "un seul essai supplémentaire après le premier rejet");
+  assert.equal(
+    sw.compteurs.digest,
+    avantDigest + 1,
+    "la vérification SHA-256 s'applique après reprise",
+  );
+  assert.deepEqual(sw.appels, [], "aucun repli réseau");
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 1);
+
+  // Après reprise, des octets altérés restent refusés comme au premier essai.
+  const cle = `${ORIGINE}/main.mjs`;
+  const altere = Buffer.from(getOriginal(cle));
+  altere[altere.length - 2] ^= 0xff;
+  lectures = 0;
+  entrees.get = () => {
+    lectures += 1;
+    if (lectures === 1) throw new TypeError("Internal error");
+    return altere;
+  };
+  const apresAlteration = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(apresAlteration.reponse.status, 503);
+  assert.equal(apresAlteration.reponse.headers.get("X-Vault-Refus"), "RESERVE_ALTEREE");
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 2);
+});
+
+test("un second rejet consécutif de la lecture du cache rend RESERVE_INCOMPLETE (503), jamais d'erreur brute ni de repli réseau (#479)", async () => {
+  const sw = await installe(FICHIERS);
+  const entrees = sw.caches.get(sw.nomDuCache);
+  let lectures = 0;
+  entrees.get = () => {
+    lectures += 1;
+    throw new TypeError("Internal error");
+  };
+  sw.appels.length = 0;
+  const { repondu, reponse, erreur } = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(erreur, undefined, "aucun rejet brut propagé à FetchEvent.respondWith");
+  assert.equal(repondu, true);
+  assert.equal(reponse.status, 503);
+  assert.equal(reponse.headers.get("X-Vault-Refus"), "RESERVE_INCOMPLETE");
+  assert.equal(lectures, 2, "la reprise est strictement bornée à un seul réessai");
+  assert.deepEqual(sw.appels, [], "aucun repli réseau");
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 1);
+});
+
+test("témoin d'absence réelle : une entrée absente du cache n'est jamais rejouée (#479)", async () => {
+  const sw = await installe(FICHIERS);
+  const entrees = sw.caches.get(sw.nomDuCache);
+  entrees.delete(`${ORIGINE}/main.mjs`);
+  const getOriginal = entrees.get.bind(entrees);
+  let lectures = 0;
+  entrees.get = (cle) => {
+    lectures += 1;
+    return getOriginal(cle);
+  };
+  sw.appels.length = 0;
+  const { reponse } = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(reponse.status, 503);
+  assert.equal(reponse.headers.get("X-Vault-Refus"), "RESERVE_INCOMPLETE");
+  assert.equal(lectures, 1, "une absence réelle ne déclenche aucune reprise");
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 0);
+  assert.deepEqual(sw.appels, []);
+});

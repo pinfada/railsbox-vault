@@ -56,6 +56,13 @@
     "correction": "Différer aussi la mise à jour planifiée pendant la pression"
   },
   {
+    "spec": "reserve-demarrage",
+    "contient": "FERMETURE ET RÉOUVERTURE",
+    "ticket": 479,
+    "cause": "Sous WebKit, FetchEvent.respondWith rejette parfois en TypeError: Internal error à la réouverture hors ligne (2 occurrences CI sur 500 : 10/12 et 29/12). Cause très probable, non reproduite (0 sur 112) : rejet interne transitoire de Cache Storage sur caches.match au réveil à froid",
+    "correction": "Une seule reprise courte (100 ms, règle ADR 0047) sur rejet de lecture du cache dans tools/reserve/sw-coquille.js, tracée dans le journal, refus typé RESERVE_INCOMPLETE au second rejet"
+  },
+  {
     "spec": "reserve-retrait",
     "contient": "Retirer la copie",
     "ticket": 458,
