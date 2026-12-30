@@ -32,9 +32,9 @@
 // Après la première action Rails (note et pièce jointe), la feuille s'éprouve en VERROUILLANT puis
 // en rouvrant par son code ; l'étape 5 se rouvre par la PHRASE ; après l'étape 6, « Revenir à mon
 // application » la redémarre et la note est relue ; après « Parcours terminé », sur l'origine
-// restaurée, on revient à l'application, qui démarre à froid, relit la note, l'ouvre par un clic
-// ordinaire (sans attente ajoutée ni défilement préalable, sous `temoin-du-clic.mjs`) et vérifie
-// l'empreinte de sa pièce jointe. Les durées de ces deux retours sont publiées avec les autres.
+// restaurée, on revient à l'application, qui démarre à froid, attend que la note soit visible,
+// l'ouvre par un seul `click()` Playwright (sous `temoin-du-clic.mjs`), puis vérifie l'empreinte de
+// sa pièce jointe. Les durées de ces deux retours sont publiées avec les autres.
 //
 // ## Ce qu'il ne prouve pas
 //
@@ -148,26 +148,42 @@ async function relireLaNote(page) {
 }
 
 /**
- * Ouvre la note restaurée par un clic ordinaire, sans aide (ni attente de composition, ni
- * défilement préalable, ni second clic, ni `force`), et vérifie l'empreinte de la pièce jointe
- * (#504). Enveloppé dans `avecTemoinDuClic` pour dire quel document a reçu le clic en cas d'échec.
+ * Après que la note restaurée est visible dans la liste, clique une seule fois sur son lien avec le
+ * `click()` ordinaire de Playwright (qui attend la stabilité de l'élément et peut le faire
+ * défiler), sans attente de composition ajoutée, sans second clic ni `force` (#504). Cela ne couvre
+ * pas un clic donné avant la fin d'un mouvement de la page.
+ *
+ * `avecTemoinDuClic` enveloppe uniquement le clic et l'arrivée du détail de la note : après la
+ * navigation, le document qui portait les écouteurs a disparu. L'empreinte de la pièce est ensuite
+ * relue et vérifiée hors du témoin, en distinguant pièce absente et pièce altérée.
  */
 async function ouvrirLaNoteEtVerifierLaPiece(page, noter) {
+  const servie = pageServie(page);
   await avecTemoinDuClic(
     page,
     async () => {
-      const servie = pageServie(page);
       await servie.getByRole("link", { name: LIBELLE, exact: true }).click();
       await expect(servie.getByRole("heading", { name: LIBELLE, exact: true })).toBeVisible({
         timeout: BUDGET_PREMIERE_PAGE_MS,
       });
-      await expect(
-        servie.getByText(NOM_PIECE, { exact: true }),
-        "la pièce jointe de la note restaurée n'a pas son empreinte d'avant la sauvegarde",
-      ).toHaveAttribute("data-piece-sha256", PIECE_SHA256);
     },
     (constat) => noter("9-detail-note-absent", constat),
   );
+  const piece = servie.getByText(NOM_PIECE, { exact: true });
+  await expect(piece, "la pièce jointe de la note restaurée est absente du détail").toBeVisible();
+  const etatPiece = await piece.getAttribute("data-piece-etat");
+  const empreinteLue = await piece.getAttribute("data-piece-sha256");
+  noter("9-piece-relue", { empreinteLue, etatPiece });
+  expect(
+    empreinteLue,
+    etatPiece === "fichier-introuvable"
+      ? "la pièce jointe de la note restaurée est absente du disque (fichier-introuvable)"
+      : "la pièce jointe de la note restaurée est absente (aucune empreinte calculée par Rails)",
+  ).not.toBeNull();
+  expect(
+    empreinteLue,
+    `la pièce jointe de la note restaurée est altérée (empreinte attendue ${PIECE_SHA256}, lue ${empreinteLue})`,
+  ).toBe(PIECE_SHA256);
 }
 
 async function ouvrirLaCoquille(contexte, origine, erreurs) {
