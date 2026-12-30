@@ -232,8 +232,10 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
     const corps = page
       .frameLocator("#document-applicatif")
       .frameLocator("#application-servie")
-      .locator("body");
-    await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 120_000 });
+      // `data-cadre` marque les pages du coffre lui-même (attente, refus) : ce n'est pas encore
+      // l'application (`public/service-worker-du-cadre.mjs`).
+      .locator("html:not([data-cadre]) > body");
+    await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 300_000 });
     const affichee = performance.now();
     const texte = (await corps.innerText()).slice(0, 200);
     if (/something went wrong|exception caught/i.test(texte)) {

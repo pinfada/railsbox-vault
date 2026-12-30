@@ -12,6 +12,11 @@ l'échauffement). Le parcours avant le clic est corrigé et le temps depuis « C
 ajouté. Le début et la fin de la mesure, le débit, le nombre d'essais et les applications ne
 changent pas.
 
+Seconde précision, le même jour : la fin de la mesure exclut les pages d'attente et de refus du
+coffre (attribut `data-cadre`). L'essai de validation (run 52725765201) s'arrêtait sur la page « Le
+coffre démarre », avant la première page de l'application. Ses temps sont trop courts et ne sont pas
+retenus.
+
 ## Protocole
 
 ### Machine
@@ -47,7 +52,8 @@ changent pas.
 
 - **Début** : le clic « Démarrer l'application ».
 - **Fin** : la première page de l'application est affichée, c'est-à-dire que la coquille annonce
-  `application-demarree` **et** que le corps du cadre applicatif est visible et non vide.
+  `application-demarree` **et** que le corps de la page servie par l'application est visible et non
+  vide (ni la page d'attente du coffre, ni un refus).
 - Le parcours avant le clic est celui d'une personne : « Commencer », la phrase, « Créer mon coffre
   », puis « Travailler dans l'application » (ADR 0043, l'application d'abord). Il est joué par un
   robot **sans temps de lecture**. Le démarrage ne part pas seul : il demande le clic.
