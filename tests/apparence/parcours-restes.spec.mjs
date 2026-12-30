@@ -643,8 +643,7 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
     await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
 
     await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
-    await simulerPremiereReponseRails(page);
-    await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+    await expect(page.locator("#parcours-enregistrer-code")).toBeHidden();
     await expect(page.locator("#parcours-progression")).toBeVisible();
     await expect(page.locator("#parcours-attente")).not.toBeEmpty();
 
@@ -678,40 +677,40 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
         };
       }, tempsMs);
 
-    for (const fenetre of fenetres) {
-      await page.setViewportSize(fenetre);
-      const etiquette = `${fenetre.width}x${fenetre.height}`;
-      const a0 = await mesurerA(0);
-      const a325 = await mesurerA(325);
+    const verifierFenetres = async (etat) => {
+      for (const fenetre of fenetres) {
+        await page.setViewportSize(fenetre);
+        const etiquette = `${etat}-${fenetre.width}x${fenetre.height}`;
+        const a0 = await mesurerA(0);
+        const a325 = await mesurerA(325);
 
-      expect(a325.scrollHeightDoc, `scrollHeight document stable à ${etiquette}`).toBe(
-        a0.scrollHeightDoc,
-      );
-      expect(a325.scrollHeightMain, `scrollHeight main stable à ${etiquette}`).toBe(
-        a0.scrollHeightMain,
-      );
-      expect(a325.titreX, `position horizontale du titre stable à ${etiquette}`).toBe(a0.titreX);
-
-      if (fenetre.height >= 600) {
+        expect(a325.scrollHeightDoc, `scrollHeight document stable à ${etiquette}`).toBe(
+          a0.scrollHeightDoc,
+        );
+        expect(a325.scrollHeightMain, `scrollHeight main stable à ${etiquette}`).toBe(
+          a0.scrollHeightMain,
+        );
+        expect(a325.titreX, `position horizontale du titre stable à ${etiquette}`).toBe(a0.titreX);
         expect(
           a0.scrollHeightMain,
           `pas de barre de défilement fantôme sur main à ${etiquette}`,
         ).toBeLessThanOrEqual(a0.clientHeightMain + 1);
         expect(
           a0.scrollHeightDoc,
-          `pas de barre de défilement fantôme sur le document à ${etiquette}`,
+          `pas de défilement inutile sur le document à ${etiquette}`,
         ).toBeLessThanOrEqual(a0.clientHeightDoc + 1);
-      }
-      if (fenetre.width === 667 && fenetre.height === 375) {
         expect(
           a0.carteBottom,
           `la carte d'attente tient dans la fenêtre à ${etiquette}`,
         ).toBeLessThanOrEqual(fenetre.height + 0.5);
-        expect(a0.scrollHeightDoc, `pas de défilement inutile à ${etiquette}`).toBeLessThanOrEqual(
-          fenetre.height + 1,
-        );
       }
-    }
+    };
+
+    await verifierFenetres("sans-bouton");
+
+    await simulerPremiereReponseRails(page);
+    await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+    await verifierFenetres("avec-bouton");
 
     // R1 : après un défilement réel (molette) au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.
     await page.setViewportSize({ width: 667, height: 300 });
