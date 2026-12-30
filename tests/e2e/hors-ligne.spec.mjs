@@ -328,6 +328,75 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
   await page.close();
 });
 
+test("l'altération attend que le Worker libère le descripteur scellé", async ({ context }) => {
+  const page = await context.newPage();
+  await page.route(`${E2E_ORIGIN_PUBLIEE}/temoin-opfs`, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Témoin OPFS</title>" }),
+  );
+  await page.goto(`${E2E_ORIGIN_PUBLIEE}/temoin-opfs`);
+  await page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle("vault-artefacts", { create: true });
+    const fichier = await dossier.getFileHandle("descripteur.scelle", { create: true });
+    const flux = await fichier.createWritable();
+    await flux.write(new Uint8Array([0, 0, 0]));
+    await flux.close();
+
+    const script = URL.createObjectURL(
+      new Blob(
+        [
+          `
+          const racine = await navigator.storage.getDirectory();
+          const dossier = await racine.getDirectoryHandle("vault-artefacts");
+          const fichier = await dossier.getFileHandle("descripteur.scelle");
+          const poignee = await fichier.createSyncAccessHandle();
+          poignee.read(new Uint8Array(3));
+          self.onmessage = () => {
+            poignee.close();
+            self.postMessage("libere");
+          };
+          self.postMessage("tenu");
+        `,
+        ],
+        { type: "text/javascript" },
+      ),
+    );
+    const worker = new Worker(script, { type: "module" });
+    const reponse = () =>
+      new Promise((resoudre, rejeter) => {
+        worker.onmessage = ({ data }) => resoudre(data);
+        worker.onerror = ({ message }) => rejeter(new Error(message));
+      });
+    if ((await reponse()) !== "tenu") throw new Error("Le Worker ne tient pas le descripteur.");
+    URL.revokeObjectURL(script);
+
+    // Le vrai refus de Chromium commande la fermeture. Le Worker tient donc le fichier
+    // jusqu'à la première tentative d'ouverture du flux, même sur une machine lente.
+    const creer = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      try {
+        return await creer.call(this, options);
+      } catch (erreur) {
+        if (this.name === "descripteur.scelle" && erreur.name === "NoModificationAllowedError") {
+          window.refusDuTemoin = erreur.name;
+          const fermeture = reponse();
+          worker.postMessage("fermer");
+          if ((await fermeture) !== "libere")
+            throw new Error("Le Worker n'a pas libéré le fichier.");
+          FileSystemFileHandle.prototype.createWritable = creer;
+          worker.terminate();
+        }
+        throw erreur;
+      }
+    };
+  });
+
+  await alterer(page);
+  expect(await page.evaluate(() => window.refusDuTemoin)).toBe("NoModificationAllowedError");
+  expect(await lireLeRange(page)).toEqual([0, 1, 0]);
+  await page.close();
+});
+
 test("la SONDE de comptage des Workers MORD : sans elle, le témoin positif fait ÉCHOUER l'épreuve", async ({
   browserName,
 }, testInfo) => {
