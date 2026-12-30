@@ -1,6 +1,8 @@
 // Les RESTES du parcours, sur la coquille réelle sans machine virtuelle — Chromium seul (#266 m7, B2-4,
 // B2-7). Chaque épreuve est née rouge, sur `main`, avant le correctif.
 
+import { inflateSync } from "node:zlib";
+
 import { chromium } from "@playwright/test";
 
 import {
@@ -8,6 +10,7 @@ import {
   PHRASE,
   afficherLeCode,
   bouton,
+  contraste,
   eprouverLaFeuille,
   exigerLaSobriete,
   expect,
@@ -740,5 +743,284 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
     await contexte.close();
   } finally {
     await navigateur.close();
+  }
+});
+
+// --- #496 : écran de démarrage — refus, menu « Coffre » et couleurs forcées ----------------------
+
+const FENETRES_DEMARRAGE = [
+  { width: 1366, height: 768 },
+  { width: 1024, height: 600 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 320, height: 568 },
+];
+
+const chevauchentBoites = (a, b) =>
+  a.left < b.right - 0.5 &&
+  a.right > b.left + 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  a.bottom > b.top + 0.5;
+
+async function demarrerAvecBandeauEtBouton(page) {
+  await ouvrir(page);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+  await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+  await simulerPremiereReponseRails(page);
+  await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+  await expect(page.locator("#parcours-progression")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+}
+
+test("#496 (1) : refus au démarrage et « Rouvrir le coffre » sans recouvrement et atteignables au clavier", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  // Simuler un refus (mort du Worker) et l'apparition du bouton « Rouvrir le coffre » pendant le démarrage.
+  await page.evaluate(() => {
+    document.getElementById("coquille-etat").textContent = "coquille:worker-mort:erreur";
+    const rouvrir = document.getElementById("rouvrir-la-coquille");
+    rouvrir.hidden = false;
+  });
+
+  const refus = page.locator("#parcours-refus");
+  const rouvrir = page.locator("#rouvrir-la-coquille");
+  await expect(refus).toBeVisible();
+  await expect(refus).not.toBeEmpty();
+  await expect(rouvrir).toBeVisible();
+
+  for (const fenetre of FENETRES_DEMARRAGE) {
+    await page.setViewportSize(fenetre);
+    await page.evaluate(() => {
+      document.activeElement?.blur?.();
+      window.scrollTo(0, 0);
+    });
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-refus-${etiquette}`);
+
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return {
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          height: r.height,
+        };
+      };
+      const elRefus = document.querySelector("#parcours-refus");
+      const styleRefus = getComputedStyle(elRefus);
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+        refus: lire("#parcours-refus"),
+        rouvrir: lire("#rouvrir-la-coquille"),
+        refusCoupe:
+          elRefus.scrollHeight > elRefus.clientHeight + 1 ||
+          elRefus.scrollWidth > elRefus.clientWidth + 1 ||
+          styleRefus.overflowY === "hidden" ||
+          styleRefus.textOverflow === "ellipsis",
+      };
+    });
+
+    expect(boites.refusCoupe, `le texte du refus ne doit pas être coupé à ${etiquette}`).toBe(
+      false,
+    );
+    expect(chevauchentBoites(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(
+      false,
+    );
+    expect(chevauchentBoites(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(chevauchentBoites(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.refus),
+      `la barre de progression et le refus se recouvrent à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, refus: ${JSON.stringify(boites.refus)})`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.carte, boites.refus),
+      `la carte d'attente et le refus se recouvrent à ${etiquette} (carte: ${JSON.stringify(boites.carte)}, refus: ${JSON.stringify(boites.refus)})`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.refus, boites.rouvrir),
+      `le refus et « Rouvrir le coffre » se recouvrent à ${etiquette} (refus: ${JSON.stringify(boites.refus)}, rouvrir: ${JSON.stringify(boites.rouvrir)})`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.carte, boites.rouvrir),
+      `la carte d'attente et « Rouvrir le coffre » se recouvrent à ${etiquette}`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.rouvrir),
+      `la barre de progression et « Rouvrir le coffre » se recouvrent à ${etiquette}`,
+    ).toBe(false);
+
+    // Atteignabilité clavier de « Rouvrir le coffre ».
+    await page.evaluate(() => document.activeElement?.blur?.());
+    expect(
+      await atteintAuClavier(page, rouvrir),
+      `« Rouvrir le coffre » atteignable au clavier à ${etiquette}`,
+    ).toBe(true);
+  }
+});
+
+test("#496 (2) : menu « Coffre » ouvert pendant le démarrage, la barre de progression ne traverse pas le panneau", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  await page.locator("#menu-du-coffre > summary").click();
+  await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+
+  for (const fenetre of FENETRES_DEMARRAGE) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-menu-ouvert-${etiquette}`);
+
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return {
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          height: r.height,
+        };
+      };
+      return {
+        panneau: lire("main"),
+        barre: lire("#parcours-progression"),
+        titrePanneau: lire("#parcours-titre"),
+        gestes: lire("#gestes-du-panneau"),
+        lienPanneau: lire("#menu-du-coffre > p"),
+      };
+    });
+
+    expect(
+      boites.barre.left,
+      `la barre de progression ne dépasse pas à gauche du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeGreaterThanOrEqual(boites.panneau.left - 0.5);
+    expect(
+      boites.barre.right,
+      `la barre de progression ne dépasse pas à droite du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeLessThanOrEqual(boites.panneau.right + 0.5);
+    expect(
+      chevauchentBoites(boites.barre, boites.titrePanneau),
+      `la barre ne recouvre pas le titre du panneau à ${etiquette}`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.gestes),
+      `la barre ne recouvre pas les gestes du panneau à ${etiquette}`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.lienPanneau),
+      `la barre ne recouvre pas le lien du panneau à ${etiquette}`,
+    ).toBe(false);
+  }
+});
+
+test("#496 (3) : couleurs forcées avec mouvement réduit, la barre de progression reste perceptible", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  // Décode un PNG 8 bits RGB/RGBA (tel que produit par Chromium) en pixels [r, g, b] par ligne.
+  const lireLignesPng = (tampon) => {
+    let pos = 8;
+    let largeur = 0;
+    let hauteur = 0;
+    let typeCouleur = 6;
+    const blocsIdat = [];
+    while (pos < tampon.length) {
+      const longueur = tampon.readUInt32BE(pos);
+      const type = tampon.toString("ascii", pos + 4, pos + 8);
+      const donnees = tampon.subarray(pos + 8, pos + 8 + longueur);
+      if (type === "IHDR") {
+        largeur = donnees.readUInt32BE(0);
+        hauteur = donnees.readUInt32BE(4);
+        typeCouleur = donnees[9];
+      } else if (type === "IDAT") {
+        blocsIdat.push(donnees);
+      }
+      pos += 12 + longueur;
+    }
+    const bpp = typeCouleur === 6 ? 4 : 3;
+    const brut = inflateSync(Buffer.concat(blocsIdat));
+    const pas = largeur * bpp;
+    const pixels = new Uint8Array(hauteur * pas);
+    const paeth = (a, b, c) => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    for (let y = 0; y < hauteur; y += 1) {
+      const filtre = brut[y * (pas + 1)];
+      const src = y * (pas + 1) + 1;
+      const dst = y * pas;
+      for (let i = 0; i < pas; i += 1) {
+        const x = brut[src + i];
+        const a = i >= bpp ? pixels[dst + i - bpp] : 0;
+        const b = y > 0 ? pixels[dst - pas + i] : 0;
+        const c = y > 0 && i >= bpp ? pixels[dst - pas + i - bpp] : 0;
+        let v = x;
+        if (filtre === 1) v = (x + a) & 0xff;
+        else if (filtre === 2) v = (x + b) & 0xff;
+        else if (filtre === 3) v = (x + ((a + b) >> 1)) & 0xff;
+        else if (filtre === 4) v = (x + paeth(a, b, c)) & 0xff;
+        pixels[dst + i] = v;
+      }
+    }
+    return { largeur, hauteur, bpp, pixels };
+  };
+
+  for (const fenetre of FENETRES_DEMARRAGE) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-forced-colors-${etiquette}`);
+
+    const rect = await page.locator("#parcours-progression").boundingBox();
+    expect(rect.width, `largeur visible à ${etiquette}`).toBeGreaterThanOrEqual(100);
+    expect(rect.height, `hauteur visible à ${etiquette}`).toBeGreaterThanOrEqual(4);
+
+    // Capture la barre avec une marge de 4 px au-dessus pour lire les pixels réels peints en couleurs forcées.
+    const marge = 4;
+    const png = await page.screenshot({
+      clip: {
+        x: Math.floor(rect.x),
+        y: Math.max(0, Math.floor(rect.y) - marge),
+        width: Math.floor(rect.width),
+        height: Math.ceil(rect.height) + marge * 2,
+      },
+    });
+    const { largeur, hauteur, bpp, pixels } = lireLignesPng(png);
+    const couleurA = (x, y) => {
+      const i = (y * largeur + x) * bpp;
+      return `rgb(${pixels[i]}, ${pixels[i + 1]}, ${pixels[i + 2]})`;
+    };
+    const fond = couleurA(0, 0);
+    let pixelsContrastes = 0;
+    for (let y = marge; y < hauteur - marge; y += 1) {
+      for (let x = 0; x < largeur; x += 1) {
+        if (contraste(couleurA(x, y), fond) >= 3) pixelsContrastes += 1;
+      }
+    }
+    const pixelsBarre = largeur * (hauteur - marge * 2);
+    expect(
+      pixelsContrastes / pixelsBarre,
+      `la barre de progression doit être peinte et contrastée en couleurs forcées à ${etiquette} (${pixelsContrastes}/${pixelsBarre} pixels contrastés par rapport à ${fond})`,
+    ).toBeGreaterThanOrEqual(0.5);
   }
 });
