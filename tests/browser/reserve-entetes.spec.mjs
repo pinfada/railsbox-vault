@@ -35,34 +35,46 @@ test.afterEach(async () => {
 const normaliser = (entetes) =>
   Object.fromEntries(Object.entries(entetes).map(([nom, valeur]) => [nom.toLowerCase(), valeur]));
 
-// Nombre de recontrôles GET /sw-coquille.mjs (`serviceworker`) attendus sur une première visite :
-// inscription initiale + `update()` du portail + recontrôle asynchrone du navigateur après
-// navigation (~0,5 à 1,3 s après la visite sous Chromium et Firefox, déjà achevé sous WebKit).
-const RECONTROLES_SW_ATTENDUS = { chromium: 3, firefox: 4, webkit: 3 };
-
 const estUnRecontroleDuSW = (requete) =>
   requete.methode === "GET" &&
   requete.chemin === "/sw-coquille.mjs" &&
   requete.destination === "serviceworker";
 
+// Mesuré sur 30 passages par moteur sous charge (et 5 à vide) : le recontrôle asynchrone post-visite
+// arrive au plus tard à 1 329 ms sous Chromium (92–811 ms sous charge, 856–1 329 ms à vide) et
+// 803 ms sous Firefox (110–771 ms sous charge), jamais sous WebKit ; ensuite 0 requête sur 2 s (90/90).
+// Un calme de 1 500 ms sans nouveau recontrôle absorbe ce recontrôle sans figer de compte par moteur.
+const CALME_RECONTROLE_SW_MS = 1_500;
+const BORNE_STABILITE_SW_MS = 5_000;
+
 /**
- * Attend que le recontrôle asynchrone du script du Service Worker planifié par le navigateur ait
- * atteint l'origine (#492), afin de vider le journal ensuite et de conserver `toEqual([])` sans
- * aucun filtre pendant la mesure de la violation CSP. Échoue clairement si la borne est dépassée.
+ * Attend que les recontrôles asynchrones du script du Service Worker (`GET /sw-coquille.mjs`,
+ * destination `serviceworker`) se soient stabilisés sur l'origine (#492) : au moins un chargement
+ * vu puis `calmeMs` consécutives sans aucun nouveau recontrôle, avant de vider le journal et de
+ * conserver `toEqual([])` sans aucun filtre. Échoue clairement si la borne est dépassée.
  */
-async function attendreLeRecontroleDuSW(
+async function attendreStabiliteDesRecontrolesDuSW(
   source,
   moteur,
-  { attendus = RECONTROLES_SW_ATTENDUS[moteur], delaiMs = 5_000 } = {},
+  { calmeMs = CALME_RECONTROLE_SW_MS, delaiMs = BORNE_STABILITE_SW_MS } = {},
 ) {
-  const atteint = await jusqua(() => source.requetes(estUnRecontroleDuSW).length >= attendus, {
-    delaiMs,
-    pasMs: 25,
-  });
+  let dernierCompte = source.requetes(estUnRecontroleDuSW).length;
+  let depuis = Date.now();
+  const atteint = await jusqua(
+    () => {
+      const courant = source.requetes(estUnRecontroleDuSW).length;
+      if (courant !== dernierCompte) {
+        dernierCompte = courant;
+        depuis = Date.now();
+        return false;
+      }
+      return courant >= 1 && Date.now() - depuis >= calmeMs;
+    },
+    { delaiMs, pasMs: 25 },
+  );
   if (!atteint) {
-    const vus = source.requetes(estUnRecontroleDuSW).length;
     throw new Error(
-      `recontrôle du Service Worker incomplet sous ${moteur} : ${vus}/${attendus} reçu(s) en ${delaiMs} ms`,
+      `recontrôles du Service Worker non stabilisés sous ${moteur} : ${dernierCompte} reçu(s), aucun calme de ${calmeMs} ms en ${delaiMs} ms`,
     );
   }
 }
@@ -140,7 +152,7 @@ test("CSP EFFECTIVE sous le SW : un script inline est REFUSÉ et la violation es
   // partir : on attend la fin de ces deux étapes avant de vider le journal, puis on exige `toEqual([])`
   // sans aucun filtre.
   await attendreLeTelechargementAnticipe(page);
-  await attendreLeRecontroleDuSW(origine, browserName);
+  await attendreStabiliteDesRecontrolesDuSW(origine, browserName);
   origine.vider();
   const issue = await provoquerViolationScriptInline(page);
   expect(issue.violation).toMatch(/script-src/);
@@ -155,15 +167,19 @@ test("CSP EFFECTIVE sous le SW (ordre forcé #492) : un recontrôle planifié av
   const page = await navigateur.page();
   await visiter(page, origine);
   await attendreLeTelechargementAnticipe(page);
-  await attendreLeRecontroleDuSW(origine, browserName);
+  await attendreStabiliteDesRecontrolesDuSW(origine, browserName);
   const avant = origine.requetes(estUnRecontroleDuSW).length;
   const recontrolePlanifie = page.evaluate(async () => {
     await new Promise((resoudre) => setTimeout(resoudre, 50));
     const inscription = await navigator.serviceWorker.getRegistration("/");
     await inscription.update();
   });
-  await attendreLeRecontroleDuSW(origine, browserName, { attendus: avant + 1 });
+  await attendreStabiliteDesRecontrolesDuSW(origine, browserName);
   await recontrolePlanifie;
+  expect(
+    origine.requetes(estUnRecontroleDuSW).length,
+    "le recontrôle planifié a bien été absorbé avant origine.vider()",
+  ).toBeGreaterThan(avant);
   origine.vider();
   const issue = await provoquerViolationScriptInline(page);
   expect(issue.violation).toMatch(/script-src/);
@@ -178,7 +194,7 @@ test("CSP EFFECTIVE sous le SW (témoin négatif #492) : registration.update() d
   const page = await navigateur.page();
   await visiter(page, origine);
   await attendreLeTelechargementAnticipe(page);
-  await attendreLeRecontroleDuSW(origine, browserName);
+  await attendreStabiliteDesRecontrolesDuSW(origine, browserName);
   origine.vider();
   const issue = await page.evaluate(
     () =>
@@ -219,7 +235,7 @@ test("CSP EFFECTIVE sous le SW (témoin négatif #492) : une requête réseau r�
   const page = await navigateur.page();
   await visiter(page, origine);
   await attendreLeTelechargementAnticipe(page);
-  await attendreLeRecontroleDuSW(origine, browserName);
+  await attendreStabiliteDesRecontrolesDuSW(origine, browserName);
   origine.vider();
   const issue = await page.evaluate(
     () =>
