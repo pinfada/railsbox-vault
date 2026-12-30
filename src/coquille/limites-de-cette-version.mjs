@@ -23,10 +23,10 @@ export const LIMITES = Object.freeze({
     }),
     Object.freeze({
       cle: "premier-demarrage",
-      titre: "Un premier démarrage long",
+      titre: "Un premier démarrage d'environ une minute",
       texte:
-        "Le premier démarrage dure environ deux minutes : de 82 à 126 secondes mesurées, sur des " +
-        "machines de test. Sur un portable modeste ou un téléphone, ce n'est pas mesuré.",
+        "Le premier démarrage dure de 47 à 51 secondes à 50 Mbit/s, et environ 180 secondes à 10 " +
+        "Mbit/s, sur nos tests. Sur un portable modeste ou un téléphone, ce n'est pas mesuré.",
     }),
     Object.freeze({
       cle: "telechargement",
@@ -52,8 +52,8 @@ export const LIMITES = Object.freeze({
       cle: "paquet",
       titre: "Une application non signée",
       texte:
-        "L'application n'est pas signée : rien ne prouve que le code reçu est bien celui que " +
-        "l'auteur a publié. Aucune signature n'est prévue à ce jour (#347).",
+        "Sans lien de distribution signée, rien ne prouve que le code reçu vient bien de son " +
+        "auteur. Ouvrez l'application depuis son lien signé lorsqu'il existe.",
     }),
     Object.freeze({
       cle: "hors-connexion",
@@ -80,4 +80,29 @@ export const ECRANS_DES_LIMITES = Object.freeze(["creer"]);
 /** Vrai si l'écran montre les limites. La page applique ce verdict, elle ne le décide pas. */
 export function limitesAffichees(ecranId) {
   return ECRANS_DES_LIMITES.includes(ecranId);
+}
+
+/**
+ * Les limites adaptées à ce qui est réellement ouvert à la création : si une distribution signée
+ * a été vérifiée (`distributionCreation.ok === true`), la limite `paquet` le dit explicitement tout
+ * en précisant que la coquille elle-même n'est pas encore signée.
+ *
+ * @param {object | null | undefined} distributionCreation
+ */
+export function limitesPourLaCreation(distributionCreation) {
+  if (distributionCreation?.ok !== true) return LIMITES.limites;
+  const { depot, tag } = distributionCreation;
+  return Object.freeze(
+    LIMITES.limites.map((limite) =>
+      limite.cle !== "paquet"
+        ? limite
+        : Object.freeze({
+            cle: "paquet",
+            titre: "Application signée, coquille non signée",
+            texte:
+              `L'application (${tag}) est signée par github.com/${depot} et sa signature a été ` +
+              "vérifiée. La page qui l'ouvre (la coquille) n'est pas encore signée.",
+          }),
+    ),
+  );
 }

@@ -64,6 +64,8 @@ RUN set -eu; \
     ./configure --disable-install-doc --enable-shared; \
     make -j"$(nproc)"; \
     make install; \
+    strip --strip-unneeded /usr/local/bin/ruby /usr/local/lib/libruby.so*; \
+    find /usr/local/lib/ruby -name '*.so' -exec strip --strip-unneeded {} +; \
     cd /; rm -rf /tmp/ruby*; \
     test "$(ruby -e 'print RUBY_VERSION')" = "$RUBY_VERSION"
 
@@ -112,6 +114,15 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # le processus 1, sa mort devient une panique du noyau — observé le 2026-08-23,
 # diagnostic invisible sans la boucle de garde de `guest-init.sh`. L'écart de
 # taille (~15 Mio) est le prix d'un guest qui démarre.
+# La racine est désignée par le CONTENU des disques, pas par leur nom (#165) : le noyau nomme `sda`
+# et `sdb` dans l'ordre où leur détection asynchrone se termine. Le script est posé AVANT
+# l'installation du noyau, pour que l'initramfs que celle-ci fabrique le porte ; la dernière ligne
+# du RUN échoue si ce n'est pas le cas.
+#
+# `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la partition d'échange de la
+# machine QUI CONSTRUIT (celle de Docker Desktop, par exemple), et le guest, qui n'a pas d'échange,
+# l'attend 30 s à chaque boot (`Gave up waiting for suspend/resume device`, relevé le 27/12/2026).
+COPY tools/build-reference-image/guest/initramfs-racine-par-cablage.sh /etc/initramfs-tools/scripts/local-top/vault-racine
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -120,7 +131,12 @@ RUN set -eu; \
       libssl3 libffi8 libgmp10 libreadline8 \
       python3 iproute2 procps; \
     rm -rf /var/lib/apt/lists/*; \
-    update-initramfs -u -k all
+    printf 'MODULES=list\n' > /etc/initramfs-tools/conf.d/vault-v86.conf; \
+    printf '%s\n' ata_piix ata_generic pata_legacy sd_mod ext4 crc32c_generic > /etc/initramfs-tools/modules; \
+    printf 'RESUME=none\n' > /etc/initramfs-tools/conf.d/vault-sans-reprise.conf; \
+    chmod 0755 /etc/initramfs-tools/scripts/local-top/vault-racine; \
+    update-initramfs -u -k all; \
+    lsinitramfs /boot/initrd.img-* | grep -qx 'scripts/local-top/vault-racine'
 
 # Les modules du noyau pèsent 188 Mio sur un rootfs que chaque visiteur
 # télécharge, et ne servent à rien après le boot : l'initrd embarque ceux dont
@@ -162,8 +178,18 @@ RUN set -eu; \
 COPY --from=outils /usr/local /usr/local
 RUN ldconfig && test "$(ruby -e 'print RUBY_VERSION')" = "3.3.12"
 
+# Garder les notices de licence Debian, y compris dans les sous-répertoires.
+RUN set -eu; \
+    rm -rf /usr/share/man /usr/share/info /usr/share/locale/* /var/cache/apt /var/lib/apt/lists/*; \
+    find /usr/share/doc -mindepth 2 ! -type d ! -name 'copyright' -delete; \
+    find /usr/share/doc -type d -empty -delete
+
 COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
+COPY tools/build-reference-image/guest/lancer-application.sh /opt/vault/lancer-application.sh
+COPY tools/build-reference-image/guest/canal-parametres.py /opt/vault/canal_parametres.py
+COPY tools/build-reference-image/guest/stockage-parametres.py /opt/vault/stockage_parametres.py
+COPY src/vm/noms-reserves-parametres.json /opt/vault/noms-reserves-parametres.json
 COPY tools/build-reference-image/guest/schema-du-volume.sh /opt/vault/schema-du-volume.sh
 COPY tools/build-reference-image/guest/serial-bridge.py /opt/vault/serial-bridge.py
 COPY tools/build-reference-image/guest/controle_du_coffre.py /opt/vault/controle_du_coffre.py
@@ -247,7 +273,12 @@ COPY --from=application . ./
 RUN set -eu; \
     mkdir -p public/assets app/assets/builds; \
     if grep -Eq '^    (propshaft|sprockets) \(' Gemfile.lock; then \
+      export PRECOMPILING_ASSETS=true; \
+      SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+      export SECRET_KEY_BASE; \
       SECRET_KEY_BASE_DUMMY=1 ruby bin/rails assets:precompile; \
+      unset SECRET_KEY_BASE; \
+      unset PRECOMPILING_ASSETS; \
       rm -f tmp/local_secret.txt; \
       echo "[assets] $(find public/assets -type f | wc -l) fichiers compilés"; \
     fi
@@ -347,7 +378,7 @@ RUN set -eu; \
         -o -path '/app/config/credentials.yml.enc' \
         -o -path '/app/config/credentials/*.key' \
         -o -path '/app/config/credentials/*.yml.enc' \
-        -o -name '.env' -o -name '.env.*' \
+        -o -name '.vault-parametres.json' -o -name '.env' -o -name '.env.*' \
         -o -name '*.pem' -o -name '*.p12' -o -name '*.pfx' -o -name '*.jks' \
         -o -name 'id_rsa' -o -name 'id_dsa' -o -name 'id_ecdsa' -o -name 'id_ed25519' \
       \) -print)"; \
@@ -419,6 +450,8 @@ COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgres
 COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
 RUN set -eu; \
     export SECRET_KEY_BASE_DUMMY=1; \
+    SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+    export SECRET_KEY_BASE; \
     export RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb"; \
     case "$BASE_DE_DONNEES" in \
       sqlite3 | postgresql) ;; \
@@ -446,7 +479,8 @@ RUN set -eu; \
       sh /opt/vault/postgresql.sh arreter; \
       echo "[disque-app] cluster PostgreSQL : $(du -sh var/pg | cut -f1)"; \
     fi; \
-    rm -rf log/*.log
+    rm -rf log/*.log; \
+    unset SECRET_KEY_BASE
 
 # Pré-chauffage du cache Bootsnap (`config/boot.rb`). Les étapes ci-dessus l'ont
 # déjà rempli en passant — elles chargent toutes `config/environment` —, mais on
@@ -464,8 +498,11 @@ RUN set -eu; \
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
 RUN set -eu; \
+    SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+    export SECRET_KEY_BASE; \
     SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" \
       linux32 ruby -e 'require "./config/environment"'; \
+    unset SECRET_KEY_BASE; \
     rm -f tmp/local_secret.txt; \
     test -d tmp/cache/bootsnap; \
     echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"
@@ -485,6 +522,8 @@ RUN set -eu; \
       '' | *[!0-9]* | 0?*) echo "REFUS : schéma invalide : $SCHEMA_DE_L_APPLICATION" >&2; exit 1 ;; \
     esac; \
     test "${#SCHEMA_DE_L_APPLICATION}" -le 14; \
+    test ! -e /app/var/.vault-parametres.json; \
+    test ! -L /app/var/.vault-parametres.json; \
     mv /app/var /graine; \
     mkdir -p /app/var /app/log /app/tmp/pids; \
     printf '%s\n' "$SCHEMA_DE_L_APPLICATION" > /graine/.vault-schema; \

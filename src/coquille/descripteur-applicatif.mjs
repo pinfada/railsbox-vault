@@ -18,7 +18,11 @@ import { DISQUE_SYSTEME_MAX_OCTETS } from "../vm/disque-compose.mjs";
 import { COMPRESSION_GZIP } from "../vm/flux-d-artefact.mjs";
 import { SCHEMA_APPLICATIF } from "../vm/volume-manifest.mjs";
 import { formeDeLInstantane } from "../vm/instantane-distribue/liaison.mjs";
+import { declarationParametresValide } from "../vm/parametres-applicatifs.mjs";
 import { comparerSchemas, comparerVersions, estUneVersion } from "./dephasage.mjs";
+import { estUnTagValide } from "./identite-editeur.mjs";
+import { estUnPrefixeDeDistribution, resoudreFragment } from "./lien-distribution.mjs";
+import { recupererParRelais } from "./relais-distribution.mjs";
 
 export const ADRESSE_DESCRIPTEUR = "/artifacts/application.json";
 
@@ -106,8 +110,10 @@ export function identifiantDuCatalogue(hash) {
  * @returns {string}
  */
 export function adresseDuDescripteur(hash = "") {
-  const id = identifiantDuCatalogue(hash);
-  return id === null ? ADRESSE_DESCRIPTEUR : `/artifacts/${id}/application.json`;
+  const resolu = resoudreFragment(hash);
+  if (resolu.mode === "distribution") return resolu.lien.adresseDescripteur;
+  if (resolu.mode === "catalogue") return `/artifacts/${resolu.id}/application.json`;
+  return ADRESSE_DESCRIPTEUR;
 }
 
 /**
@@ -180,35 +186,7 @@ function entierBorne(valeur, plafond) {
   return Number.isInteger(valeur) && valeur > 0 && valeur <= plafond;
 }
 
-/**
- * CONTRÔLE la forme d'un descripteur, champ par champ.
- *
- * La version seule ne suffit pas, et c'est le constat 11 de la revue de sécurité de la PR #171 : un
- * descripteur d'une version connue mais aux champs libres fournit six URL, une ligne de commande de
- * noyau et deux grandeurs d'allocation au Worker de confiance. Le descripteur est servi par
- * l'origine de confiance elle-même — ce n'est pas l'adversaire de `SEC-ORIGIN-001` — mais une
- * donnée qui traverse une frontière se contrôle à l'entrée, pas à la source.
- *
- * Rend un MOTIF plutôt qu'un booléen : l'appelant le publie, et « descripteur refusé » sans dire
- * quel champ enverrait chercher au mauvais endroit.
- *
- * @param {unknown} descripteur
- * @param {{ prefixeAttendu?: string | null }} [options]
- * @returns {{ valide: boolean, motif: string | null }}
- */
-export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) {
-  const refus = (motif) => ({ valide: false, motif });
-  if (typeof descripteur !== "object" || descripteur === null)
-    return refus("descripteur illisible");
-  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
-    return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
-  }
-  if (typeof descripteur.application?.id !== "string" || descripteur.application.id.length === 0) {
-    return refus("identité d'application absente");
-  }
-  const application = formeDeLApplication(descripteur.application);
-  if (application !== null) return refus(application);
-  if (typeof descripteur.runtime?.version !== "string") return refus("version de runtime absente");
+function verifierPrefixeServi(descripteur, prefixeAttendu, refus) {
   if (!PREFIXE_SERVI.test(String(descripteur.prefixeDesArtefacts ?? ""))) {
     return refus("préfixe d'artefacts hors du chemin servi");
   }
@@ -219,6 +197,55 @@ export function formeDuDescripteur(descripteur, { prefixeAttendu = null } = {}) 
     return refus(
       `préfixe d'artefacts hors du catalogue : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
     );
+  }
+  return null;
+}
+
+function verifierLaVersionDuDescripteur(descripteur, autoriserParametres, refus) {
+  if (descripteur.descripteurVersion !== DESCRIPTEUR_VERSION_ATTENDUE) {
+    if (descripteur.descripteurVersion !== 4 || autoriserParametres !== true) {
+      return refus(`version de descripteur inconnue : ${String(descripteur.descripteurVersion)}`);
+    }
+    if (!declarationParametresValide(descripteur.parametres)) {
+      return refus("déclaration des paramètres refusée");
+    }
+  } else if (descripteur.parametres !== undefined) {
+    return refus("les paramètres exigent un descripteur de version 4");
+  }
+  return null;
+}
+
+/**
+ * Contrôle les champs qui traversent la frontière du Worker, même de l'origine de confiance (#171).
+ *
+ * @param {unknown} descripteur
+ * @param {{ prefixeAttendu?: string | null, autoriserParametres?: boolean }} [options]
+ * @returns {{ valide: boolean, motif: string | null }}
+ */
+export function formeDuDescripteur(
+  descripteur,
+  { prefixeAttendu = null, autoriserParametres = false } = {},
+) {
+  const refus = (motif) => ({ valide: false, motif });
+  if (typeof descripteur !== "object" || descripteur === null)
+    return refus("descripteur illisible");
+  const problemeVersion = verifierLaVersionDuDescripteur(descripteur, autoriserParametres, refus);
+  if (problemeVersion !== null) return problemeVersion;
+  if (typeof descripteur.application?.id !== "string" || descripteur.application.id.length === 0) {
+    return refus("identité d'application absente");
+  }
+  const application = formeDeLApplication(descripteur.application);
+  if (application !== null) return refus(application);
+  if (typeof descripteur.runtime?.version !== "string") return refus("version de runtime absente");
+  if (prefixeAttendu !== null && estUnPrefixeDeDistribution(prefixeAttendu)) {
+    if (descripteur.prefixeDesArtefacts !== prefixeAttendu) {
+      return refus(
+        `préfixe d'artefacts hors de la distribution : attendu « ${prefixeAttendu} », reçu « ${descripteur.prefixeDesArtefacts} »`,
+      );
+    }
+  } else {
+    const problemePrefixe = verifierPrefixeServi(descripteur, prefixeAttendu, refus);
+    if (problemePrefixe !== null) return problemePrefixe;
   }
   const morceau = formeDesMorceaux(descripteur);
   if (morceau !== null) return refus(morceau);
@@ -425,7 +452,25 @@ export async function lireLeDescripteur({
   repliHorsConnexion,
   fragment = "",
   distribution = false,
+  origine = globalThis.location?.origin ?? null,
 } = {}) {
+  const resolu = resoudreFragment(fragment);
+  if (resolu.mode === "refus") {
+    return { present: false, motif: "lien de distribution refusé", refusLien: true };
+  }
+  if (resolu.mode === "distribution") {
+    return lireLeDescripteurDeDistribution({
+      lien: resolu.lien,
+      recuperer,
+      repliHorsConnexion,
+      distribution,
+      origine,
+    });
+  }
+  return lireLeDescripteurLocal({ recuperer, repliHorsConnexion, fragment, distribution });
+}
+
+async function lireLeDescripteurLocal({ recuperer, repliHorsConnexion, fragment, distribution }) {
   const adresse = adresseDuDescripteur(fragment);
   const prefixeAttendu = prefixeDuCatalogue(fragment);
   let reponse;
@@ -463,7 +508,7 @@ export async function lireLeDescripteur({
   const corps = await corpsDuDescripteur(reponse, distribution);
   if (corps === null) return { present: false, motif: "descripteur illisible" };
   const { descripteur, octets } = corps;
-  const forme = formeDuDescripteur(descripteur, { prefixeAttendu });
+  const forme = formeDuDescripteur(descripteur, { prefixeAttendu, autoriserParametres: true });
   if (!forme.valide) return { present: false, motif: forme.motif };
   if (!distribution) return { present: true, descripteur };
   return { present: true, descripteur, octets, bundle: await lireLeBundle(recuperer, adresse) };
@@ -487,6 +532,11 @@ async function corpsDuDescripteur(reponse, distribution) {
 /** Le suffixe du bundle Sigstore, servi à côté du descripteur qu'il signe (#347, ADR 0059 § 9). */
 export const SUFFIXE_DU_BUNDLE = ".sigstore.json";
 
+const TAILLE_MAX_JSON_DISTRIBUTION = 1024 * 1024;
+const TAILLE_MAX_BUNDLE_DISTRIBUTION = 2 * TAILLE_MAX_JSON_DISTRIBUTION;
+const jsonDeDistribution = (octets) =>
+  JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(octets));
+
 /**
  * Le bundle Sigstore voisin du descripteur, ou `null` : absent, redirigé, en erreur, injoignable ou
  * qui n'est pas un OBJET JSON. Le verdict est celui de la vérification, jamais d'ici.
@@ -505,4 +555,116 @@ async function lireLeBundle(recuperer, adresseDuDescripteur) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Lit le pointeur `latest.json` (non signé, ADR 0059 § 6) quand `&tag=` est omis, et exige une
+ * étiquette SemVer stricte `vX.Y.Z`. Ne suit aucune redirection, refuse toute origine tierce ou type
+ * exécutable.
+ */
+async function lireLePointeurLatest({ lien, recuperer, origine }) {
+  const recu = await recupererParRelais({
+    chemin: lien.adresseLatest,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_JSON_DISTRIBUTION,
+  });
+  if (!recu.ok) {
+    if (recu.raison === "reseau") return { ok: false, erreur: recu.erreur };
+    return { ok: false, motif: `pointeur latest.json refusé (${recu.raison})` };
+  }
+  if (!recu.reponse.ok) {
+    return { ok: false, motif: `pointeur latest.json indisponible (${recu.reponse.status})` };
+  }
+  try {
+    const objet = jsonDeDistribution(recu.octets);
+    if (!estUnTagValide(objet?.tag)) {
+      return { ok: false, motif: "pointeur latest.json invalide" };
+    }
+    return { ok: true, tag: objet.tag };
+  } catch {
+    return { ok: false, motif: "pointeur latest.json illisible" };
+  }
+}
+
+async function repliPourDistribution(erreur, repliHorsConnexion, prefixeAttendu) {
+  if (estInjoignable(erreur) && repliHorsConnexion !== undefined) {
+    const repli = await repliHorsConnexion();
+    if (repli.present === true && repli.descripteur?.prefixeDesArtefacts !== prefixeAttendu) {
+      return {
+        present: false,
+        motif: `préfixe d'artefacts hors de la distribution : attendu « ${prefixeAttendu} », reçu « ${repli.descripteur?.prefixeDesArtefacts} »`,
+      };
+    }
+    return repli;
+  }
+  return { present: false, motif: `descripteur inatteignable : ${erreur?.message ?? "erreur"}` };
+}
+
+/** Lit le bundle Sigstore d'une distribution via le relais, ou rend `null` s'il est absent/illisible. */
+async function lireLeBundleDeDistribution({ lien, origine, recuperer }) {
+  const bundleRecu = await recupererParRelais({
+    chemin: lien.adresseBundle,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_BUNDLE_DISTRIBUTION,
+  });
+  if (!bundleRecu.ok || !bundleRecu.reponse.ok) return null;
+  try {
+    const lu = jsonDeDistribution(bundleRecu.octets);
+    return typeof lu === "object" && !Array.isArray(lu) ? lu : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lit `latest.json` (si sans `&tag`), `application.json` et son bundle via le relais de même origine. */
+async function lireLeDescripteurDeDistribution({
+  lien,
+  recuperer,
+  repliHorsConnexion,
+  distribution,
+  origine,
+}) {
+  let tag = lien.tag;
+  if (tag === null) {
+    const pointeur = await lireLePointeurLatest({ lien, recuperer, origine });
+    if (!pointeur.ok) {
+      if (pointeur.erreur !== undefined) {
+        return repliPourDistribution(pointeur.erreur, repliHorsConnexion, lien.prefixeRelais);
+      }
+      return { present: false, motif: pointeur.motif };
+    }
+    tag = pointeur.tag;
+  }
+  const recu = await recupererParRelais({
+    chemin: lien.adresseDescripteur,
+    origine,
+    recuperer,
+    tailleMax: TAILLE_MAX_JSON_DISTRIBUTION,
+  });
+  if (!recu.ok) {
+    if (recu.raison === "reseau") {
+      return repliPourDistribution(recu.erreur, repliHorsConnexion, lien.prefixeRelais);
+    }
+    return { present: false, motif: `descripteur refusé par le relais (${recu.raison})` };
+  }
+  if (!recu.reponse.ok) {
+    return { present: false, motif: `aucun descripteur servi (${recu.reponse.status})` };
+  }
+  const { octets } = recu;
+  let descripteur;
+  try {
+    descripteur = jsonDeDistribution(octets);
+  } catch {
+    return { present: false, motif: "descripteur de distribution illisible" };
+  }
+  const forme = formeDuDescripteur(descripteur, {
+    prefixeAttendu: lien.prefixeRelais,
+    autoriserParametres: true,
+  });
+  if (!forme.valide) return { present: false, motif: forme.motif };
+  if (!distribution) return { present: true, descripteur, tag, lien };
+  const bundle = await lireLeBundleDeDistribution({ lien, origine, recuperer });
+  return { present: true, descripteur, octets, bundle, tag, lien };
 }

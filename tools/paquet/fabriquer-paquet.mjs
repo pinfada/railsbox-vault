@@ -48,9 +48,8 @@ import { construirePaquet, nomDImage, validerPaquet } from "./contrat-du-paquet.
 import { compresserDeterministe, nomServi } from "./compression.mjs";
 import { racineDeFichier } from "./racine-des-tranches.mjs";
 import {
+  anomaliesDesFichiersSecrets,
   identiteDeLApplication,
-  secretsPresents,
-  SECRETS_REFUSES_LIBELLES,
 } from "./identite-de-l-application.mjs";
 import { cheminExclu, fichiersRetenus } from "./exclusions-de-la-source.mjs";
 import { schemaDeLApplication } from "./schema-de-l-application.mjs";
@@ -60,6 +59,7 @@ import { gardesDeLaSource } from "./gardes-de-la-source.mjs";
 import { baseDeDonneesDeLApplication } from "./base-de-donnees.mjs";
 import { anomaliesDesBasesSecondaires } from "./bases-secondaires.mjs";
 import { erreurDeRefus } from "./rapport-de-refus.mjs";
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
 import {
   confronterALaRetention,
   courantDevientPrecedent,
@@ -233,27 +233,38 @@ export function examinerLaSource(source, options) {
   const retenus = fichiersDeLaSource(source);
   const exclus = identifiantsChiffresSansCle(retenus);
   const fichiers = retenus.filter((relatif) => !exclus.includes(relatif));
-  const secrets = secretsPresents(fichiers);
-  if (secrets.length > 0) {
-    throw new Error(
-      `Source refusée : elle porte ${secrets.join(", ")}. Un paquet ne contient AUCUN secret — ` +
-        `ni ${SECRETS_REFUSES_LIBELLES.join(", ni ")} ; le secret_key_base est fourni par le coffre.`,
-    );
-  }
   const { vaultApp, invariant } = declarationsDeLaSource(source);
-  // Les gardes de #342 : liens, Ruby demandé, secrets par contenu — toutes rapportées d'un coup.
-  const anomalies = gardesDeLaSource({
-    source,
-    fichiers,
-    vaultApp,
-    rubyDuGuest: SOURCES.ruby.version,
-  });
+  const parametres = vaultApp?.parametres;
+  if (
+    parametres !== undefined &&
+    (options.autoriserParametres !== true || !declarationParametresValide(parametres))
+  ) {
+    throw new Error("Source refusée : déclaration des paramètres indisponible ou invalide.");
+  }
+  // Toutes les gardes (noms de secrets, liens, Ruby, contenu, base de données, bases secondaires)
+  // sont jouées EN UNE SEULE PASSE afin que le rapport de refus dise tout d'un coup.
+  const anomalies = [
+    ...anomaliesDesFichiersSecrets(fichiers),
+    ...gardesDeLaSource({
+      source,
+      fichiers,
+      vaultApp,
+      rubyDuGuest: SOURCES.ruby.version,
+    }),
+  ];
   // La base que la PRODUCTION déclare (#343, ADR 0056) : refusée avec les autres gardes, d'un coup.
-  const cheminDatabaseYml = join(source, "config", "database.yml");
-  const databaseYml = existsSync(cheminDatabaseYml)
-    ? readFileSync(cheminDatabaseYml, "utf8")
-    : null;
-  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({ databaseYml });
+  const lireSiPresent = (relatif) => {
+    const chemin = join(source, relatif);
+    return existsSync(chemin) ? readFileSync(chemin, "utf8") : null;
+  };
+  const databaseYml = lireSiPresent(join("config", "database.yml"));
+  const gemfile = lireSiPresent("Gemfile");
+  const gemfileLock = lireSiPresent("Gemfile.lock");
+  const { base, anomalies: anomaliesDeLaBase } = baseDeDonneesDeLApplication({
+    databaseYml,
+    gemfile,
+    gemfileLock,
+  });
   anomalies.push(...anomaliesDeLaBase);
   // Une seule base dans le coffre (#360, ADR 0057) : une base secondaire de DONNÉES est refusée.
   anomalies.push(...anomaliesDesBasesSecondaires({ databaseYml }));
@@ -267,7 +278,16 @@ export function examinerLaSource(source, options) {
     schemaRb: existsSync(cheminSchema) ? readFileSync(cheminSchema, "utf8") : null,
     migrations,
   });
-  return { ...identite, schema, fichiers, exclus, base };
+  return {
+    ...identite,
+    schema,
+    fichiers,
+    exclus,
+    base,
+    ...(parametres === undefined
+      ? {}
+      : { parametres: parametres.map((parametre) => ({ ...parametre })) }),
+  };
 }
 
 /** @param {string} etape @param {string[]} arguments_ */
@@ -422,7 +442,11 @@ export async function fabriquerLePaquet(arguments_) {
     return null;
   }
   const options = analyserArguments(arguments_);
-  const identite = examinerLaSource(options.source, { id: options.id, version: options.version });
+  const identite = examinerLaSource(options.source, {
+    id: options.id,
+    version: options.version,
+    autoriserParametres: true,
+  });
   // Ce que le dossier retient déjà, confronté AVANT toute construction (recette QA de #249, Q5).
   const retention = confronterALaRetention({
     dossier: DOSSIER_ARTEFACTS,
@@ -508,10 +532,12 @@ async function fabriquerDepuisLArbre({ options, identite, arbreDuPaquet, retenti
     graine: { ...graine, disqueOctets: options.tailleDonnees * 1024 * 1024 },
     exigences: { ruby: SOURCES.ruby.version, rails, debianSuite: SOURCES.debian.suite },
     secretKeyBase: identite.secretKeyBase,
+    parametres: identite.parametres,
+    autoriserParametres: true,
     licence: "MIT (RailsBox Vault) ; gemmes selon le Gemfile.lock de l'application",
     genereLe: new Date().toISOString(),
   });
-  const anomalies = validerPaquet(paquet);
+  const anomalies = validerPaquet(paquet, { autoriserParametres: true });
   if (anomalies.length > 0) {
     throw new Error(
       `contrat de paquet refusé :\n${anomalies.map((a) => `  · [${a.code}] ${a.message}`).join("\n")}`,

@@ -49,7 +49,8 @@ const SONDE_DE_LA_PHASE_MS = 1_000;
  * @param {{ noeud: (id: string) => HTMLElement | null, etat: object,
  *           dire: (id: string, texte: string) => void, lireJson: (id: string) => object,
  *           pas: (evenement: string, valeur?: unknown) => void,
- *           allerA: (etape: number | null) => void, rendre: () => void }} page
+ *           allerA: (etape: number | null) => void, rendre: () => void,
+ *           noterLaPremiereReponse: () => void }} page
  */
 export function brancherLesObservateurs({
   noeud,
@@ -60,6 +61,7 @@ export function brancherLesObservateurs({
   allerA,
   rendre,
   revocation,
+  noterLaPremiereReponse,
 }) {
   function conduiteDuRefus(code, rapport) {
     if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
@@ -100,7 +102,9 @@ export function brancherLesObservateurs({
     if (depuis === "choisir") pas("coffre-cree");
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
-    allerA(etapeApres(depuis, "ouverture", etat.pointeur));
+    if (!etat.nouveauCodeDemande || eprouvee) {
+      allerA(etapeApres(depuis, "ouverture", etat.pointeur));
+    }
     dire("parcours-attente", "");
     reussir(
       eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert,
@@ -247,8 +251,9 @@ export function brancherLesObservateurs({
   }
 
   function surRapport() {
-    if (!ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
     const rapport = lireJson("coquille-rapport");
+    if (rapport.relais?.premiereReussite === true) noterLaPremiereReponse();
+    if (!ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
     const nouveaux = refusDeRelaisAAnnoncer({
       comptes: rapport.refusDeRequete ?? {},
       reference: etat.referenceDesRefus,

@@ -20,6 +20,7 @@ import { expect, test } from "../support/test.mjs";
 import { ETATS_DU_VOLUME } from "../../src/coquille/etat-de-la-coquille.mjs";
 import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { etatsSansVolume, moteurDe } from "../support/refus-de-capacite.mjs";
 
 const PHRASE = "une phrase assez longue pour la revocation d'urgence 265";
@@ -332,7 +333,7 @@ test("[D4] après rechargement, l'indice persisté n'ouvre que « aucun geste de
   for (const texte of lues) expect(texte).not.toMatch(/La révocation a été faite|révoqué\b/i);
 });
 
-test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui de l'ancien, et aucun écran de travail ne s'ouvre", async ({
+test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui de l'ancien et le coffre revient à l'application", async ({
   page,
   context,
 }) => {
@@ -384,15 +385,15 @@ test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui
   });
   expect(final.etapeAtteinte, "la fermeture inversée : le fichier est celui de X").toBe(9);
 
-  // Un troisième document recharge, demande l'étape 9 et ouvre par la phrase : le constat du Worker est
-  // « non éprouvée ». L'écran est celui de la VÉRIFICATION de la feuille — jamais l'étape 9.
+  // Un troisième document demande l'étape 9 et ouvre par la phrase. Le constat du Worker corrige
+  // l'indice de la feuille, et la réouverture ordinaire ramène à l'application.
   await page.goto(new URL("/index.html?etape=9", SHELL_ORIGIN).toString());
   await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
   await ouvrirParLaPhrase(page);
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Vérifier votre code de récupération" }),
-  ).toBeVisible({ timeout: DELAI });
-  // Les gestes de la vue sont dans le DOM mais cachés par leur bloc : l'écran de travail n'est pas ouvert.
+  await expect(page).toHaveURL(/\?etape=4$/, { timeout: DELAI });
+  await expect
+    .poll(async () => (await lireLaProgression(page)).feuilleEprouvee, { timeout: DELAI })
+    .toBe(false);
   await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
   await expect(page.locator("#parcours-sans-revoquer")).toBeHidden();
 });

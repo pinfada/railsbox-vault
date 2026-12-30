@@ -561,7 +561,9 @@ test("le § 4.5 est VRAI : chaque clé employée relève d'un domaine, et d'un s
   );
   assert.deepEqual(
     [...domainesEmployes].sort(),
-    Object.values(DOMAINES).slice().sort(),
+    Object.values(DOMAINES)
+      .filter((domaine) => VERSIONS_DE_FORMAT_DE_DOMAINE[domaine] <= FORMAT_VOLUME_V4)
+      .sort(),
     "la session complète emploie les SIX domaines : si l'un manque, la mesure ne le couvre pas",
   );
 });

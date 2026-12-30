@@ -4,6 +4,8 @@
 // `parcours-etapes.spec.mjs`, sur Chromium (revue de la PR #216, constats 2 et 3).
 
 import { instrumenterNavigationFirefox } from "../support/navigation-firefox.mjs";
+import { instrumenterNavigationWebkit } from "../support/navigation-webkit.mjs";
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import {
   ORIGINE_A,
   PHRASE,
@@ -121,6 +123,10 @@ for (const theme of ["light", "dark"]) {
           browserName,
           annoter: (annotation) => testInfo.annotations.push(annotation),
         });
+        instrumenterNavigationWebkit(restauration, {
+          browserName,
+          annoter: (annotation) => testInfo.annotations.push(annotation),
+        });
         await restauration.goto(`${ORIGINE_A}/index.html`);
         await bouton(restauration, "J'ai déjà une sauvegarde").click();
         await verifier(restauration, testInfo, "restauration");
@@ -160,25 +166,7 @@ for (const theme of ["light", "dark"]) {
     await bouton(page, "Commencer").click();
     await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(page, "Créer mon coffre").click();
-    const titreCode = page.getByRole("heading", {
-      name: "Recevoir votre code de récupération",
-      exact: true,
-    });
-    await expect
-      .poll(
-        async () =>
-          (await titreCode.isVisible()) || (await page.getByRole("alert").textContent()) !== "",
-        { timeout: 60_000 },
-      )
-      .toBe(true);
-    if (!(await titreCode.isVisible())) {
-      await expect(page.getByRole("alert")).toContainText("navigateur");
-      await verifier(page, testInfo, "refus-du-moteur");
-      // L'écran le plus exposé de WebKit : le refus, le plus long texte d'alerte, à 320 px.
-      await page.setViewportSize({ width: 320, height: 900 });
-      await verifier(page, testInfo, "refus-du-moteur-320");
-      return;
-    }
+    await demanderLeCode(page);
     await verifier(page, testInfo, "annonce-du-code");
     await bouton(page, "Afficher mon code de récupération").click();
     const code = page.locator("#feuille-code");

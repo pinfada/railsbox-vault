@@ -3,7 +3,12 @@
 // poignée exclusive au-delà d'un appel. Accès synchrone dans le Worker quand il existe, sinon la
 // voie asynchrone (`getFile` / `createWritable`).
 
-import { DOSSIER_DU_MAGASIN, creerMagasinDArtefacts } from "./magasin-d-artefacts.mjs";
+import {
+  DOSSIER_DU_MAGASIN,
+  NOM_DE_L_EPINGLAGE_SCELLE,
+  SUFFIXE_PARTIEL,
+  creerMagasinDArtefacts,
+} from "./magasin-d-artefacts.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 
 /** Au-delà, le magasin cède : la lecture rend « absent », l'admission est abandonnée (D1a). */
@@ -226,29 +231,40 @@ const bilan = { echecs: 0, derniere: null };
 export const bilanDesPurges = () => ({ ...bilan });
 
 /**
- * Vide tout le magasin de l'origine. Rend `false` sans lever si l'OPFS manque ou si une poignée le
- * tient encore : une purge manquée laisse seulement le refus de place du volume s'exprimer. Un
- * dossier absent n'est pas un échec (rien à libérer) ; tout autre refus est COMPTÉ et signalé, sans
- * jamais devenir une panne pour la personne.
+ * Libère le cache tout en gardant l'épinglage de l'éditeur et son fichier de remplacement. Rend
+ * `true` si une entrée a été retirée. Une absence est normale, une erreur est comptée et signalée.
  */
 export async function purgerToutLeMagasin(
   stockage = globalThis.navigator?.storage,
   signaler = (message) => globalThis.console?.warn(message),
 ) {
   if (typeof stockage?.getDirectory !== "function") return false;
+  let purge = false;
+  let echec = null;
   try {
-    await (await stockage.getDirectory()).removeEntry(DOSSIER_DU_MAGASIN, { recursive: true });
-    return true;
+    const dossier = await (await stockage.getDirectory()).getDirectoryHandle(DOSSIER_DU_MAGASIN);
+    for await (const [nom] of dossier.entries()) {
+      if (nom === NOM_DE_L_EPINGLAGE_SCELLE || nom === NOM_DE_L_EPINGLAGE_SCELLE + SUFFIXE_PARTIEL)
+        continue;
+      try {
+        await dossier.removeEntry(nom, { recursive: true });
+        purge = true;
+      } catch (erreur) {
+        if (erreur?.name !== "NotFoundError") echec ??= erreur?.name ?? "Error";
+      }
+    }
   } catch (erreur) {
-    if (erreur?.name === "NotFoundError") return false;
+    if (erreur?.name !== "NotFoundError") echec ??= erreur?.name ?? "Error";
+  }
+  if (echec !== null) {
     bilan.echecs += 1;
-    bilan.derniere = erreur?.name ?? "Error";
+    bilan.derniere = echec;
     signaler(
       `VAULT-ARTEFACTS-PURGE-ECHOUEE : le magasin n'a pas pu être vidé (${bilan.derniere}, ` +
         `${bilan.echecs} échec(s)) ; le volume garde la priorité, le refus de place reste possible.`,
     );
-    return false;
   }
+  return purge;
 }
 
 /**

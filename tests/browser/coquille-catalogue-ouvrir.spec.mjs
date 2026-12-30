@@ -210,6 +210,9 @@ test("`#ouvrir=app-b` refuse un descripteur dont `prefixeDesArtefacts` pointe ai
   expect(demandes).toContain("/artifacts/app-b/application.json");
 
   // 2. Fragment avec remontée de chemin : ignoré, retombe sur `/artifacts/application.json`.
+  // Le catalogue lit le fragment à l'initialisation. Charger un nouveau document même si seul le
+  // fragment change depuis l'ouverture directe du coffre.
+  await page.goto("about:blank");
   demandes.length = 0;
   await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete#ouvrir=../evil`, {
     waitUntil: "commit",

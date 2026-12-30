@@ -56,6 +56,7 @@ import { IDENTIFIANT_DU_COFFRE } from "/src/coquille/identites-du-coffre.mjs";
 import { refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
 import { capaciteInitiale, etatPublie } from "/src/coquille/capacite-du-stockage.mjs";
 import { creerLaCapaciteDuWorker } from "./capacite-du-worker.mjs";
+import { creerCourtierDeParametres } from "/src/coquille/courtier-de-parametres.mjs";
 import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
@@ -64,6 +65,7 @@ import {
   brancherLeDeverrouillage,
   cleDeVolume,
   deverrouiller,
+  distributionDeLInventaireVide,
   oublierLeMoyenRetenu,
   preparerUnEmplacement,
   rendreUnMoyenDeRecuperation,
@@ -72,8 +74,8 @@ import {
   compteRenduPublie,
   demarrerLaVm,
   dephasagePourLaPage,
-  lireLeDescripteur,
 } from "/src/coquille/application-de-reference.mjs";
+import { lireLeDescripteurVerifie } from "/src/coquille/preparation-du-demarrage.mjs";
 import { reponseDeDemarrageRefuse } from "/src/coquille/mise-a-jour-applicative.mjs";
 import { reprendreSiSignatureConfirmee } from "/src/coquille/reprise-installation.mjs";
 import { constaterLExclusivite } from "/src/coquille/exclusivite-du-volume.mjs";
@@ -144,6 +146,8 @@ const interne = {
   eprouves: [],
   /** Le fragment `location.hash` reçu de la page à l'établissement du canal (#368). */
   fragment: "",
+  /** Distribution signée vérifiée à la création du coffre (#347, ADR 0059 § 2), mise en cache. */
+  distributionCreation: undefined,
 };
 
 /**
@@ -159,6 +163,12 @@ const capaciteDuWorker = creerLaCapaciteDuWorker({
 
 /** Le port privilégié, transféré UNE fois par la coquille avant tout document applicatif. */
 let portPrivilegie = null;
+const courtierParametres = creerCourtierDeParametres({
+  notifier: (demande) =>
+    portPrivilegie.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresDemandes, demande)),
+  notifierFermeture: (id) =>
+    portPrivilegie.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresFermes, { id })),
+});
 
 /**
  * Le RELAIS HTTP (#192, ADR 0038), branché sur le second port de la MÊME poignée de main.
@@ -203,22 +213,17 @@ self.addEventListener("message", (event) => {
     // produit. C'est la même leçon que le constat 2 de la revue de la PR #166, appliquée à l'autre
     // canal avant qu'il ne la répète.
     const correlation = correlationDe(message.data);
-    // La question d'ÉTAT sort de la file, et c'est une décision de #162 (ADR 0029, décision 5).
-    //
-    // C'est une LECTURE PURE de deux champs : elle ne touche ni l'enveloppe, ni le volume, ni
-    // l'OPFS, et rien ne dépend de sa place dans l'ordre. La laisser dans la file la faisait
-    // attendre derrière la dérivation en cours — deux mille cent millisecondes sur le moteur le
-    // plus lent —, et la coquille relaie cette question pour le DOCUMENT APPLICATIF. La suite de
-    // frontière de #161 l'a mesuré en rougissant : le geste ADMIS, le seul que la coquille serve,
-    // dépassait le délai de la fixture pendant qu'un utilisateur tapait sa phrase.
-    //
-    // Ce que #161 craignait en sérialisant — « une demande d'état posée juste après un
-    // déverrouillage serait servie avant que le déverrouillage ait fini, et rendrait `verrouille`
-    // sur un volume qui s'ouvre » — ne s'applique plus : depuis #162 le déverrouillage rend SON
-    // état dans sa propre réponse, et la coquille ne le redemande pas. Tout ce qui MUTE reste dans
-    // la file, dans l'ordre d'arrivée.
+    // L'état ne lit que le relevé et peut doubler la file pendant un geste long (#162).
     const decode = decoderMessage(message.data);
     if (decode.ok && decode.type === TYPES_PRIVILEGIES.etat) return publierLEtat(correlation);
+    // Cette réponse dénoue le boot qui tient la file. Elle n'autorise aucun autre geste.
+    if (decode.ok && decode.type === TYPES_PRIVILEGIES.parametresSaisis) {
+      const { id, annule, valeurs } = decode.message;
+      if (typeof id !== "string") return;
+      if (annule === true) courtierParametres.annuler(id);
+      else courtierParametres.recevoir(id, valeurs);
+      return;
+    }
     // Pendant un geste LONG, un geste de portabilité est refusé ICI, jamais mis en file (ADR 0039).
     const pendantUnGesteLong = decode.ok ? portabilite.refusALArrivee(decode.type) : null;
     if (pendantUnGesteLong !== null) return repondreCode(pendantUnGesteLong, correlation);
@@ -416,7 +421,7 @@ async function lireLInventaire() {
     return { ...vide, refus: { code: refusDuCoffre, message: messageDeRefus(refusDuCoffre) } };
   }
   const observe = await support().etat();
-  if (!observe.present) return vide;
+  if (!observe.present) return { ...vide, ...(await distributionDeLInventaireVide()) };
   const inventaire = await inventorierEnveloppe({
     support: support(),
     identifiantVolume: IDENTIFIANT_VOLUME,
@@ -507,8 +512,9 @@ async function demarrerLApplication(message, correlation) {
       reprendreParInstantane: message?.reprendreParInstantane !== false,
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
       fragment: interne.fragment,
+      obtenirValeurs: courtierParametres.demander,
     }),
-  );
+  ).finally(() => courtierParametres.annuler());
   if (!demarrage.demarree) {
     return repondre(
       TYPES_PRIVILEGIES.applicationReponse,
@@ -543,12 +549,8 @@ async function constaterLeDephasage(correlation) {
 }
 
 /**
- * REPREND une installation interrompue (#173, ADR 0037) : un SEUL point d'entrée depuis le canal
- * privilégié, qui REVÉRIFIE la signature lui-même avant d'agir — `reprendreSiSignatureConfirmee`
- * refuse SANS rien retirer si un manifeste est apparu entre-temps ou si la signature ne tient plus.
- *
- * Même garde d'ordre que le démarrage : ce geste ne s'exécute que sur un backend OUVERT, et jamais
- * pendant que l'application tourne déjà — reprendre sous elle détruirait un volume EN SERVICE.
+ * Reprend une installation sur un backend ouvert, application à l'arrêt. Le descripteur est soumis
+ * à l'épinglage avant de vérifier si le volume porte toujours la signature d'une interruption.
  */
 async function reprendreLInstallationGeste(correlation) {
   exigerLeBackend({ etatDuVolume: interne.etat });
@@ -557,17 +559,17 @@ async function reprendreLInstallationGeste(correlation) {
     erreur.code = CODES_REFUS_COQUILLE.etapeHorsOrdre;
     throw erreur;
   }
-  const lu = await lireLeDescripteur({ fragment: interne.fragment });
-  if (!lu.present) {
-    return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, {
-      reprise: false,
-      motif: lu.motif,
+  return enBattant(correlation, async () => {
+    const { lu, refus } = await lireLeDescripteurVerifie({
+      cleDeVolume,
+      fragment: interne.fragment,
     });
-  }
-  const resultat = await enBattant(correlation, () =>
-    reprendreSiSignatureConfirmee({ descripteur: lu.descripteur, cleDeVolume }),
-  );
-  return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, resultat);
+    if (refus !== undefined) return repondreCode(refus, correlation);
+    const resultat = lu.present
+      ? await reprendreSiSignatureConfirmee({ descripteur: lu.descripteur, cleDeVolume })
+      : { reprise: false, motif: lu.motif };
+    return repondre(TYPES_PRIVILEGIES.reprendreInstallationReponse, correlation, resultat);
+  });
 }
 
 // --- Étape 7 : la fermeture propre ----------------------------------------------------------------
@@ -636,9 +638,13 @@ async function relacherTout(capturer) {
   // La session Rails est OUBLIÉE avec le reste : son bocal à cookies part comme partent les clés.
   relais?.oublierLaSession();
   try {
-    const capture = application === null ? null : await application.fermer({ capturer });
-    if (precedent !== null) await precedent.close();
-    return capture;
+    try {
+      // Cette poignée annule la minuterie et attend la reprise complète après une capture au
+      // repos. Elle garde le volume du guest jusqu'à la fin de sa fermeture.
+      return application === null ? null : await application.fermer({ capturer });
+    } finally {
+      if (precedent !== null) await precedent.close();
+    }
   } finally {
     // Les clés partent QUOI QU'IL ARRIVE. Une fermeture qui échoue laisse un volume peut-être
     // ouvert — c'est un défaut de support, que le refus typé remonte — mais elle ne doit jamais

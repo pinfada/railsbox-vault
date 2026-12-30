@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { acquerirLesPetitsArtefacts } from "../../src/vm/acquisition-des-artefacts.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
@@ -37,8 +38,7 @@ function monde({ epingles = true } = {}) {
   const recuperer = async (url, options) => {
     requetes.push({ url, options });
     const octets = serveur.get(url);
-    if (octets === undefined) return { ok: false, status: 404 };
-    return { ok: true, status: 200, arrayBuffer: async () => octets.slice().buffer };
+    return octets === undefined ? new Response(null, { status: 404 }) : new Response(octets);
   };
   const primitives = primitivesEnMemoire();
   const magasin = creerMagasinDArtefacts({ primitives });
@@ -53,6 +53,64 @@ const acquerir = (m, surcharge = {}) =>
     recuperer: m.recuperer,
     ...surcharge,
   });
+
+test(
+  "les cinq requêtes se chevauchent et les admissions suivent l'ordre du budget",
+  { timeout: 1_000 },
+  async () => {
+    const m = monde();
+    const depart = Promise.withResolvers();
+    const premiereAdmission = Promise.withResolvers();
+    const finDeLaPremiere = Promise.withResolvers();
+    const demandes = new Set();
+    const admissions = [];
+    const magasin = {
+      ...m.magasin,
+      admettre: async ({ sha256 }) => {
+        admissions.push(sha256);
+        if (sha256 === m.pins.wasm.sha256) {
+          premiereAdmission.resolve();
+          await finDeLaPremiere.promise;
+          return;
+        }
+        if (admissions.length > 1)
+          throw Object.assign(new Error("quota"), { code: "MAGASIN_PLEIN" });
+      },
+    };
+    const enCours = acquerir(m, {
+      magasin,
+      recuperer: async (url) => {
+        demandes.add(url);
+        if (demandes.size === 5) depart.resolve();
+        await depart.promise;
+        return m.recuperer(url);
+      },
+    });
+    await premiereAdmission.promise;
+    try {
+      await setImmediate();
+      assert.deepEqual(admissions, [m.pins.wasm.sha256]);
+    } finally {
+      finDeLaPremiere.resolve();
+    }
+    const acquis = await enCours;
+    assert.deepEqual(
+      admissions,
+      NOMS.map((nom) => m.pins[nom].sha256),
+    );
+    assert.deepEqual(Object.values(acquis.magasin), ["admis", ...Array(4).fill("MAGASIN_PLEIN")]);
+  },
+);
+
+test("deux petits artefacts de même empreinte ne se disputent pas leur entrée", async () => {
+  const m = monde();
+  m.pins.vgaBios = m.pins.bios;
+  const acquis = await acquerir(m);
+  assert.deepEqual(acquis.octets.vgaBios, acquis.octets.bios);
+  assert.equal(acquis.magasin.bios, "admis");
+  assert.equal(acquis.magasin.vgaBios, "servi");
+  assert.ok(m.requetes.every(({ url }) => url !== m.runtime.vgaBios));
+});
 
 test("premier démarrage : les cinq sont téléchargés, vérifiés, puis admis au magasin", async () => {
   const m = monde();
@@ -108,7 +166,9 @@ test("un artefact reçu dont l'empreinte n'est pas l'épingle est REFUSÉ, et n'
 
 test("un artefact reçu d'une autre taille que l'épingle est refusé", async () => {
   const m = monde();
-  m.serveur.set(m.runtime.initrd, contenu("initrd", 4999));
+  const tronque = contenu("initrd", 4999);
+  m.serveur.set(m.runtime.initrd, tronque);
+  m.pins.initrd.sha256 = sha(tronque);
   await assert.rejects(acquerir(m), /initrd.*(octets|taille)/i);
 });
 

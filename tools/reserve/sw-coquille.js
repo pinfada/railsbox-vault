@@ -70,9 +70,14 @@ function entetesDe(entree) {
 // Lecture vérifiée, téléchargement vérifié : la TAILLE d'abord (elle borne le coût avant tout
 // hachage), l'empreinte ensuite. Une entrée n'est écrite qu'APRÈS vérification.
 // ---------------------------------------------------------------------------------------------
-async function lireVerifiee(cache, chemin) {
+async function lireVerifiee(chemin, cache) {
   const entree = CONFIG.liste[chemin];
-  const reponse = await cache.match(cleDeCache(chemin));
+  // Après le retrait, un onglet encore contrôlé peut lire la réserve. Seule une
+  // installation ou une réparation ouvre un cache en écriture : open le recréerait.
+  const cle = cleDeCache(chemin);
+  const reponse = cache
+    ? await cache.match(cle)
+    : await caches.match(cle, { cacheName: NOM_DU_CACHE });
   if (!reponse) return { etat: "manquante" };
   const octets = await reponse.arrayBuffer();
   if (octets.byteLength !== entree.taille) return { etat: "alteree", cause: "taille" };
@@ -98,24 +103,48 @@ async function telechargerVerifie(chemin) {
 /**
  * Complète un cache : une entrée déjà valide est gardée, une entrée manquante ou altérée est refaite
  * depuis le réseau, vérifiée, PUIS écrite. `tolerant` (réparation) collecte les échecs ; sinon (installation)
- * le premier échec jette.
+ * le premier échec arrête les suivantes et jette une fois les lectures en vol retombées.
  */
-async function completer(cache, tolerant) {
-  const reparees = [];
-  const echecs = [];
-  for (const chemin of Object.keys(CONFIG.liste)) {
-    const lu = await lireVerifiee(cache, chemin);
-    if (lu.etat === "ok") continue;
-    try {
-      if (lu.etat === "alteree") await cache.delete(cleDeCache(chemin));
+const CONCURRENCE_COMPLETION = 12;
+
+async function completerUnChemin(cache, chemin, tolerant, reparees, echecs) {
+  const lu = await lireVerifiee(chemin, cache);
+  try {
+    if (lu.etat === "alteree") await cache.delete(cleDeCache(chemin));
+    if (lu.etat !== "ok") {
       const octets = await telechargerVerifie(chemin);
       await cache.put(cleDeCache(chemin), new Response(octets));
       reparees.push(chemin);
-    } catch (erreur) {
-      if (!tolerant) throw erreur;
-      echecs.push(chemin);
     }
+  } catch (erreur) {
+    if (!tolerant) throw erreur;
+    echecs.push(chemin);
   }
+}
+
+async function completer(cache, tolerant) {
+  const chemins = Object.keys(CONFIG.liste);
+  const reparees = [];
+  const echecs = [];
+  let suivant = 0;
+  let premiereErreur = null;
+  const ouvriers = Array.from(
+    { length: Math.min(CONCURRENCE_COMPLETION, chemins.length) },
+    async () => {
+      while (premiereErreur === null) {
+        const index = suivant++;
+        if (index >= chemins.length) return;
+        try {
+          await completerUnChemin(cache, chemins[index], tolerant, reparees, echecs);
+        } catch (erreur) {
+          if (premiereErreur === null) premiereErreur = erreur;
+          return;
+        }
+      }
+    },
+  );
+  await Promise.all(ouvriers);
+  if (premiereErreur !== null) throw premiereErreur;
   return { reparees, echecs };
 }
 
@@ -169,8 +198,7 @@ self.addEventListener("activate", (evenement) => {
 // Service d'un fichier listé : octets relus, RE-HACHÉS, puis rendus.
 // ---------------------------------------------------------------------------------------------
 async function servir(chemin) {
-  const cache = await caches.open(NOM_DU_CACHE);
-  const lu = await lireVerifiee(cache, chemin);
+  const lu = await lireVerifiee(chemin);
   if (lu.etat === "manquante") return refus("RESERVE_INCOMPLETE", chemin);
   if (lu.etat === "alteree") return refus("RESERVE_ALTEREE", chemin + " (" + lu.cause + ")");
   return new Response(lu.octets, { status: 200, headers: entetesDe(CONFIG.liste[chemin]) });
@@ -186,7 +214,8 @@ function cheminSuspect(chemin) {
   return /%2e|%2f|%5c|%00/i.test(chemin);
 }
 async function passer(requete, url) {
-  const donnees = url.pathname.startsWith("/artifacts/");
+  const donnees =
+    url.pathname.startsWith("/artifacts/") || url.pathname.startsWith("/distributions/github.com/");
   if (DESTINATIONS_EXECUTABLES.has(requete.destination)) {
     return refus("PASSAGE_DESTINATION_EXECUTABLE", requete.destination + " " + url.pathname);
   }
@@ -206,7 +235,11 @@ async function passer(requete, url) {
   return reponse;
 }
 function enPassage(chemin) {
-  return chemin.startsWith("/artifacts/") || PASSAGES_NOMMES.some((motif) => motif.test(chemin));
+  return (
+    chemin.startsWith("/artifacts/") ||
+    chemin.startsWith("/distributions/github.com/") ||
+    PASSAGES_NOMMES.some((motif) => motif.test(chemin))
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,11 +280,10 @@ self.addEventListener("fetch", (evenement) => {
 // le port reçu. `activer` et `skipWaiting` n'existent pas.
 // ---------------------------------------------------------------------------------------------
 async function verifierToutes() {
-  const cache = await caches.open(NOM_DU_CACHE);
   const manquants = [];
   const alteres = [];
   for (const chemin of Object.keys(CONFIG.liste)) {
-    const lu = await lireVerifiee(cache, chemin);
+    const lu = await lireVerifiee(chemin);
     if (lu.etat === "manquante") manquants.push(chemin);
     else if (lu.etat === "alteree") alteres.push(chemin);
   }

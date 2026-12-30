@@ -89,10 +89,20 @@ export const kekDeLaPage = (octets = KEK) => importerCleDeDeverrouillage(octets)
  * Le banc : un magasin, un Worker réduit à son état, des réponses collectées, et un point d'arrêt.
  * Plusieurs bancs peuvent partager un même `banc` : ce sont alors plusieurs onglets d'une origine.
  *
- * @param {{ banc?: object, emplacement?: string }} options
+ * @param {{ banc?: object, fragment?: string, magasinDEpinglage?: Function }} options
  */
-export async function workerDeverrouillage({ banc = magasin() } = {}) {
-  const { ajouterUnMoyen, brancherLeDeverrouillage, deverrouiller } = await chargerLeModule();
+export async function workerDeverrouillage({
+  banc = magasin(),
+  fragment = "",
+  magasinDEpinglage,
+} = {}) {
+  const {
+    ajouterUnMoyen,
+    brancherLeDeverrouillage,
+    cleDeVolume,
+    deverrouiller,
+    verifierCreationDistribution,
+  } = await chargerLeModule();
   const reponses = [];
   const refus = [];
   const ouvertures = [];
@@ -105,6 +115,7 @@ export async function workerDeverrouillage({ banc = magasin() } = {}) {
     barrieres: 0,
     application: null,
     revocation: null,
+    fragment,
   };
   /** @type {{ nom: string, promesse: Promise<void>, relacher: () => void, atteint: Promise<void> } | null} */
   let retenue = null;
@@ -141,6 +152,7 @@ export async function workerDeverrouillage({ banc = magasin() } = {}) {
     exigerUnVolumeAtteignable: () => {},
     volume: "coquille",
     ouvrirLeHandle,
+    magasinDEpinglage,
   });
 
   const rendu = {
@@ -149,6 +161,8 @@ export async function workerDeverrouillage({ banc = magasin() } = {}) {
     reponses,
     refus,
     ouvertures,
+    cleDeVolume,
+    verifierCreationDistribution,
     deverrouiller: (message, correlation = "c") => deverrouiller(message, correlation),
     ajouterUnMoyen: (message, correlation = "c") => ajouterUnMoyen(message, correlation),
     /** Retient la PROCHAINE prise de handle de ce nom (`"*"` : la première), jusqu'à `relacher()`. */

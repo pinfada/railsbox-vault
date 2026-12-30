@@ -39,22 +39,29 @@ import { PHASES_DU_BOOT, poserLaPhase } from "./phase-du-boot.mjs";
  *           compression?: string, transfertOctets?: number },
  *           nom: string, recuperer: typeof fetch }} parametres
  */
-async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
+export async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
   const { lecteur, clore } = await ouvrirLeFluxDArtefact(morceau, { nom, recuperer });
   const empreinte = createSha256Stream();
   let recu = 0;
-  for (;;) {
-    const { value, done } = await lecteur.read();
-    if (done) break;
-    if (value.byteLength === 0) continue;
-    if (recu + value.byteLength > morceau.octets) {
-      throw new Error(
-        `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
-      );
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      if (value.byteLength === 0) continue;
+      if (recu + value.byteLength > morceau.octets) {
+        throw new Error(
+          `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
+        );
+      }
+      empreinte.update(value);
+      tampon.set(value, debut + recu);
+      recu += value.byteLength;
     }
-    empreinte.update(value);
-    tampon.set(value, debut + recu);
-    recu += value.byteLength;
+  } catch (erreur) {
+    void lecteur.cancel().catch(() => {});
+    throw erreur;
+  } finally {
+    lecteur.releaseLock();
   }
   if (recu !== morceau.octets) {
     throw new Error(
@@ -68,6 +75,42 @@ async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
     );
   }
   return clore(recu);
+}
+
+/**
+ * Lance les flux d'un lot (cinq petits artefacts ou deux partitions). Les admissions restent
+ * ordonnées pour le quota du magasin. Une empreinte répétée attend sa première acquisition.
+ */
+export async function acquerirParLot(morceaux, recuperer, acquerir) {
+  const controleur = new AbortController();
+  const recupererDansLeLot = (url, options) =>
+    recuperer(url, { ...options, signal: controleur.signal });
+  const enCours = [];
+  const parEmpreinte = new Map();
+  for (const morceau of morceaux) {
+    const precedent = enCours.at(-1);
+    const memeEmpreinte = parEmpreinte.get(morceau.sha256);
+    const resultat = (async () => {
+      if (memeEmpreinte !== undefined) await memeEmpreinte;
+      controleur.signal.throwIfAborted();
+      return acquerir(morceau, {
+        recuperer: recupererDansLeLot,
+        avantAdmission: async () => {
+          await precedent;
+          controleur.signal.throwIfAborted();
+        },
+      });
+    })().catch((erreur) => {
+      controleur.abort(erreur);
+      throw erreur;
+    });
+    enCours.push(resultat);
+    parEmpreinte.set(morceau.sha256, resultat);
+  }
+  // Le verrou du magasin reste tenu jusqu'à la fin des acquisitions, même en cas de refus.
+  const termines = await Promise.allSettled(enCours);
+  controleur.signal.throwIfAborted();
+  return termines.map(({ value }) => value);
 }
 
 /**
@@ -89,6 +132,7 @@ export async function servirOuTelecharger({
   recuperer,
   magasin,
   horsConnexion = false,
+  avantAdmission,
 }) {
   const vue = tampon.subarray(debut, debut + morceau.octets);
   if (magasin && (await magasin.servir(morceau, vue).catch(() => false))) {
@@ -103,6 +147,7 @@ export async function servirOuTelecharger({
   poserLaPhase(PHASES_DU_BOOT.telechargement);
   const transfere = await verserLeMorceau({ tampon, debut, morceau, nom, recuperer });
   if (!magasin) return { transfere, magasin: "absent" };
+  await avantAdmission?.();
   try {
     await magasin.admettre({ sha256: morceau.sha256, octets: vue, racine: morceau.racine });
     return { transfere, magasin: "admis" };
@@ -153,6 +198,42 @@ async function preparerPaquet({ paquet, magasin, recuperer, horsConnexion }) {
   return apresAdmission ? { lecture: apresAdmission, mesures } : { memoire, mesures };
 }
 
+async function remplirDisque({
+  tampon,
+  plan,
+  rootfs,
+  paquet,
+  preparation,
+  recuperer,
+  magasin,
+  horsConnexion,
+}) {
+  const morceaux = [
+    { ...rootfs, nom: "rootfs" },
+    { ...paquet, nom: "paquet" },
+  ];
+  const acquerir = (morceau, options) =>
+    servirOuTelecharger({
+      tampon,
+      magasin,
+      recuperer,
+      horsConnexion,
+      debut: plan[morceau.nom].debut,
+      morceau,
+      nom: morceau.nom,
+      ...options,
+    });
+  if (preparation) {
+    const parRootfs = await acquerir(morceaux[0]);
+    if (preparation.memoire) tampon.set(preparation.memoire, plan.paquet.debut);
+    return [parRootfs, preparation.mesures];
+  }
+  // Le repli direct conserve les flux disjoints de main et leur ordre d'admission.
+  return horsConnexion
+    ? [await acquerir(morceaux[0]), await acquerir(morceaux[1])]
+    : acquerirParLot(morceaux, recuperer, acquerir);
+}
+
 /**
  * ACQUIERT le disque système : préfixe RAM et paquet différé ou RAM, table de partitions écrite.
  *
@@ -178,28 +259,18 @@ export async function acquerirLeDisqueSysteme({
   const preparation = await preparerPaquet({ paquet, magasin, recuperer, horsConnexion });
   const tampon = new Uint8Array(preparation?.lecture ? plan.paquet.debut : plan.octets);
 
-  // En SÉRIE, et non en parallèle : deux flux concurrents doublent la mémoire des morceaux en vol
-  // sans rien accélérer sur une origine unique, et le rootfs pèse à lui seul 385 Mio.
-  const commun = { tampon, recuperer, magasin, horsConnexion };
-  const parRootfs = await servirOuTelecharger({
-    ...commun,
-    debut: plan.rootfs.debut,
-    morceau: rootfs,
-    nom: "rootfs",
+  const [parRootfs, parPaquet] = await remplirDisque({
+    tampon,
+    plan,
+    rootfs,
+    paquet,
+    preparation,
+    recuperer,
+    magasin,
+    horsConnexion,
   });
-  if (preparation?.memoire) tampon.set(preparation.memoire, plan.paquet.debut);
-  const parPaquet =
-    preparation?.mesures ??
-    (await servirOuTelecharger({
-      ...commun,
-      debut: plan.paquet.debut,
-      morceau: paquet,
-      nom: "paquet",
-    }));
   const transfereOctets = parRootfs.transfere + parPaquet.transfere;
 
-  // La table vient EN DERNIER : écrite d'abord, elle décrirait un disque dont les partitions ne
-  // sont pas encore là, et un refus en cours d'acquisition laisserait un disque à demi vrai.
   ecrireTableDePartitions(plan, tampon);
 
   return resultatDuDisque({

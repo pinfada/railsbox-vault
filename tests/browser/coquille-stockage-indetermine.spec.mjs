@@ -17,7 +17,7 @@
 // seule conduite de l'écran (ni création ni moyen, « Réessayer » qui ne peut pas aboutir) — PAS la reprise
 // d'un coffre existant, qu'un contexte WebKit persistant permettrait et que ce dépôt ne mesure pas.
 
-import { lireLaProgression } from "../support/progression-du-parcours.mjs";
+import { demanderLeCode, lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 import { poserLeRejetDansLeWorker } from "../support/rejet-opfs-worker.mjs";
 
@@ -45,6 +45,7 @@ async function creerEtAfficherLeCode(page) {
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
+  await demanderLeCode(page);
   await expect(ecran(page, "Recevoir votre code de récupération")).toBeVisible({ timeout: DELAI });
   await bouton(page, "Afficher mon code de récupération").click();
   await expect(ecran(page, "Recopier votre code de récupération")).toBeVisible({ timeout: DELAI });

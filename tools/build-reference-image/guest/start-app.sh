@@ -10,4 +10,5 @@ cd /app
 # ne doit pas échouer pour un répertoire manquant.
 mkdir -p tmp/pids log var/db var/storage
 
+echo "$$" > /run/vault-puma.pid
 exec bundle exec puma config.ru -b "tcp://127.0.0.1:${PORT}"

@@ -8,6 +8,8 @@
 // Fonctions pures, sans accès disque, afin que `tests/unit/reference-manifest.test.mjs`
 // puisse exercer aussi bien un manifeste conforme qu'un manifeste amputé.
 
+import { declarationParametresValide } from "../../src/vm/parametres-applicatifs.mjs";
+
 export const VERSION_MANIFESTE = 1;
 
 /**
@@ -60,10 +62,21 @@ export function construireManifeste({
   rails,
   environnement,
   genereLe,
+  autoriserParametres = false,
 }) {
+  const avecParametres = paquet.contractVersion === 2;
+  if (
+    (avecParametres &&
+      (autoriserParametres !== true || !declarationParametresValide(paquet.parametres))) ||
+    (!avecParametres && paquet.parametres !== undefined)
+  )
+    throw new Error("Déclaration des paramètres indisponible ou refusée.");
   const tries = [...artefacts].sort((gauche, droite) => gauche.name.localeCompare(droite.name));
   return {
-    manifestVersion: VERSION_MANIFESTE,
+    manifestVersion: avecParametres ? 2 : VERSION_MANIFESTE,
+    ...(avecParametres
+      ? { parametres: paquet.parametres.map((parametre) => ({ ...parametre })) }
+      : {}),
     generatedAt: genereLe,
     application: {
       id: paquet.application.id,
@@ -145,7 +158,7 @@ export function construireManifeste({
  * @param {unknown} manifeste
  * @returns {Anomalie[]}
  */
-export function validerManifeste(manifeste) {
+export function validerManifeste(manifeste, { autoriserParametres = false } = {}) {
   /** @type {Anomalie[]} */
   const anomalies = [];
   const ajouter = (code, message) => anomalies.push({ code, message });
@@ -156,12 +169,18 @@ export function validerManifeste(manifeste) {
   }
   const donnees = /** @type {Record<string, any>} */ (manifeste);
 
-  if (donnees.manifestVersion !== VERSION_MANIFESTE) {
+  const v2 = donnees.manifestVersion === 2 && autoriserParametres === true;
+  if (donnees.manifestVersion !== VERSION_MANIFESTE && !v2) {
     ajouter(
       "version-inattendue",
       `manifestVersion ${JSON.stringify(donnees.manifestVersion)} au lieu de ${VERSION_MANIFESTE}`,
     );
   }
+  if (
+    (v2 && !declarationParametresValide(donnees.parametres)) ||
+    (donnees.manifestVersion === VERSION_MANIFESTE && donnees.parametres !== undefined)
+  )
+    ajouter("parametres-invalides", "déclaration des paramètres refusée");
   if (!/^\d{4}-\d{2}-\d{2}T/.test(donnees.generatedAt ?? "")) {
     ajouter("horodatage-absent", "generatedAt absent ou mal formé");
   }

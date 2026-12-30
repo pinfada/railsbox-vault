@@ -26,7 +26,11 @@ gem "activesupport", "8.1.4.1"
 
 gem "sqlite3", "= 2.10.2"
 
-# Puma 8.1.2 (version installée, 24/11/2026) : elle corrige GHSA-4v6q-hvv7-49h9 (épuisement
+# Puma 8.1.3 (version installée, 27/12/2026) : elle corrige cinq avis relevés par `bundler-audit` le
+# 27/12/2026 sur la 8.1.2 : GHSA-7q89-p6pc-544r (traces rendues par le serveur de contrôle),
+# GHSA-9v95-fm6g-2gj5 (REMOTE_USER non échappé dans le journal), GHSA-r3wq-wqc8-m4pv,
+# GHSA-rhp6-mwcq-4p4c et GHSA-w67v-xw8r-x55m.
+# La 8.1.2 (24/11/2026) corrigeait GHSA-4v6q-hvv7-49h9 (épuisement
 # mémoire avec des connexions SSL) et GHSA-rhww-p99c-hgj9 (analyseur HTTP de JRuby), qui touchent
 # 8.1.0 et 8.1.1, ainsi que 8.0.3 (corrigée à partir de 8.0.4).
 # Historique : la 8.0.2 a corrigé CVE-2026-47736 et CVE-2026-47737 (analyseur PROXY protocol v1,
@@ -39,7 +43,7 @@ gem "sqlite3", "= 2.10.2"
 # réduit l'exposition, sans établir à soi seul qu'aucun de ces avis n'est exploitable (par exemple
 # l'épuisement de descripteurs vise toute écoute TCP). Une dépendance vulnérable se corrige donc.
 # Voir `SECURITY.md`, section « Analyse de secrets ».
-gem "puma", "8.1.2"
+gem "puma", "8.1.3"
 
 # Bootsnap ne change ni le comportement ni le code : il met en cache ce que le
 # démarrage recalcule à chaque fois — la résolution du `$LOAD_PATH` et la
@@ -51,4 +55,8 @@ gem "puma", "8.1.2"
 #
 # `require: false` : le chargement se fait dans `config/boot.rb`, avant Rails,
 # ce qui est le seul endroit où il sert à quelque chose.
-gem "bootsnap", "1.26.2", require: false
+#
+# 1.27.1 (27/12/2026) : corrige GHSA-g89x-j74c-fw84 (permissions par défaut et chemin de recherche
+# du cache). Dans le même verrou : crass 1.0.10 (GHSA-cpc4-vxpc-8mf7, GHSA-r354-rvfx-wqvc) et
+# rdoc 8.2.0 (GHSA-f2h7-gh53-jh39, GHSA-r7hm-9qmr-qfh4), dépendances transitives.
+gem "bootsnap", "1.27.1", require: false

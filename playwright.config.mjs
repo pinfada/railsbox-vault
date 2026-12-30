@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
+import { CHROMIUM_COMPLET } from "./playwright.e2e.config.mjs";
 import {
   ORIGINE_APPLICATIVE_B_HOTE,
   ORIGINE_APPLICATIVE_B_PORT,
@@ -260,9 +261,10 @@ export default defineConfig({
     ? [
         ["html", { open: "never" }],
         ["github"],
+        ["./tools/strategie/mesures.mjs"],
         ["json", { outputFile: "playwright-report/rapport.json" }],
       ]
-    : "list",
+    : [["list"], ["./tools/strategie/mesures.mjs"]],
   use: {
     baseURL: `http://${SHELL_HOST}:${SHELL_PORT}`,
     trace: "retain-on-failure",
@@ -393,6 +395,11 @@ export default defineConfig({
       use: { browserName: nom },
       testMatch: SERVICE_APPLICATIF,
     })),
+    {
+      name: "chromium-complet",
+      use: CHROMIUM_COMPLET,
+      testMatch: ["**/coquille-service-applicatif.spec.mjs", "**/coquille-parcours.spec.mjs"],
+    },
     ...MOTEURS_CONNUS.map((nom) => ({
       name: `reserve-${nom}`,
       use: { browserName: nom },

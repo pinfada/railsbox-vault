@@ -4,6 +4,20 @@
 // (`public/coquille/telechargement-anticipe-de-la-page.mjs`) l'applique ; le Worker
 // (`public/coquille/prechargement-worker.mjs`) fait le travail (`src/vm/prechargement-des-artefacts.mjs`).
 
+import { resoudreFragment } from "./lien-distribution.mjs";
+
+/** Reconstitue uniquement le lien public à transmettre au Worker. */
+export function fragmentDuPrechargement(fragment) {
+  const resolu = resoudreFragment(fragment);
+  if (resolu.mode === "refus") return null;
+  if (resolu.mode === "catalogue") return `#ouvrir=${resolu.id}`;
+  if (resolu.mode === "distribution") {
+    const { depot, tag } = resolu.lien;
+    return `#ouvrir=github.com/${depot}${tag === null ? "" : `&tag=${tag}`}`;
+  }
+  return "";
+}
+
 /** Le type du seul message que le Worker du téléchargement anticipé poste. */
 export const TYPE_DU_BILAN = "vault.coquille.telechargement-anticipe";
 

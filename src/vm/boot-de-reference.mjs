@@ -1,10 +1,5 @@
 // ACQUISITION du runtime et BOOT VÉRIFIÉ du guest.
 //
-// Ce module ne connaît que le boot : acquérir ce qui vient du réseau, ouvrir le volume EN ÉCRITURE
-// par le seul chemin qui exige son identité (`SEC-UPDATE-001`), faire démarrer Rails, l'interroger,
-// et rendre ce qui a été observé. Il ne décide rien : aucune phase ne se déclare « réussie »
-// d'elle-même, l'assertion vit dans les spécifications de `tests/e2e/`.
-//
 // ## Pourquoi il vit dans `src/` depuis #163
 //
 // Il a été écrit pour le banc de reprise (#7, #13) et a vécu sous `public/vm/reference-worker-boot.mjs`
@@ -20,10 +15,8 @@
 // cette injection, ce module aurait gardé un import vers un banc, c'est-à-dire l'inverse du
 // déplacement.
 //
-// Son nom ne contient plus « worker » : la configuration ESLint en déduisait un contexte de Worker,
-// et il est désormais partagé — le banc l'exécute dans un Worker, la coquille aussi, mais rien ici
-// n'appelle un global qui manque à la page (voir `eslint.config.mjs`).
-
+import { OpfsBlockBackend } from "./opfs-block-backend.mjs";
+import { VolumeChiffre } from "./volume-chiffre.mjs";
 import { BlockJournal } from "./block-journal.mjs";
 import { openVolumeForWrite } from "./opfs-volume-open.mjs";
 import { createReferenceGuestSession } from "./reference-guest-session.mjs";
@@ -41,6 +34,7 @@ import { jouerLesCrochets } from "./instantane-distribue/crochets.mjs";
 import { preparerLaRepriseDistribuee } from "./instantane-distribue/reprise-distribuee.mjs";
 import {
   capturerApresPointDeControle,
+  gererLaCaptureAuRepos,
   ouvrirInstantanePourReprise,
 } from "./instantane-du-boot.mjs";
 import {
@@ -134,7 +128,16 @@ function booterEtAttendreSante(
       timeline.marquer("bootRendu");
       // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0058) : la barrière
       // posée par `boot` ne tombe qu'au dernier crochet réussi.
-      if (distribue !== null) Object.assign(distribue, await jouerLesCrochets(session));
+      if (distribue !== null) {
+        Object.assign(
+          distribue,
+          await jouerLesCrochets(session, {
+            apresReensemencement: () => session.echangerParametres({ distribue: true }),
+          }),
+        );
+      } else {
+        await session.echangerParametres({ bootTimeoutMs });
+      }
       // Un guest qui REFUSE de lancer Rails (#236 T2) le dit sur la série : la santé ne viendra
       // jamais, et l'attendre cinq minutes déguiserait un refus en lenteur.
       return Promise.race([session.awaitHealth({ totalTimeoutMs: bootTimeoutMs }), refusDuGuest]);
@@ -150,7 +153,6 @@ function booterEtAttendreSante(
   );
 }
 
-/** Écritures du guest exigées avant d'annoncer une mutation. Une seule ne prouverait pas grand-chose. */
 /**
  * Ce qu'une requête HTTP reçoit quand la session de l'application est déjà fermée (#192).
  *
@@ -203,18 +205,19 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     journal,
     expectations: attentes,
   });
-  // Ce que la RÉCUPÉRATION de #16 a trouvé et fait, lu AVANT le premier octet du guest. C'est la
-  // seule occasion de le lire : le point de contrôle qui suivra remettra le magasin à zéro. Une
-  // génération écartée ou rejouée doit arriver jusqu'au compte rendu, sans quoi un boot qui repart
-  // d'un état d'avant serait indistinguable d'un boot qui repart d'un état d'après.
+  if (
+    guest.parametres !== null &&
+    (!(backend instanceof OpfsBlockBackend) || !(backend.chiffre instanceof VolumeChiffre))
+  ) {
+    await backend.close();
+    throw new Error("Les paramètres exigent un volume OPFS chiffré.");
+  }
+  // Lire le constat de récupération avant que le premier checkpoint le renouvelle.
   const recuperation = backend.generation?.rapport ?? null;
   const adapter = createV86BufferAdapter({
     backend,
     onFatal: (error) => failures.push(error.toJSON()),
-    // La LIAISON que `get_state` rendra pendant une capture, et que `set_state` confrontera pendant
-    // une restauration (#65, ADR 0024). Elle est lue à CHAQUE appel, jamais capturée à la
-    // construction : la séquence avance à chaque racine écrite, et une liaison figée décrirait un
-    // état que le volume a déjà quitté.
+    // La liaison d'un instantané suit la dernière génération validée (ADR 0024).
     liaisonDeVolume: () => ({
       volume: backend.identifiantVolume,
       sequence: backend.generation?.sequenceValidee ?? 0,
@@ -229,6 +232,7 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
     appAdapter: adapter,
     journal,
     cmdline: guest.cmdline,
+    parametres: guest.parametres,
     memoryBytes: guest.memoryBytes,
     onJournal: (ligne) => {
       if (guestLog.length < 200) guestLog.push(ligne);
@@ -237,9 +241,6 @@ async function ouvrirVolumeEtSession({ volume, attentes, timeline, guest, ouvrir
       timeline.ingererSerie(fragment);
       schema.ingererSerie(fragment);
     },
-    // Les attentes de la session se cadencent aussi sur la boucle : sans cela, un moteur qui affame
-    // ses minuteries pendant que la boucle tourne laisserait un boot sans issue rester suspendu,
-    // sans jamais rendre de `BootTimeout` (WebKit, mesuré).
     boucle: boucleOrdonnancement,
   });
   return { journal, backend, failures, recuperation, session, guestLog, adapter, schema };
@@ -279,41 +280,60 @@ async function deroulerBootEtInvariant({
     await fermerLeMontage({ montage, guet, capturerApres: null });
     throw erreur;
   }
-  // La coquille de produit GARDE la session ouverte (#163) : l'étape 7 du cycle de vie — arrêter la
-  // VM, capturer, `close()`, puis `terminate()` — est un geste à part, et l'instantané se prend au
-  // moment de la fermeture, dans l'ordre de l'ADR 0024. Le banc, lui, ne passe jamais ce drapeau :
-  // son `finally` d'origine reste le sien, phase par phase.
   if (garderLaSessionOuverte) {
-    // `fermer` est IDEMPOTENT : un second appel ne referme rien et ne rend rien de neuf. Sans cela,
-    // deux gestes de fermeture — celui de l'utilisateur et celui d'un chemin d'erreur — feraient
-    // `close()` deux fois sur le même backend, et le second rendrait `VAULT_STORAGE_CLOSED` pour une
-    // fermeture qui s'était pourtant bien passée (constat 10 de la revue de la PR #171).
-    let fermee = null;
-    return {
-      ...commun,
-      capture: null,
-      fermer: ({ capturer = true } = {}) => {
-        if (fermee !== null) return fermee;
-        fermee = fermerLeMontage({ montage, guet, capturerApres: capturer ? capturerApres : null });
-        return fermee;
-      },
-      // La SEULE porte HTTP d'une session gardée ouverte (#192). Elle rend ce que Rails a répondu,
-      // découpé, et rien d'autre : ni la session, ni l'émulateur, ni le journal du guest. Le relais
-      // du Worker de confiance et le banc de mesure empruntent celle-ci et pas une autre.
-      //
-      // Elle refuse APRÈS la fermeture plutôt que de jeter depuis les entrailles de v86 : un guest
-      // arrêté ne répond pas, et « le pont n'a pas répondu en 120 s » décrirait une lenteur là où il
-      // s'agit d'un ORDRE. Ce module ne nomme aucun code — il appartient à `src/vm/`, qui ne connaît
-      // pas la coquille —, et c'est son appelant qui traduit : le Worker de confiance refuse la
-      // requête bien avant, sur l'absence de session, et ne tombe ici qu'à la course.
-      requeteHttp: (methode, chemin, reglages = {}) =>
-        fermee !== null
-          ? Promise.reject(new Error(MOTIF_DE_SESSION_FERMEE))
-          : montage.session.request(methode, chemin, reglages),
-    };
+    return { ...commun, capture: null, ...garderLeMontage({ montage, guet, capturerApres }) };
   }
   const capture = await fermerLeMontage({ montage, guet, capturerApres });
   return { ...commun, capture, fermer: null };
+}
+
+/** Les deux poignées internes partagent la durée de vie de la capture et de la porte HTTP. */
+function garderLeMontage({ montage, guet, capturerApres }) {
+  const { session } = montage;
+  const repos = capturerApres === null ? null : gererLaCaptureAuRepos(montage, capturerApres);
+  let fermeture = null;
+  let echangeInterrompu = false;
+  repos?.planifier(); // La sonde Rails a répondu et la lecture de l'invariant est terminée.
+
+  return {
+    fermer({ capturer = true, delaiDrainMs } = {}) {
+      if (fermeture !== null) return fermeture;
+      const captureEnCours = repos?.arreter();
+      fermeture = (async () => {
+        await captureEnCours;
+        const drain = delaiDrainMs === undefined ? undefined : { delaiMs: delaiDrainMs };
+        const capturerALaFermeture =
+          capturer &&
+          capturerApres !== null &&
+          !echangeInterrompu &&
+          (await session.attendreReposEtRetenir(drain)) &&
+          !echangeInterrompu;
+        return fermerLeMontage({
+          montage,
+          guet,
+          capturerApres: capturerALaFermeture ? capturerApres : null,
+        });
+      })();
+      return fermeture;
+    },
+
+    async requeteHttp(methode, chemin, reglages = {}) {
+      if (fermeture !== null) throw new Error(MOTIF_DE_SESSION_FERMEE);
+      const captureEnCours = repos?.enCours();
+      if (captureEnCours) await captureEnCours;
+      if (fermeture !== null) throw new Error(MOTIF_DE_SESSION_FERMEE);
+      try {
+        const reponse = await session.request(methode, chemin, reglages);
+        repos?.planifier();
+        return reponse;
+      } catch (erreur) {
+        // Une expiration côté hôte ne prouve pas que Rails a fini de traiter la requête.
+        echangeInterrompu = true;
+        repos?.arreter();
+        throw erreur;
+      }
+    },
+  };
 }
 
 /**
@@ -333,8 +353,9 @@ async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer
     refusDuGuest: montage.schema.refus,
     distribue,
   }).catch((erreur) => {
-    // Restauration, crochets ou santé : sur une mémoire distribuée, TOUT échec mène au boot à froid.
-    if (distribue === null) throw erreur;
+    // Un refus de saisie arrête le geste. En reprise distribuée, un échec de restauration, de
+    // crochet, de santé ou d’arrêt de Puma après fusion durable déclenche un boot à froid.
+    if (distribue === null || erreur?.parametresRefuses === true) throw erreur;
     throw Object.assign(new Error(`reprise distribuée abandonnée : ${erreur.message}`), {
       repliAFroid: true,
       cause: erreur,
@@ -400,25 +421,12 @@ function releverGeneration(backend) {
   };
 }
 
-/**
- * Décomposition du temps de reprise (#60), à laquelle #123 ajoute le prix des vérifications
- * d'empreinte. Extraite pour que `assemblerCompteRendu` reste sous le plafond de la convention.
- */
+// Décomposition du temps de reprise (#60), avec le coût des vérifications d'empreinte (#123).
 function decomposition({ timeline, mesures, health }) {
   return timeline.decomposer({
     healthMs: health.durationMs,
     empreintesV86Ms: mesures.empreintesV86Ms,
   });
-}
-
-function mesuresDuBoot(deroule, session) {
-  return {
-    bootMilliseconds: Number((performance.now() - deroule.started).toFixed(1)),
-    healthMilliseconds: deroule.health.durationMs,
-    paquet: session.mesuresDuPaquet?.() ?? null,
-    rythme: deroule.rythme,
-    boucleOrdonnancement: deroule.boucle,
-  };
 }
 
 function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline }) {
@@ -429,12 +437,15 @@ function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline })
     invariant.verdict?.status === "conforming" &&
     observed.record?.id === identite.expected.recordId &&
     observed.attachment?.sha256 === identite.expected.attachmentSha256;
-
   return {
     phase: identite.phase,
     volume: identite.volume,
     volumeBytes: montage.backend.size?.() ?? null,
-    ...mesuresDuBoot(deroule, montage.session),
+    bootMilliseconds: Number((performance.now() - deroule.started).toFixed(1)),
+    healthMilliseconds: health.durationMs,
+    paquet: montage.session.mesuresDuPaquet?.() ?? null,
+    rythme: deroule.rythme,
+    boucleOrdonnancement: deroule.boucle,
     timeline: decomposition({ timeline, mesures, health }),
     transferredBytes: mesures.transferredBytes,
     memoryBytes: mesures.memoryBytes,
@@ -571,14 +582,15 @@ async function ouvrirLUnDesInstantanes({
  * non demandée doit se voir par une absence.
  */
 function captureDemandee({ options, montage, empreinteImage }) {
-  if (options.capturerInstantane !== true) return null;
-  return () =>
+  if (options.capturerInstantane !== true || (options.parametres ?? null) !== null) return null;
+  return ({ reprendre = false } = {}) =>
     capturerApresPointDeControle({
       backend: montage.backend,
       session: montage.session,
       adapter: montage.adapter,
       volume: options.volume,
       empreinteImage,
+      reprendre,
     });
 }
 
@@ -633,27 +645,21 @@ function ouvrirSousLeManifeste({ name, journal, expectations, cle }) {
 }
 
 /**
- * Ouvre le volume OPFS, boote Rails dessus, attend `/vault/health`, vérifie l'invariant et rend le
- * compte rendu. Le seul boot possible est un boot à froid complet : il n'existe aucun chemin
- * d'instantané mémoire dans ce Worker.
+ * Ouvre le volume OPFS, boote Rails, attend sa réponse, lit l'invariant et rend le compte rendu.
  *
  * `runtimeBundle` permet de fournir un runtime DÉJÀ acquis (reprise hors ligne : l'acquisition a eu
  * lieu en ligne, le boot a lieu réseau coupé).
- *
- * La fonction n'est plus qu'un ORDONNANCEMENT depuis #77 : exigence d'identité, acquisition du
- * runtime, puis les trois gestes qui suivent, chacun dans sa fonction — `ouvrirVolumeEtSession`,
- * `deroulerBootEtInvariant`, `assemblerCompteRendu`. Les trois premiers sont des phases, le dernier
- * est de la mise en forme, et les mêler rendait la garantie du `try/finally` difficile à lire.
  */
 export async function bootEtVerifier(options) {
   const { attentes, timeline, V86, artifacts, empreinteImage, ...mesuresDAcquisition } =
     await preparerLeBoot(options);
 
+  const { cmdline, memoryBytes, parametres = null } = options;
   const { montage, instantane } = await monterEtOuvrirLInstantane({
     volume: options.volume,
     attentes,
     timeline,
-    guest: { V86, artifacts, cmdline: options.cmdline, memoryBytes: options.memoryBytes },
+    guest: { V86, artifacts, cmdline, memoryBytes, parametres },
     empreinteImage,
     reprendreParInstantane: options.reprendreParInstantane === true,
     ouvrirLeVolumeDuGuest: options.ouvrirLeVolumeDuGuest ?? ouvrirSousLeManifeste,
@@ -670,9 +676,7 @@ export async function bootEtVerifier(options) {
     garderLaSessionOuverte: options.garderLaSessionOuverte === true,
     distribue: instantane?.distribue === true && instantane.utilise ? instantane : null,
   });
-  // L'état v86 est LÂCHÉ dès que la restauration a eu lieu : il pèse 250 Mio, et le boot qui suit
-  // tient déjà la mémoire du guest (512 Mio), le rootfs (385 Mio) et les artefacts du runtime. Le
-  // budget navigateur de `docs/quality-attributes.md` est de 1,5 Gio.
+  // La mémoire restaurée peut dépasser 250 Mio. Le compte rendu n'en garde aucun octet.
   if (instantane !== null) instantane.etat = null;
 
   const compteRendu = assemblerCompteRendu({
@@ -686,9 +690,7 @@ export async function bootEtVerifier(options) {
     deroule,
     timeline,
   });
-  // `fermer` et `requeteHttp` sont des FONCTIONS : `sansCapacite` les refuse, et c'est voulu. Elles
-  // ne peuvent donc pas franchir un port par inadvertance — la poignée de fermeture et la porte HTTP
-  // restent du côté qui tient le handle, par construction et non par discipline.
+  // Les poignées restent côté Worker : `sansCapacite` refuse les fonctions.
   return deroule.fermer === null
     ? compteRendu
     : { ...compteRendu, fermer: deroule.fermer, requeteHttp: deroule.requeteHttp };

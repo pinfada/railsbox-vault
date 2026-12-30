@@ -9,6 +9,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import { expect, test as base } from "../support/test.mjs";
 
 export { expect };
@@ -218,12 +219,13 @@ export const test = base.extend({
 export const FORME_DU_CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/;
 export const LONG = { timeout: 180_000 };
 
-/** Étapes 1 à 3 jusqu'à la feuille affichée ; rend le code et le numéro de feuille. */
+/** Crée un coffre et affiche sa feuille après le premier service simulé. */
 export async function afficherLeCode(page) {
   await ouvrir(page);
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
+  await demanderLeCode(page);
   await bouton(page, "Afficher mon code de récupération").click({ timeout: 60_000 });
   await expect(page.locator("#feuille-code")).toHaveText(FORME_DU_CODE);
   const code = (await page.locator("#feuille-code").textContent()).trim();

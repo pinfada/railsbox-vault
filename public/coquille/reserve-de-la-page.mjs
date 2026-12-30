@@ -81,6 +81,14 @@ export function creerLaReserve({ rapport, publier, terminer, creerLeCanal }) {
   return {
     /** Rend le canal de confiance, ou `null` si le portail a refusé (la page l'a dit). */
     async ouvrir() {
+      if ("serviceWorker" in navigator && !navigator.serviceWorker.controller) {
+        bandeau.afficherLaPreparation();
+        const attente = document.getElementById("affichage-attente");
+        if (attente !== null) {
+          attente.textContent =
+            "Préparation de la copie hors connexion (première visite, quelques secondes)…";
+        }
+      }
       const issue = await reserve.ouvrirLePortail({
         creerLeTravailleur: creerLeCanal,
         annonceDuTravailleur,

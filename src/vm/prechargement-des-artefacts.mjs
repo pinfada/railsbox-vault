@@ -19,7 +19,7 @@
 //
 // ## Reprise
 //
-// Il travaille artefact par artefact, et chacun n'est rangé qu'ENTIER (le `.partiel` est renommé en
+// Les petits arrivent en parallèle ; les gros restent séquentiels, et chacun n'est rangé qu'ENTIER (le `.partiel` est renommé en
 // dernier, ADR 0044). Interrompu — onglet fermé, rechargement de l'étape 3 —, il laisse au magasin ce
 // qu'il a fini ; la fois suivante, `contient` le voit et il passe à l'artefact suivant. L'artefact en
 // cours recommence depuis le début : il n'y a pas de reprise à l'octet.
@@ -29,7 +29,13 @@ import {
   acquerirUnPetit,
   epinglesDuRuntime,
 } from "./acquisition-des-artefacts.mjs";
-import { servirOuTelecharger } from "./acquisition-du-disque-systeme.mjs";
+import { acquerirParLot, servirOuTelecharger } from "./acquisition-du-disque-systeme.mjs";
+import {
+  MARGE_RESERVEE_AU_VOLUME,
+  admissionSelonLeBudget,
+  ouvrirLeMagasinOpfs,
+} from "./magasin-opfs.mjs";
+import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 import { siLeVerrouEstLibre } from "./verrou-des-artefacts.mjs";
 
 /** Ce que le téléchargement anticipé a fait, en un mot. */
@@ -42,6 +48,34 @@ export const ISSUES_DU_PRECHARGEMENT = Object.freeze({
   occupe: "occupe",
 });
 
+/** Le préchargement partage les E/S avec la création du volume ; le boot garde ses 20 s. */
+export const DELAI_DU_PRECHARGEMENT_MAGASIN_MS = 60_000;
+
+/** Branche le magasin et son budget ; `instantane` contient le préfixe et les morceaux du descripteur. */
+export function prechargerLeRuntime(
+  runtime,
+  { volumeOctets = 0, recuperer, signal, instantane } = {},
+) {
+  const stockage = globalThis.navigator?.storage;
+  const peutAdmettre = admissionSelonLeBudget(
+    createStorageBudget(bindNavigatorStorage(stockage)),
+    Math.max(MARGE_RESERVEE_AU_VOLUME, volumeOctets),
+  );
+  return prechargerLesArtefacts({
+    runtime,
+    instantane,
+    manifeste: runtime.manifesteV86,
+    magasin: ouvrirLeMagasinOpfs({
+      stockage,
+      peutAdmettre,
+      delaiMs: DELAI_DU_PRECHARGEMENT_MAGASIN_MS,
+    }),
+    peutAdmettre,
+    recuperer,
+    signal,
+  });
+}
+
 /** Les sept artefacts, dans l'ordre où le boot les lit, avec ce que leur acquisition demande. */
 function artefactsAPrecharger(runtime, pins) {
   const petits = PETITS_ARTEFACTS.filter(
@@ -52,7 +86,16 @@ function artefactsAPrecharger(runtime, pins) {
 }
 
 /** Un artefact acquis, et ce que le magasin en a fait ; son échec n'arrête pas les suivants. */
-async function precharger(artefact, { pins, magasin, recuperer }) {
+async function precharger(
+  artefact,
+  { pins, magasin, recuperer, signal, avantAdmission: attendre },
+) {
+  signal?.throwIfAborted();
+  const avantAdmission = async () => {
+    signal?.throwIfAborted();
+    await attendre?.();
+    signal?.throwIfAborted();
+  };
   try {
     if (PETITS_ARTEFACTS.includes(artefact.nom)) {
       const acquis = await acquerirUnPetit({
@@ -61,6 +104,7 @@ async function precharger(artefact, { pins, magasin, recuperer }) {
         pin: pins[artefact.nom],
         magasin,
         recuperer,
+        avantAdmission,
       });
       return acquis.magasin;
     }
@@ -72,20 +116,39 @@ async function precharger(artefact, { pins, magasin, recuperer }) {
       nom: artefact.nom,
       recuperer,
       magasin,
+      avantAdmission,
     });
     return acquis.magasin;
   } catch {
+    signal?.throwIfAborted();
     // Refusé, coupé, altéré : rien n'est rangé, et l'étape 4 le redemandera — et dira, elle, pourquoi.
     return "echec";
   }
 }
 
-async function manquants(artefacts, magasin) {
+async function manquants(artefacts, magasin, signal) {
   const absents = [];
   for (const artefact of artefacts) {
+    signal?.throwIfAborted();
     if (!(await magasin.contient(artefact))) absents.push(artefact);
   }
   return absents;
+}
+
+/** Une lecture du stockage peut finir après l'annulation, sans retenir le verrou du boot. */
+async function attendreLaLecture(lecture, signal) {
+  if (signal === undefined) return lecture;
+  let annuler;
+  const interrompue = new Promise((_, rejeter) => {
+    annuler = () => rejeter(signal.reason);
+    if (signal.aborted) annuler();
+    else signal.addEventListener("abort", annuler, { once: true });
+  });
+  try {
+    return await Promise.race([lecture, interrompue]);
+  } finally {
+    signal.removeEventListener("abort", annuler);
+  }
 }
 
 /**
@@ -93,44 +156,96 @@ async function manquants(artefacts, magasin) {
  *
  * @param {{ runtime: Record<string, any>, manifeste: { artifacts: object[] },
  *           magasin: object | null, peutAdmettre: (octets: number) => Promise<boolean>,
- *           recuperer?: typeof fetch, verrous?: LockManager | null }} entrees
+ *           instantane?: { prefixe: string, etat: object, delta: object },
+ *           recuperer?: typeof fetch, verrous?: LockManager | null, signal?: AbortSignal }} entrees
  * @returns {Promise<{ issue: string, artefacts?: Record<string, string> }>}
  */
 export async function prechargerLesArtefacts({
   runtime,
+  instantane,
   manifeste,
   magasin,
   peutAdmettre,
   recuperer = globalThis.fetch,
   verrous = globalThis.navigator?.locks ?? null,
+  signal,
 }) {
   if (magasin === null) return { issue: ISSUES_DU_PRECHARGEMENT.sansMagasin };
+  const recupererAnnulable = (url, options) =>
+    recuperer(url, {
+      ...options,
+      signal:
+        signal && options?.signal
+          ? AbortSignal.any([signal, options.signal])
+          : (signal ?? options?.signal),
+    });
   const bilan = await siLeVerrouEstLibre(
-    () => prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }),
+    () =>
+      prechargerSousLeVerrou({
+        runtime,
+        instantane,
+        pins: epinglesDuRuntime(runtime, manifeste),
+        magasin,
+        peutAdmettre,
+        recuperer: recupererAnnulable,
+        signal,
+      }),
     { verrous },
   );
   return bilan ?? { issue: ISSUES_DU_PRECHARGEMENT.occupe };
 }
 
-async function prechargerSousLeVerrou({ runtime, manifeste, magasin, peutAdmettre, recuperer }) {
-  const pins = epinglesDuRuntime(runtime, manifeste);
+async function prechargerSousLeVerrou(contexte) {
+  const { runtime, pins, instantane } = contexte;
+  const coeur = await prechargerLeLot(artefactsAPrecharger(runtime, pins), contexte);
+  const disponible = [ISSUES_DU_PRECHARGEMENT.fait, ISSUES_DU_PRECHARGEMENT.dejaPresent];
+  if (!instantane || !disponible.includes(coeur.issue)) return coeur;
+  // Le cœur est rangé AVANT de mesurer la place restante : l'instantané ne peut pas le priver de quota.
+  if (Object.values(coeur.artefacts ?? {}).some((statut) => !["admis", "servi"].includes(statut))) {
+    return coeur;
+  }
+  const morceaux = ["delta", "etat"].map((cle) => ({
+    ...instantane[cle],
+    nom: `instantane.${cle}`,
+    url: `${instantane.prefixe}${instantane[cle].nom}`,
+  }));
+  const suite = await prechargerLeLot(morceaux, contexte);
+  if (suite.issue !== ISSUES_DU_PRECHARGEMENT.fait) return coeur;
+  return { issue: suite.issue, artefacts: { ...coeur.artefacts, ...suite.artefacts } };
+}
+
+/** Les petits en parallèle, admissions ordonnées ; un seul gros tampon vivant à la fois (#67). */
+async function prechargerEnOrdre(absents, contexte) {
+  const petits = absents.filter(({ nom }) => PETITS_ARTEFACTS.includes(nom));
+  const resultats = await acquerirParLot(petits, contexte.recuperer, (artefact, options) =>
+    precharger(artefact, { ...contexte, ...options }),
+  );
+  const artefacts = Object.fromEntries(petits.map(({ nom }, i) => [nom, resultats[i]]));
+  for (const artefact of absents.filter(({ nom }) => !PETITS_ARTEFACTS.includes(nom))) {
+    contexte.signal?.throwIfAborted();
+    artefacts[artefact.nom] = await precharger(artefact, contexte);
+  }
+  contexte.signal?.throwIfAborted();
+  return artefacts;
+}
+
+async function prechargerLeLot(candidats, contexte) {
+  const { magasin, peutAdmettre, signal } = contexte;
   let absents;
   try {
-    absents = await manquants(artefactsAPrecharger(runtime, pins), magasin);
+    absents = await attendreLaLecture(manquants(candidats, magasin, signal), signal);
   } catch {
-    // Le stockage ne répond pas (refusé, éphémère, en panne) : rien ne serait rangé, rien n'est demandé.
+    signal?.throwIfAborted();
+    // Le stockage ne répond pas : rien ne serait rangé, rien n'est demandé.
     return { issue: ISSUES_DU_PRECHARGEMENT.stockageIndisponible };
   }
+  signal?.throwIfAborted();
   if (absents.length === 0) return { issue: ISSUES_DU_PRECHARGEMENT.dejaPresent };
-  // La place pour TOUT ranger, demandée avant le premier octet : télécharger ce que le budget refuserait
-  // de garder serait payer deux fois — maintenant, puis à l'étape 4.
   const total = absents.reduce((somme, artefact) => somme + artefact.octets, 0);
-  if (!(await peutAdmettre(total).catch(() => false))) {
+  const placeDisponible = peutAdmettre(total).catch(() => false);
+  if (!(await attendreLaLecture(placeDisponible, signal))) {
     return { issue: ISSUES_DU_PRECHARGEMENT.placeInsuffisante };
   }
-  const artefacts = {};
-  for (const artefact of absents) {
-    artefacts[artefact.nom] = await precharger(artefact, { pins, magasin, recuperer });
-  }
+  const artefacts = await prechargerEnOrdre(absents, contexte);
   return { issue: ISSUES_DU_PRECHARGEMENT.fait, artefacts };
 }

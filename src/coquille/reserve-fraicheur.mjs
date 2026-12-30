@@ -84,7 +84,7 @@ export const ETATS_DE_FRAICHEUR = Object.freeze({
   VERIFIEE: Object.freeze({
     id: "version-verifiee",
     rang: 8,
-    texte: "Version vérifiée auprès de l'éditeur à l'instant (preuve non signée).",
+    texte: "Copie hors connexion de la coquille prête (preuve non signée).",
     effet: "autorise",
   }),
 });

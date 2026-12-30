@@ -106,6 +106,11 @@ export function monterLaCoquilleDeCadre({ port, document, emplacement, publier }
     return { installee: false, motif: "meme-origine-que-la-coquille" };
   }
   if (typeof navigator?.serviceWorker?.register !== "function") {
+    afficherRefusDuServiceWorker(
+      document,
+      emplacement,
+      "Le navigateur ne permet pas de lancer le service qui affiche l’application.",
+    );
     return { installee: false, motif: "service-worker-indisponible" };
   }
   portDetenu = port;
@@ -222,18 +227,35 @@ function brancherLeCourtier(port, publier) {
  * L'ordre est une condition : un cadre créé avant que le Service Worker ne contrôle la page verrait
  * sa première navigation partir au réseau, donc à un 404.
  */
-function installerPuisEncadrer({ document, emplacement, publier, courtier }) {
-  navigator.serviceWorker
-    .register("/service-worker-du-cadre.mjs", { type: "module", scope: "/" })
-    .then((enregistrement) => attendreLeControle(enregistrement))
-    .then(() => {
-      publier({ serviceWorker: "actif" });
-      const { cadre, chemin } = encadrerLApplication({ document, emplacement, publier });
-      courtier.surDemarrage(() => redemander(cadre, chemin));
-    })
-    .catch((erreur) => {
-      publier({ serviceWorker: `refuse:${erreur?.name ?? "inconnu"}` });
+async function installerPuisEncadrer({ document, emplacement, publier, courtier }) {
+  try {
+    const enregistrement = await navigator.serviceWorker.register("/service-worker-du-cadre.mjs", {
+      type: "module",
+      scope: "/",
     });
+    await attendreLeControle(enregistrement);
+  } catch (erreur) {
+    publier({ serviceWorker: `refuse:${erreur?.name ?? "inconnu"}` });
+    const stockageBloque =
+      erreur?.name === "NotSupportedError" &&
+      erreur.message?.includes("The user denied permission to use Service Worker");
+    const message = stockageBloque
+      ? "Le navigateur a bloqué le service qui affiche l’application dans ce cadre. Vérifiez les réglages de stockage de ce site, puis rechargez le coffre."
+      : "Le service qui affiche l’application n’a pas pu démarrer. Rechargez le coffre pour réessayer.";
+    afficherRefusDuServiceWorker(document, emplacement, message);
+    return;
+  }
+  publier({ serviceWorker: "actif" });
+  const { cadre, chemin } = encadrerLApplication({ document, emplacement, publier });
+  courtier.surDemarrage(() => redemander(cadre, chemin));
+}
+
+function afficherRefusDuServiceWorker(document, emplacement, message) {
+  const alerte = document.createElement("p");
+  alerte.className = "refus-service-worker";
+  alerte.setAttribute("role", "alert");
+  alerte.textContent = message;
+  emplacement.append(alerte);
 }
 
 /** Attend que ce document soit CONTRÔLÉ. `controllerchange` suffit ; `ready` ne le garantit pas. */

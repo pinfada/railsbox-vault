@@ -46,7 +46,7 @@ test("AUCUN mutant ne survit : chaque garde retirée fait rougir sa preuve", () 
   );
 });
 
-test("la table couvre les DOUZE modules où la révision et l'engagement se jouent", () => {
+test("la table couvre les modules de l'engagement d'archive et du point de contrôle v5", () => {
   // Un compte de mutants ne dit rien de leur RÉPARTITION : dix mutations sur la même ligne feraient
   // un score parfait et ne mesureraient qu'une garde. Ce contrôle relit les FICHIERS visés — les
   // cinq endroits où la révision de la décision 6 se joue (#149), et les sept où l'ENGAGEMENT de
@@ -61,10 +61,15 @@ test("la table couvre les DOUZE modules où la révision et l'engagement se joue
   assert.deepEqual(fichiers, [
     "src/vm/archive-engagement.mjs",
     "src/vm/archive-recuperation.mjs",
+    "src/vm/archive-volume-v5.mjs",
     "src/vm/derivation/cle-de-domaine.mjs",
     "src/vm/enveloppe-de-recuperation.mjs",
     "src/vm/generation-recuperation.mjs",
     "src/vm/generation-store.mjs",
+    "src/vm/generation-v5-format.mjs",
+    "src/vm/generation-v5-publication.mjs",
+    "src/vm/generation-v5-region.mjs",
+    "src/vm/generation-v5.mjs",
     "src/vm/opfs-racine-initiale.mjs",
     "src/vm/opfs-volume-ouverture.mjs",
     "src/vm/ouverture-par-enveloppe.mjs",

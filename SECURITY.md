@@ -1307,11 +1307,18 @@ seulement** : `application.json` et son bundle `application.json.sigstore.json` 
 démarrage, à la mise à jour et hors connexion (le bundle est rangé avec le descripteur scellé) ;
 l'épinglage est un fichier scellé du magasin (`epinglage.scelle`), et un fichier d'épinglage abîmé
 **refuse** au lieu de valer « non épinglé » ; le plancher signé est persisté et ne recule jamais ;
-`image:manifest --plancher` le publie. **Ce qui ne l'est pas encore (tranche 4)** : rien n'épingle
-un coffre en production (pas d'écran de création, pas de schéma d'URL, pas de relais), la CI ne
-signe pas encore la publication, et **l'absence du fichier d'épinglage vaut « non épinglé »** — qui
-supprime ce fichier de l'OPFS de l'origine défait l'épinglage. **La coquille elle-même reste non
-authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
+`image:manifest --plancher` le publie. **Tranche 4 (07/12/2026)** : schéma d'URL à grammaire fermée
+`#ouvrir=github.com/<owner>/<repo>[&tag=vX.Y.Z]` (effacé de l'URL après lecture, `latest.json` non
+signé si `&tag` omis, compatibilité `#ouvrir=<id>` préservée), relais de même origine
+`/distributions/github.com/<owner>/<repo>/…` sans changement de CSP
+(`pages-distributions-route.mjs`, `_routes.json`, garde SW identique à `/artifacts/**`, refus strict
+des redirections et origines tierces), vérification Sigstore avant création avec affichage de
+l'identité vérifiée (`idDepot` OID 1.15 et note TOFU sur l'origine de la coquille) et scellement
+d'`epinglage.scelle` à la création. **Ce qui ne l'est pas encore** : la CI ne signe pas encore la
+publication (`.github/workflows/`), le rafraîchissement TUF en CI et la migration des coffres
+anciens non épinglés restent à livrer, et **l'absence du fichier d'épinglage vaut « non épinglé »**
+— qui supprime ce fichier de l'OPFS de l'origine défait l'épinglage. **La coquille elle-même reste
+non authentifiée** : le vérificateur, la racine et l'épinglage sont servis par l'hébergeur qu'ils
 doivent surveiller (ADR 0059, « Ce que cet ADR ne résout PAS »). **La racine est un fait daté** (TUF
 du 06/12/2026, `root` expire le 22/04/2027) : une coquille plus ancienne qu'une rotation Sigstore
 refuse l'installation (`RACINE_DE_CONFIANCE_DEPASSEE`) et garde la version installée. Dépendances
@@ -1785,12 +1792,26 @@ l'application.
   voyage avec une **sauvegarde** du coffre, comme ces données. Si le disque de données refuse
   l'écriture (`errors=remount-ro`), une valeur ÉPHÉMÈRE est employée et le journal de l'application
   le dit : les sessions ne survivent alors pas au boot suivant. Il ne remplace pas les autres clés
-  qu'une application peut exiger : `active_record_encryption` et les credentials **métier** restent
-  absents, et une application qui en dépend ne démarre pas, ou démarre sans eux.
+  qu'une application peut exiger. Les paramètres métier peuvent faire l'objet d'une déclaration
+  applicative v4.
 - **Une application qui fixe sa propre valeur** (`config.secret_key_base = …`, sans lire
   `SECRET_KEY_BASE`) la garde : le coffre ne l'écrase pas. L'application de référence dérive sa
   valeur de `ENV.fetch("SECRET_KEY_BASE")` : elle prend donc désormais celle du coffre, et sa chaîne
   publique ne sert plus que de repli hors du guest.
+
+### Paramètres applicatifs des paquets v4 (ADR 0060)
+
+La déclaration appartient au descripteur admis du paquet que le Worker démarre. Les saisies
+facultatives passent par le port privilégié et les paramètres générés restent dans le Worker et le
+guest. Le document applicatif ne reçoit aucune trame de ce canal. Le code Rails de confiance reçoit
+les variables déclarées dans son environnement et peut donc les lire.
+
+Le Worker vérifie le backend OPFS chiffré branché sur `/dev/sdb`. Le guest vérifie son montage sur
+`/app/var` et le mode série brut sans écho avant l'échange. Il synchronise le registre des
+paramètres sur ce volume avant de lancer Rails. L'instantané public est fabriqué avant l'échange. En
+reprise, l'injection est effectuée après la barrière de durabilité du delta et le réensemencement,
+alors que les deux barrières de requêtes sont encore posées. Le registre ne transite vers la page ni
+lors du démarrage ni lors de la restauration d’une archive.
 
 ## La MISE À JOUR d'une application : ce qui est décidé avant le boot (#236 T2, ADR 0042)
 

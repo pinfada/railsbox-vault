@@ -59,6 +59,7 @@ export async function jouerLesCrochets(
   {
     aleatoire = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
     maintenant = Date.now,
+    apresReensemencement = async () => {},
   } = {},
 ) {
   const debut = performance.now();
@@ -75,6 +76,7 @@ export async function jouerLesCrochets(
     (r) => (CONDENSAT.test(String(r?.secret)) ? null : "aucun secret neuf rendu"),
     DELAI_DU_SECRET_MS,
   );
+  await apresReensemencement();
   await jouer(session, "liberer", {}, (r) =>
     r?.retenues === false ? null : "la barrière du guest tient",
   );

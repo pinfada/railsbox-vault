@@ -50,13 +50,20 @@ fi
 
 # Noyau et initrd : extraits AVANT la fabrication, sinon ils ne sont plus
 # atteignables que depuis le guest.
+BOOT_EXTRAIT=0
 for motif in "$ARBRE"/boot/vmlinuz-* "$ARBRE"/boot/initrd.img-*; do
   [ -e "$motif" ] || continue
   case "$(basename "$motif")" in
     vmlinuz-*) cp "$motif" "/sortie/$NOM-vmlinuz" ;;
     initrd.img-*) cp "$motif" "/sortie/$NOM-initrd" ;;
   esac
+  BOOT_EXTRAIT=1
 done
+
+# v86 reçoit le noyau et l'initrd séparément : le guest ne lit jamais /boot.
+if [ "$BOOT_EXTRAIT" = 1 ]; then
+  rm -rf "$ARBRE/boot"
+fi
 
 if [ -z "$TAILLE_MIB" ]; then
   UTILISE_MIB="$(du -sm "$ARBRE" | cut -f1)"
