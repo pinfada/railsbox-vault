@@ -1,6 +1,13 @@
 [
   {
     "spec": "coquille-frontiere",
+    "contient": "l'encodage du contrat est refusé",
+    "ticket": 307,
+    "cause": "La réponse du Worker peut être livrée entre les deux messages de même corrélation : la première est alors servie et le doublon n’est plus en vol (reproduit 9 fois sur 9 avec 2 ms d’arrêt ou plus)",
+    "correction": "Tenir la réponse du Worker jusqu’à la livraison du doublon, contrôler l’ordre constaté et exiger le refus"
+  },
+  {
+    "spec": "coquille-frontiere",
     "contient": "mille messages hostiles",
     "ticket": 320,
     "cause": "Sur Firefox, une publication tardive du déphasage peut gonfler le relevé entre les deux mesures (+371 reproduit)",
@@ -49,6 +56,13 @@
     "correction": "Différer aussi la mise à jour planifiée pendant la pression"
   },
   {
+    "spec": "reserve-demarrage",
+    "contient": "FERMETURE ET RÉOUVERTURE",
+    "ticket": 479,
+    "cause": "Sous WebKit, FetchEvent.respondWith rejette parfois en TypeError: Internal error à la réouverture hors ligne (2 occurrences CI sur 500 : 10/12 et 29/12). Cause très probable, non reproduite (0 sur 112) : rejet interne transitoire de Cache Storage sur caches.match au réveil à froid",
+    "correction": "Une seule reprise courte (100 ms, règle ADR 0047) sur rejet TypeError de lecture du cache (match et arrayBuffer) dans tools/reserve/sw-coquille.js, tracée dans le journal ; propagation de l'erreur d'origine au second rejet"
+  },
+  {
     "spec": "reserve-retrait",
     "contient": "Retirer la copie",
     "ticket": 458,
@@ -66,8 +80,8 @@
     "spec": "parcours-utilisateur",
     "contient": "une personne suit les neuf étapes",
     "ticket": 457,
-    "cause": "Au second passage vers la restauration, l’appareil A reste sur l’écran de travail. Cause du clic sans transition non établie",
-    "correction": "Relever l’écran et les commandes visibles à l’expiration du délai de transition"
+    "cause": "À l’ouverture du menu, Chromium peut encore livrer le geste au cadre applicatif en pleine largeur alors que le DOM montre déjà Continuer",
+    "correction": "Attendre la présentation du libellé du panneau via Element Timing avant d’offrir les commandes au pointeur, avec accès clavier immédiat. Chromium complet : 0 perte sur 500 essais par charge au premier clic offert, et 0 sur 500 par charge à 33 ms demandées"
   },
   {
     "spec": "coquille-retrait-des-codes",
