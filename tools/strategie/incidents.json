@@ -1,6 +1,13 @@
 [
   {
     "spec": "coquille-frontiere",
+    "contient": "l'encodage du contrat est refusé",
+    "ticket": 307,
+    "cause": "La réponse du Worker peut être livrée entre les deux messages de même corrélation : la première est alors servie et le doublon n’est plus en vol (reproduit 9 fois sur 9 avec 2 ms d’arrêt ou plus)",
+    "correction": "Tenir la réponse du Worker jusqu’à la livraison du doublon, contrôler l’ordre constaté et exiger le refus"
+  },
+  {
+    "spec": "coquille-frontiere",
     "contient": "mille messages hostiles",
     "ticket": 320,
     "cause": "Sur Firefox, une publication tardive du déphasage peut gonfler le relevé entre les deux mesures (+371 reproduit)",
