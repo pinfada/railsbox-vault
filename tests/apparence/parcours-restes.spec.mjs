@@ -1,16 +1,20 @@
 // Les RESTES du parcours, sur la coquille réelle sans machine virtuelle — Chromium seul (#266 m7, B2-4,
 // B2-7). Chaque épreuve est née rouge, sur `main`, avant le correctif.
 
+import { chromium } from "@playwright/test";
+
 import {
   LONG,
   PHRASE,
   afficherLeCode,
   bouton,
   eprouverLaFeuille,
+  exigerLaSobriete,
   expect,
   jusquAuTravail,
   ouvrir,
   simulerLigneDuCycle,
+  surveiller,
   test,
   titre,
   verifier,
@@ -471,6 +475,16 @@ test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte
         boites.bandeau.bottom,
         `le bandeau doit être au-dessus du titre à ${etiquette}`,
       ).toBeLessThanOrEqual(boites.titre.top + 0.5);
+      if (fenetre.height > 580) {
+        expect(
+          boites.anneauExterne,
+          `l'anneau externe doit être visible à ${etiquette}`,
+        ).not.toBeNull();
+        expect(
+          boites.anneauInterne,
+          `l'anneau interne doit être visible à ${etiquette}`,
+        ).not.toBeNull();
+      }
       if (boites.anneauExterne) {
         expect(
           chevauchent(boites.bandeau, boites.anneauExterne),
@@ -536,8 +550,34 @@ test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte
     expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
   }
 
-  // Grossissement du texte à 200 % : aucun recouvrement nouveau ni défilement horizontal.
+  // Zoom 200 % (fenêtre divisée par deux) et grossissement des polices à 200 % : aucun recouvrement ni défilement horizontal.
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  for (const fenetre of [
+    { width: 683, height: 384 },
+    { width: 512, height: 300 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `zoom-fenetre-200-${fenetre.width}x${fenetre.height}`;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `aucun défilement horizontal à ${etiquette}`,
+    ).toBeLessThanOrEqual(fenetre.width);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+      };
+    });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+  }
   await page.evaluate(() => {
     for (const selecteur of [
       "#rappel-de-recuperation p",
@@ -586,5 +626,114 @@ test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte
     expect(boites.barre.bottom, `barre au-dessus de la carte à ${etiquette}`).toBeLessThanOrEqual(
       boites.carte.top + 0.5,
     );
+  }
+});
+
+test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni défiler ni sauter l'écran", async () => {
+  const navigateur = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const contexte = await navigateur.newContext();
+    const releve = await surveiller(contexte);
+    const page = await contexte.newPage();
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+    await ouvrir(page);
+    await bouton(page, "Commencer").click();
+    await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+    await bouton(page, "Créer mon coffre").click();
+    await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+
+    await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+    await simulerPremiereReponseRails(page);
+    await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+    await expect(page.locator("#parcours-progression")).toBeVisible();
+    await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+
+    const fenetres = [
+      { width: 1366, height: 768 },
+      { width: 1024, height: 600 },
+      { width: 844, height: 390 },
+      { width: 667, height: 375 },
+      { width: 320, height: 568 },
+      { width: 768, height: 900 },
+      { width: 1024, height: 900 },
+      { width: 1440, height: 900 },
+    ];
+
+    const mesurerA = async (tempsMs) =>
+      page.evaluate((t) => {
+        for (const animation of document.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = t;
+        }
+        const main = document.querySelector("main");
+        const titreEl = document.querySelector("#cycle-description");
+        const carteEl = document.querySelector("#parcours-attente");
+        return {
+          scrollHeightDoc: document.documentElement.scrollHeight,
+          clientHeightDoc: document.documentElement.clientHeight,
+          scrollHeightMain: main.scrollHeight,
+          clientHeightMain: main.clientHeight,
+          titreX: Math.round(titreEl.getBoundingClientRect().x * 10) / 10,
+          carteBottom: Math.round(carteEl.getBoundingClientRect().bottom * 10) / 10,
+        };
+      }, tempsMs);
+
+    for (const fenetre of fenetres) {
+      await page.setViewportSize(fenetre);
+      const etiquette = `${fenetre.width}x${fenetre.height}`;
+      const a0 = await mesurerA(0);
+      const a325 = await mesurerA(325);
+
+      expect(a325.scrollHeightDoc, `scrollHeight document stable à ${etiquette}`).toBe(
+        a0.scrollHeightDoc,
+      );
+      expect(a325.scrollHeightMain, `scrollHeight main stable à ${etiquette}`).toBe(
+        a0.scrollHeightMain,
+      );
+      expect(a325.titreX, `position horizontale du titre stable à ${etiquette}`).toBe(a0.titreX);
+
+      if (fenetre.height >= 600) {
+        expect(
+          a0.scrollHeightMain,
+          `pas de barre de défilement fantôme sur main à ${etiquette}`,
+        ).toBeLessThanOrEqual(a0.clientHeightMain + 1);
+        expect(
+          a0.scrollHeightDoc,
+          `pas de barre de défilement fantôme sur le document à ${etiquette}`,
+        ).toBeLessThanOrEqual(a0.clientHeightDoc + 1);
+      }
+      if (fenetre.width === 667 && fenetre.height === 375) {
+        expect(
+          a0.carteBottom,
+          `la carte d'attente tient dans la fenêtre à ${etiquette}`,
+        ).toBeLessThanOrEqual(fenetre.height + 0.5);
+      }
+    }
+
+    // R1 : après un éventuel défilement au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.evaluate(() => {
+      window.scrollTo(0, 100);
+      document.querySelector("main").scrollTop = 100;
+    });
+    await page.locator("#menu-du-coffre > summary").click();
+    await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+    const panneau = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const h2 = document.querySelector("#parcours-titre");
+      return {
+        scrollTop: main.scrollTop,
+        mainTop: main.getBoundingClientRect().top,
+        titreTop: h2.getBoundingClientRect().top,
+      };
+    });
+    expect(panneau.titreTop, "le titre du panneau n'est pas coupé en haut").toBeGreaterThanOrEqual(
+      panneau.mainTop - 0.5,
+    );
+
+    exigerLaSobriete(releve);
+    await contexte.close();
+  } finally {
+    await navigateur.close();
   }
 });
