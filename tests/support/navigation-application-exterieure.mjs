@@ -1,4 +1,4 @@
-import { attendreComposition } from "../e2e/clic-rails.mjs";
+import { cliquerDansRails } from "../e2e/clic-rails.mjs";
 
 /** Le cadre imbriqué où vit ce que Rails rend. */
 export function pageServie(page) {
@@ -23,14 +23,12 @@ export async function allerA(page, chemin, timeout = 120_000) {
     .elementHandle({ timeout });
   const frame = await element.contentFrame();
   if (!frame) throw new Error("Le cadre applicatif est introuvable");
-  await cadre.locator("#navigation-epreuve").scrollIntoViewIfNeeded({ timeout });
-  await attendreComposition(page);
   await Promise.all([
     page.waitForEvent("framenavigated", {
       predicate: (cadreNavigue) => cadreNavigue === frame && cadreNavigue.url() === url,
       timeout,
     }),
     frame.waitForURL(url, { timeout }),
-    cadre.locator("#navigation-epreuve").click({ timeout }),
+    cliquerDansRails(page, cadre.locator("#navigation-epreuve"), "GET", chemin),
   ]);
 }
