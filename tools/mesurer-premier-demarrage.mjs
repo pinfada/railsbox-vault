@@ -26,7 +26,6 @@ const PORT_APPLICATION = 4294;
 const DECALAGE_AMONT = 100;
 const COQUILLE = `http://127.0.0.1:${PORT_COQUILLE}`;
 const PHRASE = "une phrase du banc de mesure du premier démarrage assez longue";
-const FORME_DU_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){6}$/;
 const BUDGET_DEMARRAGE_MS = 1_200_000;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
