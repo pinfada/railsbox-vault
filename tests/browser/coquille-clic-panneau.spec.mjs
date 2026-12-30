@@ -125,3 +125,99 @@ test("#457 : le premier clic proposé dans le panneau atteint la coquille", asyn
   await expect(sauvegarder).toBeFocused();
   await expect(retour.locator("#gestes-du-panneau")).toHaveCSS("opacity", "1");
 });
+
+test("#457 : le repli ouvre les gestes après une seconde visible sans signal", async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.signauxDuPanneau = [];
+    globalThis.PerformanceObserver = class extends PerformanceObserver {
+      constructor(recevoir) {
+        super(recevoir);
+        globalThis.signauxDuPanneau.push(() =>
+          recevoir({
+            getEntries: () => [
+              {
+                element: document.querySelector('[elementtiming="panneau-du-coffre"]'),
+                renderTime: 1,
+              },
+            ],
+          }),
+        );
+      }
+      observe() {}
+    };
+  });
+  const accueil = new URL("/index.html", SHELL_ORIGIN).toString();
+  const application = new URL("/document-applicatif.html", APP_ORIGIN).toString();
+  await page.route(application, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Note relue</h1>" }),
+  );
+  await monterLeRetourDuParcours(page, accueil, application);
+  const origine = Date.now();
+  await page.clock.install({ time: origine });
+  await page.clock.pauseAt(origine + 10_000);
+
+  const panneau = page.locator("#gestes-du-panneau");
+  const menu = page.locator("#menu-du-coffre");
+  const ouvrir = (ouvert) =>
+    menu.evaluate((element, valeur) => {
+      element.open = valeur;
+    }, ouvert);
+  const visibilite = (etat) =>
+    page.evaluate((valeur) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: valeur });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, etat);
+  const attendreLeSignal = async () => {
+    await expect(panneau).toHaveCSS("pointer-events", "none");
+    await expect(panneau).toHaveCSS("opacity", "0");
+  };
+  const gestesOfferts = async () => {
+    await expect(panneau).toHaveCSS("pointer-events", "auto");
+    await expect(panneau).toHaveCSS("opacity", "1");
+  };
+
+  await visibilite("hidden");
+  await ouvrir(true);
+  await page.clock.runFor(2_000);
+  await attendreLeSignal();
+  await visibilite("visible");
+  await page.clock.runFor(400);
+  await visibilite("hidden");
+  await page.clock.runFor(2_000);
+  await attendreLeSignal();
+  await visibilite("visible");
+  await page.clock.runFor(599);
+  await attendreLeSignal();
+  await page.clock.runFor(1);
+  await gestesOfferts();
+
+  await page.evaluate(() => {
+    const programmer = globalThis.setTimeout;
+    globalThis.replisDeclenches = 0;
+    globalThis.setTimeout = (rappel, delai, ...argumentsDuRappel) =>
+      programmer(
+        delai === 1_000
+          ? (...args) => {
+              globalThis.replisDeclenches++;
+              rappel(...args);
+            }
+          : rappel,
+        delai,
+        ...argumentsDuRappel,
+      );
+  });
+  await ouvrir(false);
+  await ouvrir(true);
+  await page.clock.runFor(400);
+  await ouvrir(false);
+  await ouvrir(true);
+  await page.clock.runFor(600);
+  await attendreLeSignal();
+  await page.evaluate(() => globalThis.signauxDuPanneau.at(-2)());
+  await attendreLeSignal();
+  await page.evaluate(() => globalThis.signauxDuPanneau.at(-1)());
+  await gestesOfferts();
+  await page.clock.runFor(400);
+  await gestesOfferts();
+  expect(await page.evaluate(() => globalThis.replisDeclenches)).toBe(0);
+});
