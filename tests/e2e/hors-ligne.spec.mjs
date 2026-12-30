@@ -132,18 +132,52 @@ const lireLeRange = (page) =>
     }
   });
 
-/** ALTÈRE un octet du descripteur rangé — ce que ferait quelqu'un qui écrit dans l'OPFS sans la clé. */
-const alterer = (page) =>
-  page.evaluate(async () => {
-    const racine = await navigator.storage.getDirectory();
-    const dossier = await racine.getDirectoryHandle("vault-artefacts");
-    const poignee = await dossier.getFileHandle("descripteur.scelle");
-    const octets = new Uint8Array(await (await poignee.getFile()).arrayBuffer());
-    octets[Math.floor(octets.byteLength / 2)] ^= 0x01;
-    const flux = await poignee.createWritable();
-    await flux.write(octets);
-    await flux.close();
-  });
+/** Altère un octet dès que Chromium accorde l'accès exclusif au fichier. */
+async function alterer(page) {
+  let cible;
+  await expect
+    .poll(
+      async () => {
+        const tentative = await page.evaluateHandle(async () => {
+          const racine = await navigator.storage.getDirectory();
+          const dossier = await racine.getDirectoryHandle("vault-artefacts");
+          const poignee = await dossier.getFileHandle("descripteur.scelle");
+          try {
+            const flux = await poignee.createWritable({ mode: "exclusive" });
+            return { poignee, flux };
+          } catch (erreur) {
+            if (erreur.name === "NoModificationAllowedError") return null;
+            throw erreur;
+          }
+        });
+        if (await tentative.evaluate((valeur) => valeur !== null)) {
+          cible = tentative;
+          return true;
+        }
+        await tentative.dispose();
+        return false;
+      },
+      { message: "le descripteur scellé est libéré pour l'altération", timeout: 30_000 },
+    )
+    .toBe(true);
+
+  // Le flux qui a constaté la libération porte l'unique écriture.
+  try {
+    await cible.evaluate(async ({ poignee, flux }) => {
+      try {
+        const octets = new Uint8Array(await (await poignee.getFile()).arrayBuffer());
+        octets[Math.floor(octets.byteLength / 2)] ^= 0x01;
+        await flux.write(octets);
+        await flux.close();
+      } catch (erreur) {
+        await flux.abort().catch(() => {});
+        throw erreur;
+      }
+    });
+  } finally {
+    await cible.dispose();
+  }
+}
 
 /** Un démarrage qui doit être REFUSÉ, sans boot, avec ce code. */
 async function exigerLeRefusAuDemarrage(page, code) {
@@ -289,6 +323,11 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
   // --- (c) CONTRE-ÉPREUVE : descripteur rangé ALTÉRÉ, origine arrêtée : refus typé, pas de boot ---------
   await verrouiller(page);
   await ouvrirParLaPhrase(page);
+  // « Ouvert » déclenche encore le constat de déphasage. Celui-ci doit avoir lu le
+  // descripteur sain avant que l'épreuve ne le modifie.
+  await expect
+    .poll(async () => (await releve(page)).dephasage?.issue, { timeout: BUDGET_REFUS_MS })
+    .toBe("ouvrir");
   await alterer(page);
   const altere = await lireLeRange(page);
   await exigerLeRefusAuDemarrage(page, "VAULT_COQUILLE_HORS_LIGNE_DESCRIPTEUR_REFUSE");

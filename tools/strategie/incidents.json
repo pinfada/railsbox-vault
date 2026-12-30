@@ -96,5 +96,12 @@
     "ticket": 492,
     "cause": "Cause probable : un recontrôle asynchrone du script du Service Worker (GET /sw-coquille.mjs, destination serviceworker) déclenché par le navigateur après la navigation tombe dans la fenêtre de mesure après origine.vider() (1 échec CI sur 17 sous reserve-firefox ; sur 30 passages par moteur sous charge, Firefox varie entre 4 et 5 recontrôles et le recontrôle post-visite atteint jusqu’à 811 ms sous Chromium et 771 ms sous Firefox — 1 329 ms sous Chromium et 803 ms sous Firefox sur 5 passages à vide — puis 0 requête sur 2 s dans 90/90 passages)",
     "correction": "Attente préalable estimée de 1 500 ms de calme des recontrôles SW (borne 5 s) avant origine.vider(), fenêtre explicite d’observation de 1 500 ms après la violation et toEqual([]) sans filtre, avec ordre forcé sensible à l’attente et deux témoins négatifs (update() retardé et requête réseau) sous les trois moteurs (#492)"
+  },
+  {
+    "spec": "hors-ligne",
+    "contient": "un coffre déjà démarré redémarre",
+    "ticket": 508,
+    "cause": "Faits observés. Dans le lot 5 du run 52828130558 (tâche 163532254269), Chromium refuse createWritable avant l’altération. Après le dernier déverrouillage, la trace montre le coffre ouvert, le constat de déphasage encore absent et une nouvelle requête hors ligne du descripteur. Le refus a été relevé sur 1 des 20 passages du 27 au 30 décembre examinés dans #508, dont 0 sur 4 sur main. L’ordre forcé reproduit ce refus avec une poignée synchrone OPFS réellement détenue. Hypothèse. Le nouveau Worker de confiance lit le descripteur pour le constat de déphasage déclenché à l’ouverture. Limites. La trace ne désigne pas le détenteur de la poignée. Un fichier conservé après la fin du constat et un refus sur un geste utilisateur restent non établis.",
+    "correction": "L’épreuve attend le constat de déphasage, puis l’obtention d’un flux exclusif, qui atteste la libération du fichier. Le flux acquis sert à une seule altération. Le témoin libère la poignée après le premier refus observé et vérifie l’octet modifié."
   }
 ]
