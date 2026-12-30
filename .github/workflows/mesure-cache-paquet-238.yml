@@ -1,0 +1,56 @@
+name: Mesure appariée du cache du paquet (#238)
+
+on:
+  push:
+    branches: [mesure/238-cache-paquet]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mesure-cache-paquet-238
+  cancel-in-progress: false
+
+jobs:
+  mesure:
+    name: Trois variantes sur un seul exécutant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Installer Chromium et vérifier les binaires v86
+        run: |
+          bash tools/installer-playwright.sh chromium
+          npm run vm:fetch
+      - name: Récupérer l'image de la recette de #411
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-de-reference
+          path: artifacts
+          run-id: "52749872794"
+          github-token: ${{ github.token }}
+      - name: Récupérer le manifeste de la même image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifeste-de-l-image
+          path: tools/build-reference-image
+          run-id: "52749872794"
+          github-token: ${{ github.token }}
+      - name: Jouer l'échauffement et les six blocs
+        run: node tools/mesurer-cache-paquet-238.mjs
+      - name: Publier les essais et les journaux, y compris en cas d'échec
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesure-appariee-cache-paquet-238
+          path: reports/mesure-cache-paquet-238/
+          if-no-files-found: warn
+          retention-days: 30
