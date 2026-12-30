@@ -12,7 +12,7 @@
 // « ce moyen n'existe pas ici ». L'inventaire est en clair précisément pour que ce cas n'arrive
 // pas : « le fichier porte en clair le type et les paramètres de chaque emplacement, précisément
 // pour qu'un dérivateur puisse lire les siens AVANT de dériver quoi que ce soit »
-// (`ouverture-par-enveloppe.mjs`).
+// (ADR 0020).
 //
 // ## Le canal auxiliaire, assumé et borné
 //
