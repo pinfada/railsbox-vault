@@ -9,6 +9,7 @@ import {
   eprouverLaFeuille,
   expect,
   jusquAuTravail,
+  ouvrir,
   simulerLigneDuCycle,
   test,
   titre,
@@ -358,4 +359,95 @@ test("#370 : barre compacte, gestes accessibles au clavier dans le panneau aux d
   }));
   expect(etatCadre.memeNoeud, "le cadre applicatif n'a pas été déplacé ni remplacé").toBe(true);
   expect(etatCadre.rechargements, "l'application ne s'est pas rechargée").toBe(0);
+});
+
+// --- #445 : au démarrage, le bandeau du code de récupération ne recouvre ni le titre ni l'anneau -
+
+test("#445 : au premier démarrage, le bandeau du code de récupération ne recouvre ni l'anneau ni le titre", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await ouvrir(page);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+
+  await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+  await expect(page.locator("#cycle-description")).toContainText(
+    "Votre application démarre sur cet appareil",
+  );
+  const bandeau = page.locator("#rappel-de-recuperation");
+  await expect(bandeau).toBeVisible();
+  await expect(bandeau).toContainText(
+    "Tant que vous n'avez pas enregistré et vérifié votre code de récupération",
+  );
+
+  const fenetres = [
+    { width: 2133, height: 987 },
+    { width: 320, height: 900 },
+    { width: 768, height: 900 },
+    { width: 1024, height: 900 },
+    { width: 1440, height: 900 },
+  ];
+
+  for (const fenetre of fenetres) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+
+    const boites = await page.evaluate(() => {
+      const lire = (element) => {
+        const r = element.getBoundingClientRect();
+        return {
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          height: r.height,
+        };
+      };
+      const espace = document.querySelector('[data-bloc="espace-de-travail"]');
+      const rectEspace = espace.getBoundingClientRect();
+      const lirePseudo = (pseudo) => {
+        const s = getComputedStyle(espace, pseudo);
+        const top = rectEspace.top + parseFloat(s.top) + parseFloat(s.marginTop);
+        const left = rectEspace.left + parseFloat(s.left) + parseFloat(s.marginLeft);
+        const width = parseFloat(s.width);
+        const height = parseFloat(s.height);
+        return { top, bottom: top + height, left, right: left + width, width, height };
+      };
+      return {
+        bandeau: lire(document.querySelector("#rappel-de-recuperation")),
+        titre: lire(document.querySelector("#cycle-description")),
+        anneauExterne: lirePseudo("::before"),
+        anneauInterne: lirePseudo("::after"),
+      };
+    });
+
+    const chevauchent = (a, b) =>
+      a.left < b.right - 0.5 &&
+      a.right > b.left + 0.5 &&
+      a.top < b.bottom - 0.5 &&
+      a.bottom > b.top + 0.5;
+
+    expect(
+      chevauchent(boites.bandeau, boites.titre),
+      `le bandeau recouvre le titre à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, titre: ${JSON.stringify(boites.titre)})`,
+    ).toBe(false);
+    expect(
+      boites.bandeau.bottom,
+      `le bandeau doit être au-dessus du titre à ${etiquette}`,
+    ).toBeLessThanOrEqual(boites.titre.top + 0.5);
+    expect(
+      chevauchent(boites.bandeau, boites.anneauExterne),
+      `le bandeau recouvre l'anneau externe à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauExterne)})`,
+    ).toBe(false);
+    expect(
+      chevauchent(boites.bandeau, boites.anneauInterne),
+      `le bandeau recouvre l'anneau interne à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauInterne)})`,
+    ).toBe(false);
+  }
 });
