@@ -48,7 +48,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import "./navigation-application-exterieure.mjs";
+import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
@@ -122,30 +122,6 @@ async function demarrer(page) {
     `démarrage refusé : ${application.code} — ${application.motif ?? "sans motif"}`,
   ).toBe(true);
   return application;
-}
-
-/** Le cadre imbriqué où vit ce que Rails rend. */
-function pageServie(page) {
-  return page.frameLocator("#document-applicatif").frameLocator("#application-servie");
-}
-
-/** Navigue par un lien suivi par Playwright et vérifie l'URL exacte du cadre. */
-async function allerA(page, chemin, timeout = BUDGET_GESTE_MS) {
-  const cadre = pageServie(page);
-  const url = await cadre.locator("body").evaluate((corps, vers) => {
-    const lien = corps.ownerDocument.createElement("a");
-    lien.id = "navigation-epreuve";
-    lien.href = vers;
-    lien.textContent = "Naviguer";
-    corps.append(lien);
-    return lien.href;
-  }, chemin);
-  await cadre.locator("#navigation-epreuve").click({ timeout });
-  await expect
-    .poll(() => cadre.locator("body").evaluate((corps) => corps.ownerDocument.URL), {
-      timeout,
-    })
-    .toBe(url);
 }
 
 /** RETIRE les instantanés de l'OPFS : la reprise suivante est un boot à FROID, par construction. */
@@ -254,6 +230,7 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   const second = await demarrer(page);
   expect(second.installation.installee, "le disque applicatif n'est pas réinstallé").toBe(false);
   expect(second.instantaneUtilise, "la reprise est un boot à FROID").toBe(false);
+  // Rails n’a pas de route racine dans cette fixture : sa page 404 dit « doesn't exist ».
   await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
     timeout: BUDGET_GESTE_MS,
   });
