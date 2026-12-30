@@ -20,9 +20,26 @@ export function creerLaBarreDuCoffre({ doc, noeud }) {
     "verrouiller-le-coffre",
     "parcours-continuer",
   ];
+  const panneau = noeud("gestes-du-panneau");
+  const menu = noeud("menu-du-coffre");
+  if (panneau && menu) {
+    let image = 0;
+    function synchroniserLOuverture() {
+      cancelAnimationFrame(image);
+      panneau.style.visibility = "hidden";
+      if (!menu.open) return;
+      // La mise en page rétrécit le cadre avant que le compositeur ait actualisé la zone qui
+      // reçoit le pointeur (#457). Laisser une image appliquer ce retrait avant d'offrir les
+      // boutons. La visibilité conserve leur place dans le panneau pendant cette image.
+      image = requestAnimationFrame(() => {
+        image = requestAnimationFrame(() => panneau.style.removeProperty("visibility"));
+      });
+    }
+    synchroniserLOuverture();
+    new MutationObserver(synchroniserLOuverture).observe(menu, { attributeFilter: ["open"] });
+  }
   const placesDOrigine = new Map();
   function placerLesGestes(dansLaBarre) {
-    const panneau = noeud("gestes-du-panneau");
     if (!panneau) return;
     for (const id of GESTES_DU_PANNEAU) {
       const bouton = noeud(id);
