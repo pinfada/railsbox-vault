@@ -19,7 +19,7 @@ protocole, sans le modifier ; tout écart au protocole est signalé dans les ré
   épreuves de bout en bout.
 - Un **profil neuf** par essai : ni cache HTTP, ni magasin d'artefacts, ni coffre.
 - Un échauffement hors série, puis **dix essais**. Les essais se suivent, un seul à la fois.
-- Médiane et p95 au **plus proche rang** (`percentile` de `tools/vm/mesurer-boot.mjs`) : sur dix
+- Médiane et p95 au **plus proche rang** (la méthode de `tools/vm/mesurer-boot.mjs`) : sur dix
   essais, la médiane est la cinquième valeur et le p95 est le maximum.
 - Un essai en échec est publié avec son motif et n'est pas remplacé. Sous dix essais réussis, la
   série ne vaut pas preuve.
