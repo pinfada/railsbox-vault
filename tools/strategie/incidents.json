@@ -67,6 +67,6 @@
     "contient": "une personne suit les neuf étapes",
     "ticket": 457,
     "cause": "À l’ouverture du menu, Chromium peut encore livrer le geste au cadre applicatif en pleine largeur alors que le DOM montre déjà Continuer",
-    "correction": "Laisser une image au redimensionnement du cadre avant d’afficher les commandes du panneau. Vérifier la destination du clic unique avec le compositeur piloté"
+    "correction": "Attendre la présentation du libellé du panneau via Element Timing avant d’offrir les commandes au pointeur, avec accès clavier immédiat. Chromium complet : 0 perte sur 500 essais par charge au premier clic offert, et 0 sur 500 par charge à 33 ms demandées"
   }
 ]
