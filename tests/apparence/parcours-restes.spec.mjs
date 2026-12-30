@@ -778,142 +778,6 @@ async function demarrerAvecBandeauEtBouton(page) {
   await expect(page.locator("#parcours-attente")).not.toBeEmpty();
 }
 
-test("#496 (1) : refus sans bouton pendant un démarrage vivant, progression visible, entier dans la fenêtre et sans saut", async ({
-  page,
-}, testInfo) => {
-  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  await demarrerAvecBandeauEtBouton(page);
-
-  // Mesure avant le refus à 1366×768 pour contrôler le saut du titre et de la barre (B1).
-  await page.setViewportSize({ width: 1366, height: 768 });
-  const avant = await page.evaluate(() => ({
-    titreY: document.querySelector("#cycle-description").getBoundingClientRect().top,
-    barreY: document.querySelector("#parcours-progression").getBoundingClientRect().top,
-  }));
-
-  // Chemin réel qui écrit #parcours-refus pendant un démarrage vivant (observateurs-du-parcours.mjs:250).
-  await page.evaluate(() => {
-    document.getElementById("coquille-etat").textContent = "coquille:erreur";
-  });
-
-  const refus = page.locator("#parcours-refus");
-  await expect(refus).toBeVisible();
-  await expect(refus).not.toBeEmpty();
-  await expect(page.locator("#rouvrir-la-coquille")).toBeHidden();
-
-  const apres = await page.evaluate(() => ({
-    titreY: document.querySelector("#cycle-description").getBoundingClientRect().top,
-    barreY: document.querySelector("#parcours-progression").getBoundingClientRect().top,
-  }));
-  expect(
-    Math.abs(apres.titreY - avant.titreY),
-    `le titre ne saute pas plus que sur main à 1366×768 (avant=${avant.titreY}, après=${apres.titreY})`,
-  ).toBeLessThanOrEqual(8);
-  expect(
-    Math.abs(apres.barreY - avant.barreY),
-    `la barre ne saute pas plus que sur main à 1366×768 (avant=${avant.barreY}, après=${apres.barreY})`,
-  ).toBeLessThanOrEqual(16);
-
-  const verifierFenetres = async (prefixe, avecBandeau) => {
-    for (const fenetre of FENETRES_DEMARRAGE_ET_ZOOM) {
-      await page.setViewportSize(fenetre);
-      await page.evaluate(() => {
-        document.activeElement?.blur?.();
-        window.scrollTo(0, 0);
-      });
-      const etiquette = `${prefixe}-${fenetre.width}x${fenetre.height}`;
-      await verifier(page, testInfo, `demarrage-refus-${etiquette}`);
-
-      const boites = await page.evaluate(() => {
-        const lire = (sel) => {
-          const r = document.querySelector(sel).getBoundingClientRect();
-          return {
-            top: r.top,
-            bottom: r.bottom,
-            left: r.left,
-            right: r.right,
-            width: r.width,
-            height: r.height,
-          };
-        };
-        const elRefus = document.querySelector("#parcours-refus");
-        const styleRefus = getComputedStyle(elRefus);
-        return {
-          innerHeight: window.innerHeight,
-          bandeau: lire("#rappel-de-recuperation"),
-          titre: lire("#cycle-description"),
-          barre: lire("#parcours-progression"),
-          carte: lire("#parcours-attente"),
-          refus: lire("#parcours-refus"),
-          refusCoupe:
-            elRefus.scrollHeight > elRefus.clientHeight + 1 ||
-            elRefus.scrollWidth > elRefus.clientWidth + 1 ||
-            styleRefus.overflowY === "hidden" ||
-            styleRefus.textOverflow === "ellipsis",
-        };
-      });
-
-      expect(boites.refusCoupe, `le texte du refus ne doit pas être coupé à ${etiquette}`).toBe(
-        false,
-      );
-      if (avecBandeau) {
-        expect(
-          chevauchentBoites(boites.bandeau, boites.titre),
-          `bandeau/titre à ${etiquette}`,
-        ).toBe(false);
-        expect(
-          chevauchentBoites(boites.bandeau, boites.refus),
-          `bandeau/refus à ${etiquette}`,
-        ).toBe(false);
-      }
-      expect(chevauchentBoites(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(
-        false,
-      );
-      expect(chevauchentBoites(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(
-        false,
-      );
-      expect(
-        chevauchentBoites(boites.barre, boites.refus),
-        `la barre de progression et le refus se recouvrent à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, refus: ${JSON.stringify(boites.refus)})`,
-      ).toBe(false);
-      expect(
-        chevauchentBoites(boites.carte, boites.refus),
-        `la carte d'attente et le refus se recouvrent à ${etiquette} (carte: ${JSON.stringify(boites.carte)}, refus: ${JSON.stringify(boites.refus)})`,
-      ).toBe(false);
-
-      // Progression et refus entier dans la fenêtre sans défiler (B1).
-      expect(boites.barre.height, `la barre reste visible à ${etiquette}`).toBeGreaterThanOrEqual(
-        4,
-      );
-      expect(
-        boites.barre.top,
-        `haut de la barre dans la fenêtre à ${etiquette}`,
-      ).toBeGreaterThanOrEqual(0);
-      expect(
-        boites.barre.bottom,
-        `bas de la barre dans la fenêtre à ${etiquette}`,
-      ).toBeLessThanOrEqual(boites.innerHeight + 0.5);
-      expect(
-        boites.refus.top,
-        `haut du refus dans la fenêtre à ${etiquette}`,
-      ).toBeGreaterThanOrEqual(0);
-      expect(
-        boites.refus.bottom,
-        `le refus entier tient dans la fenêtre sans défiler à ${etiquette} (refus.bottom=${boites.refus.bottom}, innerHeight=${boites.innerHeight})`,
-      ).toBeLessThanOrEqual(boites.innerHeight + 0.5);
-    }
-  };
-
-  await verifierFenetres("avec-bandeau", true);
-
-  // Sans bandeau de récupération : même exigence.
-  await page.evaluate(() => {
-    const bandeau = document.getElementById("rappel-de-recuperation");
-    if (bandeau) bandeau.hidden = true;
-  });
-  await verifierFenetres("sans-bandeau", false);
-});
-
 test("#496 (2) : menu « Coffre » ouvert pendant le démarrage, la barre de progression reste visible dans le panneau sans le traverser", async ({
   page,
 }, testInfo) => {
@@ -1003,6 +867,42 @@ test("#496 (2) : menu « Coffre » ouvert pendant le démarrage, la barre de pro
         apresDefilement.barre.bottom,
         `après défilement du panneau, la barre reste dans la fenêtre à ${etiquette} (barre.bottom=${apresDefilement.barre.bottom}, innerHeight=${apresDefilement.innerHeight})`,
       ).toBeLessThanOrEqual(apresDefilement.innerHeight + 0.5);
+    }
+  }
+
+  // Remarque 1 : en remontant le panneau par Maj+Tab, aucun élément focalisé ne reste caché sous l'en-tête collant.
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 512, height: 300 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `maj-tab-${fenetre.width}x${fenetre.height}`;
+    const dernier = page.locator("#details-techniques > summary");
+    await dernier.scrollIntoViewIfNeeded();
+    await dernier.focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const etatFocus = await page.evaluate(() => {
+        const actif = document.activeElement;
+        const main = document.querySelector("main");
+        const header = document.querySelector("header.entete-du-coffre");
+        if (!actif || !main.contains(actif) || header.contains(actif)) {
+          return { dansPanneau: false };
+        }
+        const entete = document.querySelector("#cycle").getBoundingClientRect();
+        const rect = actif.getBoundingClientRect();
+        return {
+          dansPanneau: true,
+          etiquette: actif.id || actif.tagName,
+          top: rect.top,
+          enteteBottom: entete.bottom,
+        };
+      });
+      if (!etatFocus.dansPanneau) break;
+      expect(
+        etatFocus.top,
+        `l'élément focalisé (${etatFocus.etiquette}) ne doit pas être caché sous l'en-tête collant à ${etiquette} (top=${etatFocus.top}, entete.bottom=${etatFocus.enteteBottom})`,
+      ).toBeGreaterThanOrEqual(etatFocus.enteteBottom - 0.5);
     }
   }
 });

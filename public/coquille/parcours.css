@@ -1808,12 +1808,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   display: none;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
-  #parcours:has(#parcours-refus:not(:empty))
-  > #parcours-attente {
-  display: none;
-}
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
-  :is(#parcours-attente, #parcours-refus):not(:empty) {
+  #parcours-attente:not(:empty) {
   position: static;
   width: 100%;
   transform: none;
@@ -1823,6 +1818,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) main {
   display: flex;
   flex-direction: column;
+  scroll-padding-top: 44px;
 }
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"])
   main
@@ -1838,10 +1834,6 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application=
   padding: 10px var(--espace);
   background: var(--fond);
   border-bottom: 1px solid var(--separateur);
-}
-html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"])
-  #parcours-titre {
-  scroll-margin-top: 36px;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]::before,
