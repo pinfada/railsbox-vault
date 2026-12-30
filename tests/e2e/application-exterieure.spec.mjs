@@ -128,18 +128,23 @@ function pageServie(page) {
   return page.frameLocator("#document-applicatif").frameLocator("#application-servie");
 }
 
-/**
- * Fait naviguer le cadre servi vers un chemin de l'application, comme un lien le ferait. La
- * navigation part APRÈS le retour de l'évaluation : partie pendant, elle détruit le contexte que
- * Playwright attend encore (« Execution context was destroyed »).
- */
-export async function allerA(page, chemin) {
-  await pageServie(page)
-    .locator("body")
-    .evaluate((corps, vers) => {
-      const fenetre = corps.ownerDocument.defaultView;
-      fenetre.setTimeout(() => fenetre.location.assign(vers), 0);
-    }, chemin);
+/** Navigue par un lien suivi par Playwright et vérifie l'URL exacte du cadre. */
+async function allerA(page, chemin, timeout = BUDGET_GESTE_MS) {
+  const cadre = pageServie(page);
+  const url = await cadre.locator("body").evaluate((corps, vers) => {
+    const lien = corps.ownerDocument.createElement("a");
+    lien.id = "navigation-epreuve";
+    lien.href = vers;
+    lien.textContent = "Naviguer";
+    corps.append(lien);
+    return lien.href;
+  }, chemin);
+  await cadre.locator("#navigation-epreuve").click({ timeout });
+  await expect
+    .poll(() => cadre.locator("body").evaluate((corps) => corps.ownerDocument.URL), {
+      timeout,
+    })
+    .toBe(url);
 }
 
 /** RETIRE les instantanés de l'OPFS : la reprise suivante est un boot à FROID, par construction. */
@@ -248,6 +253,9 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   const second = await demarrer(page);
   expect(second.installation.installee, "le disque applicatif n'est pas réinstallé").toBe(false);
   expect(second.instantaneUtilise, "la reprise est un boot à FROID").toBe(false);
+  await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
+    timeout: BUDGET_GESTE_MS,
+  });
   await allerA(page, "/notes");
   await expect(
     pageServie(page).locator("body"),

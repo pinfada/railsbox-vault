@@ -1,5 +1,19 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { allerA } from "./application-exterieure.spec.mjs";
+
+// Charge le geste réel sans enregistrer une seconde fois le scénario VM.
+const source = readFileSync(new URL("./application-exterieure.spec.mjs", import.meta.url), "utf8");
+const geste = source.slice(
+  source.indexOf("async function allerA("),
+  source.indexOf("\n/** RETIRE les instantanés"),
+);
+const pageServie = (page) =>
+  page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+const allerA = new Function("expect", "BUDGET_GESTE_MS", "pageServie", `return (${geste})`)(
+  expect,
+  3000,
+  pageServie,
+);
 
 // Retient la réponse de toute évaluation : la navigation programmée peut ainsi détruire son contexte.
 function retarderEvaluation(page) {
@@ -48,3 +62,25 @@ test("#513 : la navigation précède la réponse de l'évaluation", async ({ pag
     page.frameLocator("#document-applicatif").frameLocator("#application-servie").locator("body"),
   ).toHaveText("/notes");
 });
+
+for (const destination of ["bloquee", "ailleurs"]) {
+  test(`#513 : une navigation ${destination} échoue`, async ({ page }) => {
+    await page.route("http://exemple.test/**", async (route) => {
+      const chemin = new URL(route.request().url()).pathname;
+      if (chemin === "/notes" && destination === "bloquee") return route.abort();
+      if (chemin === "/notes" && destination === "ailleurs")
+        return route.fulfill({ status: 302, headers: { location: "/autre" } });
+      return route.fulfill({
+        contentType: "text/html",
+        body:
+          chemin === "/"
+            ? '<iframe id="document-applicatif" src="/cadre"></iframe>'
+            : chemin === "/cadre"
+              ? '<iframe id="application-servie" src="/depart"></iframe>'
+              : `<body>${chemin}</body>`,
+      });
+    });
+    await page.goto("http://exemple.test/");
+    await expect(allerA(page, "/notes", 500)).rejects.toThrow();
+  });
+}
