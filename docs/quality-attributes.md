@@ -1894,7 +1894,7 @@ décomposition et relevés bruts :
 | Référence (EPYC 7763)    | 171,3 s | 171,9 s |                    98,1 s |
 | `home-hq` (EPYC 9V74)    | 155,4 s | 162,6 s |                    91,7 s |
 
-**La cible de 60 secondes n'est pas tenue à froid**, et le chargement de Rails pèse le plus. Le
-processeur de l'exécutant change beaucoup le résultat : un essai unique sur EPYC 9V45 a donné 110,5
-s pour la référence. Les deux lignes ne comparent donc pas les deux applications. Le démarrage par
+**La cible de 60 secondes n'est pas tenue à froid**, et le chargement de Rails pèse le plus : il
+dépasse 60 secondes dans les vingt essais. Sur des machines différentes, les temps observés
+diffèrent beaucoup, et les deux lignes ne comparent donc pas les deux applications. Le démarrage par
 instantané distribué n'est pas mesuré ici.

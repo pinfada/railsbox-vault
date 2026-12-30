@@ -117,7 +117,7 @@ application, après un échauffement. Relevés bruts :
 | Depuis « Créer mon coffre », p95     |               173,8 s |               164,5 s |
 
 **Ces deux colonnes ne comparent pas les deux applications.** Les deux séries ont tourné sur des
-processeurs différents, et le processeur pèse lourd dans le résultat (voir plus bas).
+machines différentes (voir plus bas).
 
 ### Décomposition
 
@@ -145,22 +145,16 @@ Ce temps de transmission est calculé à partir des créneaux que le relais rés
 n'est pas une vérification indépendante du débit ; l'épreuve unitaire du relais vérifie seulement
 qu'il n'envoie pas plus vite.
 
-### Le processeur de l'exécutant change le chiffre de plus de moitié
+### Sur des machines différentes, les temps observés diffèrent beaucoup
 
 L'essai unique de validation,
 [run 52733889307](https://github.com/pinfada/railsbox-vault/actions/runs/52733889307), a joué le
-même banc et le même code de produit sur d'autres processeurs. Ce ne sont pas des séries : un essai
-compté chacun. Relevés : [référence](2026-12-30-premier-demarrage-validation-reference.json),
+même banc et le même code de produit sur d'autres machines. Il ne s'agit pas d'une série : un essai
+compté par application. Il a relevé 110,5 s pour la référence (EPYC 9V45), contre 171,3 s de médiane
+dans la série (EPYC 7763), et 130,7 s pour `home-hq` (Xeon 6973P-C), contre 155,4 s (EPYC 9V74). Ces
+relevés ne permettent pas d'attribuer l'écart à une cause. Relevés :
+[référence](2026-12-30-premier-demarrage-validation-reference.json),
 [`home-hq`](2026-12-30-premier-demarrage-validation-exterieur.json).
-
-| Application | Processeur   | Total         | dont chargement de Rails |
-| ----------- | ------------ | ------------- | -----------------------: |
-| Référence   | EPYC 9V45    | 110,5 s       |                   60,0 s |
-| Référence   | EPYC 7763    | 171,3 s (p50) |                   98,1 s |
-| `home-hq`   | Xeon 6973P-C | 130,7 s       |                   75,2 s |
-| `home-hq`   | EPYC 9V74    | 155,4 s (p50) |                   91,7 s |
-
-Même sur le processeur le plus rapide observé, la cible est manquée de 50 secondes ou plus.
 
 La dispersion à l'intérieur d'une série est faible, mais une série tient sur **une seule machine** :
 son p95 ne dit rien de l'écart entre machines.
@@ -170,10 +164,15 @@ son p95 ne dit rien de l'écart entre machines.
 - **Déduit** : l'étape « téléchargement et préparation » est une soustraction. Elle réunit le reste
   du téléchargement, la vérification, la décompression et l'écriture de la graine ; le banc ne les
   sépare pas.
-- **Déduit** : supprimer entièrement cette étape laisserait environ 135 s (référence) et 120 s
-  (`home-hq`) dans la série. Aucun gain sur le réseau ne suffit donc à tenir 60 secondes.
-- **Déduit** : la charge relevée avant le clic (15 à 25 %) vient du produit lui-même, dont le
-  téléchargement anticipé ; rien d'autre n'est lancé par le job.
+- **Observé**, sur ces machines et à 100 Mbit/s : dans chacun des vingt essais de la série, le
+  dernier octet passe par le relais avant le début de l'étape « chargement de Rails », avec au moins
+  27 s d'avance. Ce début est reconstitué à partir des durées (total moins Rails et première
+  réponse).
+- **Simple soustraction**, et non une prévision : la médiane du total moins la médiane de l'étape «
+  téléchargement et préparation » donne environ 135 s (référence) et 122 s (`home-hq`). Elle ne dit
+  pas ce que donnerait un autre débit.
+- La charge relevée avant le clic va de 15 à 25 %. Le job ne lance rien d'autre que le banc ; le
+  relevé ne dit pas quelle part vient du produit, du navigateur ou du banc lui-même.
 - **Non mesuré** : le démarrage par instantané distribué (#349, ADR 0058). Les paquets d'ici n'en
   ont pas.
 - **Non mesuré** : le moment où la page devient utilisable avec toutes ses ressources. La fin
