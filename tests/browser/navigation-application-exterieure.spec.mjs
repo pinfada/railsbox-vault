@@ -220,3 +220,17 @@ test("#513 : une vraie navigation vers l'URL déjà affichée réussit", async (
   await allerA(page, "/depart", 3000);
   await expect(pageServie(page).locator("body")).toHaveText("/depart");
 });
+
+test("#513 : le cadre applicatif sous le pli reste navigable", async ({ page, serveur }) => {
+  await installerPages(page, serveur);
+  await page.locator("#document-applicatif").evaluate((cadre) => {
+    cadre.style.marginTop = "3000px";
+  });
+  expect(
+    await page
+      .locator("#document-applicatif")
+      .evaluate((cadre) => cadre.getBoundingClientRect().top),
+  ).toBeGreaterThan(720);
+  await allerA(page, "/notes", 3000);
+  await expect(pageServie(page).locator("body")).toHaveText("/notes");
+});
