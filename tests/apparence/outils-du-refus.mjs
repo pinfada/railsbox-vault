@@ -5,8 +5,11 @@
 // refus vivant est un vrai code mal recopié. Seul le TEXTE servi d'une conduite peut être remplacé,
 // pour éprouver une autre longueur sur le même chemin.
 
+import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
+import { TEXTES_DE_RECUPERATION } from "../../src/coquille/textes-du-parcours.mjs";
 import {
   LONG,
+  ORIGINE_A,
   PHRASE,
   afficherLeCode,
   bouton,
@@ -88,16 +91,34 @@ export async function demarrerEtRetenir(page) {
   await expect(page.locator("#parcours-attente")).not.toBeEmpty();
 }
 
-/** TUE le vrai Worker : il se fige `figeMs`, puis une exception que rien ne rattrape l'arrête. */
-export async function tuerLeWorker(page, figeMs = 0) {
-  const worker = page.workers().find((w) => w.url().includes("/runtime-worker.mjs"));
-  await worker.evaluate((duree) => {
+const workerDeConfiance = (page) =>
+  page.workers().find((w) => w.url().includes("/runtime-worker.mjs"));
+
+/** TUE le vrai Worker : une exception que rien ne rattrape l'arrête. */
+export async function tuerLeWorker(page) {
+  await workerDeConfiance(page).evaluate(() => {
     setTimeout(() => {
-      const fin = Date.now() + duree;
-      while (Date.now() < fin);
       throw new Error("mort provoquée par l'épreuve #502");
     }, 0);
-  }, figeMs);
+  });
+}
+
+/**
+ * ARME la mort du vrai Worker sur un message : l'exception part quand il LIT ce type, donc après
+ * l'envoi par la page et avant tout traitement. Aucune durée : l'ordre des événements suffit.
+ */
+async function tuerLeWorkerALaReception(page, type) {
+  await workerDeConfiance(page).evaluate((attendu) => {
+    const propriete = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data");
+    Object.defineProperty(MessageEvent.prototype, "data", {
+      ...propriete,
+      get() {
+        const donnee = propriete.get.call(this);
+        if (donnee?.type === attendu) throw new Error("mort à la réception, épreuve #502");
+        return donnee;
+      },
+    });
+  }, type);
 }
 
 export async function attendreLaMort(page) {
@@ -106,14 +127,14 @@ export async function attendreLaMort(page) {
   await expect(page.locator("#parcours-refus")).not.toBeEmpty();
 }
 
-/** Meurt PENDANT une révocation : « Oui » part vers un Worker figé, qui meurt sans l'avoir lue. */
+/** Meurt PENDANT une révocation : « Oui » part, et le Worker meurt en la recevant. */
 export async function mourirPendantUneRevocation(page) {
   await menu(page).click();
   await page.locator("#revocation-securite > summary").click();
   await bouton(page, REVOQUER).click();
   const oui = bouton(page, "Oui, révoquer les autres moyens");
   await expect(oui).toBeVisible();
-  await tuerLeWorker(page, 1500);
+  await tuerLeWorkerALaReception(page, TYPES_PRIVILEGIES.revoquerEnUrgence);
   await oui.click();
   await attendreLaMort(page);
   // La révocation était partie : l'état est « incertain », et l'écran reste celui de l'accueil. Une
@@ -121,7 +142,15 @@ export async function mourirPendantUneRevocation(page) {
   await expect(titre(page, "Votre application")).toHaveCount(1);
 }
 
-/** Un code mal recopié dans « Retirer les autres codes », puis le menu refermé. */
+/** Le coffre reverrouillé puis rouvert par la phrase : l'accueil d'une séance neuve, sans refus. */
+export async function revenirALAccueil(page) {
+  await page.context().unroute("**/artifacts/application.json");
+  await page.goto(`${ORIGINE_A}/index.html`);
+  await ouvrirParLaPhrase(page);
+  await expect(titre(page, "Votre application")).toBeVisible(LONG);
+}
+
+/** Un code mal recopié dans « Retirer les autres codes ». Le menu reste ouvert. */
 export async function refuserUnCodeMalRecopie(page, code) {
   await menu(page).click();
   const faux = code.slice(0, -1) + (code.endsWith("A") ? "B" : "A");
@@ -134,6 +163,20 @@ export async function refuserUnCodeMalRecopie(page, code) {
 export async function fermerLeMenu(page) {
   await menu(page).click();
   await expect(page.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
+}
+
+/** Montre le bandeau de récupération avec ses vrais textes : une mesure de mise en page, sans plus. */
+export async function afficherLeBandeau(page) {
+  await page.evaluate(
+    ([message, geste]) => {
+      const bandeau = document.querySelector("#rappel-de-recuperation");
+      bandeau.hidden = false;
+      bandeau.querySelector("p").textContent = message;
+      bandeau.querySelector("button").hidden = false;
+      bandeau.querySelector("button").textContent = geste;
+    },
+    [TEXTES_DE_RECUPERATION.phraseSeule, TEXTES_DE_RECUPERATION.enregistrerLeCode],
+  );
 }
 
 /** Les boîtes de l'écran, au même instant avec puis sans le refus : l'écart est ce qu'il déplace. */
@@ -156,6 +199,12 @@ export async function mesurer(page) {
         return vu !== null && (vu === cible || cible.contains(vu));
       });
     };
+    const auMilieu = (selecteur) => {
+      const r = boite(selecteur);
+      if (r === null) return false;
+      const vu = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return vu === noeud(selecteur);
+    };
     const flux = () => ({
       titre: boite("#cycle-description"),
       barre: boite("#parcours-progression"),
@@ -168,6 +217,9 @@ export async function mesurer(page) {
       refus: boite("#parcours-refus"),
       bouton: boite("#rouvrir-la-coquille"),
       carte: boite("#parcours-attente"),
+      bandeau: boite("#rappel-de-recuperation"),
+      champAuMilieu: auMilieu("#saisie-code-garde"),
+      enregistrerDecouvert: decouvert("#parcours-enregistrer-code"),
       refusCoupe: refus.scrollHeight > refus.clientHeight + 1,
       refusDecouvert: decouvert("#parcours-refus"),
       boutonDecouvert: decouvert("#rouvrir-la-coquille"),
