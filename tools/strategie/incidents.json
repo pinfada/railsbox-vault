@@ -105,6 +105,13 @@
     "correction": "Attendre la composition avant le clic unique et exiger le départ du GET (cliquerDansRails) ; en cas d’échec, l’étape b-detail-absent de la chronologie dit quel document a reçu le clic, les requêtes parties et les compteurs du relais"
   },
   {
+    "spec": "hors-ligne",
+    "contient": "un coffre déjà démarré redémarre",
+    "ticket": 508,
+    "cause": "Faits observés. Dans le lot 5 du run 52828130558 (tâche 163532254269), Chromium refuse createWritable avant l’altération. Après le dernier déverrouillage, la trace montre le coffre ouvert, le constat de déphasage encore absent et une nouvelle requête hors ligne du descripteur. Le refus a été relevé sur 1 des 20 passages du 27 au 30 décembre examinés dans #508, dont 0 sur 4 sur main. L’ordre forcé reproduit ce refus avec une poignée synchrone OPFS réellement détenue. Hypothèse. Le nouveau Worker de confiance lit le descripteur pour le constat de déphasage déclenché à l’ouverture. Limites. La trace ne désigne pas le détenteur de la poignée. La relecture a vérifié sous Chromium que la file du Worker séquence le constat et le démarrage demandé aussitôt dans le même onglet, y compris lorsque la première lecture garde la poignée trois secondes. Deux onglets et Firefox n’ont pas été joués. Un fichier conservé après la fin du constat reste non établi.",
+    "correction": "L’épreuve attend le constat de déphasage, puis l’obtention d’un flux exclusif, qui atteste la libération du fichier. La chronologie compte les refus d’ouverture. Le flux acquis sert à une seule altération. Le témoin libère la poignée après le premier refus observé et vérifie l’octet modifié."
+  },
+  {
     "spec": "application-exterieure",
     "contient": "une application Rails ordinaire",
     "ticket": 513,
