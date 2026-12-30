@@ -123,3 +123,212 @@ export async function jouerDansLeGuest({ manifeste, donnees, script, delaiMs }) 
     await vm.arreter();
   }
 }
+
+const PG_BIN = "/usr/lib/postgresql/15/bin";
+const NOTES_DE_DEPART = 400;
+const NOTES_PENDANT = 200;
+
+/**
+ * Le script qui ÉCRIT : des notes, un premier checkpoint, des modifications acquittées, puis un
+ * second checkpoint pendant que d'autres notes sont acquittées. C'est ce second que l'on coupe.
+ *
+ * `pleinesPages: false` est le TÉMOIN : seule la ligne de commande du lanceur change, dans la copie
+ * en mémoire du disque système. `log_checkpoints` est posé dans le volume d'épreuve, sans quoi le
+ * serveur ne dit pas quand un checkpoint commence ; il ne change rien à ce qui est écrit.
+ */
+export function scriptDuCheckpoint({ pleinesPages }) {
+  return `
+${pleinesPages ? "" : `sed -i '/^DURABILITE=/s/full_page_writes=on/full_page_writes=off/' /opt/vault/postgresql.sh`}
+echo "log_checkpoints = on" >> /app/var/pg/postgresql.auto.conf
+sh /opt/vault/postgresql.sh demarrer
+sh /opt/vault/postgresql.sh verifier
+tail -n 0 -f /var/log/postgresql.log &
+URL=$(sh /opt/vault/postgresql.sh url)
+cat > /opt/vault/e3-checkpoint.sh <<'FIN'
+su -s /bin/sh postgres -c "${PG_BIN}/psql -X -q -h /run/postgresql -d postgres -c CHECKPOINT"
+echo "@@checkpoint-rendu"
+FIN
+${PG_BIN}/psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$URL" <<'FIN'
+INSERT INTO notes (libelle, created_at, updated_at)
+  SELECT '${MARQUE_DES_NOTES} depart-' || n || ' ' || repeat(md5(n::text), 20), now(), now()
+  FROM generate_series(1, ${NOTES_DE_DEPART}) n;
+\\! sh /opt/vault/e3-checkpoint.sh
+SELECT '@@table ' || pg_relation_filepath('notes');
+UPDATE notes SET libelle = replace(libelle, 'depart-', 'modifiee-') WHERE id % 3 = 0;
+\\echo @@acquittee modifiee
+${Array.from({ length: NOTES_PENDANT }, (_, rang) =>
+  [
+    `INSERT INTO notes (libelle, created_at, updated_at) VALUES ('${MARQUE_DES_NOTES} pendant-${rang}', now(), now());`,
+    `\\echo @@acquittee pendant-${rang}`,
+    ...(rang === 2 ? ["\\! sh /opt/vault/e3-checkpoint.sh &"] : []),
+  ].join("\n"),
+).join("\n")}
+FIN
+until [ "$(grep -c 'checkpoint complete' /var/log/postgresql.log)" = 2 ]; do sleep 0.2; done
+sync
+echo "@@fin"
+`;
+}
+
+/**
+ * Le script du REDÉMARRAGE À FROID : le lanceur livré, la relecture des notes, `pg_amcheck` sur
+ * toutes les tables et tous les index, puis `pg_checksums` sur le cluster arrêté.
+ */
+export const SCRIPT_DE_REPRISE = `
+dire_le_code() { "$@" 2>&1; echo "@@code $NOM $?"; }
+NOM=demarrer; dire_le_code sh /opt/vault/postgresql.sh demarrer
+if [ ! -S /run/postgresql/.s.PGSQL.5432 ]; then echo "@@fin"; return; fi
+sed 's/^/[journal] /' /var/log/postgresql.log
+NOM=verifier; dire_le_code sh /opt/vault/postgresql.sh verifier
+${PG_BIN}/psql -X -A -t -P pager=off -d "$(sh /opt/vault/postgresql.sh url)" \\
+  -c "SELECT '@@relue ' || split_part(libelle, ' ', 3) FROM notes ORDER BY id"
+NOM=amcheck; dire_le_code su -s /bin/sh postgres -c \\
+  "${PG_BIN}/pg_amcheck -h /run/postgresql -d vault --install-missing --heapallindexed"
+NOM=arreter; dire_le_code sh /opt/vault/postgresql.sh arreter
+NOM=checksums; dire_le_code su -s /bin/sh postgres -c "${PG_BIN}/pg_checksums --check -D /app/var/pg"
+echo "@@fin"
+`;
+
+const lireU32 = (octets, position) =>
+  new DataView(octets.buffer, octets.byteOffset, octets.byteLength).getUint32(position, true);
+
+/** `pg_control` de PostgreSQL 15 : version 1300, catalogue 202209061, à la suite de l'identifiant. */
+function positionDuCheckpointValide({ octets }) {
+  for (let position = 0; position + 512 <= octets.byteLength; position += DEMI_PAGE) {
+    if (lireU32(octets, position + 8) === 1300 && lireU32(octets, position + 12) === 202209061) {
+      // i386 aligne sur 4 octets : état (16), heure (20), puis l'adresse du dernier checkpoint (28).
+      return `${lireU32(octets, position + 32)}/${lireU32(octets, position + 28)}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Les bornes du DERNIER checkpoint, en rangs de la suite. Le début est la ligne que le serveur écrit
+ * avant sa première page ; le relais de la série ne peut que la retarder, donc rétrécir l'intervalle.
+ * La fin est l'écriture de `pg_control` qui publie le nouveau checkpoint : avant elle, une reprise
+ * repart du checkpoint PRÉCÉDENT.
+ */
+export function bornesDuCheckpoint(suite) {
+  const debut = suite.findLastIndex(
+    ({ genre, texte }) => genre === "ligne" && /LOG: {2}checkpoint starting/.test(texte),
+  );
+  let publie = null;
+  for (let rang = 0; rang < suite.length; rang += 1) {
+    if (suite[rang].genre !== "ecriture") continue;
+    const adresse = positionDuCheckpointValide(suite[rang]);
+    if (adresse === null) continue;
+    if (rang > debut && publie !== null && adresse !== publie) return { debut, fin: rang };
+    publie = adresse;
+  }
+  throw new Error("aucun pg_control ne publie la fin du dernier checkpoint : rien à couper");
+}
+
+/** Le disque tel que les `rang` premiers gestes de la suite le laissent. */
+export function disqueApres(depart, suite, rang) {
+  const disque = depart.slice();
+  for (const { genre, offset, octets } of suite.slice(0, rang)) {
+    if (genre === "ecriture") disque.set(octets, offset);
+  }
+  return disque;
+}
+
+const egales = (a, b) => Buffer.compare(a, b) === 0;
+const porteUneNote = (octets) => Buffer.from(octets).includes(MARQUE_DES_NOTES);
+
+/**
+ * Les pages de la table des notes que le checkpoint réécrit, et que le disque portait DÉJÀ : leurs
+ * deux moitiés changent, donc n'en écrire qu'une laisse une page déchirée. `rang` est la commande qui
+ * porte la page, `position` sa place dans cette commande, `offset` sa place sur le disque.
+ */
+export function pagesDechirables(depart, suite, { debut, fin }) {
+  const disque = disqueApres(depart, suite, debut);
+  const pages = [];
+  for (let rang = debut; rang < fin; rang += 1) {
+    const { genre, offset, octets } = suite[rang];
+    if (genre !== "ecriture") continue;
+    for (let position = 0; position + PAGE <= octets.byteLength; position += DEMI_PAGE) {
+      if (!estUnePage(octets, position)) continue;
+      const moities = [position, position + DEMI_PAGE].map((ici) => ({
+        avant: disque.slice(offset + ici, offset + ici + DEMI_PAGE),
+        apres: octets.slice(ici, ici + DEMI_PAGE),
+      }));
+      if (
+        estUnePage(moities[0].avant, 0) &&
+        moities.every(
+          ({ avant, apres }) => porteUneNote(avant) && porteUneNote(apres) && !egales(avant, apres),
+        )
+      ) {
+        pages.push({ rang, position, offset: offset + position });
+      }
+      position += DEMI_PAGE;
+    }
+    disque.set(octets, offset);
+  }
+  return pages;
+}
+
+/** L'en-tête d'une page de 8 Kio, version 4 : `pd_pagesize_version` vaut 0x2004, bornes ordonnées. */
+function estUnePage(octets, position) {
+  const mot = (decalage) => octets[position + decalage] | (octets[position + decalage + 1] << 8);
+  const [basse, haute, speciale] = [mot(12), mot(14), mot(16)];
+  return (
+    mot(18) === 0x2004 && basse >= 24 && basse <= haute && haute <= speciale && speciale <= PAGE
+  );
+}
+
+/** Le disque coupé AU MILIEU d'une page : tout ce qui précède est écrit, la seconde moitié manque. */
+export function disqueDechire(depart, suite, { rang, position }) {
+  const disque = disqueApres(depart, suite, rang);
+  const { offset, octets } = suite[rang];
+  disque.set(octets.subarray(0, position + DEMI_PAGE), offset);
+  return disque;
+}
+
+/** Le rang de la dernière barrière du guest avant `rang` : ce qu'un coffre retient d'une coupure. */
+export function derniereBarriere(suite, rang) {
+  return suite.slice(0, rang).findLastIndex(({ genre }) => genre === "barriere");
+}
+
+/**
+ * Les pages dont une barrière du checkpoint SÉPARE les deux moitiés. C'est la seule façon pour un
+ * coffre, dont une génération est validée d'un bloc, de retenir une page déchirée.
+ */
+export function pagesSepareesParUneBarriere(suite, { debut, fin }) {
+  let barrieres = 0;
+  let pages = 0;
+  const separees = [];
+  const enAttente = new Map();
+  for (let rang = debut; rang < fin; rang += 1) {
+    const { genre, offset, octets } = suite[rang];
+    if (genre === "barriere") barrieres += 1;
+    if (genre !== "ecriture") continue;
+    if (enAttente.has(offset)) {
+      if (enAttente.get(offset) !== barrieres) separees.push({ rang, offset });
+      enAttente.delete(offset);
+    }
+    for (let position = 0; position < octets.byteLength; position += DEMI_PAGE) {
+      if (!estUnePage(octets, position)) continue;
+      pages += 1;
+      if (position + PAGE > octets.byteLength)
+        enAttente.set(offset + position + DEMI_PAGE, barrieres);
+      position += DEMI_PAGE;
+    }
+  }
+  return { barrieres, pages, separees };
+}
+
+/** Les écritures acquittées avant `rang` : leur accusé est sorti du guest avant la coupure. */
+export function acquitteesAvant(suite, rang) {
+  const acquittees = suite
+    .slice(0, rang)
+    .filter(({ genre, texte }) => genre === "ligne" && texte.startsWith("@@acquittee "))
+    .map(({ texte }) => texte.slice("@@acquittee ".length));
+  return acquittees.flatMap((nom) =>
+    nom === "modifiee"
+      ? Array.from({ length: NOTES_DE_DEPART }, (_, rangee) => rangee + 1).map((n) =>
+          n % 3 === 0 ? `modifiee-${n}` : `depart-${n}`,
+        )
+      : [nom],
+  );
+}
