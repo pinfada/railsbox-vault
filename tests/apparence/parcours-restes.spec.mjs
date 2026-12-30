@@ -17,6 +17,7 @@ import {
   verrouillerEtRecharger,
 } from "./outils-d-apparence.mjs";
 import { exigerAucuneAlerteAvecTexte } from "../support/alertes.mjs";
+import { simulerPremiereReponseRails } from "../support/progression-du-parcours.mjs";
 
 test("m7 : avant tout démarrage, la plaque des gestes de l'étape 4 reste à la largeur des autres écrans", async ({
   page,
@@ -361,9 +362,9 @@ test("#370 : barre compacte, gestes accessibles au clavier dans le panneau aux d
   expect(etatCadre.rechargements, "l'application ne s'est pas rechargée").toBe(0);
 });
 
-// --- #445 : au démarrage, le bandeau du code de récupération ne recouvre ni le titre ni l'anneau -
+// --- #445 / #484 : au démarrage, bandeau, titre, barre et carte d'attente sans recouvrement ------
 
-test("#445 : au premier démarrage, le bandeau du code de récupération ne recouvre ni l'anneau ni le titre", async ({
+test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte d'attente ne se recouvrent pas", async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -378,7 +379,12 @@ test("#445 : au premier démarrage, le bandeau du code de récupération ne reco
   await expect(page.locator("#cycle-description")).toContainText(
     "Votre application démarre sur cet appareil",
   );
+  await expect(page.locator("#parcours-progression")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+
   const bandeau = page.locator("#rappel-de-recuperation");
+  const boutonBandeau = bandeau.locator("#parcours-enregistrer-code");
   await expect(bandeau).toBeVisible();
   await expect(bandeau).toContainText(
     "Tant que vous n'avez pas enregistré et vérifié votre code de récupération",
@@ -386,68 +392,120 @@ test("#445 : au premier démarrage, le bandeau du code de récupération ne reco
 
   const fenetres = [
     { width: 2133, height: 987 },
+    { width: 1366, height: 768 },
+    { width: 1024, height: 600 },
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+    { width: 320, height: 568 },
     { width: 320, height: 900 },
     { width: 768, height: 900 },
     { width: 1024, height: 900 },
     { width: 1440, height: 900 },
   ];
 
-  for (const fenetre of fenetres) {
-    await page.setViewportSize(fenetre);
-    const etiquette = `${fenetre.width}x${fenetre.height}`;
-    await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+  const chevauchent = (a, b) =>
+    a.left < b.right - 0.5 &&
+    a.right > b.left + 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    a.bottom > b.top + 0.5;
 
-    const boites = await page.evaluate(() => {
-      const lire = (element) => {
-        const r = element.getBoundingClientRect();
-        return {
-          top: r.top,
-          bottom: r.bottom,
-          left: r.left,
-          right: r.right,
-          width: r.width,
-          height: r.height,
+  const verifierEtat = async (etat) => {
+    for (const fenetre of fenetres) {
+      await page.setViewportSize(fenetre);
+      const etiquette = `${etat}-${fenetre.width}x${fenetre.height}`;
+      await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+
+      const boites = await page.evaluate(() => {
+        const lire = (element) => {
+          const r = element.getBoundingClientRect();
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            left: r.left,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          };
         };
-      };
-      const espace = document.querySelector('[data-bloc="espace-de-travail"]');
-      const rectEspace = espace.getBoundingClientRect();
-      const lirePseudo = (pseudo) => {
-        const s = getComputedStyle(espace, pseudo);
-        const top = rectEspace.top + parseFloat(s.top) + parseFloat(s.marginTop);
-        const left = rectEspace.left + parseFloat(s.left) + parseFloat(s.marginLeft);
-        const width = parseFloat(s.width);
-        const height = parseFloat(s.height);
-        return { top, bottom: top + height, left, right: left + width, width, height };
-      };
-      return {
-        bandeau: lire(document.querySelector("#rappel-de-recuperation")),
-        titre: lire(document.querySelector("#cycle-description")),
-        anneauExterne: lirePseudo("::before"),
-        anneauInterne: lirePseudo("::after"),
-      };
-    });
+        const espace = document.querySelector('[data-bloc="espace-de-travail"]');
+        const rectEspace = espace.getBoundingClientRect();
+        const lirePseudo = (pseudo) => {
+          const s = getComputedStyle(espace, pseudo);
+          if (s.display === "none") return null;
+          const top = rectEspace.top + parseFloat(s.top) + parseFloat(s.marginTop);
+          const left = rectEspace.left + parseFloat(s.left) + parseFloat(s.marginLeft);
+          const width = parseFloat(s.width);
+          const height = parseFloat(s.height);
+          if (!(width > 0 && height > 0)) return null;
+          return { top, bottom: top + height, left, right: left + width, width, height };
+        };
+        const elBandeau = document.querySelector("#rappel-de-recuperation");
+        const styleBandeau = getComputedStyle(elBandeau);
+        const texteBandeau = elBandeau.querySelector("p");
+        const styleTexte = getComputedStyle(texteBandeau);
+        return {
+          bandeau: lire(elBandeau),
+          bandeauCoupe:
+            elBandeau.scrollHeight > elBandeau.clientHeight + 1 ||
+            elBandeau.scrollWidth > elBandeau.clientWidth + 1 ||
+            texteBandeau.scrollHeight > texteBandeau.clientHeight + 1 ||
+            texteBandeau.scrollWidth > texteBandeau.clientWidth + 1 ||
+            styleBandeau.overflowY === "hidden" ||
+            styleTexte.textOverflow === "ellipsis",
+          titre: lire(document.querySelector("#cycle-description")),
+          barre: lire(document.querySelector("#parcours-progression")),
+          carte: lire(document.querySelector("#parcours-attente")),
+          anneauExterne: lirePseudo("::before"),
+          anneauInterne: lirePseudo("::after"),
+        };
+      });
 
-    const chevauchent = (a, b) =>
-      a.left < b.right - 0.5 &&
-      a.right > b.left + 0.5 &&
-      a.top < b.bottom - 0.5 &&
-      a.bottom > b.top + 0.5;
+      expect(boites.bandeauCoupe, `le texte du bandeau ne doit pas être coupé à ${etiquette}`).toBe(
+        false,
+      );
+      expect(
+        chevauchent(boites.bandeau, boites.titre),
+        `le bandeau recouvre le titre à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, titre: ${JSON.stringify(boites.titre)})`,
+      ).toBe(false);
+      expect(
+        boites.bandeau.bottom,
+        `le bandeau doit être au-dessus du titre à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.titre.top + 0.5);
+      if (boites.anneauExterne) {
+        expect(
+          chevauchent(boites.bandeau, boites.anneauExterne),
+          `le bandeau recouvre l'anneau externe à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauExterne)})`,
+        ).toBe(false);
+      }
+      if (boites.anneauInterne) {
+        expect(
+          chevauchent(boites.bandeau, boites.anneauInterne),
+          `le bandeau recouvre l'anneau interne à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauInterne)})`,
+        ).toBe(false);
+      }
+      expect(
+        chevauchent(boites.titre, boites.barre),
+        `le titre recouvre la barre de progression à ${etiquette} (titre: ${JSON.stringify(boites.titre)}, barre: ${JSON.stringify(boites.barre)})`,
+      ).toBe(false);
+      expect(
+        boites.titre.bottom,
+        `le titre doit être au-dessus de la barre de progression à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.barre.top + 0.5);
+      expect(
+        chevauchent(boites.barre, boites.carte),
+        `la barre de progression recouvre la carte d'attente à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, carte: ${JSON.stringify(boites.carte)})`,
+      ).toBe(false);
+      expect(
+        boites.barre.bottom,
+        `la barre de progression doit être au-dessus de la carte d'attente à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.carte.top + 0.5);
+    }
+  };
 
-    expect(
-      chevauchent(boites.bandeau, boites.titre),
-      `le bandeau recouvre le titre à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, titre: ${JSON.stringify(boites.titre)})`,
-    ).toBe(false);
-    expect(
-      boites.bandeau.bottom,
-      `le bandeau doit être au-dessus du titre à ${etiquette}`,
-    ).toBeLessThanOrEqual(boites.titre.top + 0.5);
-    expect(
-      chevauchent(boites.bandeau, boites.anneauExterne),
-      `le bandeau recouvre l'anneau externe à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauExterne)})`,
-    ).toBe(false);
-    expect(
-      chevauchent(boites.bandeau, boites.anneauInterne),
-      `le bandeau recouvre l'anneau interne à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauInterne)})`,
-    ).toBe(false);
-  }
+  await expect(boutonBandeau).toBeHidden();
+  await verifierEtat("sans-bouton");
+
+  await simulerPremiereReponseRails(page);
+  await expect(boutonBandeau).toBeVisible();
+  await verifierEtat("avec-bouton");
 });
