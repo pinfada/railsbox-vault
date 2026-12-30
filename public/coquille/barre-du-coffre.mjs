@@ -1,6 +1,8 @@
 // La BARRE DU COFFRE du parcours (ADR 0043, R1-bis puis #370), extraite de `parcours-de-la-page.mjs`
 // (#265) quand ce fichier a atteint le plafond de taille.
 
+const DELAI_DE_REPLI_MS = 1_000;
+
 /**
  * La BARRE DU COFFRE compacte (ADR 0043, #370) : quand l'application tourne, la barre ne garde que
  * le nom du coffre, l'état et le menu « Coffre » ; « Sauvegarder », « Verrouiller » et « Continuer »
@@ -20,9 +22,82 @@ export function creerLaBarreDuCoffre({ doc, noeud }) {
     "verrouiller-le-coffre",
     "parcours-continuer",
   ];
+  const panneau = noeud("gestes-du-panneau");
+  const menu = noeud("menu-du-coffre");
+  const lien = menu?.querySelector("a");
+  if (
+    panneau &&
+    menu &&
+    lien &&
+    globalThis.PerformanceObserver?.supportedEntryTypes?.includes("element")
+  ) {
+    let ouvert = false;
+    let peint = null;
+    let repli = null;
+    let debutVisible = 0;
+    let restant = DELAI_DE_REPLI_MS;
+
+    function offrirLesGestes() {
+      clearTimeout(repli);
+      repli = null;
+      peint?.disconnect();
+      peint = null;
+      panneau.style.removeProperty("pointer-events");
+      panneau.style.removeProperty("opacity");
+    }
+
+    function synchroniserLeRepli() {
+      if (doc.visibilityState !== "visible") {
+        if (repli !== null) {
+          clearTimeout(repli);
+          repli = null;
+          restant = Math.max(0, restant - (performance.now() - debutVisible));
+        }
+        return;
+      }
+      if (peint === null || repli !== null) return;
+      const observation = peint;
+      debutVisible = performance.now();
+      repli = setTimeout(() => {
+        if (peint !== observation || !menu.open) return;
+        if (doc.visibilityState === "visible") offrirLesGestes();
+        else synchroniserLeRepli();
+      }, Math.ceil(restant));
+    }
+
+    function synchroniserLOuverture() {
+      if (menu.open === ouvert) return;
+      ouvert = menu.open;
+      if (!ouvert) return offrirLesGestes();
+      // Le compositeur peut encore livrer le clic au cadre que le DOM vient de rétrécir.
+      // La première présentation du libellé du panneau signale que cette ouverture a été
+      // peinte (#457). Le texte reste le même et les gestes restent accessibles au clavier.
+      panneau.style.pointerEvents = "none";
+      panneau.style.opacity = "0";
+      const libelle = doc.createElement("span");
+      libelle.textContent = lien.textContent;
+      libelle.setAttribute("elementtiming", "panneau-du-coffre");
+      const observation = new PerformanceObserver((liste) => {
+        if (peint !== observation) return;
+        if (
+          liste.getEntries().some((entree) => entree.element === libelle && entree.renderTime > 0)
+        ) {
+          offrirLesGestes();
+        }
+      });
+      peint = observation;
+      observation.observe({ type: "element" });
+      lien.replaceChildren(libelle);
+      restant = DELAI_DE_REPLI_MS;
+      synchroniserLeRepli();
+    }
+    panneau.addEventListener("focusin", () => panneau.style.removeProperty("opacity"));
+    doc.addEventListener("visibilitychange", synchroniserLeRepli);
+    synchroniserLOuverture();
+    new MutationObserver(synchroniserLOuverture).observe(menu, { attributeFilter: ["open"] });
+  }
   const placesDOrigine = new Map();
   function placerLesGestes(dansLaBarre) {
-    const panneau = noeud("gestes-du-panneau");
     if (!panneau) return;
     for (const id of GESTES_DU_PANNEAU) {
       const bouton = noeud(id);

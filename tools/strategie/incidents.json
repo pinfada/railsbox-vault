@@ -80,14 +80,21 @@
     "spec": "parcours-utilisateur",
     "contient": "une personne suit les neuf étapes",
     "ticket": 457,
-    "cause": "Au second passage vers la restauration, l’appareil A reste sur l’écran de travail. Cause du clic sans transition non établie",
-    "correction": "Relever l’écran et les commandes visibles à l’expiration du délai de transition"
+    "cause": "À l’ouverture du menu, Chromium peut encore livrer le geste au cadre applicatif en pleine largeur alors que le DOM montre déjà Continuer",
+    "correction": "Attendre la présentation du libellé du panneau via Element Timing avant d’offrir les commandes au pointeur, avec accès clavier immédiat. Chromium complet : 0 perte sur 500 essais par charge au premier clic offert, et 0 sur 500 par charge à 33 ms demandées"
+  },
+  {
+    "spec": "coquille-retrait-des-codes",
+    "contient": "retirer les autres codes",
+    "ticket": 490,
+    "cause": "Sauvegarde cliquée après l’état « ouvert » mais avant la fin de la relecture de l’inventaire : refus VAULT_COQUILLE_ETAPE_HORS_ORDRE (refusSansPorte), aucun téléchargement",
+    "correction": "Attendre le geste de la révocation, offert après la relecture, avant de cliquer sur Sauvegarder"
   },
   {
     "spec": "reserve-entetes",
     "contient": "CSP EFFECTIVE sous le SW",
     "ticket": 492,
-    "cause": "Cause probable : un recontrôle asynchrone du script du Service Worker (GET /sw-coquille.mjs, destination serviceworker) déclenché par le navigateur après la navigation tombe dans la fenêtre de mesure après origine.vider() (1 échec CI sur 17 sous reserve-firefox ; sur 30 passages par moteur sous charge, Firefox varie entre 4 et 5 recontrôles et le recontrôle post-visite atteint jusqu’à 811 ms sous charge — 1 329 ms sur 5 passages à vide — puis 0 requête sur 2 s dans 90/90 passages)",
+    "cause": "Cause probable : un recontrôle asynchrone du script du Service Worker (GET /sw-coquille.mjs, destination serviceworker) déclenché par le navigateur après la navigation tombe dans la fenêtre de mesure après origine.vider() (1 échec CI sur 17 sous reserve-firefox ; sur 30 passages par moteur sous charge, Firefox varie entre 4 et 5 recontrôles et le recontrôle post-visite atteint jusqu’à 811 ms sous Chromium et 771 ms sous Firefox — 1 329 ms sous Chromium et 803 ms sous Firefox sur 5 passages à vide — puis 0 requête sur 2 s dans 90/90 passages)",
     "correction": "Attente préalable estimée de 1 500 ms de calme des recontrôles SW (borne 5 s) avant origine.vider(), fenêtre explicite d’observation de 1 500 ms après la violation et toEqual([]) sans filtre, avec ordre forcé sensible à l’attente et deux témoins négatifs (update() retardé et requête réseau) sous les trois moteurs (#492)"
   }
 ]
