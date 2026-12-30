@@ -58,12 +58,14 @@ test("un jalon absent ou des jalons plus longs que le total refusent l'essai", (
 test("un essai en échec est compté et ne pèse pas dans les percentiles", () => {
   const essai = {
     totalMs: 120_000,
+    depuisCreerMonCoffreMs: 130_000,
     etapes: decomposer({ totalMs: 120_000, demarreeMs: 118_000, jalons: JALONS }),
   };
   const resume = resumer([essai, { echec: "démarrage refusé" }]);
   assert.equal(resume.reussis, 1);
   assert.equal(resume.echoues, 1);
   assert.equal(resume.totalMs.p95, 120_000);
+  assert.equal(resume.depuisCreerMonCoffreMs.p50, 130_000);
 });
 
 test("le lien tient son débit même quand les réveils sont en retard, et sépare avant et après", () => {

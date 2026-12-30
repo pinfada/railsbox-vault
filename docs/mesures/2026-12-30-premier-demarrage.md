@@ -3,6 +3,15 @@
 Ce document a été écrit et poussé **avant** la série. Les résultats sont ajoutés ensuite, sous le
 protocole, sans le modifier ; tout écart au protocole est signalé dans les résultats.
 
+### Changement du 30/12/2026, avant toute mesure
+
+La première rédaction faisait passer le robot par le code de récupération, un verrouillage et une
+réouverture avant le clic. C'est l'ancien ordre du parcours : depuis l'ADR 0043, l'application vient
+d'abord. Le banc n'a donc produit aucun chiffre (run 52652774055, les deux applications arrêtées à
+l'échauffement). Le parcours avant le clic est corrigé et le temps depuis « Créer mon coffre » est
+ajouté. Le début et la fin de la mesure, le débit, le nombre d'essais et les applications ne
+changent pas.
+
 ## Protocole
 
 ### Machine
@@ -39,13 +48,16 @@ protocole, sans le modifier ; tout écart au protocole est signalé dans les ré
 - **Début** : le clic « Démarrer l'application ».
 - **Fin** : la première page de l'application est affichée, c'est-à-dire que la coquille annonce
   `application-demarree` **et** que le corps du cadre applicatif est visible et non vide.
-- Le parcours avant le clic est celui d'une personne (créer le coffre, recevoir le code,
-  verrouiller, rouvrir par le code), joué par un robot **sans temps de lecture**.
+- Le parcours avant le clic est celui d'une personne : « Commencer », la phrase, « Créer mon coffre
+  », puis « Travailler dans l'application » (ADR 0043, l'application d'abord). Il est joué par un
+  robot **sans temps de lecture**. Le démarrage ne part pas seul : il demande le clic.
+- **Relevé à part** : le temps de « Créer mon coffre » à la première page. C'est ce que vit la
+  personne ; il comprend la création du coffre et, ici, aucun temps de réflexion avant le clic.
 
-La coquille télécharge une partie des artefacts pendant la création du coffre (#348). Le robot
-clique très vite : la part de téléchargement qui reste après le clic est donc **plus grande** que
-pour une personne qui lit et recopie son code. Le relevé publie les octets reçus avant et après le
-clic.
+La coquille télécharge une partie des artefacts pendant la visite, avant le premier démarrage
+(#348). Le robot clique très vite : la part de téléchargement qui reste après le clic est donc
+**plus grande** que pour une personne qui lit l'écran. Le relevé publie les octets reçus avant et
+après le clic.
 
 ### Applications
 

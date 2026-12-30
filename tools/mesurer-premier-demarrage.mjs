@@ -81,6 +81,7 @@ export function resumer(essais) {
     reussis: reussis.length,
     echoues: essais.length - reussis.length,
     totalMs: serie((e) => e.totalMs),
+    depuisCreerMonCoffreMs: serie((e) => e.depuisCreerMonCoffreMs),
     etapes: Object.fromEntries(ETAPES.map((nom) => [nom, serie((e) => e.etapes[nom])])),
   };
 }
@@ -184,6 +185,7 @@ async function attendreLeServeur(url) {
   throw new Error(`serveur muet : ${url}`);
 }
 
+/** L'application d'abord (ADR 0043) : aucun code ni verrouillage avant le premier démarrage. */
 async function parcoursJusquAuDemarrage(page) {
   const bouton = (nom) => page.getByRole("button", { name: nom, exact: true });
   const titre = (nom) => page.getByRole("heading", { name: nom, exact: true });
@@ -191,19 +193,12 @@ async function parcoursJusquAuDemarrage(page) {
   await titre("Créer votre coffre").waitFor({ state: "visible", timeout: 60_000 });
   await bouton("Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  const creation = performance.now();
   await bouton("Créer mon coffre").click();
-  await titre("Recevoir votre code de récupération").waitFor({ timeout: 180_000 });
-  await bouton("Afficher mon code de récupération").click();
-  const code = (await page.getByText(FORME_DU_CODE).textContent()).trim();
-  await bouton("J'ai recopié mon code").click();
-  await titre("Vérifier votre code de récupération").waitFor({ timeout: 60_000 });
-  await Promise.all([page.waitForEvent("load"), bouton("Verrouiller mon coffre").click()]);
-  const champ = page.getByLabel("Code de récupération", { exact: true });
-  await champ.waitFor({ state: "visible", timeout: 180_000 });
-  await champ.fill(code);
-  await champ.press("Enter");
   await titre("Travailler dans l'application").waitFor({ timeout: 180_000 });
-  return bouton("Démarrer l'application");
+  const demarrer = bouton("Démarrer l'application");
+  await demarrer.waitFor({ state: "visible", timeout: 60_000 });
+  return { demarrer, creation };
 }
 
 async function unEssai({ lien, chromium, reglages, chargeMachine }) {
@@ -214,10 +209,11 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
     channel: reglages.channel,
     viewport: { width: 1280, height: 850 },
   });
+  let page;
   try {
-    const page = contexte.pages()[0] ?? (await contexte.newPage());
+    page = contexte.pages()[0] ?? (await contexte.newPage());
     const ouverture = performance.now();
-    const demarrer = await parcoursJusquAuDemarrage(page);
+    const { demarrer, creation } = await parcoursJusquAuDemarrage(page);
     const charge = await chargeMachine();
     const clic = performance.now();
     await demarrer.click();
@@ -250,6 +246,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
     return {
       charge,
       delaiAvantClicMs: Math.round(clic - ouverture),
+      depuisCreerMonCoffreMs: Math.round(affichee - creation),
       totalMs,
       etapes: decomposer({ totalMs, demarreeMs: Math.round(demarree - clic), jalons }),
       lien: lien.releve(clic, affichee),
@@ -258,6 +255,12 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
       santeMs: compte.santeMs ?? null,
       pageServie: texte,
     };
+  } catch (erreur) {
+    // L'écran de l'échec, publié avec les relevés : le journal seul ne dit pas où le parcours est.
+    await page
+      ?.screenshot({ path: `reports/mesures/echec-${Date.now()}.png`, fullPage: true })
+      .catch(() => {});
+    throw erreur;
   } finally {
     await contexte.close();
     rmSync(profil, { recursive: true, force: true });
@@ -309,6 +312,8 @@ async function principal() {
   mkdirSync("reports/mesures", { recursive: true });
   const sortie = `reports/mesures/premier-demarrage-${etiquette}.json`;
   const ecrire = () => writeFileSync(sortie, `${JSON.stringify(rapport, null, 2)}\n`);
+  // Écrit dès maintenant : un échec précoce publie quand même son relevé (machine, motif).
+  ecrire();
   try {
     await attendreLeServeur(`${COQUILLE}/index.html`);
     const temoin = await chromium.launch({ channel: CHROMIUM_COMPLET.channel });
@@ -316,9 +321,10 @@ async function principal() {
     await temoin.close();
     const outils = { lien, chromium, reglages: CHROMIUM_COMPLET, chargeMachine };
     // L'échauffement échoue FRANCHEMENT : une série qui ne peut pas aboutir ne se joue pas.
-    rapport.echauffement = await unEssai(outils);
+    rapport.echauffement = await unEssai(outils).catch((erreur) => ({ echec: erreur.message }));
     ecrire();
     process.stderr.write(`échauffement ${JSON.stringify(rapport.echauffement)}\n`);
+    if (rapport.echauffement.echec !== undefined) throw new Error(rapport.echauffement.echec);
     for (let essai = 1; essai <= nombre; essai += 1) {
       const mesure = await unEssai(outils).catch((erreur) => ({ echec: erreur.message }));
       rapport.essais.push(mesure);

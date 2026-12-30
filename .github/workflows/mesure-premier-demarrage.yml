@@ -9,6 +9,12 @@ name: Mesure du premier démarrage
 
 on:
   workflow_dispatch:
+    inputs:
+      essais:
+        description: "Nombre d'essais après l'échauffement"
+        required: false
+        default: "10"
+        type: string
   push:
     branches-ignore: [main]
     paths:
@@ -94,7 +100,7 @@ jobs:
           retention-days: 1
 
   mesure:
-    name: Dix essais (${{ matrix.application }})
+    name: Série (${{ matrix.application }})
     needs: [fabrication-reference, fabrication-exterieure]
     # Une fabrication en échec ne prive pas l'autre application de sa série.
     if: ${{ !cancelled() }}
@@ -107,6 +113,7 @@ jobs:
     timeout-minutes: 120
     env:
       APPLICATION: ${{ matrix.application }}
+      ESSAIS: ${{ inputs.essais || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +138,7 @@ jobs:
           df -h .
           uptime
       - name: Échauffement puis série
-        run: node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais 10
+        run: node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais "$ESSAIS"
       - name: Relevé
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
