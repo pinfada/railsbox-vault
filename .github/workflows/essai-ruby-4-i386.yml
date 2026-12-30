@@ -2,11 +2,6 @@ name: Essai Ruby 4.0 en i386
 
 on:
   workflow_dispatch:
-  push:
-    branches-ignore: [main]
-    paths:
-      - .github/workflows/essai-ruby-4-i386.yml
-      - tools/essai-ruby-4-i386/**
 
 permissions:
   contents: read
