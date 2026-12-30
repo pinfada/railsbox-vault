@@ -91,10 +91,18 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "1d · la reprise de lecture du cache n'est plus comptée dans le journal (#479)",
-    garde: "lireEntreeDuCache — journal.reprisesLecture",
+    garde: "lireOctetsDuCache — journal.reprisesLecture",
     fichier: SW,
     avant: "      journal.reprisesLecture += 1;\n",
     apres: "",
+    epreuves: [T.service],
+  },
+  {
+    nom: "1e · un second rejet de lecture du cache redevient « manquante » (#479, ADR 0047)",
+    garde: "lireOctetsDuCache — illisible distinct de manquante",
+    fichier: SW,
+    avant: '      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) return { etat: "illisible", erreur };\n',
+    apres: '      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) return { etat: "manquante" };\n',
     epreuves: [T.service],
   },
   {
