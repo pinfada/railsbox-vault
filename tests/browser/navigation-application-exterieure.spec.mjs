@@ -69,22 +69,29 @@ test("#513 : la navigation ne détruit pas la réponse de l'évaluation initiale
   const prototypeLocator = Object.getPrototypeOf(page.locator("body"));
   const evaluer = prototypeLocator.evaluate;
   let evaluations = 0;
+  let contexteDetruit = false;
   prototypeLocator.evaluate = function (fonction, argument, options) {
     evaluations += 1;
-    return evaluer.call(
-      this,
-      async (element, { source, argument }) => {
-        const resultat = (0, eval)(`(${source})`)(element, argument);
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        return resultat;
-      },
-      { source: fonction.toString(), argument },
-      options,
-    );
+    return evaluer
+      .call(
+        this,
+        async (element, { source, argument }) => {
+          const resultat = (0, eval)(`(${source})`)(element, argument);
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return resultat;
+        },
+        { source: fonction.toString(), argument },
+        options,
+      )
+      .catch((erreur) => {
+        contexteDetruit = /Execution context was destroyed/.test(erreur.message);
+        throw erreur;
+      });
   };
   try {
     await allerA(page, "/notes", 3000);
     expect(evaluations).toBeGreaterThan(0);
+    expect(contexteDetruit).toBe(true);
   } finally {
     prototypeLocator.evaluate = evaluer;
   }
