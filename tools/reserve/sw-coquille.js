@@ -38,7 +38,10 @@ const TYPES_REFUSES_SOUS_ARTIFACTS = /(javascript|ecmascript|wasm|html|xml|css)/
 const TYPES_REFUSES_EN_PASSAGE_NOMME = /(javascript|ecmascript|html|xml|css)/i;
 const PASSAGES_NOMMES = CONFIG.passage.map((source) => new RegExp(source));
 const TYPES_DE_MESSAGE = ["version", "verifier", "reparer", "clients", "journal"];
-const journal = { refus: [], messagesRefuses: 0, horsOrigine: 0 };
+const journal = { refus: [], messagesRefuses: 0, horsOrigine: 0, reprisesLecture: 0 };
+// Reprise bornée sur rejet transitoire TypeError du cache (#479, règle ADR 0047) : 1 réessai court.
+const ESSAIS_DE_LECTURE_DU_CACHE = 2;
+const DELAI_REPRISE_LECTURE_MS = 100;
 
 function hex(tampon) {
   let sortie = "";
@@ -70,16 +73,32 @@ function entetesDe(entree) {
 // Lecture vérifiée, téléchargement vérifié : la TAILLE d'abord (elle borne le coût avant tout
 // hachage), l'empreinte ensuite. Une entrée n'est écrite qu'APRÈS vérification.
 // ---------------------------------------------------------------------------------------------
+function attendre(ms) {
+  return new Promise((resoudre) => setTimeout(resoudre, ms));
+}
+async function lireOctetsDuCache(chemin, cache) {
+  const cle = cleDeCache(chemin);
+  for (let essai = 1; ; essai += 1) {
+    try {
+      const reponse = cache
+        ? await cache.match(cle)
+        : await caches.match(cle, { cacheName: NOM_DU_CACHE });
+      if (!reponse) return null;
+      return await reponse.arrayBuffer();
+    } catch (erreur) {
+      if (!(erreur instanceof TypeError) || essai >= ESSAIS_DE_LECTURE_DU_CACHE) throw erreur;
+      journal.reprisesLecture += 1;
+      console.warn("[sw-coquille] reprise lecture cache :", chemin, String(erreur));
+      await attendre(DELAI_REPRISE_LECTURE_MS);
+    }
+  }
+}
 async function lireVerifiee(chemin, cache) {
   const entree = CONFIG.liste[chemin];
   // Après le retrait, un onglet encore contrôlé peut lire la réserve. Seule une
   // installation ou une réparation ouvre un cache en écriture : open le recréerait.
-  const cle = cleDeCache(chemin);
-  const reponse = cache
-    ? await cache.match(cle)
-    : await caches.match(cle, { cacheName: NOM_DU_CACHE });
-  if (!reponse) return { etat: "manquante" };
-  const octets = await reponse.arrayBuffer();
+  const octets = await lireOctetsDuCache(chemin, cache);
+  if (octets === null) return { etat: "manquante" };
   if (octets.byteLength !== entree.taille) return { etat: "alteree", cause: "taille" };
   if ((await sha256(octets)) !== entree.sha256) return { etat: "alteree", cause: "empreinte" };
   return { etat: "ok", octets };
