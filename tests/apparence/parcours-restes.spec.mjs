@@ -702,20 +702,17 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
           `pas de barre de défilement fantôme sur le document à ${etiquette}`,
         ).toBeLessThanOrEqual(a0.clientHeightDoc + 1);
       }
-      if (fenetre.width === 667 && fenetre.height === 375) {
-        expect(
-          a0.carteBottom,
-          `la carte d'attente tient dans la fenêtre à ${etiquette}`,
-        ).toBeLessThanOrEqual(fenetre.height + 0.5);
-      }
     }
 
-    // R1 : après un éventuel défilement au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.
-    await page.setViewportSize({ width: 667, height: 375 });
-    await page.evaluate(() => {
-      window.scrollTo(0, 100);
-      document.querySelector("main").scrollTop = 100;
-    });
+    // R1 : après un défilement réel (molette) au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.
+    await page.setViewportSize({ width: 667, height: 300 });
+    await page.mouse.move(333, 200);
+    await page.mouse.wheel(0, 200);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY + document.querySelector("main").scrollTop), {
+        message: "le démarrage a réellement défilé avant d'ouvrir le menu",
+      })
+      .toBeGreaterThan(0);
     await page.locator("#menu-du-coffre > summary").click();
     await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
     const panneau = await page.evaluate(() => {

@@ -1746,6 +1746,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding-top: var(--barre);
   background: radial-gradient(700px 700px at 50% 50%, #17414c 0%, #0b2229 55%, #071519 100%);
 }
@@ -1769,7 +1770,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]
   #cycle-description {
   margin: auto 16px;
-  padding: 8px 0;
+  padding: 4px 0;
   font-size: clamp(20px, min(4.5vw, 5.5vh), 40px);
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
@@ -1777,7 +1778,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   order: 2;
   flex: 0 0 auto;
   width: min(420px, 80vw);
-  margin: 0 auto 10px;
+  margin: 0 auto 6px;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
   #cycle
@@ -1795,7 +1796,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   order: 3;
   flex: 0 0 auto;
   width: min(560px, calc(100% - 24px));
-  margin: 0 auto 10px;
+  margin: 0 auto 6px;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
   #parcours
