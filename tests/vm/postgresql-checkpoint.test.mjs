@@ -14,7 +14,7 @@
 //
 //  - DÉCHIRÉE : la commande s'arrête au milieu d'une page de 8 Kio. C'est le banc qui la FABRIQUE ;
 //    un disque réel peut la produire, un coffre non (voir le point suivant) ;
-//  - À LA BARRIÈRE : tout ce qui suit la dernière barrière est perdu. C'est ce qu'un COFFRE retient :
+//  - À UNE BARRIÈRE : tout ce qui suit cette barrière est perdu. C'est ce qu'un COFFRE retient :
 //    ses écritures vont dans une génération, validée d'un bloc par la barrière (ADR 0014). Le vrai
 //    backend le montre ici sur la commande même que le banc déchire.
 //
@@ -23,6 +23,10 @@
 // `full_page_writes` qui la répare.
 //
 // ## Ce qu'elle ne prouve pas
+//
+// Chaque coupure conserve TOUTES les commandes qui la précèdent, dans l'ordre. Ni une perte partielle,
+// ni un réordonnancement par le cache volatil d'un disque ne sont joués, et seules trois barrières du
+// checkpoint le sont.
 //
 // Le checkpoint est demandé par `CHECKPOINT`, pas par `checkpoint_timeout` ni `max_wal_size`. L'OPFS
 // d'un navigateur n'est pas exercé : le backend tourne sur le double calibré du dépôt.
@@ -46,16 +50,17 @@ import {
 import {
   DEMI_PAGE,
   PAGE,
-  SCRIPT_DE_REPRISE,
   acquitteesAvant,
+  barrieresDuCheckpoint,
   bornesDuCheckpoint,
-  derniereBarriere,
   disqueApres,
   disqueDechire,
   jouerDansLeGuest,
   pagesDechirables,
   pagesSepareesParUneBarriere,
+  scriptDeReprise,
   scriptDuCheckpoint,
+  sommeInscrite,
 } from "../../tools/vm/postgresql-checkpoint.mjs";
 import {
   GESTE_DU_TEMOIN,
@@ -112,33 +117,37 @@ async function enregistrerUnPassage(pleinesPages) {
   assert.equal(journal.includes("[postgresql] reglages conformes"), pleinesPages);
 
   const bornes = bornesDuCheckpoint(suite);
-  const pages = pagesDechirables(depart, suite, bornes);
-  assert.ok(pages.length > 0, "le checkpoint ne réécrit aucune page de notes : rien à déchirer");
-  const barriere = derniereBarriere(suite, bornes.fin);
+  const table = suite
+    .find(({ genre, texte }) => genre === "ligne" && texte.startsWith("@@table "))
+    .texte.slice("@@table ".length);
+  const pages = pagesDechirables(depart, suite, bornes, table);
+  // Les deux configurations déchirent le MÊME bloc : le premier de la table.
+  assert.equal(pages[0]?.bloc, 0, "le checkpoint ne réécrit pas le premier bloc des notes");
+  const barrieres = barrieresDuCheckpoint(suite, bornes);
   assert.ok(
-    pages.some(({ rang }) => bornes.debut < rang && rang < barriere),
+    pages.some(({ rang }) => rang < barrieres.at(-1)?.rang),
     "aucune barrière du checkpoint ne suit l'écriture d'une page de notes",
   );
-  const { barrieres, pages: pagesEcrites, separees } = pagesSepareesParUneBarriere(suite, bornes);
+  const releve = pagesSepareesParUneBarriere(suite, bornes);
   bilan.push({
     pleinesPages,
     bornes,
     pagesDeNotesDechirables: pages.length,
-    pagesEcrites,
-    barrieres,
-    pagesSepareesParUneBarriere: separees.length,
+    pagesEcrites: releve.pages,
+    barrieres: releve.barrieres,
+    pagesSepareesParUneBarriere: releve.separees,
     acquitteesPendantLeCheckpoint:
       acquitteesAvant(suite, bornes.fin).length - acquitteesAvant(suite, bornes.debut).length,
   });
-  return { depart, suite, bornes, pages, barriere };
+  return { depart, suite, bornes, pages, barrieres };
 }
 
 /** Reboote `disque` à froid sous le lanceur LIVRÉ, et relève ce que PostgreSQL et ses outils disent. */
-async function reprendre(disque) {
+async function reprendre(disque, page = null) {
   const { journal } = await jouerDansLeGuest({
     manifeste,
     donnees: disque,
-    script: SCRIPT_DE_REPRISE,
+    script: scriptDeReprise(page),
     delaiMs: BUDGET_BOOT_MS,
   });
   const relues = new Set(
@@ -150,9 +159,36 @@ async function reprendre(disque) {
   return { journal, relues, codes };
 }
 
+/**
+ * `pg_amcheck` a contrôlé la table des notes et CHACUN de ses index, et n'a rien dit d'autre : en
+ * mode bavard, toute ligne qui n'annonce pas un contrôle est un diagnostic. Rend le nombre d'objets.
+ */
+function exigerUnControleSansReproche(journal) {
+  const sortie = journal.slice(
+    journal.indexOf("@@amcheck") + 1,
+    journal.findIndex((ligne) => ligne.startsWith("@@code amcheck ")),
+  );
+  const annonce =
+    /^pg_amcheck: (including database|in database "vault": using amcheck|checking (heap table|btree index) ")/;
+  assert.deepEqual(
+    sortie.filter((ligne) => !annonce.test(ligne)),
+    [],
+    "pg_amcheck a dit autre chose que ses contrôles",
+  );
+  const index = journal.filter((l) => l.startsWith("@@index ")).map((l) => l.slice(8));
+  assert.ok(index.includes("notes_pkey"), "le catalogue ne rend pas les index des notes");
+  for (const attendu of [
+    'pg_amcheck: checking heap table "vault.public.notes"',
+    ...index.map((nom) => `pg_amcheck: checking btree index "vault.public.${nom}"`),
+  ]) {
+    assert.ok(sortie.includes(attendu), `contrôle absent : ${attendu}`);
+  }
+  return sortie.filter((ligne) => ligne.startsWith("pg_amcheck: checking ")).length;
+}
+
 /** La base est repartie, saine, avec toutes les notes acquittées. */
-async function exigerUneBaseIntacte(nom, disque, acquittees) {
-  const { journal, relues, codes } = await reprendre(disque);
+async function exigerUneBaseIntacte(nom, disque, acquittees, page = null) {
+  const { journal, relues, codes } = await reprendre(disque, page);
   const dit = journal.slice(-60).join("\n");
   assert.deepEqual(
     codes,
@@ -169,7 +205,30 @@ async function exigerUneBaseIntacte(nom, disque, acquittees) {
     [],
     `${nom} : notes acquittées perdues`,
   );
-  bilan.push({ coupure: nom, acquittees: acquittees.length, relues: relues.size });
+  bilan.push({
+    coupure: nom,
+    acquittees: acquittees.length,
+    relues: relues.size,
+    objetsControlesParAmcheck: exigerUnControleSansReproche(journal),
+  });
+  return journal;
+}
+
+/**
+ * La page déchirée a été RESTAURÉE par la reprise. Deux constats : le premier enregistrement rejoué
+ * qui touche ce bloc en porte l'image complète (`FPW`), et la moitié que la coupure avait laissée
+ * périmée a changé sur le disque. PostgreSQL ne relit pas la page déchirée : il l'écrase.
+ */
+function exigerUnePageRestauree({ fichier, bloc, moities }, journal, disque, perimee) {
+  const rejeu = journal.filter((ligne) => ligne.startsWith("@@rejeu rmgr: "));
+  const image = `rel ${fichier.replace(/^base/, "1663")} blk ${bloc} FPW`;
+  assert.ok(
+    rejeu[0]?.split(", ").some((reference) => reference.endsWith(image)),
+    `le rejeu du bloc ${bloc} ne commence pas par son image complète :\n${rejeu[0]}`,
+  );
+  const restauree = disque.subarray(moities[1], moities[1] + DEMI_PAGE);
+  assert.notDeepEqual(restauree, perimee, "la seconde moitié est restée celle d'avant");
+  bilan.push({ pageRestauree: `${fichier} bloc ${bloc}`, premierRejeu: rejeu[0].slice(8) });
 }
 
 for (const [laquelle, choisir] of [
@@ -182,28 +241,46 @@ for (const [laquelle, choisir] of [
     async () => {
       const { depart, suite, pages } = await passage(true);
       const page = choisir(pages);
-      await exigerUneBaseIntacte(
-        `livrée, ${laquelle} page déchirée`,
-        disqueDechire(depart, suite, page),
+      const disque = disqueDechire(depart, suite, page);
+      const perimee = disque.slice(page.moities[1], page.moities[1] + DEMI_PAGE);
+      const journal = await exigerUneBaseIntacte(
+        `livrée, page déchirée : ${page.fichier} bloc ${page.bloc}`,
+        disque,
         acquitteesAvant(suite, page.rang),
+        page,
       );
+      // v86 écrit dans ce tampon même : après la reprise, il porte la page restaurée.
+      exigerUnePageRestauree(page, journal, disque, perimee);
     },
   );
 }
 
-test(
-  "E3 : à la dernière barrière du checkpoint, ce qu'un coffre retient est intact",
-  options,
-  async () => {
-    const { depart, suite, bornes, barriere } = await passage(true);
+// Ce qu'un coffre retient d'une coupure est l'état à la barrière précédente. Trois instants du même
+// checkpoint : sa première barrière, la première qui suit une page de notes, et la dernière avant la
+// publication.
+for (const [laquelle, choisir] of [
+  ["première barrière", (barrieres) => barrieres[0]],
+  [
+    "première barrière après une page de notes",
+    (barrieres, pages) => {
+      const premiere = Math.min(...pages.map((page) => page.rang));
+      return barrieres.find(({ rang }) => rang > premiere);
+    },
+  ],
+  ["dernière barrière", (barrieres) => barrieres.at(-1)],
+]) {
+  test(`E3 : ${laquelle} du checkpoint, la base du coffre est intacte`, options, async () => {
+    const { depart, suite, pages, barrieres } = await passage(true);
+    const { rang, fin } = choisir(barrieres, pages);
+    const ecrites = pages.filter((page) => page.rang < rang).length;
     await exigerUneBaseIntacte(
-      "livrée, à la barrière",
-      disqueApres(depart, suite, barriere),
-      // Toutes celles d'avant la COUPURE, et non d'avant la barrière : un accusé suppose sa barrière.
-      acquitteesAvant(suite, bornes.fin),
+      `livrée, ${laquelle} (${ecrites} pages de notes sur ${pages.length} déjà écrites)`,
+      disqueApres(depart, suite, rang),
+      // Tout ce qui est acquitté avant la barrière SUIVANTE : un accusé suppose sa barrière.
+      acquitteesAvant(suite, fin),
     );
-  },
-);
+  });
+}
 
 test(
   "E3 : l'application rouvre la base coupée et montre la dernière note acquittée",
@@ -232,34 +309,70 @@ test(
   options,
   async () => {
     const { depart, suite, pages } = await passage(false);
-    const { journal, codes } = await reprendre(disqueDechire(depart, suite, pages[0]));
+    const [page] = pages;
+    const disque = disqueDechire(depart, suite, page);
+    const somme = sommeInscrite(disque, page.moities[0]);
+    const { journal, codes } = await reprendre(disque);
     const dit = journal.slice(-40).join("\n");
     assert.deepEqual(codes, { demarrer: "3" }, dit);
-    const table = suite
-      .find(({ genre, texte }) => genre === "ligne" && texte.startsWith("@@table "))
-      .texte.slice("@@table ".length);
-    // La bonne raison : la somme de contrôle d'une page de la table des notes, pas un autre refus.
-    assert.match(dit, /page verification failed/);
-    assert.match(dit, new RegExp(`invalid page in block \\d+ of relation ${table}$`, "m"));
+    // La bonne raison, sur LA page que ce passage a déchirée : même relation, même bloc, et la somme
+    // que PostgreSQL attendait est celle que porte la moitié injectée.
+    const refus = journal.map((l) => l.match(/invalid page in block (\d+) of relation (\S+)$/));
+    const [, bloc, relation] = refus.find((trouve) => trouve !== null) ?? [];
+    assert.deepEqual({ relation, bloc }, { relation: page.fichier, bloc: String(page.bloc) }, dit);
+    const attendue = dit.match(
+      /page verification failed, calculated checksum \d+ but expected (\d+)/,
+    );
+    assert.equal(attendue?.[1], String(somme), dit);
     bilan.push({
-      coupure: "témoin, page déchirée",
-      refus: journal.find((ligne) => /invalid page/.test(ligne)),
+      coupure: `témoin, page déchirée : ${page.fichier} bloc ${page.bloc}, somme ${somme}`,
+      refus: `${relation} bloc ${bloc}, somme attendue ${attendue[1]}`,
     });
   },
 );
 
 test(
-  "TÉMOIN : à la barrière, même full_page_writes=off laisse une base saine",
+  "TÉMOIN : à la dernière barrière, même full_page_writes=off laisse une base saine",
   options,
   async () => {
-    const { depart, suite, bornes, barriere } = await passage(false);
+    const { depart, suite, barrieres } = await passage(false);
+    const { rang, fin } = barrieres.at(-1);
     await exigerUneBaseIntacte(
-      "témoin, à la barrière",
-      disqueApres(depart, suite, barriere),
-      acquitteesAvant(suite, bornes.fin),
+      "témoin, dernière barrière",
+      disqueApres(depart, suite, rang),
+      acquitteesAvant(suite, fin),
     );
   },
 );
+
+// Le compteur de pages séparées, sans machine : un relevé de zéro ne vaut que s'il sait compter.
+const PAGE_CONNUE = { fichier: "base/1/2", bloc: 7, moities: [40_960, 45_056] };
+const PAGE_EN_DEUX_MORCEAUX = { ...PAGE_CONNUE, moities: [40_960, 409_600] };
+const barriere = { genre: "barriere" };
+const moitieEcrite = ({ moities }, moitie) => ({
+  genre: "ecriture",
+  offset: moities[moitie],
+  octets: new Uint8Array(DEMI_PAGE),
+});
+for (const [cas, page, gestes, attendues] of [
+  ["l'en-tête d'abord", PAGE_CONNUE, [0, barriere, 1], [0, 1]],
+  ["la suite d'abord", PAGE_CONNUE, [1, barriere, 0], [1, 0]],
+  ["deux morceaux éloignés, la suite d'abord", PAGE_EN_DEUX_MORCEAUX, [1, barriere, 0], [1, 0]],
+  ["deux commandes sans barrière entre elles", PAGE_CONNUE, [1, 0], []],
+]) {
+  test(`compteur de pages séparées : ${cas}`, () => {
+    const suite = [barriere, ...gestes, barriere].map((geste) =>
+      typeof geste === "number" ? moitieEcrite(page, geste) : geste,
+    );
+    const { separees } = pagesSepareesParUneBarriere(suite, { debut: 0, fin: suite.length }, [
+      page,
+    ]);
+    assert.deepEqual(
+      separees.map(({ bloc, moitie }) => ({ bloc, moitie })),
+      attendues.map((moitie) => ({ bloc: 7, moitie })),
+    );
+  });
+}
 
 /** Le coffre MEURT : ses fichiers sont copiés sans fermeture, et rouverts sous un autre nom. */
 async function rouvrirApresLaMort(support, formatVersion) {

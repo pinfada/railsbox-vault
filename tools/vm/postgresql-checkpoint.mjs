@@ -129,6 +129,28 @@ const NOTES_DE_DEPART = 400;
 const NOTES_PENDANT = 200;
 
 /**
+ * La CARTE : pour chaque fichier de relation, les blocs du disque qui le portent, demandés au noyau
+ * (FIBMAP). `hdb` n'a pas de partition : un numéro de bloc y est une position sur le disque. Chaque
+ * ligne donne des suites `premier+longueur` de blocs de 4 Kio, dans l'ordre du fichier.
+ */
+const CARTE_DES_BLOCS = `
+import fcntl, glob, os, re, struct
+os.chdir("/app/var/pg")
+for nom in sorted(glob.glob("base/*/*") + glob.glob("global/*")):
+    if not re.fullmatch(r"\\d+(_fsm|_vm|_init)?(\\.\\d+)?", os.path.basename(nom)):
+        continue
+    suites = []
+    with open(nom, "rb") as fichier:
+        for rang in range(os.fstat(fichier.fileno()).st_size // ${DEMI_PAGE}):
+            bloc = struct.unpack("i", fcntl.ioctl(fichier, 1, struct.pack("i", rang)))[0]
+            if suites and suites[-1][0] + suites[-1][1] == bloc:
+                suites[-1][1] += 1
+            else:
+                suites.append([bloc, 1])
+    print("@@carte", nom, *["%d+%d" % tuple(suite) for suite in suites], flush=True)
+`.trim();
+
+/**
  * Le script qui ÉCRIT : des notes, un premier checkpoint, des modifications acquittées, puis un
  * second checkpoint pendant que d'autres notes sont acquittées. C'est ce second que l'on coupe.
  *
@@ -167,28 +189,52 @@ ${Array.from({ length: NOTES_PENDANT }, (_, rang) =>
 FIN
 until [ "$(grep -c 'checkpoint complete' /var/log/postgresql.log)" = 2 ]; do sleep 0.2; done
 sync
+cat > /opt/vault/e3-carte.py <<'FIN'
+${CARTE_DES_BLOCS}
+FIN
+python3 /opt/vault/e3-carte.py
 echo "@@fin"
 `;
 }
 
 /**
  * Le script du REDÉMARRAGE À FROID : le lanceur livré, la relecture des notes, `pg_amcheck` sur
- * toutes les tables et tous les index, puis `pg_checksums` sur le cluster arrêté.
+ * toutes les tables et tous les index de la base, puis `pg_checksums` sur le cluster arrêté.
+ *
+ * Avec une `page`, `pg_waldump` dit aussi ce que le journal REJOUÉ porte pour elle, du premier au
+ * dernier enregistrement de la reprise.
+ *
+ * @param {{ fichier: string, bloc: number } | null} page
  */
-export const SCRIPT_DE_REPRISE = `
+export function scriptDeReprise(page = null) {
+  return `
 dire_le_code() { "$@" 2>&1; echo "@@code $NOM $?"; }
 NOM=demarrer; dire_le_code sh /opt/vault/postgresql.sh demarrer
 if [ ! -S /run/postgresql/.s.PGSQL.5432 ]; then echo "@@fin"; return; fi
 sed 's/^/[journal] /' /var/log/postgresql.log
 NOM=verifier; dire_le_code sh /opt/vault/postgresql.sh verifier
+${page === null ? "" : rejeuDeLaPage(page)}
 ${PG_BIN}/psql -X -A -t -P pager=off -d "$(sh /opt/vault/postgresql.sh url)" \\
-  -c "SELECT '@@relue ' || split_part(libelle, ' ', 3) FROM notes ORDER BY id"
+  -c "SELECT '@@relue ' || split_part(libelle, ' ', 3) FROM notes ORDER BY id" \\
+  -c "SELECT '@@index ' || indexrelid::regclass FROM pg_index WHERE indrelid = 'notes'::regclass"
+echo "@@amcheck"
 NOM=amcheck; dire_le_code su -s /bin/sh postgres -c \\
-  "${PG_BIN}/pg_amcheck -h /run/postgresql -d vault --install-missing --heapallindexed"
+  "${PG_BIN}/pg_amcheck -v -h /run/postgresql -d vault --install-missing --heapallindexed"
 NOM=arreter; dire_le_code sh /opt/vault/postgresql.sh arreter
 NOM=checksums; dire_le_code su -s /bin/sh postgres -c "${PG_BIN}/pg_checksums --check -D /app/var/pg"
+sync
 echo "@@fin"
 `;
+}
+
+function rejeuDeLaPage({ fichier, bloc }) {
+  return `
+DEBUT=$(sed -n 's/.*redo starts at \\([0-9A-F/]*\\).*/\\1/p' /var/log/postgresql.log)
+FIN=$(sed -n 's/.*redo done at \\([0-9A-F/]*\\).*/\\1/p' /var/log/postgresql.log)
+${PG_BIN}/pg_waldump -p /app/var/pg/pg_wal -s "$DEBUT" -e "$FIN" \\
+  -R ${fichier.replace(/^base/, "1663")} -B ${bloc} 2>&1 | sed 's/^/@@rejeu /'
+`;
+}
 
 const lireU32 = (octets, position) =>
   new DataView(octets.buffer, octets.byteOffset, octets.byteLength).getUint32(position, true);
@@ -235,48 +281,61 @@ export function disqueApres(depart, suite, rang) {
   return disque;
 }
 
-const egales = (a, b) => Buffer.compare(a, b) === 0;
-const porteUneNote = (octets) => Buffer.from(octets).includes(MARQUE_DES_NOTES);
-
 /**
- * Les pages de la table des notes que le checkpoint réécrit, et que le disque portait DÉJÀ : leurs
- * deux moitiés changent, donc n'en écrire qu'une laisse une page déchirée. `rang` est la commande qui
- * porte la page, `position` sa place dans cette commande, `offset` sa place sur le disque.
+ * Les pages de toutes les relations, lues dans la carte du guest : le fichier, le numéro de bloc tel
+ * que PostgreSQL le dit, et la place de chaque MOITIÉ sur le disque.
  */
-export function pagesDechirables(depart, suite, { debut, fin }) {
-  const disque = disqueApres(depart, suite, debut);
+export function pagesDesRelations(suite) {
   const pages = [];
-  for (let rang = debut; rang < fin; rang += 1) {
-    const { genre, offset, octets } = suite[rang];
-    if (genre !== "ecriture") continue;
-    for (let position = 0; position + PAGE <= octets.byteLength; position += DEMI_PAGE) {
-      if (!estUnePage(octets, position)) continue;
-      const moities = [position, position + DEMI_PAGE].map((ici) => ({
-        avant: disque.slice(offset + ici, offset + ici + DEMI_PAGE),
-        apres: octets.slice(ici, ici + DEMI_PAGE),
-      }));
-      if (
-        estUnePage(moities[0].avant, 0) &&
-        moities.every(
-          ({ avant, apres }) => porteUneNote(avant) && porteUneNote(apres) && !egales(avant, apres),
-        )
-      ) {
-        pages.push({ rang, position, offset: offset + position });
-      }
-      position += DEMI_PAGE;
+  for (const { genre, texte } of suite) {
+    if (genre !== "ligne" || !texte.startsWith("@@carte ")) continue;
+    const [, fichier, ...suites] = texte.split(" ");
+    const places = suites.flatMap((morceau) => {
+      const [premier, longueur] = morceau.split("+").map(Number);
+      return Array.from({ length: longueur }, (_, rang) => (premier + rang) * DEMI_PAGE);
+    });
+    for (let bloc = 0; 2 * bloc + 1 < places.length; bloc += 1) {
+      pages.push({ fichier, bloc, moities: [places[2 * bloc], places[2 * bloc + 1]] });
     }
-    disque.set(octets, offset);
   }
   return pages;
 }
 
-/** L'en-tête d'une page de 8 Kio, version 4 : `pd_pagesize_version` vaut 0x2004, bornes ordonnées. */
-function estUnePage(octets, position) {
-  const mot = (decalage) => octets[position + decalage] | (octets[position + decalage + 1] << 8);
-  const [basse, haute, speciale] = [mot(12), mot(14), mot(16)];
-  return (
-    mot(18) === 0x2004 && basse >= 24 && basse <= haute && haute <= speciale && speciale <= PAGE
-  );
+const couvre = ({ genre, offset, octets }, place) =>
+  genre === "ecriture" && offset <= place && place + DEMI_PAGE <= offset + octets.byteLength;
+
+/**
+ * Les pages de `fichier` que le checkpoint réécrit d'UNE commande et que le disque portait DÉJÀ :
+ * leurs deux moitiés changent, donc n'en écrire qu'une laisse une page déchirée. `rang` est la
+ * commande, `position` la place de la page dans la commande. Rendues par numéro de bloc.
+ */
+export function pagesDechirables(depart, suite, { debut, fin }, fichier) {
+  const disque = disqueApres(depart, suite, debut);
+  const candidates = pagesDesRelations(suite).filter((page) => page.fichier === fichier);
+  const trouvees = new Map();
+  for (let rang = debut; rang < fin; rang += 1) {
+    const commande = suite[rang];
+    if (commande.genre !== "ecriture") continue;
+    const { offset, octets } = commande;
+    for (const page of candidates) {
+      const [place, suivante] = page.moities;
+      if (suivante !== place + DEMI_PAGE || trouvees.has(page.bloc)) continue;
+      if (!couvre(commande, place) || !couvre(commande, suivante)) continue;
+      const change = page.moities.every((ici) => {
+        const avant = disque.subarray(ici, ici + DEMI_PAGE);
+        const apres = octets.subarray(ici - offset, ici - offset + DEMI_PAGE);
+        return Buffer.from(avant).includes(MARQUE_DES_NOTES) && Buffer.compare(avant, apres) !== 0;
+      });
+      if (change) trouvees.set(page.bloc, { ...page, rang, position: place - offset });
+    }
+    disque.set(octets, offset);
+  }
+  return [...trouvees.values()].sort((a, b) => a.bloc - b.bloc);
+}
+
+/** La page de 8 Kio qui commence à `place`, telle que `disque` la porte, et sa somme INSCRITE. */
+export function sommeInscrite(disque, place) {
+  return disque[place + 8] | (disque[place + 9] << 8);
 }
 
 /** Le disque coupé AU MILIEU d'une page : tout ce qui précède est écrit, la seconde moitié manque. */
@@ -287,37 +346,62 @@ export function disqueDechire(depart, suite, { rang, position }) {
   return disque;
 }
 
-/** Le rang de la dernière barrière du guest avant `rang` : ce qu'un coffre retient d'une coupure. */
-export function derniereBarriere(suite, rang) {
-  return suite.slice(0, rang).findLastIndex(({ genre }) => genre === "barriere");
+/**
+ * Les barrières du checkpoint, chacune avec `fin` : la barrière suivante. Une coupure entre les deux
+ * laisse à un COFFRE l'état de la première, quel que soit son instant exact.
+ */
+export function barrieresDuCheckpoint(suite, { debut, fin }) {
+  const rangs = [];
+  for (let rang = debut; rang < fin; rang += 1) {
+    if (suite[rang].genre === "barriere") rangs.push(rang);
+  }
+  return rangs.map((rang, index) => ({ rang, fin: rangs[index + 1] ?? fin }));
 }
 
 /**
  * Les pages dont une barrière du checkpoint SÉPARE les deux moitiés. C'est la seule façon pour un
  * coffre, dont une génération est validée d'un bloc, de retenir une page déchirée.
+ *
+ * Entre deux barrières, les deux moitiés d'une page doivent avoir été écrites, ou aucune. Une seule,
+ * la première OU la seconde, et la page est comptée. Les places viennent de la carte : ni l'ordre
+ * des moitiés, ni leur voisinage sur le disque n'est supposé. Le relevé part de la dernière barrière
+ * d'avant le checkpoint, pour qu'une moitié écrite juste avant son début ne soit pas oubliée.
+ *
+ * @param {readonly object[]} suite
+ * @param {{ debut: number, fin: number }} bornes
+ * @param {ReturnType<typeof pagesDesRelations>} [pages]
  */
-export function pagesSepareesParUneBarriere(suite, { debut, fin }) {
-  let barrieres = 0;
-  let pages = 0;
+export function pagesSepareesParUneBarriere(
+  suite,
+  { debut, fin },
+  pages = pagesDesRelations(suite),
+) {
+  const placesConnues = new Map(
+    pages.flatMap((page) => page.moities.map((place, moitie) => [place, { page, moitie }])),
+  );
+  const ecrites = new Set();
   const separees = [];
-  const enAttente = new Map();
-  for (let rang = debut; rang < fin; rang += 1) {
+  let barrieres = 0;
+  let enCours = new Map();
+  const depuis = suite.slice(0, debut).findLastIndex(({ genre }) => genre === "barriere") + 1;
+  for (let rang = depuis; rang < fin; rang += 1) {
     const { genre, offset, octets } = suite[rang];
-    if (genre === "barriere") barrieres += 1;
-    if (genre !== "ecriture") continue;
-    if (enAttente.has(offset)) {
-      if (enAttente.get(offset) !== barrieres) separees.push({ rang, offset });
-      enAttente.delete(offset);
+    if (genre === "barriere") {
+      if (rang >= debut) barrieres += 1;
+      for (const [{ fichier, bloc }, moities] of enCours) {
+        if (moities.size === 1) separees.push({ rang, fichier, bloc, moitie: [...moities][0] });
+      }
+      enCours = new Map();
     }
-    for (let position = 0; position < octets.byteLength; position += DEMI_PAGE) {
-      if (!estUnePage(octets, position)) continue;
-      pages += 1;
-      if (position + PAGE > octets.byteLength)
-        enAttente.set(offset + position + DEMI_PAGE, barrieres);
-      position += DEMI_PAGE;
+    if (genre !== "ecriture") continue;
+    for (let place = offset; place < offset + octets.byteLength; place += DEMI_PAGE) {
+      const connue = placesConnues.get(place);
+      if (connue === undefined) continue;
+      ecrites.add(connue.page);
+      enCours.set(connue.page, (enCours.get(connue.page) ?? new Set()).add(connue.moitie));
     }
   }
-  return { barrieres, pages, separees };
+  return { barrieres, pages: ecrites.size, separees };
 }
 
 /** Les écritures acquittées avant `rang` : leur accusé est sorti du guest avant la coupure. */

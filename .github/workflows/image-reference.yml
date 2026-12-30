@@ -117,9 +117,16 @@ jobs:
           npm run app:paquet -- --source apps/rails-new-postgresql --id rails-new-postgresql --version 1.0.0
           npm run image:manifest
 
-      # VAULT_VM_EXIGER : une épreuve ignorée est ici un échec, jamais un vert qui n'a rien mesuré.
+      # Une épreuve ignorée est ici un échec, jamais un vert qui n'a rien mesuré : VAULT_VM_EXIGER
+      # refuse un paquet inadapté, et le compte TAP refuse un `skip` ou un `todo` individuel.
       - name: PostgreSQL coupé pendant un checkpoint (E3)
         timeout-minutes: 45
         env:
           VAULT_VM_EXIGER: "1"
-        run: node --test --test-reporter=spec tests/vm/postgresql-checkpoint.test.mjs
+        run: |
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/e3.tap" \
+            tests/vm/postgresql-checkpoint.test.mjs
+          grep -qx '# skipped 0' "$RUNNER_TEMP/e3.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e3.tap" ||
+            { echo "::error::une épreuve E3 a été ignorée"; exit 1; }
