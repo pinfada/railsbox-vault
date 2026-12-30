@@ -423,10 +423,11 @@ function releverGeneration(backend) {
 
 // Décomposition du temps de reprise (#60), avec le coût des vérifications d'empreinte (#123).
 function decomposition({ timeline, mesures, health }) {
-  return timeline.decomposer({
+  const durees = timeline.decomposer({
     healthMs: health.durationMs,
     empreintesV86Ms: mesures.empreintesV86Ms,
   });
+  return { ...durees, lecturePaquet: health.lecturePaquet ?? null };
 }
 
 function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline }) {

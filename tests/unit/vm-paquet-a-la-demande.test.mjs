@@ -52,6 +52,16 @@ test("la lecture différée n'ouvre que la liste, puis deux tranches pour 4 Kio 
   await lecture.lire(0, 1);
   assert.equal(primitives.lectures.length, 3, "la première tranche a été évincée");
   assert.equal(primitives.ecritures.length, ecritures, "aucune écriture OPFS au service");
+  const { lectureOpfsMs, verificationSha256Ms, ...compteurs } = lecture.profil();
+  assert.ok(lectureOpfsMs >= 0 && verificationSha256Ms >= 0);
+  assert.deepEqual(compteurs, {
+    accesTranches: 4,
+    lecturesOpfs: 3,
+    octetsOpfs: 3 * TRANCHE_OCTETS,
+    verificationsSha256: 3,
+    relectures: 1,
+    relecturesEvitablesAvecDeuxTranches: 1,
+  });
 });
 
 test("une seconde tranche altérée refuse toute la plage et condamne le lecteur", async () => {

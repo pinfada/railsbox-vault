@@ -33,23 +33,51 @@ function verifierPlage(debut, longueur, total, maximum) {
 function creerCache({ primitives, hacher, morceau: { sha256, octets }, tranches, trancheOctets }) {
   let cache = null;
   let indexCache = -1;
+  let indexPrecedent = -1;
+  const tranchesVues = new Set();
+  const bilan = {
+    accesTranches: 0,
+    lecturesOpfs: 0,
+    octetsOpfs: 0,
+    lectureOpfsMs: 0,
+    verificationsSha256: 0,
+    verificationSha256Ms: 0,
+    relectures: 0,
+    relecturesEvitablesAvecDeuxTranches: 0,
+  };
   return {
     async charger(index) {
+      bilan.accesTranches += 1;
       if (indexCache === index) return cache;
+      // Simule deux tranches LRU avec leurs seuls index, sans conserver d'octets de plus.
+      if (index === indexPrecedent) bilan.relecturesEvitablesAvecDeuxTranches += 1;
+      if (tranchesVues.has(index)) bilan.relectures += 1;
+      indexPrecedent = indexCache;
       indexCache = -1;
       cache ??= new Uint8Array(Math.min(trancheOctets, octets));
       const debut = index * trancheOctets;
       const vue = cache.subarray(0, Math.min(trancheOctets, octets - debut));
-      if (
-        (await primitives.lire(sha256, debut, vue)) !== vue.length ||
-        (await hacher(vue)) !== tranches[index]
-      ) {
+      const debutLecture = performance.now();
+      const recus = await primitives.lire(sha256, debut, vue);
+      bilan.lectureOpfsMs += performance.now() - debutLecture;
+      bilan.lecturesOpfs += 1;
+      bilan.octetsOpfs += recus;
+      if (recus !== vue.length) {
+        throw new Error(`Lecture de tranche ${index} refusée : intégrité du paquet`);
+      }
+      const debutVerification = performance.now();
+      const obtenue = await hacher(vue);
+      bilan.verificationSha256Ms += performance.now() - debutVerification;
+      bilan.verificationsSha256 += 1;
+      if (obtenue !== tranches[index]) {
         throw new Error(`Lecture de tranche ${index} refusée : intégrité du paquet`);
       }
       indexCache = index;
+      tranchesVues.add(index);
       return cache;
     },
     cacheOctets: () => cache?.byteLength ?? 0,
+    profil: () => ({ ...bilan }),
   };
 }
 
@@ -101,5 +129,6 @@ export function creerLectureVerifiee(options) {
       return resultat;
     },
     cacheOctets: () => cacheVerifie.cacheOctets(),
+    profil: () => cacheVerifie.profil(),
   });
 }

@@ -413,7 +413,11 @@ export function createReferenceGuestSession({
           label: "health-ready",
           milliseconds: pret.durationMs,
         });
-        return { durationMs: pret.durationMs, sante: pret.sante };
+        return {
+          durationMs: pret.durationMs,
+          sante: pret.sante,
+          lecturePaquet: artifacts.paquet?.profil?.() ?? null,
+        };
       } catch (erreur) {
         if (!(erreur instanceof DemarrageSansReponse)) throw erreur;
         const delai = new BootTimeout(erreur.message, serieDeDiagnostic(transcript));
