@@ -1,0 +1,55 @@
+name: Essai Ruby 4.0 en i386
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/essai-ruby-4-i386.yml
+      - tools/essai-ruby-4-i386/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: essai-ruby-4-i386
+  cancel-in-progress: false
+
+jobs:
+  ruby:
+    name: Compilation et démarrage hors v86
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUBY_VERSION: "4.0.10"
+      RUBY_URL: https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz
+      RUBY_SHA256: b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1
+      IMAGE_ESSAI: essai-ruby-4-i386:local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compiler Ruby pour Linux i386
+        run: |
+          contexte="$(mktemp -d)"
+          bash tools/essai-ruby-4-i386/recette.sh > "$contexte/Dockerfile"
+          docker build --platform linux/386 --target outils --progress plain \
+            --build-arg RUBY_VERSION --build-arg RUBY_URL --build-arg RUBY_SHA256 \
+            --tag "$IMAGE_ESSAI" "$contexte"
+      - name: Vérifier l’ELF et exécuter Ruby hors v86
+        run: |
+          docker run --rm --network none --platform linux/386 \
+            --env RUBY_VERSION "$IMAGE_ESSAI" linux32 sh -euxc '
+              test "$(dpkg --print-architecture)" = i386
+              readelf -h "$(command -v ruby)"
+              readelf -h "$(command -v ruby)" | grep -Eq "Machine:[[:space:]]+Intel 80386"
+              ruby -v
+              ruby -rrbconfig -rrubygems -rzlib -rpsych -e '"'"'
+                abort "Version inattendue" unless RUBY_VERSION == ENV.fetch("RUBY_VERSION")
+                abort "Plateforme inattendue" unless Gem::Platform.local.cpu == "x86" && Gem::Platform.local.os == "linux"
+                abort "Taille de pointeur inattendue" unless [0].pack("J").bytesize == 4
+                puts "ABI : #{RbConfig::CONFIG.fetch("ruby_version")}"
+                puts "Plateforme : #{Gem::Platform.local}"
+              '"'"'
+              du -sb /usr/local
+            '
