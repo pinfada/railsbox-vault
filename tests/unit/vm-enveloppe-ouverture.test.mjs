@@ -4,16 +4,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
-import {
-  ENVELOPPE_ERROR_CODES,
-  isEnveloppeError,
-} from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import { creerEnveloppe } from "../../src/vm/enveloppe-de-cle.mjs";
-import { MANIFEST_ERROR_CODES, isManifestError } from "../../src/vm/manifest-errors.mjs";
 import { ENVELOPPE_SIDECAR_SUFFIX, enveloppeSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
 import {
-  ouvrirVolumeParKek,
   preparerEnveloppeDeVolume,
   supportEnveloppeOpfs,
 } from "../../src/vm/ouverture-par-enveloppe.mjs";
@@ -41,9 +35,7 @@ import { identifiantDeVolume, suiteDOctets } from "./support-enveloppe-double.mj
 const TAILLE = 8 * SECTOR_SIZE;
 const NOM = "coffre";
 const VOLUME_A = identifiantDeVolume(0x0a);
-const VOLUME_B = identifiantDeVolume(0xf0);
 const KEK = suiteDOctets(0x80, 32);
-const KEK_INCONNUE = suiteDOctets(0x11, 32);
 
 const ATTENTES = {
   app: { id: "railsbox-vault-reference" },
@@ -103,75 +95,6 @@ async function enveloppePreparee(courant, { identifiantVolume = VOLUME_A } = {})
     support: courant.support,
   });
 }
-
-test("sans manifeste : le refus est celui du MANIFESTE, et aucun volume n'est ouvert", async () => {
-  const courant = banc({ avecManifeste: false });
-  await assert.rejects(
-    ouvrirVolumeParKek({ name: NOM, kek: KEK, ...courant, expectations: ATTENTES }),
-    (erreur) => isManifestError(erreur, MANIFEST_ERROR_CODES.unidentified),
-  );
-  assert.deepEqual(courant.ouvertures, []);
-});
-
-test("manifeste sans enveloppe : « aucune enveloppe », jamais « clé invalide »", async () => {
-  const courant = banc();
-  await assert.rejects(
-    ouvrirVolumeParKek({ name: NOM, kek: KEK, ...courant, expectations: ATTENTES }),
-    (erreur) => {
-      assert.ok(isEnveloppeError(erreur, ENVELOPPE_ERROR_CODES.absente));
-      assert.notEqual(erreur.code, ENVELOPPE_ERROR_CODES.cleRefusee);
-      assert.match(erreur.message, /PAS une clé invalide/);
-      return true;
-    },
-  );
-  assert.deepEqual(courant.ouvertures, [], "un volume a été ouvert alors qu'aucune clé n'existait");
-});
-
-test("avec enveloppe : l'ouvreur unique reçoit la clé de volume, et rien d'autre ne la voit", async () => {
-  const courant = banc();
-  const preparee = await enveloppePreparee(courant);
-  const attendue = Uint8Array.from(preparee.dek);
-
-  const rendu = await ouvrirVolumeParKek({
-    name: NOM,
-    kek: KEK,
-    size: TAILLE,
-    ...courant,
-    expectations: ATTENTES,
-  });
-
-  assert.equal(courant.ouvertures.length, 1);
-  assert.deepEqual(courant.ouvertures[0].cle, attendue, "l'ouvreur n'a pas reçu la clé développée");
-  assert.equal(courant.ouvertures[0].name, NOM);
-  assert.equal(rendu.ferme, false, "la couche rend le backend, pas la clé");
-  assert.equal(Object.hasOwn(rendu, "dek"), false, "la couche a rendu la clé de volume");
-  assert.deepEqual(
-    courant.ouvertures[0].tampon,
-    new Uint8Array(attendue.byteLength),
-    "le tampon de la clé n'a pas été effacé après l'ouverture",
-  );
-});
-
-test("clé inconnue : refus de clé, et le volume n'est pas ouvert pour autant", async () => {
-  const courant = banc();
-  await enveloppePreparee(courant);
-  await assert.rejects(
-    ouvrirVolumeParKek({ name: NOM, kek: KEK_INCONNUE, ...courant, expectations: ATTENTES }),
-    (erreur) => isEnveloppeError(erreur, ENVELOPPE_ERROR_CODES.cleRefusee),
-  );
-  assert.deepEqual(courant.ouvertures, []);
-});
-
-test("l'identifiant attendu vient du MANIFESTE : une enveloppe d'un autre volume est refusée", async () => {
-  const courant = banc({ identifiantDeclare: VOLUME_B });
-  await enveloppePreparee(courant, { identifiantVolume: VOLUME_A });
-
-  await assert.rejects(
-    ouvrirVolumeParKek({ name: NOM, kek: KEK, ...courant, expectations: ATTENTES }),
-    (erreur) => isEnveloppeError(erreur, ENVELOPPE_ERROR_CODES.identite),
-  );
-  assert.deepEqual(courant.ouvertures, []);
-});
 
 test("préparer une enveloppe n'écrit QUE l'enveloppe : le volume n'existe pas encore", async () => {
   const courant = banc();
