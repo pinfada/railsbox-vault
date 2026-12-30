@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -81,43 +90,115 @@ test(
 );
 
 // Doubler les commandes externes sans lancer APT ni télécharger les moteurs.
-function jouer(codes, { miroirs = null, refuserEcritureMiroirs = false } = {}) {
+function jouer(
+  codes,
+  {
+    miroirs = null,
+    refuserEcritureMiroirs = false,
+    echecCopieSauvegarde = false,
+    ecriturePartielleBascule = false,
+    echecRestauration = false,
+    ecriturePartielleRestauration = false,
+    delaiTentative = null,
+  } = {},
+) {
   const dossier = mkdtempSync(join(tmpdir(), "playwright-script-"));
   const fichierMiroirs = join(dossier, "apt-mirrors.txt");
   const journalMiroirs = join(dossier, "miroirs-vus.txt");
   const journalEcritures = join(dossier, "ecritures-miroirs.txt");
+  const env = {
+    ...process.env,
+    PLAYWRIGHT_FICHIER_MIROIRS_APT: fichierMiroirs,
+    PLAYWRIGHT_JOURNAL_MIROIRS_TEST: journalMiroirs,
+    PLAYWRIGHT_JOURNAL_ECRITURES_TEST: journalEcritures,
+    PLAYWRIGHT_REFUSER_ECRITURE_TEST: refuserEcritureMiroirs ? "1" : "0",
+    PLAYWRIGHT_ECHEC_COPIE_TEST: echecCopieSauvegarde ? "1" : "0",
+    PLAYWRIGHT_PARTIEL_BASCULE_TEST: ecriturePartielleBascule ? "1" : "0",
+    PLAYWRIGHT_ECHEC_RESTAURATION_TEST: echecRestauration ? "1" : "0",
+    PLAYWRIGHT_PARTIEL_RESTAURATION_TEST: ecriturePartielleRestauration ? "1" : "0",
+  };
+  if (delaiTentative !== null) {
+    env.PLAYWRIGHT_DELAI_TENTATIVE_S = String(delaiTentative);
+  } else {
+    delete env.PLAYWRIGHT_DELAI_TENTATIVE_S;
+  }
   try {
     if (miroirs !== null) {
       writeFileSync(fichierMiroirs, miroirs, "utf8");
+      if (process.platform === "linux") {
+        chmodSync(fichierMiroirs, 0o640);
+      }
     }
     const r = spawnSync("bash", ["-s", "--", ...codes.map(String)], {
       encoding: "utf8",
       timeout: 10000,
-      env: {
-        ...process.env,
-        PLAYWRIGHT_FICHIER_MIROIRS_APT: fichierMiroirs,
-        PLAYWRIGHT_JOURNAL_MIROIRS_TEST: journalMiroirs,
-        PLAYWRIGHT_JOURNAL_ECRITURES_TEST: journalEcritures,
-        PLAYWRIGHT_REFUSER_ECRITURE_TEST: refuserEcritureMiroirs ? "1" : "0",
-      },
+      env,
       input: `
     # Bash peut venir de WSL même si Node a été lancé depuis Windows.
     node() { exit 97; }
     codes=("$@")
     i=0
+    ecritures_tentatives=0
     resultat() {
       local code=\${codes[i]:-99}
       i=$((i + 1))
       return "$code"
     }
+    cp() {
+      if [[ $PLAYWRIGHT_ECHEC_COPIE_TEST == 1 ]]; then
+        return 7
+      fi
+      command cp "$@"
+    }
     sudo() {
-      if [[ "$1 $2" == "-n tee" ]]; then
-        [[ "$3" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT" ]] || exit 89
+      if [[ "$1 $2" == "-n cp" ]]; then
+        shift 2
+        [[ $1 == "--" ]] && shift
+        local src=$1 dst=$2
+        [[ "$dst" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT.playwright."* ]] || exit 88
+        ecritures_tentatives=$((ecritures_tentatives + 1))
         if [[ $PLAYWRIGHT_REFUSER_ECRITURE_TEST == 1 ]]; then
           return 1
         fi
-        cat > "$3"
+        if [[ $ecritures_tentatives == 1 && $PLAYWRIGHT_PARTIEL_BASCULE_TEST == 1 ]]; then
+          printf 'partial' > "$dst"
+          return 1
+        fi
+        if ((ecritures_tentatives >= 2)) && [[ $PLAYWRIGHT_PARTIEL_RESTAURATION_TEST == 1 ]]; then
+          printf 'partial' > "$dst"
+          return 1
+        fi
+        command cp -- "$src" "$dst"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n chmod" ]]; then
+        shift 2
+        command chmod "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n cmp" ]]; then
+        shift 2
+        command cmp "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n mv" ]]; then
+        shift 2
+        [[ "$1 $2" == "-f --" ]] || exit 87
+        shift 2
+        [[ "$1" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT.playwright."* && "$2" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT" ]] || exit 86
+        if ((ecritures_tentatives >= 2)) && [[ $PLAYWRIGHT_ECHEC_RESTAURATION_TEST == 1 ]]; then
+          return 1
+        fi
+        command mv -f -- "$1" "$2"
         echo "ecriture" >> "$PLAYWRIGHT_JOURNAL_ECRITURES_TEST"
+        return 0
+      fi
+      if [[ "$1 $2" == "-n rm" ]]; then
+        shift 2
+        [[ "$1 $2" == "-f --" ]] || exit 85
+        shift 2
+        [[ "$1" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT.playwright."* ]] || exit 84
+        command rm -f -- "$1"
         return 0
       fi
       [[ "$1 $2" == "-n /usr/bin/timeout" ]] || exit 90
@@ -127,7 +208,8 @@ function jouer(codes, { miroirs = null, refuserEcritureMiroirs = false } = {}) {
         echo "appel reprise"
         return 0
       fi
-      [[ "$1 $2" == "--kill-after=10s 150s" ]] || exit 92
+      local attendu_delai="\${PLAYWRIGHT_DELAI_TENTATIVE_S:-150}s"
+      [[ "$1 $2" == "--kill-after=10s $attendu_delai" ]] || exit 92
       shift 2
       [[ "$1" == "$(command -v node)" ]] || exit 93
       shift
@@ -155,6 +237,13 @@ function jouer(codes, { miroirs = null, refuserEcritureMiroirs = false } = {}) {
     if (r.error) throw r.error;
     const appels = r.stdout.split(/\r?\n/).filter((l) => l.startsWith("appel "));
     const miroirsApres = miroirs !== null ? readFileSync(fichierMiroirs, "utf8") : null;
+    const modeApres =
+      miroirs !== null && process.platform === "linux"
+        ? statSync(fichierMiroirs).mode & 0o777
+        : null;
+    const voisinsRestants = readdirSync(dossier).filter((n) =>
+      n.startsWith("apt-mirrors.txt.playwright."),
+    );
     let miroirsVus = [];
     try {
       miroirsVus = readFileSync(journalMiroirs, "utf8").split("---\n").slice(1);
@@ -175,8 +264,10 @@ function jouer(codes, { miroirs = null, refuserEcritureMiroirs = false } = {}) {
       journal: r.stdout + r.stderr,
       appels,
       miroirsApres,
+      modeApres,
       miroirsVus,
       ecrituresMiroirs,
+      voisinsRestants,
     };
   } finally {
     rmSync(dossier, { recursive: true, force: true });
@@ -249,6 +340,9 @@ test("un échec APT fait du second essai un essai sur le miroir officiel suivant
     /^https:\/\/archive\.ubuntu\.com\/ubuntu\/\tpriority:2\nhttps:\/\/security\.ubuntu\.com\/ubuntu\/\tpriority:3\n$/,
   );
   assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
+  if (process.platform === "linux") {
+    assert.equal(r.modeApres, 0o640);
+  }
   assert.match(
     r.journal,
     /bascule vers le miroir officiel suivant : https:\/\/archive\.ubuntu\.com\/ubuntu\//,
@@ -263,6 +357,9 @@ test("deux échecs APT avec bascule conservent le diagnostic par phase, le code 
   assert.equal(r.miroirsVus.length, 2);
   assert.doesNotMatch(r.miroirsVus[1], /azure\.archive\.ubuntu\.com/);
   assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
+  if (process.platform === "linux") {
+    assert.equal(r.modeApres, 0o640);
+  }
   assert.match(r.journal, /::error.*Installation Playwright.*paquets Ubuntu.*2\/2.*150 s/);
 });
 
@@ -344,10 +441,30 @@ test(
     export PLAYWRIGHT_FICHIER_MIROIRS_APT="$1"
     essais=0
     sudo() {
-      if [[ "$1 $2" == "-n tee" ]]; then
-        [[ "$3" == "$PLAYWRIGHT_FICHIER_MIROIRS_APT" ]] || exit 89
-        cat > "$3"
-        return 0
+      if [[ "$1 $2" == "-n cp" ]]; then
+        shift 2
+        command cp "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n chmod" ]]; then
+        shift 2
+        command chmod "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n cmp" ]]; then
+        shift 2
+        command cmp "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n mv" ]]; then
+        shift 2
+        command mv "$@"
+        return $?
+      fi
+      if [[ "$1 $2" == "-n rm" ]]; then
+        shift 2
+        command rm "$@"
+        return $?
       fi
       [[ "$1 $2" == "-n /usr/bin/timeout" ]] || exit 91
       if [[ $5 == env ]]; then
@@ -391,6 +508,149 @@ test(
     assert.equal(readFileSync(fichierMiroirs, "utf8"), MIROIRS_OFFICIELS_AZURE);
   },
 );
+
+test("une copie de sauvegarde en échec laisse le fichier de miroirs intact et poursuit sans bascule", () => {
+  const r = jouer([124, 0, 0], {
+    miroirs: MIROIRS_OFFICIELS_AZURE,
+    echecCopieSauvegarde: true,
+  });
+  assert.equal(r.code, 0, r.journal);
+  assert.equal(r.ecrituresMiroirs, 0);
+  assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
+  assert.equal(r.miroirsVus[1], MIROIRS_OFFICIELS_AZURE);
+  assert.deepEqual(r.voisinsRestants, []);
+  assert.match(r.journal, /::warning::Installation Playwright — impossible de sauvegarder/);
+});
+
+test("une écriture partielle lors de la bascule ne tronque pas le fichier de miroirs et nettoie le voisin", () => {
+  const r = jouer([124, 0, 0], {
+    miroirs: MIROIRS_OFFICIELS_AZURE,
+    ecriturePartielleBascule: true,
+  });
+  assert.equal(r.code, 0, r.journal);
+  assert.equal(r.ecrituresMiroirs, 0);
+  assert.equal(r.miroirsApres, MIROIRS_OFFICIELS_AZURE);
+  assert.equal(r.miroirsVus[1], MIROIRS_OFFICIELS_AZURE);
+  assert.deepEqual(r.voisinsRestants, []);
+  assert.match(r.journal, /::warning::Installation Playwright — impossible de basculer/);
+});
+
+test("un échec de restauration journalise l'erreur, garde la sauvegarde et conserve le code de sortie", (t) => {
+  const sauvegardes = [];
+  t.after(() => {
+    for (const chemin of sauvegardes) rmSync(chemin, { force: true });
+  });
+
+  for (const [codes, codeAttendu, opts] of [
+    [[124, 0, 0], 0, { echecRestauration: true }],
+    [[124, 42], 42, { echecRestauration: true }],
+    [[124, 124], 124, { ecriturePartielleRestauration: true }],
+  ]) {
+    const r = jouer(codes, { miroirs: MIROIRS_OFFICIELS_AZURE, ...opts });
+    assert.equal(r.code, codeAttendu, r.journal);
+    assert.deepEqual(r.voisinsRestants, []);
+    const m = /échec de la restauration .* sauvegarde conservée dans (\S+)/.exec(r.journal);
+    assert.ok(m, `avertissement de restauration manquant :\n${r.journal}`);
+    const cheminSauvegarde = m[1].replace(/\.$/, "");
+    sauvegardes.push(cheminSauvegarde);
+    assert.equal(readFileSync(cheminSauvegarde, "utf8"), MIROIRS_OFFICIELS_AZURE);
+    assert.equal(
+      r.miroirsApres,
+      "https://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n",
+    );
+  }
+});
+
+test(
+  "une interruption SIGTERM après bascule ou pendant la préparation restaure et nettoie le fichier de miroirs",
+  { skip: process.platform !== "linux" },
+  (t) => {
+    // Cas A : SIGTERM reçu pendant le second essai (après la bascule).
+    const dossierA = mkdtempSync(join(tmpdir(), "playwright-sigterm-apres-"));
+    t.after(() => rmSync(dossierA, { recursive: true, force: true }));
+    const fichierA = join(dossierA, "apt-mirrors.txt");
+    writeFileSync(fichierA, MIROIRS_OFFICIELS_AZURE, "utf8");
+    const rA = spawnSync(
+      "bash",
+      [
+        "-c",
+        `
+    export PLAYWRIGHT_FICHIER_MIROIRS_APT="$1"
+    essais=0
+    sudo() {
+      case "$1 $2" in
+        "-n cp"|"-n chmod"|"-n cmp"|"-n mv"|"-n rm") shift 1; command "$1" "\${@:2}"; return $? ;;
+      esac
+      if [[ $5 == env ]]; then return 0; fi
+      essais=$((essais + 1))
+      if ((essais == 1)); then return 124; fi
+      kill -TERM "$$"
+      sleep 5
+    }
+    sleep() { :; }
+    timeout() { return 0; }
+    source tools/installer-playwright.sh chromium
+  `,
+        "bash",
+        fichierA,
+      ],
+      { encoding: "utf8", timeout: 10000 },
+    );
+    assert.ok(rA.signal === "SIGTERM" || rA.status !== 0, rA.stderr + rA.stdout);
+    assert.equal(readFileSync(fichierA, "utf8"), MIROIRS_OFFICIELS_AZURE);
+    assert.deepEqual(
+      readdirSync(dossierA).filter((n) => n.startsWith("apt-mirrors.txt.playwright.")),
+      [],
+    );
+
+    // Cas B : SIGTERM reçu entre la copie du fichier voisin et le mv.
+    const dossierB = mkdtempSync(join(tmpdir(), "playwright-sigterm-pendant-"));
+    t.after(() => rmSync(dossierB, { recursive: true, force: true }));
+    const fichierB = join(dossierB, "apt-mirrors.txt");
+    writeFileSync(fichierB, MIROIRS_OFFICIELS_AZURE, "utf8");
+    const rB = spawnSync(
+      "bash",
+      [
+        "-c",
+        `
+    export PLAYWRIGHT_FICHIER_MIROIRS_APT="$1"
+    sudo() {
+      case "$1 $2" in
+        "-n cp") shift 1; command cp "\${@:2}"; return $? ;;
+        "-n chmod") kill -TERM "$$"; sleep 5 ;;
+        "-n cmp"|"-n mv"|"-n rm") shift 1; command "$1" "\${@:2}"; return $? ;;
+      esac
+      if [[ $5 == env ]]; then return 0; fi
+      return 124
+    }
+    sleep() { :; }
+    timeout() { return 0; }
+    source tools/installer-playwright.sh chromium
+  `,
+        "bash",
+        fichierB,
+      ],
+      { encoding: "utf8", timeout: 10000 },
+    );
+    assert.ok(rB.signal === "SIGTERM" || rB.status !== 0, rB.stderr + rB.stdout);
+    assert.equal(readFileSync(fichierB, "utf8"), MIROIRS_OFFICIELS_AZURE);
+    assert.deepEqual(
+      readdirSync(dossierB).filter((n) => n.startsWith("apt-mirrors.txt.playwright.")),
+      [],
+    );
+  },
+);
+
+test("le délai par tentative reste strictement borné à 150 s maximum", () => {
+  for (const invalide of [0, 151, "abc"]) {
+    const r = jouer([0, 0], { delaiTentative: invalide });
+    assert.notEqual(r.code, 0, `aurait dû refuser ${invalide}`);
+    assert.deepEqual(r.appels, []);
+  }
+  const rCourt = jouer([0, 0], { delaiTentative: 10 });
+  assert.equal(rCourt.code, 0, rCourt.journal);
+  assert.match(rCourt.journal, /limite de 10 s/);
+});
 
 test(
   "le fichier de miroirs basculé reste lisible par apt-get avec mirror+file:",

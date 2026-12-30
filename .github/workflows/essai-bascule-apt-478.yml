@@ -1,0 +1,159 @@
+name: Essai temporaire bascule APT (#478)
+
+on:
+  push:
+    branches:
+      - room/railsbox-vault-478-paquets-ubuntu-en-ci-pw4w
+
+permissions:
+  contents: read
+
+jobs:
+  essai-apt:
+    name: Parcours réel APT et témoin négatif (#478)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Parcours réel APT avec premier miroir muet et témoin négatif de signature
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "=== 1. État initial des sources APT de l'exécutant ==="
+          cat /etc/os-release | grep -E '^(PRETTY_NAME|VERSION_CODENAME)='
+          echo "--- /etc/apt/apt-mirrors.txt ---"
+          cat /etc/apt/apt-mirrors.txt
+          stat -c 'droits=%a proprietaire=%U:%G' /etc/apt/apt-mirrors.txt
+          hash_initial=$(sha256sum /etc/apt/apt-mirrors.txt | awk '{print $1}')
+          droits_initiaux=$(stat -c '%a %U:%G' /etc/apt/apt-mirrors.txt)
+          echo "--- URIs dans /etc/apt/sources.list.d/ubuntu.sources ---"
+          grep -E '^(URIs|Suites|Signed-By):' /etc/apt/sources.list.d/ubuntu.sources
+
+          premier_hote=$(awk 'NF && $1 !~ /^#/ { h=$1; sub(/^https?:\/\//, "", h); sub(/\/.*/, "", h); print h; exit }' /etc/apt/apt-mirrors.txt)
+          echo "Premier miroir détecté : $premier_hote"
+          test -n "$premier_hote"
+          test "$premier_hote" != "archive.ubuntu.com"
+
+          tmp=$(mktemp -d)
+          hosts_sauvegarde=$(mktemp)
+          cp /etc/hosts "$hosts_sauvegarde"
+          pid_muet=""
+          pid_tamper=""
+          nettoyer() {
+            [[ -n $pid_muet ]] && sudo -n kill "$pid_muet" >/dev/null 2>&1 || true
+            [[ -n $pid_tamper ]] && kill "$pid_tamper" >/dev/null 2>&1 || true
+            sudo -n cp "$hosts_sauvegarde" /etc/hosts >/dev/null 2>&1 || true
+            rm -rf "$tmp" "$hosts_sauvegarde"
+          }
+          trap nettoyer EXIT
+
+          echo "=== 2. Démarrage d'un premier miroir muet sur 127.0.0.1:80 ==="
+          sudo -n python3 -c '
+          import socket, threading, time
+          s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(("127.0.0.1", 80))
+          s.listen(32)
+          def tenir(c):
+              try:
+                  c.recv(4096)
+                  time.sleep(60)
+              finally:
+                  c.close()
+          while True:
+              c, _ = s.accept()
+              threading.Thread(target=tenir, args=(c,), daemon=True).start()
+          ' &
+          pid_muet=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1", 80), 0.5); s.close()' 2>/dev/null; then
+              break
+            fi
+            sleep 0.2
+          done
+
+          # Rediriger uniquement le premier miroir (ex: azure.archive.ubuntu.com) vers le serveur muet.
+          printf '127.0.0.1 %s\n' "$premier_hote" | sudo -n tee -a /etc/hosts >/dev/null
+
+          # Préparer un cli Playwright minimal qui exécute le vrai apt-get pour un seul petit paquet.
+          mkdir -p "$tmp/travail/node_modules/playwright"
+          cp tools/installer-playwright.sh "$tmp/travail/installer-playwright.sh"
+          cat >"$tmp/travail/node_modules/playwright/cli.js" <<'JS'
+          const { execFileSync } = require("node:child_process");
+          const cmd = process.argv[2];
+          if (cmd === "install-deps") {
+            execFileSync("apt-get", ["update"], { stdio: "inherit" });
+            execFileSync("apt-get", ["install", "-y", "--no-install-recommends", "hello"], {
+              stdio: "inherit",
+            });
+          } else if (cmd === "install") {
+            console.log("Installation navigateurs simulée :", process.argv.slice(3).join(" "));
+          } else {
+            process.exit(2);
+          }
+          JS
+
+          echo "=== 3. Exécution du vrai tools/installer-playwright.sh (délai court 25 s) ==="
+          journal="$tmp/journal.txt"
+          (
+            cd "$tmp/travail"
+            PLAYWRIGHT_DELAI_TENTATIVE_S=25 bash ./installer-playwright.sh chromium 2>&1 | tee "$journal"
+          )
+
+          echo "=== 4. Vérifications après parcours réel ==="
+          grep -q 'échec 1/2 .*limite de 25 s dépassée (code 124)' "$journal"
+          grep -q 'bascule vers le miroir officiel suivant : https://archive.ubuntu.com/ubuntu/' "$journal"
+          grep -q 'https://archive.ubuntu.com/ubuntu .*InRelease' "$journal"
+          grep -q 'https://archive.ubuntu.com/ubuntu .* hello ' "$journal"
+          dpkg -s hello | grep -E '^(Package|Status|Version):'
+          hello
+
+          hash_final=$(sha256sum /etc/apt/apt-mirrors.txt | awk '{print $1}')
+          droits_finaux=$(stat -c '%a %U:%G' /etc/apt/apt-mirrors.txt)
+          echo "hash_initial=$hash_initial hash_final=$hash_final"
+          echo "droits_initiaux=$droits_initiaux droits_finaux=$droits_finaux"
+          test "$hash_initial" = "$hash_final"
+          test "$droits_initiaux" = "$droits_finaux"
+          test -z "$(find /etc/apt -maxdepth 1 -name 'apt-mirrors.txt.playwright.*')"
+          echo "Restauration atomique vérifiée."
+
+          echo "=== 5. Témoin négatif : index InRelease à signature altérée refusé par apt-get ==="
+          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+          inrelease_reel=$(ls /var/lib/apt/lists/*apt-mirrors.txt_dists_"${codename}"_InRelease | head -n 1)
+          echo "InRelease réel source : $inrelease_reel"
+          mkdir -p "$tmp/faux-miroir/ubuntu/dists/${codename}/main/binary-amd64"
+          # Altérer le contenu signé sans pouvoir forger la signature GPG Ubuntu.
+          sed 's/^Origin: Ubuntu/Origin: UbuntX/' "$inrelease_reel" >"$tmp/faux-miroir/ubuntu/dists/${codename}/InRelease"
+          ! cmp -s "$inrelease_reel" "$tmp/faux-miroir/ubuntu/dists/${codename}/InRelease"
+
+          python3 -m http.server 18080 --bind 127.0.0.1 --directory "$tmp/faux-miroir" >/dev/null 2>&1 &
+          pid_tamper=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1", 18080), 0.5); s.close()' 2>/dev/null; then
+              break
+            fi
+            sleep 0.2
+          done
+
+          mkdir -p "$tmp/apt-neg/lists/partial" "$tmp/apt-neg/parts"
+          printf 'http://127.0.0.1:18080/ubuntu/\tpriority:2\n' >"$tmp/apt-neg/mirrors.txt"
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] mirror+file:%s %s main\n' \
+            "$tmp/apt-neg/mirrors.txt" "$codename" >"$tmp/apt-neg/sources.list"
+
+          set +e
+          apt-get update \
+            -o "Dir::Etc::sourcelist=$tmp/apt-neg/sources.list" \
+            -o "Dir::Etc::sourceparts=$tmp/apt-neg/parts" \
+            -o "Dir::State::lists=$tmp/apt-neg/lists" \
+            -o Acquire::Retries=0 \
+            2>&1 | tee "$tmp/negatif.txt"
+          code_neg=${PIPESTATUS[0]}
+          set -e
+
+          echo "Code de sortie apt-get sur signature altérée : $code_neg"
+          test "$code_neg" -ne 0
+          grep -Eq 'BADSIG|signatures were invalid|Clearsigned file isn.t valid|not signed' "$tmp/negatif.txt"
+          echo "Témoin négatif vérifié : apt-get a refusé l'index altéré."
