@@ -22,31 +22,44 @@ export function creerLaBarreDuCoffre({ doc, noeud }) {
   ];
   const panneau = noeud("gestes-du-panneau");
   const menu = noeud("menu-du-coffre");
-  const espace = noeud("cadre-applicatif")?.closest('[data-bloc="espace-de-travail"]');
-  if (panneau && menu && espace) {
+  const lien = menu?.querySelector("a");
+  if (
+    panneau &&
+    menu &&
+    lien &&
+    globalThis.PerformanceObserver?.supportedEntryTypes?.includes("element")
+  ) {
     let ouvert = false;
-    let animation = null;
+    let peint = null;
     function offrirLesGestes() {
+      peint?.disconnect();
+      peint = null;
       panneau.style.removeProperty("pointer-events");
       panneau.style.removeProperty("opacity");
-      animation?.cancel();
-      animation = null;
     }
     function synchroniserLOuverture() {
       if (menu.open === ouvert) return;
       ouvert = menu.open;
       if (!ouvert) return offrirLesGestes();
-      // Le cadre peut rétrécir dans le DOM avant que le compositeur actualise sa zone de clic.
-      // Utiliser le signal de démarrage d'une animation sur la surface qui vient de rétrécir
-      // avant d'offrir les gestes au pointeur (#457). Ils restent dans l'ordre de tabulation.
+      // Le compositeur peut encore livrer le clic au cadre que le DOM vient de rétrécir.
+      // La première présentation du libellé du panneau signale que cette ouverture a été
+      // peinte (#457). Le texte reste le même et les gestes restent accessibles au clavier.
       panneau.style.pointerEvents = "none";
       panneau.style.opacity = "0";
-      const enCours = espace.animate([{ opacity: 0.999 }, { opacity: 1 }], 100);
-      animation = enCours;
-      const offrirSiCourante = () => {
-        if (animation === enCours) offrirLesGestes();
-      };
-      void enCours.ready.then(offrirSiCourante, offrirSiCourante);
+      const libelle = doc.createElement("span");
+      libelle.textContent = lien.textContent;
+      libelle.setAttribute("elementtiming", "panneau-du-coffre");
+      const observation = new PerformanceObserver((liste) => {
+        if (peint !== observation) return;
+        if (
+          liste.getEntries().some((entree) => entree.element === libelle && entree.renderTime > 0)
+        ) {
+          offrirLesGestes();
+        }
+      });
+      peint = observation;
+      observation.observe({ type: "element" });
+      lien.replaceChildren(libelle);
     }
     panneau.addEventListener("focusin", () => panneau.style.removeProperty("opacity"));
     synchroniserLOuverture();
