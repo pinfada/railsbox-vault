@@ -175,9 +175,10 @@ export async function mesurer(page) {
       carteDecouverte: decouvert("#parcours-attente"),
       avec: flux(),
     };
-    refus.style.display = "none";
+    const { parentNode, nextSibling } = refus;
+    refus.remove();
     releve.sans = flux();
-    refus.style.display = "";
+    parentNode.insertBefore(refus, nextSibling);
     return releve;
   });
 }
