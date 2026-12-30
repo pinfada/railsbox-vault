@@ -87,7 +87,7 @@
     "spec": "reserve-entetes",
     "contient": "CSP EFFECTIVE sous le SW",
     "ticket": 492,
-    "cause": "Cause probable : un recontrôle asynchrone du script du Service Worker (GET /sw-coquille.mjs, destination serviceworker) déclenché par le navigateur après la navigation tombe dans la fenêtre de mesure après origine.vider() (1 échec CI sur 17 sous reserve-firefox ; ordre fautif reproduit sous les trois moteurs)",
-    "correction": "Écarter du relevé CSP uniquement la requête exacte GET /sw-coquille.mjs de destination serviceworker, avec épreuve d’ordre forcé et témoin négatif sous les trois moteurs (#492)"
+    "cause": "Cause probable : un recontrôle asynchrone du script du Service Worker (GET /sw-coquille.mjs, destination serviceworker) planifié par le navigateur après la navigation tombe dans la fenêtre de mesure après origine.vider() (1 échec CI sur 17 sous reserve-firefox ; recontrôle différé mesuré 5/5 sous Chromium et Firefox après la visite, 0/5 sous WebKit)",
+    "correction": "Attendre le recontrôle asynchrone du script SW sur l’origine (borne de 5 s) avant origine.vider() et conserver toEqual([]) sans filtre, avec ordre forcé et témoins négatifs (registration.update() et requête réseau déclenchés par la violation) sous les trois moteurs (#492)"
   }
 ]

@@ -9,6 +9,7 @@ import {
   attendreLeTelechargementAnticipe,
   entetesDeProduction,
   fabriquerGeneration,
+  jusqua,
   ouvrirUnNavigateur,
   portDe,
   visiter,
@@ -34,17 +35,37 @@ test.afterEach(async () => {
 const normaliser = (entetes) =>
   Object.fromEntries(Object.entries(entetes).map(([nom, valeur]) => [nom.toLowerCase(), valeur]));
 
-// Un navigateur peut déclencher de lui-même un recontrôle asynchrone du script du Service Worker
-// (soft update après navigation, sans API pour l'attendre lorsque le script est inchangé — #492).
-// On n'écarte du relevé CSP que cette requête exacte : GET /sw-coquille.mjs de destination
-// `serviceworker` (en-tête `Sec-Fetch-Dest` interdit aux scripts de la page).
+// Nombre de recontrôles GET /sw-coquille.mjs (`serviceworker`) attendus sur une première visite :
+// inscription initiale + `update()` du portail + recontrôle asynchrone du navigateur après
+// navigation (~0,5 à 1,3 s après la visite sous Chromium et Firefox, déjà achevé sous WebKit).
+const RECONTROLES_SW_ATTENDUS = { chromium: 3, firefox: 4, webkit: 3 };
+
 const estUnRecontroleDuSW = (requete) =>
   requete.methode === "GET" &&
   requete.chemin === "/sw-coquille.mjs" &&
   requete.destination === "serviceworker";
 
-const requetesHorsRecontroleDuSW = (source) =>
-  source.requetes((requete) => !estUnRecontroleDuSW(requete));
+/**
+ * Attend que le recontrôle asynchrone du script du Service Worker planifié par le navigateur ait
+ * atteint l'origine (#492), afin de vider le journal ensuite et de conserver `toEqual([])` sans
+ * aucun filtre pendant la mesure de la violation CSP. Échoue clairement si la borne est dépassée.
+ */
+async function attendreLeRecontroleDuSW(
+  source,
+  moteur,
+  { attendus = RECONTROLES_SW_ATTENDUS[moteur], delaiMs = 5_000 } = {},
+) {
+  const atteint = await jusqua(() => source.requetes(estUnRecontroleDuSW).length >= attendus, {
+    delaiMs,
+    pasMs: 25,
+  });
+  if (!atteint) {
+    const vus = source.requetes(estUnRecontroleDuSW).length;
+    throw new Error(
+      `recontrôle du Service Worker incomplet sous ${moteur} : ${vus}/${attendus} reçu(s) en ${delaiMs} ms`,
+    );
+  }
+}
 
 const provoquerViolationScriptInline = (page) =>
   page.evaluate(
@@ -114,93 +135,119 @@ test("CSP EFFECTIVE sous le SW : un script inline est REFUSÉ et la violation es
   const page = await navigateur.page();
   await visiter(page, origine);
   // La VISITE réussie lance le téléchargement anticipé (#348), qui lit le descripteur public — exclu
-  // de la réserve par l'ADR 0048 (ADR 0053, Conséquences). Ce qui est mesuré ici est ce que la
-  // VIOLATION fait partir : la visite finit d'abord, puis le journal repart de zéro. Seul le
-  // recontrôle asynchrone du script SW par le navigateur (GET /sw-coquille.mjs, destination
-  // `serviceworker`) est écarté (#492) ; toute autre requête reste relevée.
+  // de la réserve par l'ADR 0048 (ADR 0053, Conséquences), puis le navigateur planifie un recontrôle
+  // asynchrone du script du Service Worker (#492). Ce qui est mesuré ici est ce que la VIOLATION fait
+  // partir : on attend la fin de ces deux étapes avant de vider le journal, puis on exige `toEqual([])`
+  // sans aucun filtre.
   await attendreLeTelechargementAnticipe(page);
+  await attendreLeRecontroleDuSW(origine, browserName);
   origine.vider();
   const issue = await provoquerViolationScriptInline(page);
   expect(issue.violation).toMatch(/script-src/);
   expect(await page.evaluate(() => window.__inline)).toBe(false);
-  expect(requetesHorsRecontroleDuSW(origine)).toEqual([]);
+  expect(origine.requetes()).toEqual([]);
 });
 
-test("CSP EFFECTIVE sous le SW (ordre forcé #492) : un recontrôle du script SW pendant la mesure ne fait pas échouer l'épreuve", async ({
+test("CSP EFFECTIVE sous le SW (ordre forcé #492) : un recontrôle planifié avant la mesure est attendu avant origine.vider()", async ({
   browserName,
 }) => {
   navigateur = await ouvrirUnNavigateur(browserName);
   const page = await navigateur.page();
   await visiter(page, origine);
   await attendreLeTelechargementAnticipe(page);
+  await attendreLeRecontroleDuSW(origine, browserName);
+  const avant = origine.requetes(estUnRecontroleDuSW).length;
+  const recontrolePlanifie = page.evaluate(async () => {
+    await new Promise((resoudre) => setTimeout(resoudre, 50));
+    const inscription = await navigator.serviceWorker.getRegistration("/");
+    await inscription.update();
+  });
+  await attendreLeRecontroleDuSW(origine, browserName, { attendus: avant + 1 });
+  await recontrolePlanifie;
   origine.vider();
-  const [issue] = await Promise.all([
-    provoquerViolationScriptInline(page),
-    page.evaluate(async () => {
-      const inscription = await navigator.serviceWorker.getRegistration("/");
-      await inscription.update();
-    }),
-  ]);
+  const issue = await provoquerViolationScriptInline(page);
   expect(issue.violation).toMatch(/script-src/);
   expect(await page.evaluate(() => window.__inline)).toBe(false);
-  expect(
-    origine.requetes(estUnRecontroleDuSW).length,
-    "le recontrôle forcé du script SW a bien atteint l'origine",
-  ).toBeGreaterThanOrEqual(1);
-  expect(requetesHorsRecontroleDuSW(origine)).toEqual([]);
+  expect(origine.requetes()).toEqual([]);
 });
 
-test("CSP EFFECTIVE sous le SW (témoin négatif #492) : une requête réelle pendant la violation reste détectée malgré le filtre du recontrôle SW", async ({
+test("CSP EFFECTIVE sous le SW (témoin négatif #492) : registration.update() déclenché par la violation fait échouer la mesure", async ({
   browserName,
 }) => {
   navigateur = await ouvrirUnNavigateur(browserName);
   const page = await navigateur.page();
   await visiter(page, origine);
   await attendreLeTelechargementAnticipe(page);
+  await attendreLeRecontroleDuSW(origine, browserName);
   origine.vider();
-  const [issue] = await Promise.all([
-    page.evaluate(
-      () =>
-        new Promise((resoudre) => {
-          document.addEventListener(
-            "securitypolicyviolation",
-            (e) => {
-              fetch("/artifacts/temoin-violation-csp")
-                .catch(() => {})
-                .finally(() => resoudre({ violation: e.violatedDirective }));
-            },
-            { once: true },
-          );
-          window.__inline = false;
-          const balise = document.createElement("script");
-          balise.textContent = "window.__inline = true;";
-          document.head.append(balise);
-          setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
-        }),
-    ),
-    page.evaluate(async () => {
-      const inscription = await navigator.serviceWorker.getRegistration("/");
-      await inscription.update();
-    }),
-  ]);
+  const issue = await page.evaluate(
+    () =>
+      new Promise((resoudre) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (e) => {
+            navigator.serviceWorker
+              .getRegistration("/")
+              .then((inscription) => inscription.update())
+              .catch(() => {})
+              .finally(() => resoudre({ violation: e.violatedDirective }));
+          },
+          { once: true },
+        );
+        window.__inline = false;
+        const balise = document.createElement("script");
+        balise.textContent = "window.__inline = true;";
+        document.head.append(balise);
+        setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
+      }),
+  );
   expect(issue.violation).toMatch(/script-src/);
   expect(await page.evaluate(() => window.__inline)).toBe(false);
-  expect(requetesHorsRecontroleDuSW(origine)).toEqual([
+  expect(origine.requetes()).toEqual([
+    expect.objectContaining({
+      methode: "GET",
+      chemin: "/sw-coquille.mjs",
+      destination: "serviceworker",
+    }),
+  ]);
+});
+
+test("CSP EFFECTIVE sous le SW (témoin négatif #492) : une requête réseau réelle déclenchée par la violation fait échouer la mesure", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  await attendreLeTelechargementAnticipe(page);
+  await attendreLeRecontroleDuSW(origine, browserName);
+  origine.vider();
+  const issue = await page.evaluate(
+    () =>
+      new Promise((resoudre) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (e) => {
+            fetch("/artifacts/temoin-violation-csp")
+              .catch(() => {})
+              .finally(() => resoudre({ violation: e.violatedDirective }));
+          },
+          { once: true },
+        );
+        window.__inline = false;
+        const balise = document.createElement("script");
+        balise.textContent = "window.__inline = true;";
+        document.head.append(balise);
+        setTimeout(() => resoudre({ violation: null, execute: window.__inline }), 1500);
+      }),
+  );
+  expect(issue.violation).toMatch(/script-src/);
+  expect(await page.evaluate(() => window.__inline)).toBe(false);
+  expect(origine.requetes()).toEqual([
     expect.objectContaining({
       methode: "GET",
       chemin: "/artifacts/temoin-violation-csp",
     }),
   ]);
-  // Le filtre n'écarte ni une autre méthode, ni une autre destination, ni un autre chemin.
-  for (const proche of [
-    { methode: "POST", chemin: "/sw-coquille.mjs", destination: "serviceworker" },
-    { methode: "GET", chemin: "/sw-coquille.mjs", destination: "empty" },
-    { methode: "GET", chemin: "/sw-coquille.mjs", destination: "script" },
-    { methode: "GET", chemin: "/sw-coquille.mjs", destination: null },
-    { methode: "GET", chemin: "/index.html", destination: "serviceworker" },
-  ]) {
-    expect(estUnRecontroleDuSW(proche), JSON.stringify(proche)).toBe(false);
-  }
 });
 
 test("DEUX ORIGINES (sens coquille → application) : la requête inter-origine du propre client du SW est REFUSÉE et l'autre origine reçoit ZÉRO requête (critère 11)", async ({
