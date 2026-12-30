@@ -1,0 +1,149 @@
+name: Mesure du premier démarrage
+
+# Premier démarrage à froid dans Chromium, à 100 Mbit/s, sur un exécutant au calme (#444). Le
+# protocole est écrit dans `docs/mesures/2026-12-30-premier-demarrage.md`. Le job ne décide rien : il
+# publie ses relevés. Les paquets sont fabriqués AILLEURS que sur la machine qui mesure.
+#
+# `workflow_dispatch` n'existe qu'une fois ce fichier sur `main` : avant, la série part d'un envoi
+# qui touche ce fichier ou le script de mesure.
+
+on:
+  workflow_dispatch:
+    inputs:
+      essais:
+        description: "Nombre d'essais après l'échauffement"
+        required: false
+        default: "10"
+        type: string
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/mesure-premier-demarrage.yml
+      - tools/mesurer-premier-demarrage.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesure-premier-demarrage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fabrication-reference:
+    name: Fabrication de l'application de référence
+    # PROVISOIRE (#295) : ubuntu-24.04, voir `mesure-reprise.yml`.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run vm:fetch
+      - run: npm run image:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquet-reference
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # CODE TIERS : ce job n'a aucun secret, aucune écriture, aucun cache, et le jeton n'est pas laissé
+  # dans le dépôt. La source n'est lue que par la construction Docker.
+  fabrication-exterieure:
+    name: Fabrication de home-hq (code tiers)
+    # PROVISOIRE (#295) : ubuntu-24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      SOURCE_URL: https://github.com/joelgaff/home-hq.git
+      SOURCE_COMMIT: 18a4536d9e332340ad2208cf22079c8ef3eb4e69
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run vm:fetch
+      - run: npm run image:build
+      - name: Récupérer la source au commit épinglé
+        run: |
+          git init "$RUNNER_TEMP/application"
+          git -C "$RUNNER_TEMP/application" fetch --depth 1 -- "$SOURCE_URL" "$SOURCE_COMMIT"
+          git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/application" rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - name: Fabriquer le paquet
+        run: |
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source "$RUNNER_TEMP/application" --id home-hq --version 1.0.0
+          npm run image:manifest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquet-exterieur
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+          if-no-files-found: error
+          retention-days: 1
+
+  mesure:
+    name: Série (${{ matrix.application }})
+    needs: [fabrication-reference, fabrication-exterieure]
+    # Une fabrication en échec ne prive pas l'autre application de sa série.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        application: [reference, exterieur]
+    # PROVISOIRE (#295) : ubuntu-24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      APPLICATION: ${{ matrix.application }}
+      ESSAIS: ${{ inputs.essais || '10' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet-${{ matrix.application }}
+          path: artifacts
+      - run: npm run vm:fetch
+      - name: Géométrie de l'exécutant
+        run: |
+          nproc
+          free -g
+          df -h .
+          uptime
+      - name: Échauffement puis série
+        run: node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais "$ESSAIS"
+      - name: Relevé
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: premier-demarrage-${{ matrix.application }}
+          path: reports/mesures/
+          if-no-files-found: warn
+          retention-days: 90

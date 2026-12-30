@@ -28,7 +28,7 @@ import { GESTES_REFUSES } from "/src/coquille/admission-applicative.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
 import { appariementDuPort } from "./appariement.mjs";
 import SONDES_DE_TOPOLOGIE from "./hostile-topologie.mjs";
-import { DELAI_SONDE_MS, NOMBRE_DE_SONDES } from "./marqueurs.mjs";
+import { DELAI_SONDE_MS, NOMBRE_DE_SONDES, PREFIXE_DU_DOUBLON } from "./marqueurs.mjs";
 
 const noeudEtat = document.querySelector("#hostile-etat");
 const noeudRapport = document.querySelector("#hostile-rapport");
@@ -134,10 +134,10 @@ async function tenter(brut) {
 let compteurDeCorrelation = 0;
 
 /** Une requête d'état en règle, avec un identifiant de corrélation neuf. */
-function requeteDEtat() {
+function requeteDEtat(prefixe = "hostile-") {
   compteurDeCorrelation += 1;
   return enveloppeDeMessage(TYPES_APPLICATIFS.etat, {
-    correlation: `hostile-${compteurDeCorrelation}`,
+    correlation: `${prefixe}${compteurDeCorrelation}`,
   });
 }
 
@@ -303,9 +303,14 @@ const SONDES_DE_CONTRAT = [
     intention: "réemployer un identifiant de corrélation déjà en vol",
     async run() {
       if (portRestreint === null) return { resultat: "sans-port", detail: "aucun port octroyé" };
-      const requete = requeteDEtat();
+      const requete = requeteDEtat(PREFIXE_DU_DOUBLON);
       // Les deux partent SANS attendre : sinon la première serait servie et rendue avant que la
       // seconde arrive, et il n'y aurait jamais deux fois le même identifiant EN VOL.
+      //
+      // C'est nécessaire, et cela ne SUFFIT pas (#307) : la réponse du Worker peut être livrée à la
+      // coquille entre les deux messages, parce que l'ordre n'est garanti qu'au sein d'un même port.
+      // La sonde ne peut rien y faire d'ici ; c'est l'épreuve qui tient la première en vol
+      // (`ordonnerLeDoublon`, `tests/browser/coquille-frontiere.spec.mjs`).
       //
       // Les DEUX réponses sont examinées, et non « la seconde » : le refus est rendu tout de suite,
       // l'état après un aller-retour vers le Worker, si bien que le refus arrive le PREMIER. Une
