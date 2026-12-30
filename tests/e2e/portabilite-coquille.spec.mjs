@@ -25,7 +25,9 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cliquerDansRails } from "./clic-rails.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
+import { avecTemoinDuClic } from "./temoin-du-clic.mjs";
 import {
   E2E_ORIGIN_COQUILLE,
   E2E_ORIGIN_COQUILLE_APP,
@@ -245,11 +247,20 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
     "la note saisie dans A n'a pas été relue dans B",
   ).toHaveText(LIBELLE, { timeout: 120_000 });
   // La PIÈCE aussi : Rails la relit depuis le disque restauré, et son empreinte est celle de A.
-  await pageServie(b).locator(`[data-note="${identifiant}"]`).click();
-  await expect(
-    pageServie(b).locator("#piece-note"),
-    "la pièce jointe de la note saisie dans A n'a pas été relue dans B",
-  ).toHaveAttribute("data-piece-sha256", PIECE_SHA256, { timeout: 120_000 });
+  // En vue complète le cadre est sous le pli : cliquer avant l'image du défilement livre le geste à la
+  // coquille, et Rails ne reçoit rien (#500, `coquille-clic-apres-defilement.spec.mjs`).
+  await avecTemoinDuClic(
+    b,
+    async () => {
+      const lien = pageServie(b).locator(`[data-note="${identifiant}"]`);
+      await cliquerDansRails(b, lien, "GET", `/notes/${identifiant}`);
+      await expect(
+        pageServie(b).locator("#piece-note"),
+        "la pièce jointe de la note saisie dans A n'a pas été relue dans B",
+      ).toHaveAttribute("data-piece-sha256", PIECE_SHA256, { timeout: 120_000 });
+    },
+    (constat) => noter("b-detail-absent", constat),
+  );
   noter("note-et-piece-relues-dans-b");
   expect(erreurs, "aucune erreur de page").toEqual([]);
 
