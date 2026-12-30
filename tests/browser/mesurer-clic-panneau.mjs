@@ -9,7 +9,7 @@ import { Worker } from "node:worker_threads";
 import { chromium } from "@playwright/test";
 import { CHROMIUM_COMPLET } from "../../playwright.e2e.config.mjs";
 import { APP_ORIGIN, SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
-import { monterLeRetourDuParcours } from "./support-clic-panneau.mjs";
+import { ecran, monterLeRetourDuParcours } from "./support-clic-panneau.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -53,6 +53,14 @@ try {
   );
   await contexte.addInitScript(() => {
     globalThis.appui457 = null;
+    globalThis.clic457 = null;
+    document.addEventListener(
+      "click",
+      (geste) => {
+        globalThis.clic457 = geste.target.id || geste.target.tagName;
+      },
+      true,
+    );
     document.addEventListener(
       "pointerdown",
       (geste) => {
@@ -88,6 +96,14 @@ try {
       });
       const ouverture = await page.evaluate(() => {
         globalThis.appui457 = null;
+        globalThis.clic457 = null;
+        const bouton = document.getElementById("parcours-continuer");
+        if (
+          new URL(location.href).searchParams.get("etape") !== "4" ||
+          bouton.textContent !== "Continuer : Restaurer sur un autre appareil"
+        ) {
+          throw new Error("L’essai n’est pas revenu au second passage vers la restauration");
+        }
         const instant = performance.timeOrigin + performance.now();
         document.getElementById("menu-du-coffre").open = true;
         return instant;
@@ -114,6 +130,12 @@ try {
       const [coquille, application] = await Promise.all(
         [page, documentApplicatif].map((document) => document.evaluate(() => globalThis.appui457)),
       );
+      const constat = await page.evaluate(() => ({
+        etape: new URL(location.href).searchParams.get("etape"),
+        clic: globalThis.clic457,
+      }));
+      const atteint = constat.etape === "7";
+      if (atteint) await ecran(page, "Restaurer sur un autre appareil").waitFor({ timeout: 5_000 });
       const appui = coquille ?? application;
       console.log(
         JSON.stringify({
@@ -122,7 +144,9 @@ try {
           offreMs: visee.age,
           appuiMs: appui ? appui.instant - ouverture : null,
           document: coquille ? "coquille" : application ? "application" : null,
-          atteint: new URL(page.url()).searchParams.get("etape") === "7",
+          atteint,
+          clic: constat.clic,
+          cible: appui?.cible,
         }),
       );
     }

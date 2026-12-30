@@ -105,4 +105,23 @@ test("#457 : le premier clic proposé dans le panneau atteint la coquille", asyn
     })),
   );
   await expect(ecran(retour, "Restaurer sur un autre appareil")).toBeVisible({ timeout: 1_000 });
+
+  await retour.locator("#parcours-retour-application").evaluate((element) => element.click());
+  await expect(retour.locator("#parcours-titre")).toHaveText("Travailler dans l'application");
+  await menu.evaluate((element) => {
+    element.open = false;
+    element.querySelector("summary").focus();
+  });
+  // Le clavier peut atteindre les gestes même si aucune nouvelle image n'a été composée.
+  await retour.keyboard.press("Enter");
+  await retour.keyboard.press("Tab");
+  await retour.keyboard.press("Tab");
+  const sauvegarder = retour.getByRole("button", { name: "Sauvegarder mon coffre", exact: true });
+  await expect(sauvegarder).toBeFocused();
+  await expect(retour.locator("#gestes-du-panneau")).toHaveCSS("opacity", "1");
+  await menu.evaluate((element) => {
+    element.open = true;
+  });
+  await expect(sauvegarder).toBeFocused();
+  await expect(retour.locator("#gestes-du-panneau")).toHaveCSS("opacity", "1");
 });

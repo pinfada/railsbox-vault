@@ -22,19 +22,33 @@ export function creerLaBarreDuCoffre({ doc, noeud }) {
   ];
   const panneau = noeud("gestes-du-panneau");
   const menu = noeud("menu-du-coffre");
-  if (panneau && menu) {
-    let image = 0;
-    function synchroniserLOuverture() {
-      cancelAnimationFrame(image);
-      panneau.style.visibility = "hidden";
-      if (!menu.open) return;
-      // La mise en page rétrécit le cadre avant que le compositeur ait actualisé la zone qui
-      // reçoit le pointeur (#457). Laisser une image appliquer ce retrait avant d'offrir les
-      // boutons. La visibilité conserve leur place dans le panneau pendant cette image.
-      image = requestAnimationFrame(() => {
-        image = requestAnimationFrame(() => panneau.style.removeProperty("visibility"));
-      });
+  const espace = noeud("cadre-applicatif")?.closest('[data-bloc="espace-de-travail"]');
+  if (panneau && menu && espace) {
+    let ouvert = false;
+    let animation = null;
+    function offrirLesGestes() {
+      panneau.style.removeProperty("pointer-events");
+      panneau.style.removeProperty("opacity");
+      animation?.cancel();
+      animation = null;
     }
+    function synchroniserLOuverture() {
+      if (menu.open === ouvert) return;
+      ouvert = menu.open;
+      if (!ouvert) return offrirLesGestes();
+      // Le cadre peut rétrécir dans le DOM avant que le compositeur actualise sa zone de clic.
+      // Utiliser le signal de démarrage d'une animation sur la surface qui vient de rétrécir
+      // avant d'offrir les gestes au pointeur (#457). Ils restent dans l'ordre de tabulation.
+      panneau.style.pointerEvents = "none";
+      panneau.style.opacity = "0";
+      const enCours = espace.animate([{ opacity: 0.999 }, { opacity: 1 }], 100);
+      animation = enCours;
+      const offrirSiCourante = () => {
+        if (animation === enCours) offrirLesGestes();
+      };
+      void enCours.ready.then(offrirSiCourante, offrirSiCourante);
+    }
+    panneau.addEventListener("focusin", () => panneau.style.removeProperty("opacity"));
     synchroniserLOuverture();
     new MutationObserver(synchroniserLOuverture).observe(menu, { attributeFilter: ["open"] });
   }
