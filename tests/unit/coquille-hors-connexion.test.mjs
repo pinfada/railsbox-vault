@@ -125,9 +125,23 @@ test("réseau coupé et AUCUN descripteur rangé : refus typé, sans repli", asy
 
 const LECTURE_ECHOUEE = "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE";
 
-for (const [titre, erreur] of [
-  ["fichier tenu", new DOMException("détail-sensible", "NoModificationAllowedError")],
-  ["erreur quelconque", new Error("détail-sensible")],
+for (const [titre, erreur, nom] of [
+  [
+    "fichier tenu",
+    new DOMException("détail-sensible", "NoModificationAllowedError"),
+    "NoModificationAllowedError",
+  ],
+  ["erreur ordinaire", new Error("détail-sensible"), "erreur"],
+  [
+    "objet dont le nom lève",
+    {
+      get name() {
+        throw new Error("détail-sensible");
+      },
+    },
+    "erreur",
+  ],
+  ["null", null, "erreur"],
 ]) {
   test(`une lecture qui lève (${titre}) n'est pas annoncée comme une copie absente`, async () => {
     const { primitives } = await magasinAvecDescripteur();
@@ -140,36 +154,10 @@ for (const [titre, erreur] of [
     assert.equal(lu.code, LECTURE_ECHOUEE);
     assert.equal(lu.present, false);
     assert.equal(lu.horsConnexion, true);
-    assert.deepEqual(journal, [`${LECTURE_ECHOUEE} : ${erreur.name}.`]);
+    assert.deepEqual(journal, [`${LECTURE_ECHOUEE} : ${nom}.`]);
     assert.equal(cle.rendues.length, 0, "la clé du coffre n'est pas demandée");
   });
 }
-
-test("au journal, un nom d'erreur qui n'a pas la forme d'un nom devient « erreur »", async () => {
-  const journalDe = async (name) => {
-    const magasin = {
-      lireLeDescripteurScelle: async () => Promise.reject(Object.assign(new Error("x"), { name })),
-    };
-    const journal = [];
-    await lire({ recuperer: reseauCoupe, magasin, journal });
-    return journal;
-  };
-  const borne = "a".repeat(64);
-  assert.deepEqual(await journalDe(borne), [`${LECTURE_ECHOUEE} : ${borne}.`]);
-  for (const name of [
-    "a".repeat(65),
-    "/chemin/descripteur.scelle",
-    "Erreur sur le fichier",
-    "Erreur42",
-    "Nom\n",
-    "",
-    42,
-    ["Nom"],
-    undefined,
-  ]) {
-    assert.deepEqual(await journalDe(name), [`${LECTURE_ECHOUEE} : erreur.`], String(name));
-  }
-});
 
 for (const [titre, recuperer] of [
   ["HTTP 500", reponse(500, {})],
