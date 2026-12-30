@@ -101,7 +101,7 @@
     "spec": "portabilite-coquille",
     "contient": "relit dans la coquille B",
     "ticket": 500,
-    "cause": "En vue complète (paramètre de harnais), Playwright fait défiler la coquille puis clique 27 ms plus tard, avant l’image du défilement : le clic est livré à l’élément iframe de la coquille et aucune requête de détail ne part (1 occurrence sur les 74 passages qui ont atteint ce clic du 10 au 30/12 ; ordre forcé rouge 5 fois sur 5)",
+    "cause": "Cause très probable, non observée directement : en vue complète, le clic part après le défilement de la coquille mais avant son image, et tombe hors de Rails. Faits de la trace : action de clic 27 ms après le défilement, aucune requête de détail vers B, compteurs du relais inchangés, liste affichée 120 s, place réservée de #parcours-attente libérée pendant le clic. Non prouvé : la cible du clic et l’absence d’image avant lui ; l’ordre forcé (force: true, compositeur piloté) démontre un mécanisme possible. La pièce n’a pas été relue dans B lors de l’échec. Le lien avec #450 est seulement probable. 1 occurrence sur les 74 passages arrivés à ce clic du 10 au 30/12",
     "correction": "Attendre la composition avant le clic unique et exiger le départ du GET (cliquerDansRails) ; en cas d’échec, l’étape b-detail-absent de la chronologie dit quel document a reçu le clic, les requêtes parties et les compteurs du relais"
   }
 ]

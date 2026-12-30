@@ -6,8 +6,10 @@ import { cliquerDansRails } from "../e2e/clic-rails.mjs";
 import { avecTemoinDuClic } from "../e2e/temoin-du-clic.mjs";
 import { monterLeRetourDuParcours } from "./support-clic-panneau.mjs";
 
-// L'ordre fautif de #500, sans VM : le cadre de Rails est sous le pli de la coquille, Playwright la
-// fait défiler puis clique AVANT l'image qui montre le défilement. Le compositeur est piloté : une
+// Le mécanisme POSSIBLE de #500, sans VM ni restauration : le cadre de Rails est sous le pli de la
+// coquille, qui défile puis reçoit le clic AVANT l'image qui montre le défilement. C'est la cause très
+// probable de l'échec de CI, non observée directement : sa trace ne dit ni la cible du clic, ni si
+// cette image manquait. Le compositeur est piloté : une
 // image tous les quarts de seconde, si bien que l'ordre ne dépend pas de la charge de la machine.
 test.use({
   launchOptions: { args: ["--run-all-compositor-stages-before-draw", "--site-per-process"] },
@@ -74,9 +76,10 @@ async function auRalenti(context, coquille, geste) {
 }
 
 /**
- * Défiler puis cliquer dans la foulée, l'ordre relevé dans la trace de #500 (appui 27 ms après le
- * défilement, image après le clic). `force` retire seulement l'attente de stabilité, qui se cale sur
- * une image : c'est elle qui, d'ordinaire, laisse le défilement entrer dans l'image en cours.
+ * Défiler puis cliquer dans la foulée. La trace de #500 montre l'action de clic 27 ms après le
+ * défilement et aucune image ENREGISTRÉE entre les deux, ce qui ne prouve pas qu'il n'y en eut aucune.
+ * L'ordre est donc forcé ici, pas rejoué : `force` retire l'attente de stabilité, sans quoi ce même
+ * clic passe sous cette horloge.
  */
 const cliquerSansAttendreLImage = (lien) => lien.click({ force: true });
 
@@ -129,7 +132,9 @@ test("#500 : attendre la composition livre le même clic unique au lien de Rails
   });
 });
 
-test("#500 : dans la vue guidée la coquille ne défile pas, et le même geste atteint Rails", async ({
+// Vue guidée montée artificiellement, page de notes simulée, sans restauration : cette épreuve ne dit
+// rien du geste d'une personne après une vraie restauration.
+test("#500 : dans une vue guidée montée sans restauration, le même geste atteint le lien simulé", async ({
   browser,
   context,
   page,

@@ -247,8 +247,9 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
     "la note saisie dans A n'a pas été relue dans B",
   ).toHaveText(LIBELLE, { timeout: 120_000 });
   // La PIÈCE aussi : Rails la relit depuis le disque restauré, et son empreinte est celle de A.
-  // En vue complète le cadre est sous le pli : cliquer avant l'image du défilement livre le geste à la
-  // coquille, et Rails ne reçoit rien (#500, `coquille-clic-apres-defilement.spec.mjs`).
+  // #500 : le clic a été manqué en amont de Rails, aucune requête de détail n'est partie. Cause très
+  // probable, non observée directement : en vue complète le cadre est sous le pli, et le clic part avant
+  // l'image du défilement (mécanisme possible démontré par `coquille-clic-apres-defilement.spec.mjs`).
   await avecTemoinDuClic(
     b,
     async () => {
