@@ -848,8 +848,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   visibility: hidden;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  :is(#parcours-attente, #parcours-refus):not(:empty),
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coquille:not([hidden]) {
+  :is(#parcours-attente, #parcours-refus):not(:empty) {
   visibility: visible;
   position: fixed;
   bottom: 16px;
@@ -860,9 +859,6 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coqu
   transform: translateX(-50%);
   background: var(--fond);
   box-shadow: 0 24px 50px -20px var(--ombre);
-}
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coquille:not([hidden]) {
-  bottom: 96px;
 }
 /* Menu OUVERT : le panneau du coffre s'ouvre à droite, sous le bandeau du lien « Aller au panneau
    du coffre » (#370), et l'application se resserre à sa gauche. */
@@ -1813,6 +1809,26 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-applic
   width: 100%;
   transform: none;
 }
+/* Un refus pendant un démarrage VIVANT (#502) : il se pose juste au-dessus de la barre de
+   progression et grandit vers le haut. Hors du flux, il ne déplace rien ; il peut couvrir le titre
+   ou le bandeau, jamais la barre ni la carte d'attente. Sans ancrage CSS, il se range sous l'en-tête. */
+html[data-travail-pret="true"]:has([data-application="attente"]) #parcours-progression {
+  anchor-name: --progression;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has(
+    [data-application="attente"]
+  ):has(#rouvrir-la-coquille[hidden])
+  #parcours-refus:not(:empty) {
+  position: absolute;
+  top: calc(var(--barre) + 4px);
+  bottom: auto;
+  bottom: max(anchor(--progression top) + 8px, 100% - 100dvh + 4px);
+  align-self: end;
+  max-height: 50vh;
+  max-height: -webkit-fill-available;
+  max-height: stretch;
+  overflow-y: auto;
+}
 /* Menu « Coffre » ouvert pendant le démarrage (#496) : la barre de progression reste visible en
    tête du panneau, sans le traverser ni sortir quand le panneau défile. */
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) main {
@@ -1896,6 +1912,78 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
     main {
     background: Canvas;
+  }
+}
+
+/* LE WORKER EST MORT (#502) : le refus et « Rouvrir le coffre » forment une seule couche opaque, fixée
+   en bas de la fenêtre sur tous les écrans. Elle ne déplace rien. Le bouton est le pied de la couche,
+   de hauteur connue ; le refus se pose dessus, borné par le haut de la fenêtre, et défile s'il le
+   faut. Le pied et le refus se touchent : ils ne peuvent ni se recouvrir ni sortir de l'écran. */
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) {
+  --pied: 76px;
+  scroll-padding-bottom: min(340px, 70vh);
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours {
+  z-index: 4;
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty),
+html[data-vue="parcours"] #parcours > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  visibility: visible;
+  position: fixed;
+  top: auto;
+  bottom: 12px;
+  left: 50%;
+  z-index: 4;
+  width: min(640px, calc(100% - 24px));
+  margin: 0;
+  transform: translateX(-50%);
+  border: 1px solid var(--danger);
+  background: var(--fond);
+}
+html[data-vue="parcours"] #parcours > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  height: var(--pied);
+  padding: 11px 16px;
+  border-radius: 10px;
+}
+html[data-vue="parcours"]
+  #parcours:has(> #parcours-refus:not(:empty))
+  > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty) {
+  bottom: calc(12px + var(--pied));
+  max-height: calc(100vh - var(--pied) - 20px);
+  max-height: calc(100dvh - var(--pied) - 20px);
+  overflow-y: auto;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+html[data-vue="parcours"] #rouvrir-la-coquille:not([hidden]) {
+  height: 52px;
+  padding-block: 0;
+  border-color: var(--laiton);
+  background: var(--laiton);
+  color: var(--inverse);
+}
+html[data-vue="parcours"] #rouvrir-la-coquille:not([hidden]):hover {
+  background: var(--laiton-clair);
+}
+/* Ce que la couche recouvre reste atteignable en faisant défiler la page ou le panneau. */
+html[data-vue="parcours"]:not([data-travail-pret="true"]):has(#rouvrir-la-coquille:not([hidden]))
+  main,
+html[data-vue="parcours"]:has(#menu-du-coffre[open]):has(#rouvrir-la-coquille:not([hidden])) main {
+  padding-bottom: min(340px, 70vh);
+  scroll-padding-bottom: min(340px, 70vh);
+}
+/* Fenêtre basse ou étroite : le plus long refus tient sans défiler. */
+@media (max-height: 620px), (max-width: 400px) {
+  html[data-travail-pret="true"]:has([data-application="attente"]) #parcours-refus:not(:empty),
+  html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty) {
+    padding: 8px 14px;
+    font-size: 14px;
+    line-height: 1.4;
   }
 }
 
