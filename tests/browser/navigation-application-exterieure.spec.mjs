@@ -16,6 +16,7 @@ const test = base.extend({
       avantReponse: async () => {},
       arrivee: 0,
       redirections: 0,
+      interorigine: false,
     };
     const serveur = createServer(async (req, res) => {
       const chemin = new URL(req.url, "http://localhost").pathname;
@@ -37,7 +38,7 @@ const test = base.extend({
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(
         chemin === "/"
-          ? '<iframe id="document-applicatif" src="/cadre"></iframe>'
+          ? `<iframe id="document-applicatif" src="${etat.interorigine ? `http://localhost:${serveur.address().port}` : ""}/cadre"></iframe>`
           : chemin === "/cadre"
             ? '<iframe id="application-servie" src="/depart"></iframe>'
             : `<html><head><script type="module" src="/turbo.js"></script></head><body>${chemin}</body></html>`,
@@ -60,8 +61,10 @@ async function installerPages(
   serveur,
   destination = "normale",
   avantReponse = async () => {},
+  { interorigine = false } = {},
 ) {
   serveur.destination = destination;
+  serveur.interorigine = interorigine;
   serveur.avantReponse = avantReponse;
   if (destination === "bloquee") await page.route(`${serveur.url}/notes`, (route) => route.abort());
   await page.goto(serveur.url);
@@ -222,7 +225,7 @@ test("#513 : une vraie navigation vers l'URL déjà affichée réussit", async (
 });
 
 test("#513 : le cadre applicatif sous le pli reste navigable", async ({ page, serveur }) => {
-  await installerPages(page, serveur);
+  await installerPages(page, serveur, "normale", async () => {}, { interorigine: true });
   await page.locator("#document-applicatif").evaluate((cadre) => {
     cadre.style.marginTop = "3000px";
   });
