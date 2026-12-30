@@ -1,5 +1,3 @@
-import { expect } from "@playwright/test";
-
 /** Le cadre imbriqué où vit ce que Rails rend. */
 export function pageServie(page) {
   return page.frameLocator("#document-applicatif").frameLocator("#application-servie");
@@ -16,10 +14,18 @@ export async function allerA(page, chemin, timeout = 120_000) {
     corps.append(lien);
     return lien.href;
   }, chemin);
-  await cadre.locator("#navigation-epreuve").click({ timeout });
-  await expect
-    .poll(() => cadre.locator("body").evaluate((corps) => corps.ownerDocument.URL), {
+  const element = await page
+    .frameLocator("#document-applicatif")
+    .locator("#application-servie")
+    .elementHandle({ timeout });
+  const frame = await element.contentFrame();
+  if (!frame) throw new Error("Le cadre applicatif est introuvable");
+  await Promise.all([
+    page.waitForEvent("framenavigated", {
+      predicate: (cadreNavigue) => cadreNavigue === frame && cadreNavigue.url() === url,
       timeout,
-    })
-    .toBe(url);
+    }),
+    frame.waitForURL(url, { timeout }),
+    cadre.locator("#navigation-epreuve").click({ timeout }),
+  ]);
 }

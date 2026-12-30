@@ -23,6 +23,35 @@ async function installerPages(page, destination = "normale", avantReponse = asyn
   await page.goto("http://exemple.test/");
 }
 
+test("#513 : la navigation ne détruit pas la réponse de l'évaluation initiale", async ({
+  page,
+}) => {
+  await installerPages(page);
+  const prototypeLocator = Object.getPrototypeOf(page.locator("body"));
+  const evaluer = prototypeLocator.evaluate;
+  let evaluations = 0;
+  prototypeLocator.evaluate = function (fonction, argument, options) {
+    evaluations += 1;
+    return evaluer.call(
+      this,
+      async (element, { source, argument }) => {
+        const resultat = (0, eval)(`(${source})`)(element, argument);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return resultat;
+      },
+      { source: fonction.toString(), argument },
+      options,
+    );
+  };
+  try {
+    await allerA(page, "/notes", 3000);
+    expect(evaluations).toBe(1);
+  } finally {
+    prototypeLocator.evaluate = evaluer;
+  }
+  await expect(pageServie(page).locator("body")).toHaveText("/notes");
+});
+
 test("#513 : une lecture d'arrivée pendant le changement de document détruit le contexte", async ({
   page,
 }) => {
@@ -84,3 +113,31 @@ for (const destination of ["bloquee", "ailleurs"]) {
     await expect(allerA(page, "/notes", 500)).rejects.toThrow();
   });
 }
+
+test("#513 : une navigation qui ne part pas échoue", async ({ page }) => {
+  await installerPages(page);
+  await pageServie(page)
+    .locator("body")
+    .evaluate((corps) => {
+      corps.addEventListener("click", (evenement) => evenement.preventDefault());
+    });
+  await expect(allerA(page, "/notes", 500)).rejects.toThrow();
+});
+
+test("#513 : une URL déjà affichée ne prouve pas que la navigation est partie", async ({
+  page,
+}) => {
+  await installerPages(page);
+  await pageServie(page)
+    .locator("body")
+    .evaluate((corps) => {
+      corps.addEventListener("click", (evenement) => evenement.preventDefault());
+    });
+  await expect(allerA(page, "/depart", 500)).rejects.toThrow();
+});
+
+test("#513 : une vraie navigation vers l'URL déjà affichée réussit", async ({ page }) => {
+  await installerPages(page);
+  await allerA(page, "/depart", 3000);
+  await expect(pageServie(page).locator("body")).toHaveText("/depart");
+});
