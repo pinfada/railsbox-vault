@@ -98,10 +98,17 @@
     "correction": "Attente préalable estimée de 1 500 ms de calme des recontrôles SW (borne 5 s) avant origine.vider(), fenêtre explicite d’observation de 1 500 ms après la violation et toEqual([]) sans filtre, avec ordre forcé sensible à l’attente et deux témoins négatifs (update() retardé et requête réseau) sous les trois moteurs (#492)"
   },
   {
+    "spec": "portabilite-coquille",
+    "contient": "relit dans la coquille B",
+    "ticket": 500,
+    "cause": "Cause très probable, non observée directement : en vue complète, le clic part après le défilement de la coquille mais avant son image, et tombe hors de Rails. Faits de la trace : action de clic 27 ms après le défilement, aucune requête de détail vers B, compteurs du relais inchangés, liste affichée 120 s, place réservée de #parcours-attente libérée pendant le clic. Non prouvé : la cible du clic et l’absence d’image avant lui ; l’ordre forcé (force: true, compositeur piloté) démontre un mécanisme possible. La pièce n’a pas été relue dans B lors de l’échec. Le lien avec #450 est seulement probable. 1 occurrence sur les 74 passages arrivés à ce clic du 10 au 30/12",
+    "correction": "Attendre la composition avant le clic unique et exiger le départ du GET (cliquerDansRails) ; en cas d’échec, l’étape b-detail-absent de la chronologie dit quel document a reçu le clic, les requêtes parties et les compteurs du relais"
+  },
+  {
     "spec": "hors-ligne",
     "contient": "un coffre déjà démarré redémarre",
     "ticket": 508,
-    "cause": "Faits observés. Dans le lot 5 du run 52828130558 (tâche 163532254269), Chromium refuse createWritable avant l’altération. Après le dernier déverrouillage, la trace montre le coffre ouvert, le constat de déphasage encore absent et une nouvelle requête hors ligne du descripteur. Le refus a été relevé sur 1 des 20 passages du 27 au 30 décembre examinés dans #508, dont 0 sur 4 sur main. L’ordre forcé reproduit ce refus avec une poignée synchrone OPFS réellement détenue. Hypothèse. Le nouveau Worker de confiance lit le descripteur pour le constat de déphasage déclenché à l’ouverture. Limites. La trace ne désigne pas le détenteur de la poignée. Un fichier conservé après la fin du constat et un refus sur un geste utilisateur restent non établis.",
-    "correction": "L’épreuve attend le constat de déphasage, puis l’obtention d’un flux exclusif, qui atteste la libération du fichier. Le flux acquis sert à une seule altération. Le témoin libère la poignée après le premier refus observé et vérifie l’octet modifié."
+    "cause": "Faits observés. Dans le lot 5 du run 52828130558 (tâche 163532254269), Chromium refuse createWritable avant l’altération. Après le dernier déverrouillage, la trace montre le coffre ouvert, le constat de déphasage encore absent et une nouvelle requête hors ligne du descripteur. Le refus a été relevé sur 1 des 20 passages du 27 au 30 décembre examinés dans #508, dont 0 sur 4 sur main. L’ordre forcé reproduit ce refus avec une poignée synchrone OPFS réellement détenue. Hypothèse. Le nouveau Worker de confiance lit le descripteur pour le constat de déphasage déclenché à l’ouverture. Limites. La trace ne désigne pas le détenteur de la poignée. La relecture a vérifié sous Chromium que la file du Worker séquence le constat et le démarrage demandé aussitôt dans le même onglet, y compris lorsque la première lecture garde la poignée trois secondes. Deux onglets et Firefox n’ont pas été joués. Un fichier conservé après la fin du constat reste non établi.",
+    "correction": "L’épreuve attend le constat de déphasage, puis l’obtention d’un flux exclusif, qui atteste la libération du fichier. La chronologie compte les refus d’ouverture. Le flux acquis sert à une seule altération. Le témoin libère la poignée après le premier refus observé et vérifie l’octet modifié."
   }
 ]

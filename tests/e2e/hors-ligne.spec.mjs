@@ -133,8 +133,9 @@ const lireLeRange = (page) =>
   });
 
 /** Altère un octet dès que Chromium accorde l'accès exclusif au fichier. */
-async function alterer(page) {
+async function alterer(page, chronologie) {
   let cible;
+  let refus = 0;
   await expect
     .poll(
       async () => {
@@ -155,11 +156,15 @@ async function alterer(page) {
           return true;
         }
         await tentative.dispose();
+        refus += 1;
         return false;
       },
       { message: "le descripteur scellé est libéré pour l'altération", timeout: 30_000 },
     )
-    .toBe(true);
+    .toBe(true)
+    .finally(() => {
+      if (refus > 0) chronologie.etape("acces-exclusif-refuse-avant-alteration", { refus });
+    });
 
   // Le flux qui a constaté la libération porte l'unique écriture.
   try {
@@ -328,7 +333,7 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
   await expect
     .poll(async () => (await releve(page)).dephasage?.issue, { timeout: BUDGET_REFUS_MS })
     .toBe("ouvrir");
-  await alterer(page);
+  await alterer(page, chronologie);
   const altere = await lireLeRange(page);
   await exigerLeRefusAuDemarrage(page, "VAULT_COQUILLE_HORS_LIGNE_DESCRIPTEUR_REFUSE");
   noter("descripteur-altere-refuse");
@@ -367,7 +372,10 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
   await page.close();
 });
 
-test("l'altération attend que le Worker libère le descripteur scellé", async ({ context }) => {
+test("l'altération attend que le Worker libère le descripteur scellé", async ({
+  context,
+  chronologie,
+}) => {
   const page = await context.newPage();
   await page.route(`${E2E_ORIGIN_PUBLIEE}/temoin-opfs`, (route) =>
     route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Témoin OPFS</title>" }),
@@ -421,7 +429,7 @@ test("l'altération attend que le Worker libère le descripteur scellé", async 
           const fermeture = reponse();
           worker.postMessage("fermer");
           if ((await fermeture) !== "libere")
-            throw new Error("Le Worker n'a pas libéré le fichier.");
+            throw new Error("Le Worker n'a pas libéré le fichier.", { cause: erreur });
           FileSystemFileHandle.prototype.createWritable = creer;
           worker.terminate();
         }
@@ -430,7 +438,7 @@ test("l'altération attend que le Worker libère le descripteur scellé", async 
     };
   });
 
-  await alterer(page);
+  await alterer(page, chronologie);
   expect(await page.evaluate(() => window.refusDuTemoin)).toBe("NoModificationAllowedError");
   expect(await lireLeRange(page)).toEqual([0, 1, 0]);
   await page.close();
