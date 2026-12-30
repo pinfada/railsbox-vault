@@ -39,7 +39,7 @@ const TYPES_REFUSES_EN_PASSAGE_NOMME = /(javascript|ecmascript|html|xml|css)/i;
 const PASSAGES_NOMMES = CONFIG.passage.map((source) => new RegExp(source));
 const TYPES_DE_MESSAGE = ["version", "verifier", "reparer", "clients", "journal"];
 const journal = { refus: [], messagesRefuses: 0, horsOrigine: 0, reprisesLecture: 0 };
-// Reprise bornée sur rejet transitoire du cache (#479, règle ADR 0047) : 1 réessai court, jamais sur absence.
+// Reprise bornée sur rejet transitoire TypeError du cache (#479, règle ADR 0047) : 1 réessai court.
 const ESSAIS_DE_LECTURE_DU_CACHE = 2;
 const DELAI_REPRISE_LECTURE_MS = 100;
 
@@ -83,10 +83,10 @@ async function lireOctetsDuCache(chemin, cache) {
       const reponse = cache
         ? await cache.match(cle)
         : await caches.match(cle, { cacheName: NOM_DU_CACHE });
-      if (!reponse) return { etat: "manquante" };
-      return { etat: "lus", octets: await reponse.arrayBuffer() };
+      if (!reponse) return null;
+      return await reponse.arrayBuffer();
     } catch (erreur) {
-      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) return { etat: "illisible", erreur };
+      if (!(erreur instanceof TypeError) || essai >= ESSAIS_DE_LECTURE_DU_CACHE) throw erreur;
       journal.reprisesLecture += 1;
       console.warn("[sw-coquille] reprise lecture cache :", chemin, String(erreur));
       await attendre(DELAI_REPRISE_LECTURE_MS);
@@ -97,9 +97,8 @@ async function lireVerifiee(chemin, cache) {
   const entree = CONFIG.liste[chemin];
   // Après le retrait, un onglet encore contrôlé peut lire la réserve. Seule une
   // installation ou une réparation ouvre un cache en écriture : open le recréerait.
-  const lu = await lireOctetsDuCache(chemin, cache);
-  if (lu.etat !== "lus") return lu;
-  const { octets } = lu;
+  const octets = await lireOctetsDuCache(chemin, cache);
+  if (octets === null) return { etat: "manquante" };
   if (octets.byteLength !== entree.taille) return { etat: "alteree", cause: "taille" };
   if ((await sha256(octets)) !== entree.sha256) return { etat: "alteree", cause: "empreinte" };
   return { etat: "ok", octets };
@@ -129,7 +128,6 @@ const CONCURRENCE_COMPLETION = 12;
 
 async function completerUnChemin(cache, chemin, tolerant, reparees, echecs) {
   const lu = await lireVerifiee(chemin, cache);
-  if (lu.etat === "illisible") throw lu.erreur;
   try {
     if (lu.etat === "alteree") await cache.delete(cleDeCache(chemin));
     if (lu.etat !== "ok") {
@@ -221,7 +219,6 @@ self.addEventListener("activate", (evenement) => {
 async function servir(chemin) {
   const lu = await lireVerifiee(chemin);
   if (lu.etat === "manquante") return refus("RESERVE_INCOMPLETE", chemin);
-  if (lu.etat === "illisible") return refus("RESERVE_INCOMPLETE", chemin + " (lecture rejetée)");
   if (lu.etat === "alteree") return refus("RESERVE_ALTEREE", chemin + " (" + lu.cause + ")");
   return new Response(lu.octets, { status: 200, headers: entetesDe(CONFIG.liste[chemin]) });
 }
@@ -306,7 +303,6 @@ async function verifierToutes() {
   const alteres = [];
   for (const chemin of Object.keys(CONFIG.liste)) {
     const lu = await lireVerifiee(chemin);
-    if (lu.etat === "illisible") throw lu.erreur;
     if (lu.etat === "manquante") manquants.push(chemin);
     else if (lu.etat === "alteree") alteres.push(chemin);
   }

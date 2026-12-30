@@ -75,7 +75,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "1b · la borne de reprise de lecture du cache est relevée (2 → 3 essais, #479)",
-    garde: "lireEntreeDuCache — borne supérieure",
+    garde: "lireOctetsDuCache — borne supérieure",
     fichier: SW,
     avant: "const ESSAIS_DE_LECTURE_DU_CACHE = 2;\n",
     apres: "const ESSAIS_DE_LECTURE_DU_CACHE = 3;\n",
@@ -83,7 +83,7 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "1c · la reprise de lecture du cache est supprimée (2 → 1 essai, #479)",
-    garde: "lireEntreeDuCache — une reprise",
+    garde: "lireOctetsDuCache — une reprise",
     fichier: SW,
     avant: "const ESSAIS_DE_LECTURE_DU_CACHE = 2;\n",
     apres: "const ESSAIS_DE_LECTURE_DU_CACHE = 1;\n",
@@ -98,11 +98,22 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.service],
   },
   {
-    nom: "1e · un second rejet de lecture du cache redevient « manquante » (#479, ADR 0047)",
-    garde: "lireOctetsDuCache — illisible distinct de manquante",
+    nom: "1e · la reprise de lecture du cache s'applique hors TypeError (#479)",
+    garde: "lireOctetsDuCache — reprise limitée au TypeError",
     fichier: SW,
-    avant: '      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) return { etat: "illisible", erreur };\n',
-    apres: '      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) return { etat: "manquante" };\n',
+    avant:
+      "      if (!(erreur instanceof TypeError) || essai >= ESSAIS_DE_LECTURE_DU_CACHE) throw erreur;\n",
+    apres: "      if (essai >= ESSAIS_DE_LECTURE_DU_CACHE) throw erreur;\n",
+    epreuves: [T.service],
+  },
+  {
+    nom: "1f · un second rejet de lecture du cache devient « manquante » au lieu de propager (#479)",
+    garde: "lireOctetsDuCache — propagation du double rejet",
+    fichier: SW,
+    avant:
+      "      if (!(erreur instanceof TypeError) || essai >= ESSAIS_DE_LECTURE_DU_CACHE) throw erreur;\n",
+    apres:
+      "      if (!(erreur instanceof TypeError) || essai >= ESSAIS_DE_LECTURE_DU_CACHE) return null;\n",
     epreuves: [T.service],
   },
   {

@@ -183,35 +183,50 @@ test("un rejet transitoire de la lecture du cache est repris UNE fois, vérifié
   assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 2);
 });
 
-test("un second rejet consécutif de la lecture du cache rend RESERVE_INCOMPLETE (503), jamais d'erreur brute ni de repli réseau (#479)", async () => {
+test("un second rejet TypeError consécutif propage l'erreur d'origine après exactement deux essais (#479)", async () => {
   const sw = await installe(FICHIERS);
   const entrees = sw.caches.get(sw.nomDuCache);
+  const panne = new TypeError("Internal error");
   let lectures = 0;
   entrees.get = () => {
     lectures += 1;
-    throw new TypeError("Internal error");
+    throw panne;
   };
   sw.appels.length = 0;
   const { repondu, reponse, erreur } = await sw.requete("/main.mjs", { destination: "script" });
-  assert.equal(erreur, undefined, "aucun rejet brut propagé à FetchEvent.respondWith");
   assert.equal(repondu, true);
-  assert.equal(reponse.status, 503);
-  assert.equal(reponse.headers.get("X-Vault-Refus"), "RESERVE_INCOMPLETE");
+  assert.equal(reponse, null);
+  assert.equal(erreur, panne, "le second rejet propage la même erreur sans la masquer");
   assert.equal(lectures, 2, "la reprise est strictement bornée à un seul réessai");
   assert.deepEqual(sw.appels, [], "aucun repli réseau");
-  const journal = (await sw.message({ type: "journal" })).journal;
-  assert.equal(journal.reprisesLecture, 1);
-  assert.deepEqual(journal.refus.at(-1), {
-    code: "RESERVE_INCOMPLETE",
-    detail: "/main.mjs (lecture rejetée)",
-  });
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 1);
 });
 
-test("corps qui rejette une fois puis deux : reprise unique couvrant arrayBuffer (#479)", async () => {
+test("une erreur autre que TypeError n'est jamais reprise : un seul appel, aucune reprise comptée, erreur propagée (#479)", async () => {
+  const sw = await installe(FICHIERS);
+  const entrees = sw.caches.get(sw.nomDuCache);
+  const autrePanne = new RangeError("panne autre");
+  let lectures = 0;
+  entrees.get = () => {
+    lectures += 1;
+    throw autrePanne;
+  };
+  sw.appels.length = 0;
+  const { repondu, reponse, erreur } = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(repondu, true);
+  assert.equal(reponse, null);
+  assert.equal(erreur, autrePanne, "l'erreur d'un autre type est propagée telle quelle");
+  assert.equal(lectures, 1, "aucune reprise hors TypeError");
+  assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 0);
+  assert.deepEqual(sw.appels, [], "aucun repli réseau");
+});
+
+test("corps qui rejette une fois puis deux : reprise unique couvrant arrayBuffer et propagation au second rejet (#479)", async () => {
   const sw = await installe(FICHIERS);
   const entrees = sw.caches.get(sw.nomDuCache);
   const getOriginal = entrees.get.bind(entrees);
   const arrayBufferOriginal = Response.prototype.arrayBuffer;
+  const panne = new TypeError("Internal error");
   let lecturesMatch = 0;
   let lecturesCorps = 0;
   let echecsRestants = 1;
@@ -223,7 +238,7 @@ test("corps qui rejette une fois puis deux : reprise unique couvrant arrayBuffer
     lecturesCorps += 1;
     if (echecsRestants > 0) {
       echecsRestants -= 1;
-      throw new TypeError("Internal error");
+      throw panne;
     }
     return arrayBufferOriginal.call(this);
   };
@@ -245,18 +260,13 @@ test("corps qui rejette une fois puis deux : reprise unique couvrant arrayBuffer
     lecturesCorps = 0;
     echecsRestants = 2;
     const deuxRejets = await sw.requete("/main.mjs", { destination: "script" });
-    assert.equal(deuxRejets.erreur, undefined, "aucun rejet brut propagé à respondWith");
-    assert.equal(deuxRejets.reponse.status, 503);
-    assert.equal(deuxRejets.reponse.headers.get("X-Vault-Refus"), "RESERVE_INCOMPLETE");
+    assert.equal(deuxRejets.repondu, true);
+    assert.equal(deuxRejets.reponse, null);
+    assert.equal(deuxRejets.erreur, panne, "le second rejet sur arrayBuffer propage l'erreur");
     assert.equal(lecturesMatch, 2, "borné à deux essais au total");
     assert.equal(lecturesCorps, 2, "borné à deux essais au total");
     assert.deepEqual(sw.appels, []);
-    const journal = (await sw.message({ type: "journal" })).journal;
-    assert.equal(journal.reprisesLecture, 2);
-    assert.deepEqual(journal.refus.at(-1), {
-      code: "RESERVE_INCOMPLETE",
-      detail: "/main.mjs (lecture rejetée)",
-    });
+    assert.equal((await sw.message({ type: "journal" })).journal.reprisesLecture, 2);
   } finally {
     Response.prototype.arrayBuffer = arrayBufferOriginal;
   }
