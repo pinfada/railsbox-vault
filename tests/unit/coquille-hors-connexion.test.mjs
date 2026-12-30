@@ -123,10 +123,27 @@ test("réseau coupé et AUCUN descripteur rangé : refus typé, sans repli", asy
   );
 });
 
-test("un magasin qui échoue à lire vaut « aucune copie » : jamais une panne du démarrage", async () => {
-  const magasin = { lireLeDescripteurScelle: async () => Promise.reject(new Error("OPFS")) };
-  assert.equal((await lire({ recuperer: reseauCoupe, magasin })).code, C.horsLigneSansCopie);
-});
+const LECTURE_ECHOUEE = "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE";
+
+for (const [titre, erreur] of [
+  ["fichier tenu", new DOMException("détail-sensible", "NoModificationAllowedError")],
+  ["erreur quelconque", new Error("détail-sensible")],
+]) {
+  test(`une lecture qui lève (${titre}) n'est pas annoncée comme une copie absente`, async () => {
+    const { primitives } = await magasinAvecDescripteur();
+    const magasin = creerMagasinDArtefacts({
+      primitives: { ...primitives, lire: async () => Promise.reject(erreur) },
+    });
+    const cle = cleDeVolumeDe();
+    const journal = [];
+    const lu = await lire({ recuperer: reseauCoupe, magasin, cle, journal });
+    assert.equal(lu.code, LECTURE_ECHOUEE);
+    assert.equal(lu.present, false);
+    assert.equal(lu.horsConnexion, true);
+    assert.deepEqual(journal, [`${LECTURE_ECHOUEE} : ${erreur.name}.`]);
+    assert.equal(cle.rendues.length, 0, "la clé du coffre n'est pas demandée");
+  });
+}
 
 for (const [titre, recuperer] of [
   ["HTTP 500", reponse(500, {})],
