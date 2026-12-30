@@ -17,20 +17,7 @@ import { CONSISTENCY_KINDS } from "../../src/vm/volume-export.mjs";
 import { createManifest, serializeManifest } from "../../src/vm/volume-manifest.mjs";
 import { identifiantDeVolume, suiteDOctets } from "./support-enveloppe-double.mjs";
 
-// La COUCHE de déverrouillage au-dessus de l'ouvreur unique (#21, ADR 0020, décision 5).
-//
-// Ce que ces épreuves doivent établir, et qui n'est pas « ça marche » :
-//
-//  - l'ORDRE des refus. Un volume sans manifeste, un volume sans enveloppe et une clé qui n'ouvre
-//    rien sont TROIS états distincts, avec trois remèdes distincts, et aucun ne doit se dégrader en
-//    un autre. Le point 5 du contrat de #21 le demande nommément : « aucune enveloppe » n'est pas
-//    « clé invalide » ;
-//  - l'identifiant de volume attendu vient du MANIFESTE. Le confronter à celui de l'enveloppe n'a
-//    de sens que si les deux sources sont réellement distinctes ;
-//  - rien n'est ouvert avant que tout ne soit vérifié. Un refus ne doit pas laisser derrière lui un
-//    handle pris ou un fichier créé — la règle de l'ADR 0009, que cette couche hérite plutôt que
-//    de la réécrire ;
-//  - l'ARCHIVE n'emporte pas l'enveloppe, et c'est une décision, pas un oubli.
+// Support OPFS, préparation de l’enveloppe et exclusion de celle-ci des archives.
 
 const TAILLE = 8 * SECTOR_SIZE;
 const NOM = "coffre";

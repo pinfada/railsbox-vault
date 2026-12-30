@@ -139,4 +139,3 @@ test("une CryptoKey qui n'est pas une clé de déverrouillage est refusée, pas 
     (erreur) => erreur.code === "VAULT_ENVELOPPE_MALFORME",
   );
 });
-

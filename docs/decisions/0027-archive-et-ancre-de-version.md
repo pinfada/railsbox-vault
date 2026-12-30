@@ -393,8 +393,8 @@ aucune épreuve ne les tenait.
 | 6   | l'en-tête est confronté à la page, jamais cru                | TUÉ     | `vm-restauration-recuperation`                            |
 | 7   | l'ordre contenu → enveloppe → manifeste                      | TUÉ     | `vm-restauration-recuperation`, `vm-volume-import`        |
 | 8   | le consentement exigé sous une feuille plus récente          | TUÉ     | `vm-restauration-recuperation`                            |
-| 9   | Ancien ouvreur générique retiré (#313)                       | RETIRÉ  | Voir la campagne de revalidation de la coquille           |
-| 10  | Ancien ouvreur par dérivateur retiré (#313)                  | RETIRÉ  | Voir la campagne de revalidation de la coquille           |
+| 9   | Ancre transmise à l'ouverture par phrase du Worker           | TUÉ     | `coquille-worker-deverrouillage`                          |
+| 10  | Ancre transmise à l'ouverture par code du Worker             | TUÉ     | `coquille-worker-deverrouillage`                          |
 | 11  | l'enveloppe embarquée décrit le MÊME volume que le manifeste | TUÉ     | `vm-restauration-recuperation`                            |
 | 12  | une archive qui emporte une enveloppe DÉCLARE son volume     | TUÉ     | `vm-restauration-recuperation`                            |
 | 13  | un en-tête v2 déclare toujours `recovery`, fût-ce à `null`   | TUÉ     | `vm-archive-recuperation`                                 |

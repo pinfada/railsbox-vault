@@ -331,6 +331,15 @@ export const MUTATIONS = Object.freeze([
     epreuves: ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   },
 
+  {
+    nom: "le Worker transmet la feuille à l'ouverture par code",
+    garde: "ouvrirSousLeCode — versionMinimale passée à ouvrirParLeCode",
+    fichier: "public/runtime-worker-deverrouillage.mjs",
+    avant: "    derivateur: CATALOGUE.pour(moyen.typeKek),\n    versionMinimale,",
+    apres: "    derivateur: CATALOGUE.pour(moyen.typeKek),\n    versionMinimale: null,",
+    epreuves: ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
+  },
+
   // --- Les gardes de #181 : l'ENGAGEMENT, le chemin d'OUVERTURE, et la CRÉATION ----------------
   //
   // Elles sont ce qui sépare la correction du CRITICAL de la revue externe d'une déclaration
