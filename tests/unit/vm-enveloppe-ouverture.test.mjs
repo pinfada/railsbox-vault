@@ -36,36 +36,11 @@ function manifeste(identifiantVolume = VOLUME_A) {
   );
 }
 
-/**
- * Un banc complet : un magasin de fichiers, le manifeste voisin, et le compte des OUVERTURES DE
- * VOLUME réellement tentées. C'est cette dernière mesure qui distingue « refusé » de « refusé après
- * avoir ouvert », et sans elle un refus ne dirait rien de ce qu'il a laissé derrière lui.
- */
-function banc({ avecManifeste = true, identifiantDeclare = VOLUME_A } = {}) {
+/** Magasin en mémoire et support du voisin d'enveloppe. */
+function banc() {
   const store = createSyncAccessStore();
-  const fichiers = new Map();
-  if (avecManifeste) fichiers.set(`${NOM}.manifest`, manifeste(identifiantDeclare));
-  const ouvertures = [];
-
-  const stat = async (nom) =>
-    fichiers.has(nom)
-      ? { present: true, size: fichiers.get(nom).byteLength }
-      : { present: store.sizeOf(nom) > 0, size: store.sizeOf(nom) };
-  const readFileDouble = async (nom, taille) => fichiers.get(nom).subarray(0, taille);
-
-  return {
-    store,
-    stat,
-    readFile: readFileDouble,
-    ouvertures,
-    support: supportEnveloppeOpfs(NOM, { openHandle: store.openHandle, stat }),
-    openVolume: async (options) => {
-      // La clé est COPIÉE au moment de l'appel : la couche l'efface aussitôt après, et une
-      // référence gardée telle quelle ne mesurerait plus que le tampon vidé.
-      ouvertures.push({ ...options, cle: Uint8Array.from(options.cle), tampon: options.cle });
-      return { ferme: false, close: async () => {} };
-    },
-  };
+  const stat = async (nom) => ({ present: store.sizeOf(nom) > 0, size: store.sizeOf(nom) });
+  return { store, support: supportEnveloppeOpfs(NOM, { openHandle: store.openHandle, stat }) };
 }
 
 /** Prépare l'enveloppe d'un volume sur un banc, et rend la clé de volume tirée. */

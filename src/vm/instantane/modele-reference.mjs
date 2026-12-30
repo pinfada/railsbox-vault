@@ -10,7 +10,7 @@
 // les écarts bon marché que le chemin de production constate AVANT, sur l'en-tête en clair.
 //
 // La clé est REÇUE. Ce module ne dérive rien, ne conserve rien et n'ouvre aucune enveloppe : la DEK
-// vient de l'ADR 0020, et le chemin qui la développe est celui de `ouverture-par-enveloppe.mjs`.
+// vient de l'enveloppe (ADR 0020), ouverte par le Worker de déverrouillage.
 
 import {
   ALGORITHME_WEBCRYPTO,
