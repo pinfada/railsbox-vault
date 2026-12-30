@@ -702,6 +702,15 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
           `pas de barre de défilement fantôme sur le document à ${etiquette}`,
         ).toBeLessThanOrEqual(a0.clientHeightDoc + 1);
       }
+      if (fenetre.width === 667 && fenetre.height === 375) {
+        expect(
+          a0.carteBottom,
+          `la carte d'attente tient dans la fenêtre à ${etiquette}`,
+        ).toBeLessThanOrEqual(fenetre.height + 0.5);
+        expect(a0.scrollHeightDoc, `pas de défilement inutile à ${etiquette}`).toBeLessThanOrEqual(
+          fenetre.height + 1,
+        );
+      }
     }
 
     // R1 : après un défilement réel (molette) au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.

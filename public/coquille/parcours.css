@@ -1833,6 +1833,36 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   height: var(--cadran);
   margin: calc(var(--cadran) / -2) 0 0 calc(var(--cadran) / -2);
 }
+@media (max-height: 450px) and (min-width: 560px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    p {
+    flex: 1 1 260px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    button {
+    width: auto;
+    max-width: min(100%, 24ch);
+    flex: 0 1 auto;
+    margin-top: 0;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    #cycle-description {
+    max-width: 34ch;
+  }
+}
 @media (max-height: 580px) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
