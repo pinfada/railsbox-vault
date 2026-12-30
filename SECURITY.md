@@ -1880,9 +1880,11 @@ dans l'instantané. La capture attend les E/S HDA et les callbacks IDE après ar
 lecture IDE pendante ne peut pas être restaurée. Un dépassement de budget arrête la session sans
 acquittement ni éviction silencieuse des écritures.
 
-La suppression du cache OPFS pendant une session peut désormais interrompre cette session. C'est un
-risque de disponibilité ; ni une suppression ni une substitution ne dispense du hachage. Les limites
-de confiance du descripteur et de l'origine restent celles décrites ci-dessous.
+La capture d'une session qui lit le paquet dans OPFS conserve le magasin. Si l'espace disponible ne
+suffit pas, le compte rendu indique le refus de capture et la session au repos reprend. Une
+suppression externe du cache peut encore interrompre la session au prochain chargement de tranche.
+Le lecteur exige toujours la vérification avant remise au guest. Les limites de confiance du
+descripteur et de l'origine restent celles décrites ci-dessous.
 
 ## Le magasin d'artefacts : ce qu'il protège, et ce qu'il ne protège pas (#247, ADR 0044)
 

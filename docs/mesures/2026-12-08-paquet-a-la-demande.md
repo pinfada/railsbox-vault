@@ -1,4 +1,26 @@
-# Lecture du paquet à la demande — mesure du 08/12/2026 (#238)
+# Lecture du paquet à la demande — mesures des 08 et 30/12/2026 (#238)
+
+## Résultat apparié du 30/12/2026
+
+Le [run 52756718905](https://github.com/pinfada/railsbox-vault/actions/runs/52756718905) joue les
+trois variantes en ordre équilibré sur un seul exécutant GitHub, après échauffement. Les six blocs
+sont valides, de même que les 42 phases avec l'échauffement. A est `main` à `6c7c63f` (RAM), B est
+`66c6f1f` (une tranche) et C est `2a1f1f4` (deux tranches).
+[Protocole et tous les essais](https://github.com/pinfada/railsbox-vault/issues/238#issuecomment-8224704929).
+
+- **Premier démarrage.** C gagne **7,61 s** face à B, sur **6 blocs sur 6**. Le surcoût face à A est
+  de **7,81 s**. Temps absolu médian avec C : **163,62 s**.
+- **Réouverture sans instantané.** C gagne **8,54 s** face à B, sur **6 blocs sur 6**. Le surcoût
+  face à A est de **7,88 s**. Temps absolu médian avec C : **98,70 s**.
+- **Opérations par phase.** Les lectures OPFS et les vérifications SHA-256 passent chacune de **1
+  183 à 659** (−44,3 %). Le cache à deux tranches ajoute un tampon privé de 8 Mio.
+- **Pic RSS face à A.** Le gain de mémoire du premier démarrage historique n'est pas reproduit :
+  médiane appariée **−9,0 Mio**, avec une baisse dans **3 blocs sur 6**. À la réouverture, le gain
+  médian est de **70,7 Mio**, avec une baisse dans **6 blocs sur 6**.
+
+Les écarts sont les médianes des différences par bloc. La mesure inclut la création du volume au
+premier démarrage et l'acquisition du runtime aux deux ouvertures. Elle s'arrête à la première
+réponse de Rails. Tous les temps absolus mesurés dépassent la cible de 60 secondes.
 
 ## Diagnostic du 30/12/2026 après fusion de main
 
@@ -25,14 +47,14 @@ Sur ces mêmes accès, le cache de deux tranches simulé aurait évité 524 lect
 vérifications par boot (44,3 %), pour un tampon privé supplémentaire de 8 Mio. La correction garde
 les deux tranches vérifiées les plus récentes et revérifie tout tampon rechargé. Son contrôle
 Chromium compare trois paires sur le même exécutant GitHub, sur un accès OPFS synthétique en
-alternance. La mesure de santé Rails et du pic navigateur avant/après exige encore plusieurs
-premiers démarrages et réouvertures sur un seul exécutant, en alternant les variantes.
+alternance. Les mesures appariées de la première section portent sur les boots Rails.
 
 ## Relevé historique du 8 décembre
 
-Le pic du premier boot passe de **1 768,9 à 1 689,8 Mio résidents** (−79,1 Mio) et de **1 436,3 à 1
-350,4 Mio privés** (−85,9 Mio). La cible de **1,2 Gio = 1 228,8 Mio** n'est pas atteinte : il reste
-environ **461 Mio** au pic. Le rootfs demeure intégralement en RAM (#247).
+Sur l'essai unique du 8 décembre, le pic du premier boot passe de **1 768,9 à 1 689,8 Mio
+résidents** (−79,1 Mio) et de **1 436,3 à 1 350,4 Mio privés** (−85,9 Mio). La cible de **1,2 Gio =
+1 228,8 Mio** n'est pas atteinte : il reste environ **461 Mio** au pic. Le rootfs demeure
+intégralement en RAM (#247).
 
 ## Protocole reproductible
 

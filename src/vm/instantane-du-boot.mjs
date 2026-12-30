@@ -27,6 +27,7 @@ import { estLectureVerifiee } from "./lecture-verifiee.mjs";
 import { capturerInstantane, ouvrirInstantaneDeReprise } from "./instantane-de-reprise.mjs";
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
+import { CODE_DELTA_PAQUET_TROP_GRAND } from "./instantane/delta-paquet.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
 import { octetsEnHex } from "./format-chiffre/octets.mjs";
@@ -149,13 +150,18 @@ async function sousQuiescence({ adapter, session, backend, volume, etatPresent, 
       // Le QUOTA est demandé avant que `allouer` ne réserve un quart de gibioctet d'un seul
       // `truncate` (#9). Un moteur sans `estimate()` rend l'état « inconnu », que la conduite
       // laisse passer : l'inconnu n'est pas une capacité nulle.
-      // Le magasin d'artefacts cède sa place avant que la capture n'en manque (#247).
-      budget: budgetQuiCedeLeMagasin(createStorageBudget(bindNavigatorStorage(navigator.storage))),
+      budget: budgetDeCapture(session),
     });
     return { capture, violations: adapter.status().violations };
   } finally {
     adapter.reprendre();
   }
+}
+
+function budgetDeCapture(session) {
+  const budget = createStorageBudget(bindNavigatorStorage(navigator.storage));
+  // Un paquet OPFS actif fait partie du disque. Une capture peut céder, jamais son disque.
+  return session.mesuresDuPaquet?.()?.lectureDifferee ? budget : budgetQuiCedeLeMagasin(budget);
 }
 
 /**
@@ -336,5 +342,34 @@ export async function ouvrirInstantanePourReprise({ backend, volume, empreinteIm
     };
   } finally {
     support.fermer();
+  }
+}
+
+/** Écarte un instantané local devenu inutilisable avant que le guest n'ait pu démarrer. */
+export async function demarrerLaSession(session, instantane, volume) {
+  try {
+    await session.boot({
+      etatARestaurer: instantane?.utilise ? instantane.etat : null,
+      retenir: instantane?.utilise === true && instantane?.distribue === true,
+    });
+  } catch (cause) {
+    if (
+      !instantane?.utilise ||
+      instantane.distribue ||
+      cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND
+    )
+      throw cause;
+    Object.assign(instantane, {
+      utilise: false,
+      etat: null,
+      liaison: null,
+      motif: cause.code,
+      message: cause.message,
+    });
+    await supportInstantaneOpfs(volume)
+      .retirer()
+      .catch(() => {});
+    await session.abandonnerRestauration();
+    await session.boot();
   }
 }

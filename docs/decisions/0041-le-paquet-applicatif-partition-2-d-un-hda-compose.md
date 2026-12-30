@@ -257,7 +257,9 @@ Avec une racine de tranches épinglée et un magasin disponible, HDA ne retient 
 (MBR, alignement, rootfs). La partition 2 est lue depuis OPFS, par tranches de 8 Mio vérifiées avant
 remise au guest (ADR 0044). Une admission initiale peut encore employer un tampon complet
 temporaire, libéré avant l'allocation du rootfs ; sans racine ou en cas de refus d'admission, le
-repli conserve le paquet intégral vérifié en RAM.
+repli conserve le paquet intégral vérifié en RAM. Si l'admission est refusée, le tampon temporaire
+du paquet cohabite avec le HDA complet jusqu'à la copie, ce qui peut ajouter au pic transitoire la
+taille entière du paquet par rapport à main.
 
 Les écritures du paquet sont des pages COW de 4 Kio, hydratées depuis la source vérifiée pour une
 écriture partielle. Elles ne modifient jamais l'artefact. Leur plafond est **32 Mio par session** :

@@ -67,6 +67,15 @@ export const MUTATIONS_PAQUET_DIFFERE = [
     epreuves: ["tests/unit/vm-paquet-a-la-demande.test.mjs"],
   },
   {
+    nom: "lecture différée : une plage d'une seule tranche reste une copie",
+    garde: "lirePlage — ne pas remettre une vue du cache déjà vérifié",
+    fichier: "src/vm/lecture-verifiee.mjs",
+    avant: "    sortie.set(cache.subarray(offset, fin), copie);",
+    apres:
+      "    if (copie === 0 && fin - offset === longueur) return cache.subarray(offset, fin);\n    sortie.set(cache.subarray(offset, fin), copie);",
+    epreuves: ["tests/unit/vm-paquet-a-la-demande.test.mjs"],
+  },
+  {
     nom: "COW : budget avant mutation",
     garde: "COW : budget avant mutation",
     fichier: "src/vm/instantane/delta-paquet.mjs",
@@ -105,6 +114,15 @@ export const MUTATIONS_PAQUET_DIFFERE = [
     avant: 'if (nombre) throw new Error("HDA : E/S en cours, capture refusée");',
     apres: "",
     epreuves: ["tests/unit/vm-tampon-compose.test.mjs"],
+  },
+  {
+    nom: "capture : conserver le paquet OPFS actif malgré le quota",
+    garde: "budgetDeCapture — renoncer à l'instantané plutôt que purger le lecteur actif",
+    fichier: "src/vm/instantane-du-boot.mjs",
+    avant:
+      "return session.mesuresDuPaquet?.()?.lectureDifferee ? budget : budgetQuiCedeLeMagasin(budget);",
+    apres: "return budgetQuiCedeLeMagasin(budget);",
+    epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
   },
   {
     nom: "COW : budget vérifié à la restauration",

@@ -1,9 +1,14 @@
 // Écritures invitées éphémères (#238, ADR 0041 §2). Jamais d'écriture sur l'artefact source.
 import { BLOC_OCTETS } from "./tampon-rootfs.mjs";
 export const BUDGET_DELTA_PAQUET = 32 * 1024 * 1024;
+export const CODE_DELTA_PAQUET_TROP_GRAND = "VAULT_INSTANTANE_DELTA_PAQUET_TROP_GRAND";
 
 function verifierBudget(nombre, budget) {
-  if (nombre * BLOC_OCTETS > budget) throw new Error("Delta du paquet : budget RAM dépassé");
+  if (nombre * BLOC_OCTETS > budget) {
+    throw Object.assign(new Error("Delta du paquet : budget RAM dépassé"), {
+      code: CODE_DELTA_PAQUET_TROP_GRAND,
+    });
+  }
 }
 
 export function creerDeltaPaquet(plan, lireBase, budget) {

@@ -139,6 +139,8 @@ test("les lectures concurrentes réutilisent une tranche vérifiée et n'exposen
     sorties.map((v) => [...v]),
     Array.from({ length: 3 }, () => [37, 37, 37, 37]),
   );
+  sorties[0].fill(0);
+  assert.deepEqual(await lecture.lire(0, 4), Uint8Array.of(37, 37, 37, 37));
   assert.deepEqual(primitives.lectures, [TRANCHE_OCTETS, TRANCHE_OCTETS]);
 });
 

@@ -122,9 +122,15 @@ revérifiée ; les sorties ne partagent jamais le cache.
 Après ouverture, une lecture courte, une altération, une suppression, une erreur OPFS ou un délai de
 20 s dépassé condamne le lecteur et arrête la VM. Aucun repli réseau ne remplace silencieusement une
 source en cours de session. Le lecteur n'écrit ni ne supprime l'artefact ; les écritures du guest
-restent dans le delta RAM de l'ADR 0041. Une purge concurrente peut donc interrompre la session,
-sans permettre de servir des octets substitués. Les octets déjà en cache restent ceux authentifiés,
-même si le fichier OPFS change ensuite ; l'altération sera refusée à sa prochaine lecture effective.
+restent dans le delta RAM de l'ADR 0041.
 
-La racine n'est pas une nouvelle autorité : elle suit exactement le descripteur acquis et son
-épinglage existant. Ce chemin réduit la mémoire du paquet ; le rootfs reste intégralement en RAM.
+La capture d'un instantané pour une session qui lit son paquet dans OPFS utilise le quota courant
+sans demander de purge. Si la place manque, elle rend `VAULT_INSTANTANE_CAPTURE_REFUSEE` et laisse
+reprendre la session suspendue au repos. Une suppression externe ou la purge d'une autre opération
+sur le même magasin peut interrompre la session à son prochain chargement. Les octets déjà en cache
+restent ceux authentifiés. Toute tranche rechargée doit passer la vérification.
+
+La racine suit exactement le descripteur acquis et son épinglage existant. Les deux tranches bornent
+la mémoire retenue par le lecteur du paquet. Le rootfs reste intégralement en RAM. Les
+[mesures appariées de #238](../mesures/2026-12-08-paquet-a-la-demande.md) décrivent le pic du
+navigateur.

@@ -322,7 +322,9 @@ export function createReferenceGuestSession({
     async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
       // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
       // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
-      disqueSysteme = adopterDisqueSysteme(artifacts, () => emulator.stop());
+      if (emulator !== null || disqueSysteme === null) {
+        disqueSysteme = adopterDisqueSysteme(artifacts, () => emulator.stop());
+      }
       emulator = construireEmulateur({
         V86,
         artifacts,
@@ -364,6 +366,18 @@ export function createReferenceGuestSession({
       await restaurerSiDemande(emulator, journal, etatARestaurer);
       journal.record(JOURNAL_OPERATIONS.mark, { label: "boot-start" });
       emulator.run();
+    },
+
+    /** Libère une VM partiellement restaurée avant d'en construire une à froid. */
+    async abandonnerRestauration() {
+      // Le refus du delta doit précéder toute mutation du HDA. On garde ce tampon qui a déjà
+      // adopté l'image, et on recrée la VM : sa mémoire et ses périphériques ont pu être modifiés.
+      if (disqueSysteme.deltaOctets() !== 0) throw new Error("Le HDA restauré n'est plus intact");
+      disqueSysteme.get_state();
+      await emulator.destroy();
+      bridge.uninstall();
+      bridge = null;
+      emulator = null;
     },
 
     /** Suspend le guest avant le point de contrôle de la capture (ADR 0024). */
