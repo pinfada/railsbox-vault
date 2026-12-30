@@ -82,5 +82,12 @@
     "ticket": 457,
     "cause": "À l’ouverture du menu, Chromium peut encore livrer le geste au cadre applicatif en pleine largeur alors que le DOM montre déjà Continuer",
     "correction": "Attendre la présentation du libellé du panneau via Element Timing avant d’offrir les commandes au pointeur, avec accès clavier immédiat. Chromium complet : 0 perte sur 500 essais par charge au premier clic offert, et 0 sur 500 par charge à 33 ms demandées"
+  },
+  {
+    "spec": "coquille-retrait-des-codes",
+    "contient": "retirer les autres codes",
+    "ticket": 490,
+    "cause": "Sauvegarde cliquée après l’état « ouvert » mais avant la fin de la relecture de l’inventaire : refus VAULT_COQUILLE_ETAPE_HORS_ORDRE (refusSansPorte), aucun téléchargement",
+    "correction": "Attendre le geste de la révocation, offert après la relecture, avant de cliquer sur Sauvegarder"
   }
 ]
