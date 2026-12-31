@@ -437,7 +437,8 @@ Le propriétaire a choisi une file bornée le 01/01/2027. La coquille sert jusqu
 fois. Elle garde les suivantes dans l'ordre de réception et transmet la plus ancienne dès qu'une
 place se libère. Chaque réponse porte la corrélation de sa demande. Le temps de réponse propre à
 chaque ressource peut différer. Le Worker de confiance applique lui aussi un plafond de 32 requêtes
-en cours. Son 33e appel direct reçoit toujours un refus. Le pont série garde son délai et son mode
+en cours. Son 33e appel direct reçoit un refus. La somme théorique des corps de réponse en cours
+passe de 128 à 256 Mio (32 corps de 8 Mio), hors encodage. Le pont série garde son délai et son mode
 de service.
 
 Sur une vraie page Rails avec importmap, home-hq a reçu 28 refus en une seconde, sur deux
@@ -459,9 +460,12 @@ Les 150 secondes courent dès l'admission par la coquille. Une demande encore en
 échéance est retirée et reçoit `VAULT_COQUILLE_GESTE_ROMPU`. Le temps déjà passé dans la file est
 déduit du délai de réponse. Une demande transmise qui dépasse son délai garde sa place en cours
 jusqu'au retour du canal de confiance. Cette place évite d'envoyer un appel supplémentaire à un
-Worker qui traite peut-être encore la demande. Le verrouillage, la fermeture du port et le
-rechargement du cadre vident la file. Chaque entrée retirée libère sa corrélation, son corps et sa
-minuterie. La file utilise le port commun ouvert au cadre.
+Worker qui traite peut-être encore la demande. Un enregistrement déjà transmis peut aboutir même si
+sa réponse arrive après l'échéance.
+
+Le verrouillage, le retrait et le rechargement du cadre vident la file. La fermeture isolée du port
+ne signale rien à la coquille sous Chromium. Chaque entrée retirée libère sa corrélation, son corps
+et sa minuterie. La file utilise le port commun ouvert au cadre.
 
 Le courtier du cadre ne signale pas l'abandon d'une demande isolée à la coquille. Dans la version
 actuelle, cette demande garde son échéance et peut encore partir avant celle-ci. Le retrait immédiat

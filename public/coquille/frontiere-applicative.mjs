@@ -51,6 +51,7 @@ function compter(compteurs, code) {
 export function creerFrontiereApplicative({ rapport, publier, mesurer, emplacementDuCadre, pont }) {
   let cadre = null;
   let portRestreint = null;
+  let observerLeCadre = null;
   /**
    * Le relais est-il ABANDONNÉ ? Posé par le verrouillage et les fins d'onglet, jamais retiré : une
    * coquille qui a cessé de servir ne recommence pas sans un rechargement.
@@ -95,7 +96,6 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     restreint.port1.addEventListener("message", (event) =>
       surRequeteApplicative(restreint.port1, event),
     );
-    restreint.port1.addEventListener("close", cesserDeServir, { once: true });
     restreint.port1.start();
     portRestreint = restreint.port1;
     destinataire.postMessage(enveloppeDeMessage(TYPES_APPLICATIFS.octroi), origineCible, [
@@ -128,7 +128,7 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     if (http?.ok === false) {
       return refuserLaRequete(port, CODES_REFUS_COQUILLE.requeteHttpRefusee, type, correlation);
     }
-    if (abandonne()) return compterLAbandon();
+    if (requeteAbandonnee(type)) return compterLAbandon();
 
     const echeance = performance.now() + DELAI_RELAIS_COQUILLE_MS;
     // Réunit avant l'attente les variantes de casse d'un même en-tête, comme avant le relais.
@@ -153,8 +153,12 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
       return refuserLaRequete(port, CODES_REFUS_COQUILLE.tropDeRequetes, type, correlation);
     }
     octetsDeCorpsEnAttente += octets;
-    const minuterie = setTimeout(() => expirerLAttente(correlation), DELAI_RELAIS_COQUILLE_MS);
+    const minuterie = armerLAttente(correlation, echeance);
     enAttente.set(correlation, { type, correlation, requete, echeance, octets, minuterie });
+  }
+
+  function armerLAttente(correlation, echeance) {
+    return setTimeout(() => expirerLAttente(correlation), echeance - performance.now());
   }
 
   function retirerDeLaFile(correlation) {
@@ -167,13 +171,13 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
 
   function expirerLAttente(correlation) {
     const { type } = retirerDeLaFile(correlation);
-    if (abandonne()) return compterLAbandon();
+    if (requeteAbandonnee(type)) return compterLAbandon();
     refuserLaRequete(portRestreint, CODES_REFUS_COQUILLE.gesteRompu, type, correlation);
   }
 
   function terminerLeService(correlation) {
     correlationsEnVol.delete(correlation);
-    if (abandonne()) return viderLaFile();
+    if (abandonne()) abandonnerLesAttentes();
     while (enAttente.size > 0 && correlationsEnVol.size < REQUETES_EN_VOL_MAXIMUM) {
       const correlationSuivante = enAttente.keys().next().value;
       if (enAttente.get(correlationSuivante).echeance <= performance.now()) {
@@ -184,11 +188,18 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     }
   }
 
-  function viderLaFile() {
-    for (const correlation of enAttente.keys()) {
-      retirerDeLaFile(correlation);
-      compterLAbandon();
+  function abandonnerLesAttentes() {
+    for (const [correlation, { type }] of enAttente) {
+      if (requeteAbandonnee(type)) {
+        retirerDeLaFile(correlation);
+        compterLAbandon();
+      }
     }
+  }
+
+  function requeteAbandonnee(type) {
+    // Un cadre qui reste en place après la mort du Worker peut encore lire l'état du coffre.
+    return relaisRetire || (type === TYPES_APPLICATIFS.requeteHttp && pont.cycle.estMort());
   }
 
   function servir(port, { type, correlation, requete, echeance }) {
@@ -200,7 +211,7 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     pont.canal
       .demanderLEtat()
       .then((charge) => {
-        if (abandonne()) return;
+        if (relaisRetire) return;
         port.postMessage(
           enveloppeDeMessage(
             TYPES_APPLICATIFS.etatReponse,
@@ -297,7 +308,11 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     rapport.requetesRefusees += 1;
     compter(rapport.refusDeRequete, code);
     publier();
-    const corps = { code, message: messageDeRefus(code) };
+    const message =
+      code === CODES_REFUS_COQUILLE.tropDeRequetes
+        ? "Le coffre a trop de demandes en cours. Réessayez dans un instant."
+        : messageDeRefus(code);
+    const corps = { code, message };
     if (recu !== null) corps.recu = recu;
     if (correlation !== null) corps.correlation = correlation;
     port.postMessage(enveloppeDeMessage(TYPES_APPLICATIFS.refus, corps));
@@ -352,12 +367,18 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     cadre = element;
     rapport.journal.push("cadre-applicatif-cree");
     emplacementDuCadre.append(element);
+    observerLeCadre = new MutationObserver(() => {
+      if (element.parentNode !== emplacementDuCadre) cesserDeServir();
+    });
+    observerLeCadre.observe(emplacementDuCadre, { childList: true });
   }
 
   /** Défait l'octroi et libère immédiatement tout ce qui attend. */
   function cesserDeServir() {
     relaisRetire = true;
-    viderLaFile();
+    observerLeCadre?.disconnect();
+    observerLeCadre = null;
+    abandonnerLesAttentes();
     portRestreint?.close();
     portRestreint = null;
   }

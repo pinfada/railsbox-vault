@@ -31,11 +31,20 @@ function monterLaFrontiere(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let maintenant = 0;
   t.mock.method(performance, "now", () => maintenant);
+  let observer = null;
   const cadre = Object.assign(new EventTarget(), {
     contentWindow: { postMessage() {} },
     setAttribute() {},
-    remove() {},
+    remove() {
+      cadre.parentNode = null;
+      observer?.();
+    },
   });
+  const emplacementDuCadre = {
+    append(element) {
+      element.parentNode = emplacementDuCadre;
+    },
+  };
   const window = new EventTarget();
   const document = { createElement: () => cadre };
   const postes = [];
@@ -52,10 +61,20 @@ function monterLaFrontiere(t) {
     window: globalThis.window,
     document: globalThis.document,
     MessageChannel: globalThis.MessageChannel,
+    MutationObserver: globalThis.MutationObserver,
   };
   Object.assign(globalThis, {
     window,
     document,
+    MutationObserver: class {
+      constructor(reagir) {
+        observer = reagir;
+      }
+      observe() {}
+      disconnect() {
+        observer = null;
+      }
+    },
     MessageChannel: class {
       port1 = port;
       port2 = new EventTarget();
@@ -74,16 +93,17 @@ function monterLaFrontiere(t) {
     relais: { demandees: 0, servies: 0, octetsRendus: 0, abandonnees: 0 },
   };
   const transmissions = [];
+  const demandesDEtat = [];
   const frontiere = creerFrontiereApplicative({
     rapport,
     publier() {},
     mesurer() {},
-    emplacementDuCadre: { append() {} },
+    emplacementDuCadre,
     pont: {
       canal: {
-        demanderLEtat: async () => ({ etat: "ouvert" }),
-        relayerRequete: ({ chemin }) =>
-          new Promise((repondre) => transmissions.push({ chemin, repondre })),
+        demanderLEtat: () => new Promise((repondre) => demandesDEtat.push(repondre)),
+        relayerRequete: (requete) =>
+          new Promise((repondre, echouer) => transmissions.push({ ...requete, repondre, echouer })),
       },
       cycle: { estMort: () => workerMort },
       verrouillage: { signalerActivite() {} },
@@ -115,9 +135,16 @@ function monterLaFrontiere(t) {
     port,
     rapport,
     transmissions,
+    demandesDEtat,
     postes,
     annoncer,
     demander,
+    demanderLEtat(correlation) {
+      emettre(port, "message", {
+        data: enveloppeDeMessage(TYPES_APPLICATIFS.etat, { correlation }),
+        ports: [],
+      });
+    },
     fermetures: () => fermetures,
     charger: () => emettre(cadre, "load"),
     constaterLaMort() {
@@ -262,7 +289,7 @@ test("le séjour dans la file compte dans le délai de réponse et un retour tar
 for (const [fin, terminer] of [
   ["au verrouillage", ({ frontiere }) => frontiere.retirerLeCadre()],
   ["au rechargement du cadre", ({ charger }) => charger()],
-  ["à la fermeture du port par le cadre", ({ port }) => emettre(port, "close")],
+  ["au retrait du cadre", ({ cadre }) => cadre.remove()],
 ]) {
   test(`la file est vidée immédiatement ${fin}`, async (t) => {
     const banc = monterLaFrontiere(t);
@@ -292,4 +319,110 @@ test("la mort du Worker abandonne la file et empêche un nouveau départ", async
   assert.equal(banc.transmissions.length, 32);
   assert.equal(banc.rapport.relais.abandonnees, 3);
   assert.deepEqual(banc.postes, []);
+});
+
+test("la question d'état reste servie après la mort du Worker, même si elle était en file", async (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.annoncer();
+  banc.demanderLEtat("etat-en-vol");
+  for (let rang = 0; rang < 31; rang += 1) banc.demander(`active-${rang}`);
+  banc.demander("http-en-attente");
+  banc.demanderLEtat("etat-en-attente");
+  banc.constaterLaMort();
+  banc.demandesDEtat[0]({ etat: "verrouille" });
+  await laisserRepondre();
+  assert.equal(banc.transmissions.length, 31);
+  assert.equal(banc.rapport.relais.abandonnees, 1);
+  banc.demandesDEtat[1]({ etat: "verrouille" });
+  await laisserRepondre();
+  banc.demanderLEtat("etat-suivant");
+  banc.demandesDEtat[2]({ etat: "verrouille" });
+  await laisserRepondre();
+  assert.deepEqual(
+    banc.postes.map(({ correlation, etat }) => [correlation, etat]),
+    [
+      ["etat-en-vol", "verrouille"],
+      ["etat-en-attente", "verrouille"],
+      ["etat-suivant", "verrouille"],
+    ],
+  );
+});
+
+test("une réponse d'état arrivée après le verrouillage est écartée", async (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.annoncer();
+  banc.demanderLEtat("etat");
+  banc.frontiere.retirerLeCadre();
+  banc.demandesDEtat[0]({ etat: "ouvert" });
+  await laisserRepondre();
+  assert.deepEqual(banc.postes, []);
+});
+
+test("une demande HTTP expirée en file après la mort du Worker est abandonnée", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.occuperLes32Places();
+  banc.demander("attente");
+  banc.constaterLaMort();
+  banc.avancer(DELAI_RELAIS_COQUILLE_MS);
+  assert.equal(banc.rapport.relais.abandonnees, 1);
+  assert.deepEqual(banc.postes, []);
+});
+
+test("une réponse arrivée à temps désarme sa minuterie", async (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.annoncer();
+  banc.demander("a-temps");
+  banc.transmissions[0].repondre(REPONSE);
+  await laisserRepondre();
+  banc.avancer(DELAI_RELAIS_COQUILLE_MS);
+  assert.deepEqual(
+    banc.postes.map(({ type }) => type),
+    [TYPES_APPLICATIFS.requeteHttpReponse],
+  );
+});
+
+const ERREUR_HTTP = Object.assign(new Error("Le guest a refusé la demande."), {
+  code: C.requeteHttpRefusee,
+});
+
+test("une erreur tardive après le signal de délai ne provoque aucun second refus", async (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.annoncer();
+  banc.demander("tardive");
+  banc.avancer(DELAI_RELAIS_COQUILLE_MS);
+  banc.transmissions[0].echouer(ERREUR_HTTP);
+  await laisserRepondre();
+  assert.deepEqual(
+    banc.postes.map(({ code }) => code),
+    [C.gesteRompu],
+  );
+});
+
+for (const [resultat, rendre] of [
+  ["réponse", ({ repondre }) => repondre(REPONSE)],
+  ["erreur", ({ echouer }) => echouer(ERREUR_HTTP)],
+]) {
+  test(`une ${resultat} après l'échéance est écartée même avant la livraison de la minuterie`, async (t) => {
+    const banc = monterLaFrontiere(t);
+    banc.annoncer();
+    banc.demander("tardive");
+    banc.mettreLHorloge(DELAI_RELAIS_COQUILLE_MS);
+    rendre(banc.transmissions[0]);
+    await laisserRepondre();
+    assert.deepEqual(
+      banc.postes.map(({ code }) => code),
+      [C.gesteRompu],
+    );
+  });
+}
+
+test("les en-têtes gardés en file respectent la liste et les variantes de casse", async (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.occuperLes32Places();
+  banc.demander("attente", {
+    entetes: { Cookie: "interdit", Accept: "text/html", accept: "text/plain" },
+  });
+  banc.transmissions[0].repondre(REPONSE);
+  await laisserRepondre();
+  assert.deepEqual(banc.transmissions[32].entetes, { accept: "text/plain" });
 });

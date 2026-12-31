@@ -210,9 +210,7 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
 });
 
-test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
-  page,
-}) => {
+async function ouvrirLaPageDe60Ressources(page) {
   const ressources = Array.from({ length: 60 }, (_, rang) => `/ressource-${rang}.txt`);
   await page.addInitScript((typeHttp) => {
     if (window !== window.top) return;
@@ -234,13 +232,15 @@ test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus
     };
   }, TYPES_APPLICATIFS.requeteHttp);
 
-  // La coquille, le courtier et le Service Worker sont ceux du produit. Le guest de l'épreuve
-  // retient les réponses des actifs jusqu'à ce que tous soient arrivés à la frontière.
+  // Seul le guest est simulé. Le relais du Worker tourne dans cette page pour que l'épreuve
+  // puisse retenir les réponses jusqu'à l'arrivée de toutes les demandes à la frontière.
   await page.route("**/coquille/frontiere-applicative.mjs", (route) =>
     route.fulfill({
       contentType: "text/javascript",
       body: `
         import { creerFrontiereApplicative as creer } from "/coquille/frontiere-applicative.mjs?produit";
+        import { brancherLeRelaisDuWorker } from "/relais-du-worker.mjs";
+        import { TYPES_RELAIS, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
         const racine = '<!doctype html><p id="verdict"></p><script src="/rafale.js"></script>';
         const script = ${JSON.stringify(`
           const ressources = ${JSON.stringify(ressources)};
@@ -253,23 +253,44 @@ test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus
         `)};
         globalThis.transmissions = [];
         const retenue = new Promise((rendre) => { globalThis.liberer = rendre; });
+        const session = {
+          async requeteHttp(_methode, chemin) {
+            const type = chemin === "/" ? "text/html" :
+              chemin === "/rafale.js" ? "text/javascript" : "text/plain";
+            if (chemin.startsWith("/ressource-")) {
+              globalThis.transmissions.push(chemin);
+              await retenue;
+            }
+            const texte = chemin === "/" ? racine : chemin === "/rafale.js" ? script : chemin;
+            return {
+              statut: 200,
+              entetes: { "content-type": type },
+              entetesRepetees: [],
+              corps: new TextEncoder().encode(texte),
+            };
+          },
+        };
+        const { port1, port2 } = new MessageChannel();
+        brancherLeRelaisDuWorker({ port: port2, sessionCourante: () => session });
+        const attentes = new Map();
+        let rang = 0;
+        port1.onmessage = ({ data }) => {
+          const { rendre, refuser } = attentes.get(data.correlation);
+          attentes.delete(data.correlation);
+          if (data.type === TYPES_RELAIS.refus) refuser(data);
+          else rendre(data);
+        };
+        function relayerRequete(requete) {
+          const correlation = "mesure-" + rang++;
+          return new Promise((rendre, refuser) => {
+            attentes.set(correlation, { rendre, refuser });
+            port1.postMessage(enveloppeDeMessage(TYPES_RELAIS.requete, { ...requete, correlation }));
+          });
+        }
         export function creerFrontiereApplicative(config) {
           const pont = Object.create(config.pont, {
             canal: { get: () => ({ ...config.pont.canal, relayerRequete }) },
           });
-          async function relayerRequete({ chemin }) {
-              const type = chemin === "/" ? "text/html" :
-                chemin === "/rafale.js" ? "text/javascript" : "text/plain";
-              if (chemin.startsWith("/ressource-")) {
-                globalThis.transmissions.push(chemin);
-                await retenue;
-              }
-              return {
-                statut: 200,
-                entetes: { "content-type": type },
-                corps: btoa(chemin === "/" ? racine : chemin === "/rafale.js" ? script : chemin),
-              };
-          }
           return creer({ ...config, pont });
         }
       `,
@@ -279,7 +300,14 @@ test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus
   await expect
     .poll(() => page.evaluate(() => globalThis.receptions.length), { timeout: 30000 })
     .toBe(60);
-  expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
+  await expect.poll(() => page.evaluate(() => globalThis.transmissions.length)).toBe(32);
+  return ressources;
+}
+
+test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
+  page,
+}) => {
+  const ressources = await ouvrirLaPageDe60Ressources(page);
   await page.evaluate(() => globalThis.liberer());
   const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
   await expect(application.locator("#verdict")).toHaveText("60");
@@ -293,3 +321,25 @@ test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus
   await expect(page.locator("#parcours-refus")).toBeEmpty();
   await expect(application.getByRole("alert")).toHaveCount(0);
 });
+
+for (const [geste, appliquer] of [
+  ["retirer le cadre", (cadre) => cadre.remove()],
+  [
+    "recharger le cadre",
+    (cadre) => {
+      const adresse = new URL(cadre.src);
+      adresse.searchParams.set("recharge", "1");
+      cadre.src = adresse.href;
+    },
+  ],
+]) {
+  test(`${geste} pendant la rafale annule les 28 demandes en attente`, async ({ page }) => {
+    await ouvrirLaPageDe60Ressources(page);
+    await expect.poll(async () => (await releveDeLaCoquille(page)).cadreApplicatif).toBe("charge");
+    await page.locator("#document-applicatif").evaluate(appliquer);
+    await expect.poll(async () => (await releveDeLaCoquille(page)).relais.abandonnees).toBe(28);
+    await page.evaluate(() => globalThis.liberer());
+    await expect.poll(async () => (await releveDeLaCoquille(page)).relais.abandonnees).toBe(60);
+    expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
+  });
+}
