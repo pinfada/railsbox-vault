@@ -295,6 +295,20 @@ gzip passe de **43,0 à 48,5 Mio** — +5,5 Mio d'octets transférés, soit ≈ 
 sous le budget de 500 Mio. Le rootfs est inchangé (126,8 Mio compressés). Deux gemmes entrent dans
 le verrou, `bootsnap` et `msgpack`.
 
+#### Fuseaux horaires chargés à la demande (#542)
+
+Le coffre laisse Rails charger son code d'avance et charge chaque fuseau à sa première utilisation.
+Il fournit les données de `tzinfo-data` avec le paquet applicatif. La version des données suit celle
+de la gemme épinglée à la fabrication. Si l'application livre sa propre gemme, Bundler la fait
+passer en premier. La fabrication compile les définitions de fuseaux et vérifie que Bootsnap les
+relit.
+
+L'image ainsi fabriquée écarte les instantanés pris sous l'ancienne image, comme prévu par
+l'[ADR 0024](decisions/0024-instantane-de-reprise.md). Les épreuves existantes de Reprise MVP
+relèvent le démarrage à froid et chronomètrent le premier fuseau après la première page dans une
+requête de contrôle. Le relevé est désactivé dans l'image publiée. Les relevés avant et après sont
+consignés dans la [PR #544](https://github.com/pinfada/railsbox-vault/pull/544).
+
 #### Levier RETIRÉ — lanceur mono-processus, gain non établi
 
 `bundle exec puma` démarre **deux** machines virtuelles Ruby et charge Bundler, Rack et Puma

@@ -38,6 +38,14 @@ export async function publierReleveFuseaux(page, application, nom, totalMs) {
       return reponse.json();
     });
   assert.ok(fuseaux.codePrecharge && fuseaux.eagerLoadUs > 0, "Le code doit être préchargé.");
+  assert.equal(fuseaux.precharge, false, "TZInfo figure encore dans le préchargement du guest.");
+  assert.equal(fuseaux.appels, 0, "Le préchargement a appelé TZInfo.eager_load!.");
+  assert.equal(
+    fuseaux.source,
+    "TZInfo::DataSources::RubyDataSource",
+    "L'application doit lire les données Ruby des fuseaux.",
+  );
+  assert.equal(fuseaux.donnees, "/app/vendor/vault-tzinfo-data/lib/tzinfo/data.rb");
   assert.deepEqual(fuseaux.valeurs, {
     UTC: ["UTC", "UTC", true, 0, 0],
     Paris: ["Paris", "Paris", true, 3600, 7200],
