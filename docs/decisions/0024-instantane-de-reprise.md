@@ -171,25 +171,23 @@ laisser en clair à côté d'un volume chiffré serait un contournement complet 
 suffirait de lire l'instantané pour lire le volume. Il est donc chiffré sous **la même DEK** que le
 volume, celle que l'enveloppe de l'ADR 0020 développe.
 
-## Décision 4 — Sept gardes, un seul remède
+## Décision 4 — Refuser la reprise et décider du retrait
 
 À l'ouverture, l'instantané n'est utilisé que si sa liaison correspond **exactement** à l'état
-présent. Sept états le refusent, chacun **typé et nommé** :
+présent. Les refus ci-dessous établissent que le fichier est inutilisable et le font retirer.
 
-| Refus                               | Ce qu'il constate                                                         | Témoin positif de l'épreuve            |
-| ----------------------------------- | ------------------------------------------------------------------------- | -------------------------------------- |
-| `VAULT_INSTANTANE_MALFORME`         | marqueur absent, version inconnue, fichier plus court que son en-tête     | le même fichier intact s'ouvre         |
-| `VAULT_INSTANTANE_INCOMPLET`        | marque de complétude absente ou corps plus court que la longueur déclarée | le même fichier, marque posée, s'ouvre |
-| `VAULT_INSTANTANE_ECART_VOLUME`     | l'identifiant de volume diffère                                           | l'identifiant attendu ouvre            |
-| `VAULT_INSTANTANE_ECART_SEQUENCE`   | la séquence a RECULÉ depuis la capture (ci-dessous)                       | une séquence égale ou supérieure ouvre |
-| `VAULT_INSTANTANE_ECART_GENERATION` | la génération validée diffère                                             | la génération de la capture ouvre      |
-| `VAULT_INSTANTANE_ECART_REGION`     | l'empreinte de la région d'authentification diffère                       | l'empreinte de la capture ouvre        |
-| `VAULT_INSTANTANE_ECART_IMAGE`      | l'empreinte de l'image de référence diffère                               | l'empreinte de la capture ouvre        |
-| `VAULT_INSTANTANE_SCEAU_REFUSE`     | l'étiquette ne vérifie pas — octet altéré, en-tête forgé, autre clé       | le fichier intact s'ouvre              |
-
-Le tableau compte huit lignes pour « sept gardes » parce que `MALFORME` et `INCOMPLET` répondent
-d'un même geste — reconnaître un fichier — et de deux causes distinctes dont les remèdes se lisent
-différemment dans un compte rendu.
+| Refus                                    | Ce qu'il constate                                                     | Témoin positif de l'épreuve            |
+| ---------------------------------------- | --------------------------------------------------------------------- | -------------------------------------- |
+| `VAULT_INSTANTANE_MALFORME`              | marqueur absent, version inconnue, fichier plus court que son en-tête | le même fichier intact s'ouvre         |
+| `VAULT_INSTANTANE_INCOMPLET`             | la taille observée est insuffisante ou la marque lue est invalide     | le même fichier, marque posée, s'ouvre |
+| `VAULT_INSTANTANE_ECART_VOLUME`          | l'identifiant de volume diffère                                       | l'identifiant attendu ouvre            |
+| `VAULT_INSTANTANE_ECART_FORMAT`          | le format du volume diffère                                           | le format attendu ouvre                |
+| `VAULT_INSTANTANE_ECART_SEQUENCE`        | la séquence a RECULÉ depuis la capture (ci-dessous)                   | une séquence égale ou supérieure ouvre |
+| `VAULT_INSTANTANE_ECART_GENERATION`      | la génération validée diffère                                         | la génération de la capture ouvre      |
+| `VAULT_INSTANTANE_ECART_REGION`          | l'empreinte de la région d'authentification diffère                   | l'empreinte de la capture ouvre        |
+| `VAULT_INSTANTANE_ECART_IMAGE`           | l'empreinte de l'image de référence diffère                           | l'empreinte de la capture ouvre        |
+| `VAULT_INSTANTANE_SCEAU_REFUSE`          | l'étiquette ne vérifie pas — octet altéré, en-tête forgé, autre clé   | le fichier intact s'ouvre              |
+| `VAULT_STORAGE_DOMAINE_ABSENT_DU_FORMAT` | le format du volume ne permet pas d'ouvrir un instantané              | un volume au format compatible ouvre   |
 
 ### La SÉQUENCE se compare par un RECUL, et c'est une CORRECTION du raffinement de #65
 
@@ -222,10 +220,28 @@ Les deux épreuves vivent côte à côte dans `tests/unit/vm-instantane-conduite
 séquence qui AVANCE n'écarte rien » et « une séquence qui RECULE écarte l'instantané ». La première
 est le témoin qui manquait ; sans elle, la garde d'égalité serait revenue au premier remaniement.
 
-**Le remède est UN, et c'est le point de la décision :** l'instantané est **retiré du support**, et
-le **boot à froid** s'exécute. Aucun message ne laisse croire à une reprise ; le compte rendu publie
-`instantane: { utilise: false, motif: <code> }`, et le motif n'est jamais tu — un contrôle qu'on ne
-publie pas finit par être supposé actif (ADR 0019).
+### Lecture refusée ou interrompue (#494)
+
+Tout refus conduit à un démarrage à froid et publie le motif. Un fichier absent ou vide est signalé
+comme absent. Une lecture impossible ne justifie aucun retrait, qu'il s'agisse d'une erreur de
+stockage, d'un accès refusé ou d'une lecture interrompue. Un compte court alors que la taille
+observée suffit est aussi une erreur de lecture. Une lecture complète qui révèle une marque invalide
+ou une taille observée trop petite justifie le retrait.
+
+Une erreur inconnue conduit aussi à garder le fichier. Une panne du moteur ou un état présent
+impossible à établir ne prouve rien sur le fichier. Le rapport donne le code textuel ou, à défaut,
+le nom de l'erreur. Un retrait refusé par le stockage laisse le motif initial et permet le démarrage
+à froid.
+
+Chaque ouverture tente la lecture une fois. Le démarrage à froid peut ensuite remplacer un fichier
+durablement illisible. La capture normale au repos, ou au verrouillage, écrit un nouvel instantané
+sans lire l'ancien. Dès que cette capture réussit, la réouverture suivante lit le nouveau fichier.
+Si le stockage refuse aussi la capture, le coffre peut continuer à démarrer à froid.
+
+À chaque réouverture, l'instantané est confronté à l'état actuel du volume. Si une écriture a été
+validée après un démarrage à froid, la génération diffère. L'empreinte de la région est aussi
+vérifiée. La mémoire périmée est écartée, même si le fichier avait été gardé au démarrage précédent.
+L'épreuve injecte une panne de lecture, valide une écriture et relit les données après une coupure.
 
 **Pourquoi RETIRER et pas seulement ignorer** : un instantané périmé qu'on laisse en place est relu
 à chaque ouverture, et son coût — lire 152 octets — est négligeable, mais son existence ne l'est pas
@@ -233,13 +249,13 @@ publie pas finit par être supposé actif (ADR 0019).
 quota que le volume partage. Le retirer est le seul geste qui rende l'état du support égal à ce
 qu'il affirme.
 
-**Ordre des contrôles.** Reconnaissance du fichier, complétude, puis les cinq écarts de liaison —
-tous **avant** le sceau, tous comme **diagnostics** sur des champs non authentifiés, et le sceau en
-dernier sur le corps entier. C'est l'inverse de l'ordre de l'ADR 0015 (« authentifier d'abord,
-classer ensuite ») et la différence doit être écrite : ici le classement ne prétend pas être établi.
-Un `ECART_GENERATION` dit « l'en-tête DÉCLARE une autre génération », pas « un adversaire a reculé
-le volume ». Comme tous les écarts mènent au même remède — écarter — la nuance ne coûte aucune
-sûreté, et elle épargne de déchiffrer 250 Mio pour apprendre ce que douze octets disaient déjà.
+**Ordre des contrôles.** Reconnaissance de l'en-tête, écarts de liaison, puis complétude, et enfin
+le sceau sur le corps entier. Les écarts de liaison sont des diagnostics sur des champs non
+authentifiés. C'est l'inverse de l'ordre de l'ADR 0015 (« authentifier d'abord, classer ensuite »)
+et la différence doit être écrite : ici le classement ne prétend pas être établi. Un
+`ECART_GENERATION` dit « l'en-tête DÉCLARE une autre génération », pas « un adversaire a reculé le
+volume ». Comme tous les écarts mènent au même remède — écarter — la nuance ne coûte aucune sûreté,
+et elle épargne de déchiffrer 250 Mio pour apprendre ce que douze octets disaient déjà.
 
 ## Décision 5 — La QUIESCENCE : un nouvel état de l'adaptateur (ADR 0003 amendé)
 
@@ -426,7 +442,7 @@ change qui l'écrit. La règle est celle de l'ADR 0019 pour le témoin, étendue
 | suppression du volume                 | **oui**              | un instantané survivant décrirait un volume qui n'existe plus      |
 | restauration depuis une archive (#12) | **oui**              | le volume est réécrit entièrement ; la liaison ne décrit plus rien |
 | migration de format (#13)             | **oui**              | idem — et la version de format de la liaison serait fausse         |
-| ouverture qui écarte l'instantané     | **oui**              | décision 4 : écarter et retirer sont un seul geste                 |
+| ouverture qui écarte l'instantané     | selon le motif       | décision 4, révisée par #494                                       |
 | verrouillage (#25)                    | **non** — RÉVISÉ     | note datée du 8 septembre 2026, ci-dessous                         |
 | changement de bail d'écriture (#79)   | non — par la LIAISON | ci-dessous                                                         |
 | écriture validée pendant la session   | non — par la LIAISON | l'écart est constaté à la prochaine ouverture                      |
@@ -434,9 +450,9 @@ change qui l'écrit. La règle est celle de l'ADR 0019 pour le témoin, étendue
 **Les deux dernières lignes ne sont pas des trous : ce sont deux façons de tenir la même règle.** Un
 instantané qu'une écriture validée rend périmé n'est pas retiré à l'instant où il le devient. Le
 retirer exigerait de tenir un handle exclusif sur le voisin pendant toute la session — un handle de
-plus sur le chemin critique de chaque barrière — pour un fichier que la prochaine ouverture refusera
-et retirera de toute façon. Le prix est un fichier périmé qui occupe le quota entre deux sessions ;
-le bénéfice est un chemin d'écriture qui ne gagne aucun voisin.
+plus sur le chemin critique de chaque barrière. Dès que la lecture permet de constater l'écart, le
+fichier est écarté et retiré. Le prix est un fichier périmé qui occupe le quota entre deux sessions
+; le bénéfice est un chemin d'écriture qui ne gagne aucun voisin.
 
 ### Le bail d'écriture (#79) : la liaison suffit, et un retrait serait FAUX
 
@@ -488,9 +504,8 @@ déverrouillage suivant. Il est assumé, et #25 peut le rouvrir avec un argument
 > l'autre côté ; il ne l'emporte pas, et il est nommé pour qu'un relecteur externe puisse le peser
 > lui-même.
 >
-> **Les six autres lignes de la table sont INCHANGÉES**, et leurs épreuves sont rejouées telles
-> quelles : la suppression, la restauration (#12), la migration (#13) et toute ouverture qui
-> l'écarte retirent toujours l'instantané.
+> La suppression, la restauration (#12) et la migration (#13) retirent toujours l'instantané. La
+> décision 4 donne la règle de retrait à l'ouverture, révisée depuis par #494.
 
 ## Décision 9 — Le rootfs éphémère publie son DELTA, pas son disque
 
@@ -675,8 +690,8 @@ déterminisme de Rails.
 
 ## Limites
 
-1. **Un instantané périmé survit entre deux sessions.** Décision 8, dernière ligne. Il occupe le
-   quota jusqu'à la prochaine ouverture, qui l'écarte et le retire.
+1. **Un instantané périmé survit entre deux sessions.** Il occupe le quota jusqu'à son remplacement
+   ou jusqu'à ce qu'une lecture permette de constater l'écart et de le retirer (décisions 4 et 8).
 2. **Le sceau ne se vérifie qu'après avoir traversé le corps entier.** AES-GCM ne rend son verdict
    qu'à la fin. Un instantané forgé de 250 Mio coûte donc 250 Mio de déchiffrement pour être refusé.
    Ce n'est pas un déni de service nouveau : quiconque peut écrire ce fichier peut aussi bien

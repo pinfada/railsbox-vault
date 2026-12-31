@@ -15,9 +15,9 @@
 //
 // ## Pourquoi l'ouverture rend un RAPPORT et ne lève pas
 //
-// L'appelant a besoin du MOTIF pour le publier et démarrer à froid. Un contrôle qu'on ne publie pas finit par
-// être supposé actif (ADR 0019) : le motif entre donc dans le compte rendu de boot, à côté de
-// `usedSnapshot`.
+// L'appelant a besoin du MOTIF pour le publier et démarrer à froid. Un contrôle qu'on ne publie
+// pas finit par être supposé actif (ADR 0019). Le motif entre dans le compte rendu de boot, à côté
+// de `usedSnapshot`.
 //
 // Le RETRAIT lui-même ne peut pas faire échouer une ouverture. Un support qui refuse de retirer un
 // fichier périmé est une gêne — le fichier sera réécarté à la prochaine ouverture —, pas une raison
@@ -35,6 +35,7 @@
 import { egalesEnTempsConstant, octetsEnHex } from "./format-chiffre/octets.mjs";
 import { ETIQUETTE_OCTETS } from "./format-chiffre/identite-logique.mjs";
 import { readCountFailure } from "./opfs-error-mapping.mjs";
+import { STORAGE_ERROR_CODES, isStorageError } from "./storage-errors.mjs";
 import {
   EN_TETE_OCTETS,
   MARQUEUR_COMPLET,
@@ -207,7 +208,10 @@ function exigerCompteDeLecture(lus, longueur, contexte) {
 
 async function lireExactement(support, offset, longueur, volume) {
   const octets = await support.lire(offset, longueur);
-  exigerCompteDeLecture(octets?.byteLength, longueur, { volume, offset });
+  exigerCompteDeLecture(octets instanceof Uint8Array ? octets.byteLength : undefined, longueur, {
+    volume,
+    offset,
+  });
   return octets;
 }
 
@@ -378,7 +382,10 @@ export async function ouvrirInstantaneDeReprise({ scellement, volume, etatPresen
       message: null,
     });
   } catch (refus) {
-    if (isInstantaneError(refus) && REFUS_DEFINITIFS.has(refus.code)) {
+    if (
+      (isInstantaneError(refus) && REFUS_DEFINITIFS.has(refus.code)) ||
+      isStorageError(refus, STORAGE_ERROR_CODES.domaineAbsentDuFormat)
+    ) {
       await retirerSansMasquer(support);
     }
     return Object.freeze({
