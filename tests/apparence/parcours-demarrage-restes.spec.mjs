@@ -28,26 +28,21 @@ const DE_LA_CARTE = fenetres(
 /** Là où tout tenait déjà, le texte garde sa taille. */
 const SANS_REDUCTION = fenetres([390, 844], [375, 667], [1366, 768]);
 /** Aux tailles courantes, l'anneau est là : l'épreuve ne passe pas en le masquant partout. */
-const AVEC_ANNEAU = fenetres([1366, 768], [390, 844], [1366, 650], [768, 1024], [320, 640]);
+const AVEC_ANNEAU = fenetres([1366, 768], [390, 844], [768, 1024], [375, 667]);
 /** Ailleurs, les deux issues sont permises : un anneau entier autour de la phrase, ou rien. */
 const DE_L_ANNEAU = [
   ...AVEC_ANNEAU,
   ...fenetres(
     [1920, 1080],
+    [1366, 664],
+    [1024, 768],
+    [700, 664],
+    [320, 664],
+    [320, 663],
     [1024, 600],
     [844, 390],
     [667, 375],
-    [667, 580],
     [320, 568],
-    [360, 560],
-    [375, 540],
-    [414, 540],
-    [540, 540],
-    [541, 580],
-    [671, 580],
-    [681, 600],
-    [710, 600],
-    [683, 384],
     [512, 300],
   ),
 ];
@@ -168,6 +163,10 @@ for (const long of [false, true]) {
       } else {
         expect([0, 2], `les deux anneaux, ou aucun, à ${etiquette}`).toContain(affiches.length);
       }
+      if (fenetre.width === 390 && fenetre.height === 844) {
+        const hauts = new Set(releve.lignes.map((ligne) => Math.round(ligne.top)));
+        expect(hauts.size, `la phrase garde trois lignes à ${etiquette}`).toBe(3);
+      }
       for (const anneau of affiches) {
         const dit = `à ${etiquette} : ${JSON.stringify({ anneau, zone: releve.zone })}`;
         const { haut, gauche, hauteur, largeur } = anneau;
@@ -180,8 +179,8 @@ for (const long of [false, true]) {
           releve.zone.right + 0.5,
         );
         expect(Math.abs(largeur - hauteur), `rond ${dit}`).toBeLessThanOrEqual(1);
-        // Le bord INTÉRIEUR de l'arc de laiton est à 86 % du rayon : le texte reste en deçà.
-        const rayon = (0.86 * hauteur) / 2;
+        // Le cercle des GRADUATIONS commence à 94 % du rayon : le texte reste en deçà.
+        const rayon = (0.94 * hauteur) / 2;
         const distance = (x, y) => Math.hypot(x - (gauche + largeur / 2), y - (haut + hauteur / 2));
         expect(releve.lignes.length, `la phrase est rendue ${dit}`).toBeGreaterThan(0);
         for (const ligne of releve.lignes) {

@@ -1915,8 +1915,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   }
 }
 /* SANS BANDEAU, le cadran tient entier dans la zone au-dessus de la barre (#518) : son diamètre ne
-   dépasse jamais la hauteur de cette zone, et il y reste centré. La phrase se resserre pour tenir à
-   l'intérieur de l'arc. */
+   dépasse jamais la hauteur de cette zone, et il y reste centré, autour de la phrase. */
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::before,
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
@@ -1927,54 +1926,27 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   aspect-ratio: 1;
   margin: auto;
 }
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))
-  #cycle-description {
-  max-width: 13ch;
-}
-@media (height >= 668px) and (width >= 700px) {
-  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-    [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))
-    #cycle-description {
-    max-width: 15ch;
-  }
-}
-/* Zone trop basse pour que l'anneau entoure la phrase : le décor disparaît et la phrase reprend sa
-   largeur. Seuils mesurés avec le message d'attente le plus long, que la feuille ne sait pas lire. */
-@media (height < 540px),
-  (height < 580px) and (width < 375px),
-  (height < 580px) and (width > 540px),
-  (height < 600px) and (width > 660px),
-  (height < 608px) and (660px < width < 740px),
-  (forced-colors: active) {
+/* Sous 664 px de haut, le cadran ne peut plus entourer la phrase partout : le décor disparaît. */
+@media (height < 664px) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::before,
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::after {
     display: none;
   }
+}
+/* Fenêtre large et peu haute : la phrase traversait les graduations, elle se resserre. */
+@media (width >= 660px) and (664px <= height < 850px) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))
     #cycle-description {
-    max-width: none;
+    max-width: 17ch;
   }
 }
-/* Bandeau affiché (#518) : là où la carte d'attente dépassait le bas de la fenêtre, le bandeau et la
-   carte se resserrent. Aucun texte n'est retiré ni coupé. Plus une fenêtre est étroite, plus la carte
-   est haute : d'où un seuil de hauteur par largeur. Sous 340 px de haut, rien ne change : la page
-   défile, et #484 éprouve ce défilement à 667 × 300. */
-@media (340px <= height <= 354px),
-  (340px <= height <= 382px) and (width < 768px),
-  (340px <= height <= 411px) and (width < 630px),
-  (450px < height <= 452px) and (width < 668px),
-  (340px <= height <= 441px) and (width <= 576px),
-  (340px <= height <= 479px) and (width <= 567px),
-  (340px <= height <= 515px) and (width <= 459px),
-  (340px <= height <= 541px) and (width <= 413px),
-  (340px <= height <= 559px) and (width <= 401px),
-  (340px <= height <= 585px) and (width <= 367px),
-  (340px <= height <= 611px) and (width <= 352px),
-  (340px <= height <= 636px) and (width <= 346px) {
+/* Bandeau affiché, fenêtre basse ou étroite (#518) : le bandeau et la carte d'attente se resserrent,
+   pour que le message le plus long reste dans la fenêtre. Aucun texte n'est retiré ni coupé. Sous
+   340 px de haut, une fenêtre large ne change pas : #484 éprouve son défilement à 667 × 300. */
+@media (340px <= height <= 480px), (width <= 400px) and (height <= 640px) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has(
       [data-application="attente"] > #rappel-de-recuperation:not([hidden])
     ) {
