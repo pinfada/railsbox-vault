@@ -536,8 +536,16 @@ sans quoi la poignée de main de la coquille reste muette (`data-coquille` figé
 
 ## Firefox 159 (Playwright 1.65.x) : le processus de contenu plante sous axe (#231)
 
-**Le verrou est à Playwright 1.64.0, et Playwright 1.65.x est exclu de Dependabot.** Relevé du
-**18/11/2026**, Linux x86_64, Node 22, `@axe-core/playwright` 4.14.0 (axe-core 4.14) :
+Le verrou passe à **Playwright 1.66.1** (#309), qui livre Firefox 162.0.1 (build **1589**), Chromium
+161.0.8219.4 (build **1260**) et WebKit 27.2 (build **2413**) sous Linux. L’exclusion de Playwright
+1.65.x est retirée de Dependabot.
+
+Le 31/12/2026, sur Linux x86_64 avec Node 24 et axe 4.14.0, la sonde ci-dessous a reproduit le
+SIGSEGV trois fois sur trois avec Playwright 1.65.1 (build 1572). Avec Playwright 1.66.1 (build
+1589), les trois analyses se sont terminées sans violation. Chaque passage utilise un navigateur
+neuf et un contexte explicite.
+
+Relevé du **18/11/2026**, Linux x86_64, Node 22, `@axe-core/playwright` 4.14.0 (axe-core 4.14) :
 
 | Playwright              | Firefox (build)  | Apparence Firefox (`parcours.spec.mjs`)        |
 | ----------------------- | ---------------- | ---------------------------------------------- |
@@ -568,12 +576,8 @@ build 1578 passent la même page), ni de l'oracle d'accessibilité (`outils-d-ap
 **Non établi** : la cause exacte dans Firefox, et si le build 1578 est corrigé ou ne fait que
 déplacer le déclencheur (une seule sonde, sans les 81 épreuves d'apparence).
 
-**Conséquences retenues** : `.github/dependabot.yml` exclut `@playwright/test` 1.65.x ; le verrou
-`~1.64.0` empêche une montée mineure silencieuse ; la montée à Playwright 1.66 se refait quand son
-Firefox est de build ≥ 1578 **et** que `npm run test:apparence` passe sur les trois moteurs (suivi :
-#309). Contourner par des épreuves d'apparence à sélecteurs CSS a été essayé et écarté (8 des 10
-épreuves repassaient, deux restaient rouges, et chaque nouveau `getByRole` avant `verifier` aurait
-replanté).
+Contourner par des épreuves d'apparence à sélecteurs CSS a été essayé et écarté (8 des 10 épreuves
+repassaient, deux restaient rouges, et chaque nouveau `getByRole` avant `verifier` aurait replanté).
 
 ## WebKit Playwright n'est pas une qualification Safari
 

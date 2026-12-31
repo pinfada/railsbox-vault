@@ -55,12 +55,12 @@
     "check:navigateur": "npm run test:browser",
     "check:parcours": "npm run test:apparence && npm run test:compat && npm run test:fins-d-onglet && npm run publier:check",
     "check:mutations": "node tools/rejouer-les-campagnes.mjs",
-    "test:coquille": "playwright test --config playwright.config.mjs --project frontiere-coquille-chromium --project frontiere-coquille-firefox --project frontiere-coquille-webkit",
-    "test:deverrouillage": "playwright test --config playwright.config.mjs --project frontiere-deverrouillage-chromium --project frontiere-deverrouillage-firefox --project frontiere-deverrouillage-webkit",
-    "test:coquille:deverrouillage": "playwright test --config playwright.config.mjs --project deverrouillage-coquille-chromium --project deverrouillage-coquille-firefox --project deverrouillage-coquille-webkit",
-    "test:cycle": "playwright test --config playwright.config.mjs --project cycle-de-vie-chromium --project cycle-de-vie-firefox --project cycle-de-vie-webkit",
-    "test:reserve": "playwright test --config playwright.config.mjs --project reserve-chromium --project reserve-firefox --project reserve-webkit",
-    "test:service-applicatif": "playwright test --config playwright.config.mjs --project service-applicatif-chromium --project service-applicatif-firefox --project service-applicatif-webkit"
+    "test:coquille": "playwright test --config playwright.config.mjs --project=frontiere-coquille-chromium --project=frontiere-coquille-firefox --project=frontiere-coquille-webkit",
+    "test:deverrouillage": "playwright test --config playwright.config.mjs --project=frontiere-deverrouillage-chromium --project=frontiere-deverrouillage-firefox --project=frontiere-deverrouillage-webkit",
+    "test:coquille:deverrouillage": "playwright test --config playwright.config.mjs --project=deverrouillage-coquille-chromium --project=deverrouillage-coquille-firefox --project=deverrouillage-coquille-webkit",
+    "test:cycle": "playwright test --config playwright.config.mjs --project=cycle-de-vie-chromium --project=cycle-de-vie-firefox --project=cycle-de-vie-webkit",
+    "test:reserve": "playwright test --config playwright.config.mjs --project=reserve-chromium --project=reserve-firefox --project=reserve-webkit",
+    "test:service-applicatif": "playwright test --config playwright.config.mjs --project=service-applicatif-chromium --project=service-applicatif-firefox --project=service-applicatif-webkit"
   },
   "engines": {
     "node": ">=22.13 <25"
@@ -70,7 +70,7 @@
     "@eslint/js": "^10.0.1",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.5.0",
-    "@playwright/test": "~1.64.1",
+    "@playwright/test": "~1.66.1",
     "@sigstore/verify": "4.1.4",
     "buffer": "6.0.3",
     "esbuild": "0.28.2",

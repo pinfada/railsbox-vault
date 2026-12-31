@@ -1,24 +1,23 @@
 import { defineConfig } from "@playwright/test";
 
-// Playwright 1.64.1 groupe ces désactivations dans un seul argument. Le filtrer par égalité
+// Playwright 1.66.1 groupe ces désactivations dans un seul argument. Le filtrer par égalité
 // puis restituer les autres réglages laisse le partitionnement du stockage au navigateur.
 const FONCTIONS_DESACTIVEES = [
   "AvoidUnnecessaryBeforeUnloadCheckSync",
   "DestroyProfileOnBrowserClose",
-  "DialMediaRouteProvider",
-  "GlobalMediaControls",
   "HttpsUpgrades",
+  "HttpsFirstBalancedModeAutoEnable",
   "LensOverlay",
   "MediaRouter",
   "PaintHolding",
+  "SuppressFullscreenFromUnfocusedView",
   "ThirdPartyStoragePartitioning",
-  "BlockOriginHeaderModificationOnRedirect",
   "AvoidCorsURLLoaderRestartOnRedirect",
-  "Translate",
-  "AutoDeElevate",
+  "TcpPortRandomizationWin",
   "OptimizationHints",
   "NetworkTimeServiceQuerying",
   "AimEnabled",
+  "PreconnectToSearch",
   "msForceBrowserSignIn",
   "msEdgeUpdateLaunchServicesPreferredVersion",
 ];
