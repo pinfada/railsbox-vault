@@ -18,13 +18,30 @@
 # l'horloge ; elle se pose commande par commande, jamais pour tout le script.
 DATE_FIGEE=1767225600
 
+# sans_echec <sortie> <programme> <argument...> — écrit la sortie standard dans <sortie>, et échoue
+# si le programme rend un code non nul (tué compris) OU écrit sur l'erreur standard autre chose que
+# sa bannière de version : `debugfs` rend 0 quand l'un de ses ordres échoue.
+sans_echec() {
+  local sortie="$1" journal messages code=0
+  shift
+  journal="$(mktemp)"
+  "$@" > "$sortie" 2> "$journal" || code=$?
+  messages="$(sed "/^$1 [0-9]/d" "$journal")"
+  rm -f "$journal"
+  if [ "$code" -ne 0 ] || [ -n "$messages" ]; then
+    echo "[figer] $1 a échoué (code $code) : ${messages:0:600}" >&2
+    return 1
+  fi
+}
+
 # figer_les_dates <image> — pose `atime`, `ctime` et `crtime` de la racine et de tout inode occupé.
 # `mke2fs` les recopie de l'arbre extrait, où `ctime` ne se choisit pas : on les réécrit dans l'image.
 # Les inodes 3 à 10 sont réservés par ext4 et datés par `mke2fs` lui-même.
 figer_les_dates() {
-  local image="$1" ordres erreurs
-  ordres="$(mktemp)"
-  dumpe2fs "$image" 2>/dev/null | awk -v date="@$DATE_FIGEE" '
+  local image="$1" travail
+  travail="$(mktemp -d)"
+  sans_echec "$travail/description" dumpe2fs "$image" || return 1
+  awk -v date="@$DATE_FIGEE" '
     /^Inode count:/ { total = $3 }
     /^  Free inodes:/ {
       sub(/^  Free inodes: */, "")
@@ -43,18 +60,14 @@ figer_les_dates() {
           printf "set_inode_field <%d> crtime %s\n", k, date
         }
       }
-    }' > "$ordres"
-  [ -s "$ordres" ] || {
+    }' "$travail/description" > "$travail/ordres" || return 1
+  [ -s "$travail/ordres" ] || {
     echo "[figer] aucun inode à dater dans $image" >&2
     return 1
   }
-  # `debugfs` rend 0 même quand un ordre échoue : tout ce qu'il écrit sur l'erreur standard, hormis
-  # sa bannière de version, est un échec.
-  erreurs="$(E2FSPROGS_FAKE_TIME="$DATE_FIGEE" debugfs -w -f "$ordres" "$image" 2>&1 > /dev/null |
-    grep -v '^debugfs [0-9]' || true)"
-  rm -f "$ordres"
-  [ -z "$erreurs" ] || {
-    echo "[figer] dates non posées dans $image : ${erreurs:0:600}" >&2
+  E2FSPROGS_FAKE_TIME="$DATE_FIGEE" sans_echec /dev/null debugfs -w -f "$travail/ordres" "$image" || {
+    echo "[figer] dates non posées dans $image" >&2
     return 1
   }
+  rm -rf "$travail"
 }

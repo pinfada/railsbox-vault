@@ -14,23 +14,56 @@
 // ## La graine n'est pas promise
 //
 // La graine devient le volume de données de l'utilisateur. Son UUID, sa graine de hachage et ses
-// dates restent tirés à chaque fabrication ; la comparaison le dit, et ne l'exige pas. Sont exclus les
-// seuls NOMS que le manifeste déclare comme graines, courante et précédente, brutes et servies.
+// dates restent tirés à chaque fabrication ; la comparaison le dit, et ne l'exige pas.
+//
+// ## Les disques sont appariés par RÔLE, jamais par nom
+//
+// Un nom porte l'identifiant, la version et l'empreinte de l'application : le découper confondrait
+// deux disques. Le manifeste dit quel artefact tient quel rôle ; seuls les rôles de graine sont
+// exclus. Un artefact sans rôle connu est comparé sous son nom exact.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** Le nom d'un artefact sans le préfixe d'empreinte, qui change avec le contenu. */
-export function nomStable(nom) {
-  return nom.replace(/-[0-9a-f]{8}(?=\.)/, "");
-}
+/** Où le manifeste désigne ses artefacts. */
+const ROLES = [
+  "boot.kernel",
+  "boot.initrd",
+  "boot.rootfs",
+  "boot.paquet",
+  "boot.graine",
+  "boot.bios",
+  "boot.vgaBios",
+  "boot.servis.rootfs",
+  "boot.servis.paquet",
+  "boot.servis.graine",
+  "precedent.paquet",
+  "precedent.graine",
+  "precedent.servis.paquet",
+  "precedent.servis.graine",
+];
 
-/** Les noms stables des graines que le manifeste déclare. */
-function graines({ boot, precedent }) {
-  return new Set(
-    [boot?.graine, boot?.servis?.graine, precedent?.graine, precedent?.servis?.graine]
-      .filter((nom) => nom !== undefined)
-      .map(nomStable),
-  );
+/** Les rôles de graine, courante et précédente, brutes et servies : les seuls non promis. */
+const GRAINES = new Set(ROLES.filter((role) => role.endsWith(".graine")));
+
+/** Range les artefacts d'un manifeste sous leur rôle ; ceux qui n'en ont pas, sous leur nom. */
+function ranger(manifeste, rang, ecarts) {
+  const empreintes = new Map();
+  for (const { name, sha256 } of manifeste.artifacts) {
+    if (empreintes.has(name)) ecarts.push(`deux artefacts « ${name} » dans le manifeste ${rang}`);
+    empreintes.set(name, sha256);
+  }
+  const disques = new Map();
+  const attribues = new Set();
+  for (const role of ROLES) {
+    const name = role.split(".").reduce((objet, cle) => objet?.[cle], manifeste);
+    if (name === undefined || name === null) continue;
+    attribues.add(name);
+    disques.set(role, { name, sha256: empreintes.get(name) });
+  }
+  for (const [name, sha256] of empreintes) {
+    if (!attribues.has(name)) disques.set(`sans rôle ${name}`, { name, sha256 });
+  }
+  return disques;
 }
 
 /**
@@ -44,21 +77,21 @@ export function comparerManifestes(premier, second) {
   if (premier.generatedAt === second.generatedAt) {
     ecarts.push("même horodatage dans les deux manifestes : la seconde fabrication manque");
   }
-  const indexer = (manifeste) =>
-    new Map(manifeste.artifacts.map((artefact) => [nomStable(artefact.name), artefact.sha256]));
-  const avant = indexer(premier);
-  const apres = indexer(second);
+  const avant = ranger(premier, 1, ecarts);
+  const apres = ranger(second, 2, ecarts);
   if (avant.size === 0) ecarts.push("aucun artefact à comparer");
-  const exclus = graines(premier);
-  for (const nom of [...new Set([...avant.keys(), ...apres.keys()])].sort()) {
-    const a = avant.get(nom);
-    const b = apres.get(nom);
-    if (a !== undefined && a === b) {
-      lignes.push(`identique  ${nom}  ${a.slice(0, 16)}`);
+  for (const role of new Set([...avant.keys(), ...apres.keys()])) {
+    const a = avant.get(role);
+    const b = apres.get(role);
+    const connus = a?.sha256 !== undefined && b?.sha256 !== undefined;
+    if (connus && a.sha256 === b.sha256) {
+      lignes.push(`identique  ${role}  ${a.name}  ${a.sha256.slice(0, 16)}`);
       continue;
     }
-    const detail = `${nom}  ${a?.slice(0, 16) ?? "absent"} / ${b?.slice(0, 16) ?? "absent"}`;
-    if (exclus.has(nom) && a !== undefined && b !== undefined) {
+    const detail =
+      `${role}  ${(a ?? b).name}  ` +
+      `${a?.sha256?.slice(0, 16) ?? "absent"} / ${b?.sha256?.slice(0, 16) ?? "absent"}`;
+    if (connus && GRAINES.has(role)) {
       lignes.push(`non promis ${detail}  (volume de données de l'utilisateur)`);
     } else {
       ecarts.push(`diffère    ${detail}`);
