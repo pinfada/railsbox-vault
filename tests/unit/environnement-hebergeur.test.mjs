@@ -383,3 +383,15 @@ test(
     );
   },
 );
+
+test("le retrait des fuseaux garde les autres espaces dans leur ordre", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`
+      fuseaux, autre, dernier = Object.new, Object.new, Object.new
+      espaces = [autre, fuseaux, dernier, fuseaux]
+      gardes = VaultEnvironnement.espaces_sans_fuseaux(espaces, fuseaux)
+      [gardes == [autre, dernier], espaces.size, VaultEnvironnement.espaces_sans_fuseaux(gardes, fuseaux) == gardes]
+    `),
+    [true, 4, true],
+  );
+});

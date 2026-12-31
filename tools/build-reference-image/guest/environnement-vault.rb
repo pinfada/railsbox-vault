@@ -18,6 +18,7 @@
 #   cable      `async` ;
 #   fichiers   ActiveStorage sur `Disk` sous /app/var/storage, si le service déclaré est distant
 #              ou absent.
+#   fuseaux    chargés à la demande, même si l'application a ajouté TZInfo au préchargement.
 #
 # Ce fichier ne charge rien lui-même : il attend que Rails définisse `Rails::Application`, puis
 # déclare un Railtie. Un processus Ruby qui ne charge pas Rails n'en voit rien. Les décisions sont
@@ -198,6 +199,10 @@ module VaultEnvironnement
     fichier.exist? ? ActiveSupport::ConfigurationFile.parse(fichier).to_h : {}
   end
 
+  def self.espaces_sans_fuseaux(espaces, fuseaux)
+    espaces.reject { |espace| espace.equal?(fuseaux) }
+  end
+
   # --- Le Railtie --------------------------------------------------------------------------------
 
   def self.declarer_railtie
@@ -209,6 +214,16 @@ module VaultEnvironnement
       initializer "vault.environnement", after: :load_environment_config, before: :initialize_cache do |application|
         VaultEnvironnement.appliquer(application.config)
         VaultEnvironnement::Sonde.armer(application) if VaultEnvironnement.const_defined?(:Sonde)
+      end
+
+      # Rails 7.2 et suivants ajoutent TZInfo pendant le réglage du fuseau par défaut. Le coffre
+      # enlève toutes ses occurrences, y compris celles de l'application, puisqu'une seule suffit
+      # à charger tous les fuseaux. Les autres espaces de noms et le réglage eager_load restent.
+      initializer "vault.fuseaux_a_la_demande", after: "active_support.initialize_time_zone", before: :eager_load! do |application|
+        if defined?(::TZInfo)
+          espaces = application.config.eager_load_namespaces
+          espaces.replace(VaultEnvironnement.espaces_sans_fuseaux(espaces, ::TZInfo))
+        end
       end
     end
     const_set(:Railtie, railtie)
