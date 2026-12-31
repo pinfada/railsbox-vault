@@ -729,13 +729,9 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
 
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
-  autres moyens, n'existe pas encore (#218). L'API générique `ouvrirVolumeParDerivateur`, qu'aucun
-  chemin de produit n'appelle, exige désormais `identifiantEmplacement` si le premier type servable
-  porte plusieurs emplacements (#220) : `VAULT_ENVELOPPE_EMPLACEMENT_AMBIGU` tombe avant toute
-  dérivation ou écriture. Le choix explicite ne remplace pas l'authentification de l'enveloppe.
-  L'impression de la feuille sort par un chemin que le produit ne maîtrise pas — pilote, file
-  d'attente, parfois un PDF sur le disque. La coquille affiche ; elle n'imprime pas, et ne le promet
-  pas.
+  autres moyens, n'existe pas encore (#218). L'impression de la feuille sort par un chemin que le
+  produit ne maîtrise pas — pilote, file d'attente, parfois un PDF sur le disque. La coquille
+  affiche ; elle n'imprime pas, et ne le promet pas.
 
   **La révocation d'urgence est une AIDE à la personne, pas une garde (#265, ADR 0039 § 5, ADR
   0049).** Elle est irréversible : elle se demande en deux temps (« Révoquer… » ouvre une
@@ -969,11 +965,10 @@ que le produit ne promet pas. `tests/unit/dossier-de-revue.test.mjs` relit leurs
     **Ce qui reste, dit sans détour.** (a) **Un détenteur antérieur de la clé de volume la garde** :
     s'il avait exécuté l'ouverture de l'enveloppe avant la révocation, il lit le volume (limite 12)
     ; la rotation de la clé de volume reste hors périmètre. (b) **Le verrou lie le code qui le
-    prend** : la bibliothèque `ouvrirVolumeParKek` et les bancs gardent l'ancien ordre ; le produit
-    ne les emprunte pas. (c) **Une restauration n'est pas atomique** : une coupure pendant l'import
-    laisse une restauration interrompue, que le même geste répare. (d) **Non mesurés** : la
-    suspension réelle d'un onglet d'arrière-plan ; WebKit (pas d'OPFS synchrone dans un Worker,
-    refus typé exigé).
+    prend** : les bancs gardent l’ancien ordre ; le produit ne les emprunte pas. (c) **Une
+    restauration n'est pas atomique** : une coupure pendant l'import laisse une restauration
+    interrompue, que le même geste répare. (d) **Non mesurés** : la suspension réelle d'un onglet
+    d'arrière-plan ; WebKit (pas d'OPFS synchrone dans un Worker, refus typé exigé).
 
 **Ce qui sort de l'appareil sort du périmètre.** Un code imprimé passe par un spouleur, parfois par
 un fichier PDF intermédiaire, parfois par le disque d'une imprimante réseau. Vault ne maîtrise aucun

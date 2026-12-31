@@ -16,9 +16,7 @@
  *     Les deux assertions côte à côte disent ce que l'ancre achète et ce qu'elle coûte de ne pas
  *     l'avoir. Séparées, la seconde finirait par disparaître d'une suite « qui passe ».
  *
- * Le reste mesure la TRANSMISSION : `versionMinimale` doit traverser les deux ouvreurs de production
- * sans se perdre, et le Worker de confiance doit l'accepter de son appelant. Un paramètre qui existe
- * et que personne ne passe est un paramètre qui n'existe pas.
+ * Le banc vérifie aussi la transmission de `versionMinimale` par son Worker.
  */
 
 import assert from "node:assert/strict";
@@ -35,20 +33,7 @@ import {
   ENVELOPPE_ERROR_CODES,
   isEnveloppeError,
 } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
-import { derivateurRecuperation } from "../../src/vm/derivation/derivateur-recuperation.mjs";
-import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
-import {
-  ouvrirVolumeParDerivateur,
-  ouvrirVolumeParKek,
-} from "../../src/vm/ouverture-par-enveloppe.mjs";
-import {
-  ATTENTES,
-  KEK,
-  VOLUME_A,
-  magasin,
-  poserVolume,
-  supportDe,
-} from "./support-archive-recuperation.mjs";
+import { KEK, VOLUME_A, magasin, poserVolume } from "./support-archive-recuperation.mjs";
 import { suiteDOctets } from "./support-enveloppe-double.mjs";
 
 const NOM = "coffre";
@@ -128,63 +113,10 @@ test("une page antérieure réinstallée est REFUSÉE sous la feuille — et ACC
   assert.equal(ouverte.dek.byteLength, 32);
 });
 
-test("`ouvrirVolumeParKek` transmet la feuille : aucun volume n'est ouvert sous une page rejouée", async () => {
-  const { banc, support, avantRevocation, feuille } = await volumeAvecRevocation();
-  await banc.ecrire(`${NOM}.cles`, avantRevocation);
-  const ouvertures = [];
-
-  await assert.rejects(
-    ouvrirVolumeParKek({
-      name: NOM,
-      kek: KEK_COMPROMISE,
-      support,
-      expectations: ATTENTES,
-      versionMinimale: feuille,
-      stat: banc.stat,
-      readFile: banc.readFile,
-      openVolume: async (options) => {
-        ouvertures.push(options.name);
-        return { close: async () => {} };
-      },
-    }),
-    (erreur) => isEnveloppeError(erreur, ENVELOPPE_ERROR_CODES.rejeu),
-  );
-  assert.deepEqual(ouvertures, [], "un volume a été ouvert sous une enveloppe rejouée");
-});
-
-test("`ouvrirVolumeParDerivateur` transmet la feuille jusqu'à l'enveloppe", async () => {
-  const banc = magasin();
-  const pose = await poserVolume(banc, { nom: NOM });
-  const support = supportDe(banc, NOM);
-
-  // La feuille porte une version que le fichier n'a pas atteinte : c'est exactement l'état d'un
-  // utilisateur qui a révoqué depuis, sur un fichier ramené en arrière. Le chemin par DÉRIVATEUR
-  // doit refuser comme celui par KEK — sans quoi la même page serait refusée par une porte et
-  // acceptée par l'autre.
-  const courante = await ouvrirEnveloppe({ support, identifiantVolume: VOLUME_A, kek: KEK });
-  const feuille = courante.version + 1;
-
-  await assert.rejects(
-    ouvrirVolumeParDerivateur({
-      name: NOM,
-      derivateur: derivateurRecuperation(),
-      geste: { code: pose.code },
-      support,
-      expectations: ATTENTES,
-      versionMinimale: feuille,
-      stat: banc.stat,
-      readFile: banc.readFile,
-      openVolume: (options) =>
-        openOpfsVolume({ ...options, openHandle: banc.store.openHandle, transactionnel: false }),
-    }),
-    (erreur) => isEnveloppeError(erreur, ENVELOPPE_ERROR_CODES.rejeu),
-  );
-});
-
 test("le Worker de confiance ACCEPTE la feuille de son appelant et la passe aux ouvreurs", async () => {
   // Un paramètre que le produit accepte mais qu'aucun contexte de confiance ne transmet reste une
   // promesse. Cette épreuve relit le Worker là où la transmission se perdrait, et elle est le
-  // pendant, au niveau du banc, de ce que les deux épreuves ci-dessus mesurent à l'exécution.
+  // témoin au niveau du banc des appels à l’enveloppe.
   const phases = fileURLToPath(
     new URL("../../public/vm/reference-worker-phases-enveloppe.mjs", import.meta.url),
   );

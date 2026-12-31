@@ -80,7 +80,20 @@ export function repliHorsConnexion({
   signaler = (message) => globalThis.console?.warn(message),
 }) {
   return async () => {
-    const octets = await magasin?.lireLeDescripteurScelle().catch(() => null);
+    let octets;
+    try {
+      octets = await magasin?.lireLeDescripteurScelle();
+    } catch (erreur) {
+      // Lever n'est pas manquer : le magasin rend `null` pour un fichier absent (#511). Au journal, le
+      // nom d'une `DOMException` seul, qui vient du navigateur ; rien n'est lu sur une autre valeur.
+      try {
+        const nom = erreur instanceof DOMException ? erreur.name : "erreur";
+        signaler(`${C.horsLigneLectureEchouee} : ${nom}.`);
+      } catch {
+        // Le journal ne décide pas du refus.
+      }
+      return sansDescripteur(C.horsLigneLectureEchouee);
+    }
     if (octets === null || octets === undefined) return sansDescripteur(C.horsLigneSansCopie);
     const cle = await cleDeScellement(cleDeVolume);
     try {
@@ -179,7 +192,7 @@ export function lireLeDescripteurDuDemarrage({
 
 /**
  * Le code du refus que le repli hors connexion impose AVANT toute décision de déphasage, ou `null` :
- *  - l'origine est injoignable et le rangé manque ou n'est pas accepté (`lu.code`) ;
+ *  - l'origine est injoignable et le rangé manque, n'a pas pu être lu ou n'est pas accepté (`lu.code`) ;
  *  - l'origine est injoignable et le coffre n'a pas de volume : installer demande la graine, que le
  *    magasin ne garde pas, et la garde « pas antérieur à la version migrée » n'a rien à comparer.
  *

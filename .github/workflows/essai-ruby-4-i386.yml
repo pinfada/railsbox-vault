@@ -1,0 +1,85 @@
+name: Essai Ruby 4.0 en i386
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: essai-ruby-4-i386
+  cancel-in-progress: false
+
+jobs:
+  ruby:
+    name: Ruby i386, Rails SQLite et comparaison sous v86
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUBY_VERSION: "4.0.10"
+      RUBY_URL: https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz
+      RUBY_SHA256: b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1
+      IMAGE_ESSAI: essai-ruby-4-i386:local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compiler Ruby pour Linux i386
+        run: |
+          contexte="$(mktemp -d)"
+          bash tools/essai-ruby-4-i386/recette.sh > "$contexte/Dockerfile"
+          docker build --platform linux/386 --target outils --progress plain \
+            --build-arg RUBY_VERSION --build-arg RUBY_URL --build-arg RUBY_SHA256 \
+            --tag "$IMAGE_ESSAI" "$contexte"
+      - name: Vérifier l’ELF et exécuter Ruby hors v86
+        run: |
+          docker run --rm --network none --platform linux/386 \
+            --env RUBY_VERSION "$IMAGE_ESSAI" linux32 sh -euxc '
+              test "$(dpkg --print-architecture)" = i386
+              readelf -h "$(command -v ruby)"
+              readelf -h "$(command -v ruby)" | grep -Eq "Machine:[[:space:]]+Intel 80386"
+              ruby -v
+              ruby -rrbconfig -rrubygems -rzlib -rpsych -e '"'"'
+                abort "Version inattendue" unless RUBY_VERSION == ENV.fetch("RUBY_VERSION")
+                abort "Plateforme inattendue" unless Gem::Platform.local.cpu == "x86" && Gem::Platform.local.os == "linux"
+                abort "Taille de pointeur inattendue" unless [0].pack("J").bytesize == 4
+                puts "ABI : #{RbConfig::CONFIG.fetch("ruby_version")}"
+                puts "Plateforme : #{Gem::Platform.local}"
+              '"'"'
+              du -sb /usr/local
+            '
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run vm:fetch
+      - name: Préparer le disque de la sonde Ruby
+        run: bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/essai-ruby"
+      - name: Exécuter Ruby sous v86
+        timeout-minutes: 8
+        run: node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/essai-ruby" "$RUBY_VERSION"
+      - name: Fabriquer le paquet Rails SQLite pour Ruby 4.0
+        run: bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/rails-4" rails
+      - name: Charger la page Rails, écrire et relire une note
+        timeout-minutes: 13
+        run:
+          node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/rails-4" "$RUBY_VERSION" preuve
+      - name: Fabriquer le même paquet pour le Ruby de référence
+        run: |
+          sources=tools/build-reference-image/sources.json
+          RUBY_VERSION="$(jq -er .ruby.version "$sources")" \
+          RUBY_URL="$(jq -er .ruby.url "$sources")" \
+          RUBY_SHA256="$(jq -er .ruby.sha256 "$sources")" \
+            bash tools/essai-ruby-4-i386/disque-ruby.sh "$RUNNER_TEMP/rails-3" rails
+      - name: Comparer trois paires sur le même exécutant
+        timeout-minutes: 70
+        run: |
+          version_reference="$(jq -er .ruby.version tools/build-reference-image/sources.json)"
+          for ordre in '3 4' '4 3' '3 4'; do
+            for bras in $ordre; do
+              version="$RUBY_VERSION"
+              if [ "$bras" = 3 ]; then version="$version_reference"; fi
+              node tools/essai-ruby-4-i386/boot-ruby.mjs "$RUNNER_TEMP/rails-$bras" "$version" mesure
+            done
+          done

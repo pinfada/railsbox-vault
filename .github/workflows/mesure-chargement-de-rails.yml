@@ -1,0 +1,120 @@
+name: Mesure du chargement de Rails
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mise au point ou série de mesure"
+        type: choice
+        default: mise-au-point
+        options: [mise-au-point, serie]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesure-chargement-de-rails
+  cancel-in-progress: false
+
+jobs:
+  fabriquer:
+    name: Fabrication (${{ matrix.application }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        application: [vierge, reference, home-hq]
+    env:
+      SOURCE_URL: https://github.com/joelgaff/home-hq.git
+      SOURCE_COMMIT: 18a4536d9e332340ad2208cf22079c8ef3eb4e69
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run vm:fetch
+      - name: Préparer la sonde et construire l'image
+        run: |
+          ruby -c tools/sonde-chargement-rails/chargement.rb
+          python3 tools/sonde-chargement-rails/preparer.py
+          npm run image:build
+      - name: Vérifier la sonde avec le Ruby de l'image
+        if: matrix.application == 'reference'
+        run: |
+          docker run --rm --network none --platform linux/386 \
+            --volume "$PWD/tools/sonde-chargement-rails:/sonde:ro" \
+            --entrypoint /usr/local/bin/ruby railsbox-vault-reference-rootfs:local /sonde/chargement-test.rb
+      - name: Fabriquer le paquet vierge
+        if: matrix.application == 'vierge'
+        run: |
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source tests/fixtures/application-rails-new --id rails-new --version 1.0.0
+          npm run image:manifest
+      # Code tiers, dans ce job sans secret et sans identifiant Git conservé.
+      - name: Fabriquer le paquet de home-hq
+        if: matrix.application == 'home-hq'
+        run: |
+          git init "$RUNNER_TEMP/application"
+          git -C "$RUNNER_TEMP/application" fetch --depth 1 -- "$SOURCE_URL" "$SOURCE_COMMIT"
+          git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/application" rev-parse HEAD)" = "$SOURCE_COMMIT"
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source "$RUNNER_TEMP/application" --id home-hq --version 1.0.0
+          npm run image:manifest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquet-520-${{ matrix.application }}
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+          if-no-files-found: error
+          retention-days: 1
+
+  mesurer:
+    name: Trois applications sur le même exécutant
+    needs: fabriquer
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      options: --ipc=host
+    timeout-minutes: 240
+    env:
+      MODE: ${{ inputs.mode || 'mise-au-point' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet-520-vierge
+          path: artifacts/paquets/vierge
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet-520-reference
+          path: artifacts/paquets/reference
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet-520-home-hq
+          path: artifacts/paquets/home-hq
+      - run: npm run vm:fetch
+      - name: Exécuter la mesure
+        run: node tools/sonde-chargement-rails/mesurer.mjs "$MODE"
+      - name: Publier les relevés
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chargement-rails-${{ env.MODE }}
+          path: reports/mesures/
+          if-no-files-found: warn
+          retention-days: 90

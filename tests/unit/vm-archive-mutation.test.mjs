@@ -59,6 +59,7 @@ test("la table couvre les modules de l'engagement d'archive et du point de contr
   // « migration » de la règle « aucun volume légitime n'est sans racine » n'était exercée nulle part.
   const fichiers = [...new Set(MUTATIONS.map((mutation) => mutation.fichier))].sort();
   assert.deepEqual(fichiers, [
+    "public/runtime-worker-deverrouillage.mjs",
     "src/vm/archive-engagement.mjs",
     "src/vm/archive-recuperation.mjs",
     "src/vm/archive-volume-v5.mjs",
@@ -72,7 +73,6 @@ test("la table couvre les modules de l'engagement d'archive et du point de contr
     "src/vm/generation-v5.mjs",
     "src/vm/opfs-racine-initiale.mjs",
     "src/vm/opfs-volume-ouverture.mjs",
-    "src/vm/ouverture-par-enveloppe.mjs",
     "src/vm/volume-export.mjs",
     "src/vm/volume-import.mjs",
     "src/vm/volume-migration.mjs",
