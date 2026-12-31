@@ -155,6 +155,22 @@ elif tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.parametres=1'; then
   touch /run/vault-attend-parametres
 else
   if sh /opt/vault/schema-du-volume.sh; then
+    if [ "${VAULT_RELEVE_FUSEAUX:-0}" = 1 ]; then
+      export VAULT_DISQUE_SYSTEME="$disque_systeme"
+      # PID 1 n'a pas encore lancé le pont. Les lectures n'ajoutent aucun processus.
+      {
+        read -r instant _reste < /proc/uptime
+        printf '%s\n' "$instant"
+        read -r cpu < /proc/stat
+        printf '%s\n' "$cpu"
+        while read -r majeur mineur disque compteurs; do
+          if [ "$disque" = "$disque_systeme" ]; then
+            printf '%s\n' "$compteurs"
+            break
+          fi
+        done < /proc/diskstats
+      } > /run/vault-releve-lancement || true
+    fi
     echo "[init] lancement de l'application"
     ( code=0; sh /opt/vault/start-app.sh || code=$?
       if [ ! -e /run/vault-redemarre-puma ]; then

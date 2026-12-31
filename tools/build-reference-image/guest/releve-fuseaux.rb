@@ -2,6 +2,7 @@
 
 # Chargé par start-app.sh seulement lorsque l'épreuve ajoute VAULT_RELEVE_FUSEAUX=1 au noyau.
 module ReleveFuseaux
+  RUBY_US = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond)
   CHEMIN = "/vault/releve-fuseaux"
   PREMIER = "Europe/Andorra"
 
@@ -13,6 +14,79 @@ module ReleveFuseaux
     debut = horloge
     resultat = yield
     [resultat, horloge - debut]
+  end
+
+  def self.compteurs_cpu(ligne)
+    ligne.split.drop(1).first(8).map(&:to_i)
+  end
+
+  def self.tics_du_pont
+    pids = if File.file?("/run/vault-releve-pont")
+             File.read("/run/vault-releve-pont").split.drop(1)
+           else
+             # Avant le jalon, on cherche le script parmi les enfants directs de l'init.
+             File.read("/proc/1/task/1/children").split
+           end
+    pids.each do |pid|
+      begin
+        next unless File.binread("/proc/#{pid}/cmdline").split("\0").include?("/opt/vault/serial-bridge.py")
+
+        # Après la parenthèse du nom, les indices 11 et 12 sont utime et stime.
+        champs = File.read("/proc/#{pid}/stat").rpartition(") ").last.split
+        return champs.values_at(11, 12).map { |valeur| Integer(valeur) }
+      rescue Errno::ENOENT
+        # Un enfant de l'init a disparu entre la liste et la lecture.
+      end
+    end
+    nil
+  rescue Errno::ENOENT
+    nil
+  end
+
+  def self.relever_lancement
+    collecte_debut = horloge
+    tics_pont = tics_du_pont
+    cpu = compteurs_cpu(File.open("/proc/stat", &:gets))
+    disque = ENV.fetch("VAULT_DISQUE_SYSTEME")
+    compteurs_disque = File.foreach("/proc/diskstats").find { |ligne| ligne.split[2] == disque }
+    return unless compteurs_disque
+
+    lancement, cpu_avant, disque_avant = File.readlines("/run/vault-releve-lancement")
+    entree, avant_exec = File.readlines("/run/vault-releve-shell")
+    {
+      lancementUs: (Float(lancement) * 1_000_000).round,
+      entreeUs: (Float(entree) * 1_000_000).round,
+      execUs: (Float(avant_exec) * 1_000_000).round,
+      rubyUs: RUBY_US, ticsPont: tics_pont,
+      disque: disque,
+      deltaDisque: compteurs_disque.split.drop(3).map(&:to_i).zip(disque_avant.split.map(&:to_i))
+                                    .map { |apres, avant| apres - avant },
+      deltaCpu: cpu.zip(compteurs_cpu(cpu_avant)).map { |apres, avant| apres - avant },
+      collecteUs: horloge - collecte_debut
+    }
+  rescue SystemCallError
+    nil
+  end
+
+  LANCEMENT = relever_lancement if ENV["VAULT_DISQUE_SYSTEME"]
+
+  def self.constat_lancement
+    return unless const_defined?(:LANCEMENT) && LANCEMENT
+
+    LANCEMENT.merge(pontPretUs: Integer(File.read("/run/vault-releve-pont").split.first))
+  rescue SystemCallError
+    LANCEMENT
+  end
+
+  def self.mesurer_gemmes_par_defaut
+    require "rbconfig"
+    desactiver = %w[--disable-did_you_mean --disable-error_highlight --disable-syntax_suggest]
+    [[], desactiver, desactiver, []].map do |options|
+      succes, duree_us = duree do
+        system({ "RUBYOPT" => nil }, RbConfig.ruby, *options, "-e", "0", out: File::NULL, err: File::NULL)
+      end
+      { gemmesParDefaut: options.empty?, dureeUs: duree_us, succes: succes }
+    end
   end
 
   class << self
@@ -54,8 +128,13 @@ module ReleveFuseaux
       return @application.call(env) unless env["PATH_INFO"] == CHEMIN
 
       require "json"
+      constat = if env["QUERY_STRING"] == "gemmes-par-defaut" && ReleveFuseaux.const_defined?(:LANCEMENT)
+                  @gemmes ||= ReleveFuseaux.mesurer_gemmes_par_defaut
+                else
+                  ReleveFuseaux.constat
+                end
       [200, { "content-type" => "application/json", "cache-control" => "no-store" },
-       [JSON.generate(ReleveFuseaux.constat)]]
+       [JSON.generate(constat)]]
     end
   end
 
@@ -82,7 +161,8 @@ module ReleveFuseaux
       premierDejaCharge: deja_charge, premierUs: premier_us, tousUs: tous_us,
       nombreZones: zones.size,
       listeSha256: Digest::SHA256.hexdigest(JSON.generate(zones.map { |zone| [zone.name, zone.tzinfo.identifier] })),
-      valeurs: valeurs
+      valeurs: valeurs,
+      lancement: constat_lancement
     )
   end
 end
