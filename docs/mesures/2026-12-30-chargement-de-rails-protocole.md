@@ -94,3 +94,6 @@ préchargement.
 - Si un essai présente un écart des horloges hors tolérance, la lecture de son total depuis le
   navigateur reste publiable. Son attribution dans l'invité ne compte dans aucun verdict. Un échec
   de mise au point reste hors série.
+- Le job de mesure utilise l'image Ubuntu 24.04 officielle de Playwright 1.64.1, épinglée par
+  empreinte. Elle contient le Chromium de la version verrouillée par le dépôt. Les trois
+  applications et les deux bras partagent ce conteneur sur le même exécutant GitHub.

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import shutil
-import sys
 
 SONDE = Path(__file__).resolve().parent
 GUEST = Path("tools/build-reference-image/guest")
@@ -67,12 +66,5 @@ def emettre_mesure(instant, statut):
 """)
 
 
-def preparer_navigateur():
-    ligne = "      if (guestLog.length < 200) guestLog.push(ligne);"
-    remplacer("src/vm/boot-de-reference.mjs", ligne, ligne + """
-      if (ligne.startsWith("[mesure-rails] ")) globalThis.console.info(ligne);
-""")
-
-
 if __name__ == "__main__":
-    {"image": preparer_image, "navigateur": preparer_navigateur}[sys.argv[1]]()
+    preparer_image()

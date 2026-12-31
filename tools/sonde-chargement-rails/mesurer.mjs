@@ -36,6 +36,17 @@ function servirPaquet({ application, sonde }, active) {
   writeFileSync("artifacts/application.json", JSON.stringify(descripteur));
 }
 
+function relayerLeJournal() {
+  const chemin = "src/vm/boot-de-reference.mjs";
+  const original = readFileSync(chemin, "utf8");
+  const repere = "      if (guestLog.length < 200) guestLog.push(ligne);";
+  if (original.split(repere).length !== 2)
+    throw new Error("relais du journal introuvable ou répété");
+  const trace = `      if (ligne.startsWith(${JSON.stringify(PREFIXE)})) globalThis.console.info(ligne);`;
+  writeFileSync(chemin, original.replace(repere, `${repere}\n${trace}`));
+  return () => writeFileSync(chemin, original);
+}
+
 function observer(sonde) {
   return (page) => {
     const morceaux = [];
@@ -190,8 +201,10 @@ async function mesurer(mode) {
   const ecrire = () =>
     writeFileSync("reports/mesures/chargement-rails.json", JSON.stringify(rapport, null, 2) + "\n");
   ecrire();
-  const banc = await ouvrirBanc();
+  const restaurer = relayerLeJournal();
+  let banc;
   try {
+    banc = await ouvrirBanc();
     rapport.navigateur = await banc.preparer();
     let active = null;
     for (const contexte of mode === "mise-au-point" ? pilote : ordreDesEssais()) {
@@ -217,7 +230,8 @@ async function mesurer(mode) {
       process.exitCode = 1;
     }
   } finally {
-    banc.fermer();
+    banc?.fermer();
+    restaurer();
   }
 }
 

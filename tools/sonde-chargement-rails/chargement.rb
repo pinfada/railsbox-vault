@@ -54,17 +54,21 @@ module MesureChargementRails
     !@termine
   end
 
-  module Chargements
-    private
+  def self.suivre_les_chargements
+    # Bootsnap crée un alias de Kernel#require au démarrage. Une méthode
+    # préposée appelant super serait ainsi reprise par l'alias et se rappellerait.
+    sous_jacent = Kernel.instance_method(:require)
+    Kernel.module_eval do
+      define_method(:require) do |nom|
+        return sous_jacent.bind_call(self, nom) unless MesureChargementRails.actif?
 
-    def require(nom)
-      return super unless MesureChargementRails.actif?
-
-      rang = MesureChargementRails.commencer
-      charge = super
-      charge
-    ensure
-      MesureChargementRails.terminer(rang, charge ? $LOADED_FEATURES.last : nil) if rang
+        rang = MesureChargementRails.commencer
+        charge = sous_jacent.bind_call(self, nom)
+        charge
+      ensure
+        MesureChargementRails.terminer(rang, charge ? $LOADED_FEATURES.last : nil) if rang
+      end
+      private :require
     end
   end
 
@@ -99,7 +103,7 @@ module MesureChargementRails
 end
 
 MesureChargementRails.jalon("ruby", instant_ruby)
-Kernel.prepend(MesureChargementRails::Chargements)
+MesureChargementRails.suivre_les_chargements
 
 # Le chargement de ces classes peut passer par require_relative. Observer leur
 # définition évite de les charger à l'avance et conserve l'ordre normal du boot.
