@@ -729,13 +729,9 @@ Workers `blob:` restent interdits par la politique de service (ADR 0013).
 
   Ce qui n'est PAS couvert, et n'est pas une réserve de l'invariant : la RÉVOCATION depuis la
   coquille appartient au cycle de vie assemblé (#163) ; retirer UN code nommément, sans toucher aux
-  autres moyens, n'existe pas encore (#218). L'API générique `ouvrirVolumeParDerivateur`, qu'aucun
-  chemin de produit n'appelle, exige désormais `identifiantEmplacement` si le premier type servable
-  porte plusieurs emplacements (#220) : `VAULT_ENVELOPPE_EMPLACEMENT_AMBIGU` tombe avant toute
-  dérivation ou écriture. Le choix explicite ne remplace pas l'authentification de l'enveloppe.
-  L'impression de la feuille sort par un chemin que le produit ne maîtrise pas — pilote, file
-  d'attente, parfois un PDF sur le disque. La coquille affiche ; elle n'imprime pas, et ne le promet
-  pas.
+  autres moyens, n'existe pas encore (#218). L'impression de la feuille sort par un chemin que le
+  produit ne maîtrise pas — pilote, file d'attente, parfois un PDF sur le disque. La coquille
+  affiche ; elle n'imprime pas, et ne le promet pas.
 
   **La révocation d'urgence est une AIDE à la personne, pas une garde (#265, ADR 0039 § 5, ADR
   0049).** Elle est irréversible : elle se demande en deux temps (« Révoquer… » ouvre une
@@ -969,11 +965,10 @@ que le produit ne promet pas. `tests/unit/dossier-de-revue.test.mjs` relit leurs
     **Ce qui reste, dit sans détour.** (a) **Un détenteur antérieur de la clé de volume la garde** :
     s'il avait exécuté l'ouverture de l'enveloppe avant la révocation, il lit le volume (limite 12)
     ; la rotation de la clé de volume reste hors périmètre. (b) **Le verrou lie le code qui le
-    prend** : la bibliothèque `ouvrirVolumeParKek` et les bancs gardent l'ancien ordre ; le produit
-    ne les emprunte pas. (c) **Une restauration n'est pas atomique** : une coupure pendant l'import
-    laisse une restauration interrompue, que le même geste répare. (d) **Non mesurés** : la
-    suspension réelle d'un onglet d'arrière-plan ; WebKit (pas d'OPFS synchrone dans un Worker,
-    refus typé exigé).
+    prend** : les bancs gardent l’ancien ordre ; le produit ne les emprunte pas. (c) **Une
+    restauration n'est pas atomique** : une coupure pendant l'import laisse une restauration
+    interrompue, que le même geste répare. (d) **Non mesurés** : la suspension réelle d'un onglet
+    d'arrière-plan ; WebKit (pas d'OPFS synchrone dans un Worker, refus typé exigé).
 
 **Ce qui sort de l'appareil sort du périmètre.** Un code imprimé passe par un spouleur, parfois par
 un fichier PDF intermédiaire, parfois par le disque d'une imprimante réseau. Vault ne maîtrise aucun
@@ -1864,6 +1859,27 @@ lors du démarrage ni lors de la restauration d’une archive.
 - **Le manifeste est un fichier voisin réécrit en place** : une coupure pendant sa réécriture le
   laisse illisible, et le coffre est alors refusé (`VOLUME_APPLICATIF_SANS_MANIFESTE`) sans que les
   données soient perdues.
+
+## Note du 07/12/2026 — Paquet lu à la demande (#238)
+
+La source OPFS du paquet est immuable pour le lecteur. La racine de tranches épinglée authentifie la
+liste ; chaque tranche de 8 Mio est vérifiée par SHA-256 avant remise au guest. Le cache privé
+retient au plus deux tranches vérifiées, et les plages livrées sont copiées. Une erreur de lecture
+ou d'intégrité condamne le lecteur, arrête la VM et interdit la capture : aucun octet partiellement
+vérifié n'est livré, aucun repli réseau n'est tenté en cours de session.
+
+Les écritures de `/dev/sda2` restent éphémères, dans un delta RAM de pages de 4 Kio plafonné à 32
+Mio, conformément à l'ADR 0041 § 2. Elles n'écrivent jamais l'artefact OPFS ni le volume de données
+chiffré. Une page partiellement écrite est hydratée depuis la source vérifiée ; le delta est inclus
+dans l'instantané. La capture attend les E/S HDA et les callbacks IDE après arrêt de v86, car une
+lecture IDE pendante ne peut pas être restaurée. Un dépassement de budget arrête la session sans
+acquittement ni éviction silencieuse des écritures.
+
+La capture d'une session qui lit le paquet dans OPFS conserve le magasin. Si l'espace disponible ne
+suffit pas, le compte rendu indique le refus de capture et la session au repos reprend. Une
+suppression externe du cache peut encore interrompre la session au prochain chargement de tranche.
+Le lecteur exige toujours la vérification avant remise au guest. Les limites de confiance du
+descripteur et de l'origine restent celles décrites ci-dessous.
 
 ## Le magasin d'artefacts : ce qu'il protège, et ce qu'il ne protège pas (#247, ADR 0044)
 

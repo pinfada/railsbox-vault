@@ -1,0 +1,489 @@
+{
+  "etiquette": "exterieur",
+  "mesureLe": "2026-12-30T12:09:53.141Z",
+  "revision": "8f6f3e8e57e5ca688001844fd33a5ed0d936ce1f",
+  "execution": "52744793199",
+  "debitBitsParSeconde": 100000000,
+  "machine": {
+    "processeur": "AMD EPYC 9V74 80-Core Processor",
+    "coeurs": 4,
+    "memoireGio": 15.6
+  },
+  "navigateur": "Chromium 156.0.8078.4",
+  "echauffement": {
+    "charge": {
+      "cpuPourcent": 19,
+      "coeurs": 4,
+      "chargeMoyenne": 1.12,
+      "memoireLibreGio": 14
+    },
+    "delaiAvantClicMs": 3247,
+    "depuisCreerMonCoffreMs": 163922,
+    "totalMs": 162066,
+    "etapes": {
+      "telechargementEtPreparationMs": 35264,
+      "noyauEtInitramfsMs": 26093,
+      "montageMs": 2180,
+      "chargementDeRailsMs": 96512,
+      "premiereReponseMs": 2017
+    },
+    "lien": {
+      "octetsAvantLeClic": 31765895,
+      "octetsApresLeClic": 140824562,
+      "lienOccupeApresLeClicMs": 11266,
+      "dernierOctetApresLeClicMs": 33744
+    },
+    "instantaneUtilise": false,
+    "jalons": {
+      "acquisitionRuntimeMs": 1370,
+      "empreintesV86Ms": 2.3,
+      "initEmulateurMs": 307,
+      "premierOctetSerieMs": 4125,
+      "noyauVersMontageMs": 21661,
+      "montageVersLancementMs": 2180,
+      "lancementVersPontMs": 3,
+      "pontVersSanteMs": 96509,
+      "healthMs": 124476,
+      "invariantMs": 106,
+      "noyauDmesgDernierSec": 22.62815
+    },
+    "santeMs": 124476,
+    "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+  },
+  "essais": [
+    {
+      "charge": {
+        "cpuPourcent": 24,
+        "coeurs": 4,
+        "chargeMoyenne": 3.53,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 3235,
+      "depuisCreerMonCoffreMs": 164454,
+      "totalMs": 162612,
+      "etapes": {
+        "telechargementEtPreparationMs": 34741,
+        "noyauEtInitramfsMs": 25102,
+        "montageMs": 2247,
+        "chargementDeRailsMs": 98538,
+        "premiereReponseMs": 1984
+      },
+      "lien": {
+        "octetsAvantLeClic": 30867330,
+        "octetsApresLeClic": 141723127,
+        "lienOccupeApresLeClicMs": 11338,
+        "dernierOctetApresLeClicMs": 33245
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1496,
+        "empreintesV86Ms": 2.3,
+        "initEmulateurMs": 332,
+        "premierOctetSerieMs": 3978,
+        "noyauVersMontageMs": 20792,
+        "montageVersLancementMs": 2247,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 98536,
+        "healthMs": 125554,
+        "invariantMs": 81,
+        "noyauDmesgDernierSec": 21.7175
+      },
+      "santeMs": 125554,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 18,
+        "coeurs": 4,
+        "chargeMoyenne": 3.72,
+        "memoireLibreGio": 14.1
+      },
+      "delaiAvantClicMs": 3339,
+      "depuisCreerMonCoffreMs": 162400,
+      "totalMs": 160541,
+      "etapes": {
+        "telechargementEtPreparationMs": 34243,
+        "noyauEtInitramfsMs": 25723,
+        "montageMs": 2711,
+        "chargementDeRailsMs": 95910,
+        "premiereReponseMs": 1954
+      },
+      "lien": {
+        "octetsAvantLeClic": 31555359,
+        "octetsApresLeClic": 141035098,
+        "lienOccupeApresLeClicMs": 11283,
+        "dernierOctetApresLeClicMs": 32847
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1424,
+        "empreintesV86Ms": 2.8,
+        "initEmulateurMs": 330,
+        "premierOctetSerieMs": 4111,
+        "noyauVersMontageMs": 21282,
+        "montageVersLancementMs": 2711,
+        "lancementVersPontMs": 3,
+        "pontVersSanteMs": 95907,
+        "healthMs": 124013,
+        "invariantMs": 60,
+        "noyauDmesgDernierSec": 22.43775
+      },
+      "santeMs": 124013,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 15,
+        "coeurs": 4,
+        "chargeMoyenne": 3.28,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 3989,
+      "depuisCreerMonCoffreMs": 162969,
+      "totalMs": 160624,
+      "etapes": {
+        "telechargementEtPreparationMs": 33881,
+        "noyauEtInitramfsMs": 25996,
+        "montageMs": 2812,
+        "chargementDeRailsMs": 95923,
+        "premiereReponseMs": 2012
+      },
+      "lien": {
+        "octetsAvantLeClic": 35129188,
+        "octetsApresLeClic": 137461269,
+        "lienOccupeApresLeClicMs": 10997,
+        "dernierOctetApresLeClicMs": 32384
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1484,
+        "empreintesV86Ms": 2.7,
+        "initEmulateurMs": 347,
+        "premierOctetSerieMs": 3953,
+        "noyauVersMontageMs": 21696,
+        "montageVersLancementMs": 2812,
+        "lancementVersPontMs": 3,
+        "pontVersSanteMs": 95920,
+        "healthMs": 124383,
+        "invariantMs": 89,
+        "noyauDmesgDernierSec": 22.94105
+      },
+      "santeMs": 124383,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 18,
+        "coeurs": 4,
+        "chargeMoyenne": 3.08,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 3117,
+      "depuisCreerMonCoffreMs": 157623,
+      "totalMs": 155784,
+      "etapes": {
+        "telechargementEtPreparationMs": 33675,
+        "noyauEtInitramfsMs": 24168,
+        "montageMs": 2165,
+        "chargementDeRailsMs": 93778,
+        "premiereReponseMs": 1998
+      },
+      "lien": {
+        "octetsAvantLeClic": 30997534,
+        "octetsApresLeClic": 141592923,
+        "lienOccupeApresLeClicMs": 11327,
+        "dernierOctetApresLeClicMs": 32175
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1432,
+        "empreintesV86Ms": 2.3,
+        "initEmulateurMs": 302,
+        "premierOctetSerieMs": 3875,
+        "noyauVersMontageMs": 19991,
+        "montageVersLancementMs": 2165,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 93776,
+        "healthMs": 119809,
+        "invariantMs": 70,
+        "noyauDmesgDernierSec": 20.8433
+      },
+      "santeMs": 119809,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 19,
+        "coeurs": 4,
+        "chargeMoyenne": 3.07,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 2699,
+      "depuisCreerMonCoffreMs": 161010,
+      "totalMs": 159160,
+      "etapes": {
+        "telechargementEtPreparationMs": 33547,
+        "noyauEtInitramfsMs": 24646,
+        "montageMs": 2140,
+        "chargementDeRailsMs": 96831,
+        "premiereReponseMs": 1996
+      },
+      "lien": {
+        "octetsAvantLeClic": 27091491,
+        "octetsApresLeClic": 145498966,
+        "lienOccupeApresLeClicMs": 11640,
+        "dernierOctetApresLeClicMs": 32071
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1467,
+        "empreintesV86Ms": 2.4,
+        "initEmulateurMs": 326,
+        "premierOctetSerieMs": 3953,
+        "noyauVersMontageMs": 20367,
+        "montageVersLancementMs": 2140,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 96829,
+        "healthMs": 123291,
+        "invariantMs": 70,
+        "noyauDmesgDernierSec": 21.36365
+      },
+      "santeMs": 123291,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 18,
+        "coeurs": 4,
+        "chargeMoyenne": 3.68,
+        "memoireLibreGio": 14.1
+      },
+      "delaiAvantClicMs": 2759,
+      "depuisCreerMonCoffreMs": 155169,
+      "totalMs": 153313,
+      "etapes": {
+        "telechargementEtPreparationMs": 33806,
+        "noyauEtInitramfsMs": 23761,
+        "montageMs": 2623,
+        "chargementDeRailsMs": 91106,
+        "premiereReponseMs": 2017
+      },
+      "lien": {
+        "octetsAvantLeClic": 26933379,
+        "octetsApresLeClic": 145657078,
+        "lienOccupeApresLeClicMs": 11653,
+        "dernierOctetApresLeClicMs": 32338
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1429,
+        "empreintesV86Ms": 2.8,
+        "initEmulateurMs": 326,
+        "premierOctetSerieMs": 3754,
+        "noyauVersMontageMs": 19681,
+        "montageVersLancementMs": 2623,
+        "lancementVersPontMs": 10,
+        "pontVersSanteMs": 91096,
+        "healthMs": 117164,
+        "invariantMs": 106,
+        "noyauDmesgDernierSec": 20.605566
+      },
+      "santeMs": 117164,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 19,
+        "coeurs": 4,
+        "chargeMoyenne": 3.63,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 3156,
+      "depuisCreerMonCoffreMs": 153281,
+      "totalMs": 151434,
+      "etapes": {
+        "telechargementEtPreparationMs": 33804,
+        "noyauEtInitramfsMs": 23726,
+        "montageMs": 2269,
+        "chargementDeRailsMs": 89637,
+        "premiereReponseMs": 1998
+      },
+      "lien": {
+        "octetsAvantLeClic": 30500820,
+        "octetsApresLeClic": 142089637,
+        "lienOccupeApresLeClicMs": 11367,
+        "dernierOctetApresLeClicMs": 32253
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1525,
+        "empreintesV86Ms": 2.5,
+        "initEmulateurMs": 313,
+        "premierOctetSerieMs": 4035,
+        "noyauVersMontageMs": 19378,
+        "montageVersLancementMs": 2269,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 89635,
+        "healthMs": 115320,
+        "invariantMs": 86,
+        "noyauDmesgDernierSec": 20.530966
+      },
+      "santeMs": 115320,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 19,
+        "coeurs": 4,
+        "chargeMoyenne": 3.27,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 2739,
+      "depuisCreerMonCoffreMs": 157247,
+      "totalMs": 155402,
+      "etapes": {
+        "telechargementEtPreparationMs": 34185,
+        "noyauEtInitramfsMs": 25286,
+        "montageMs": 2190,
+        "chargementDeRailsMs": 91740,
+        "premiereReponseMs": 2001
+      },
+      "lien": {
+        "octetsAvantLeClic": 26692448,
+        "octetsApresLeClic": 145898009,
+        "lienOccupeApresLeClicMs": 11672,
+        "dernierOctetApresLeClicMs": 32622
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1561,
+        "empreintesV86Ms": 2.4,
+        "initEmulateurMs": 362,
+        "premierOctetSerieMs": 4262,
+        "noyauVersMontageMs": 20662,
+        "montageVersLancementMs": 2190,
+        "lancementVersPontMs": 3,
+        "pontVersSanteMs": 91737,
+        "healthMs": 118853,
+        "invariantMs": 79,
+        "noyauDmesgDernierSec": 21.56775
+      },
+      "santeMs": 118853,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 19,
+        "coeurs": 4,
+        "chargeMoyenne": 3.93,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 3105,
+      "depuisCreerMonCoffreMs": 151066,
+      "totalMs": 149222,
+      "etapes": {
+        "telechargementEtPreparationMs": 33128,
+        "noyauEtInitramfsMs": 24335,
+        "montageMs": 1919,
+        "chargementDeRailsMs": 87856,
+        "premiereReponseMs": 1984
+      },
+      "lien": {
+        "octetsAvantLeClic": 32522837,
+        "octetsApresLeClic": 140067620,
+        "lienOccupeApresLeClicMs": 11205,
+        "dernierOctetApresLeClicMs": 31690
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1428,
+        "empreintesV86Ms": 2.5,
+        "initEmulateurMs": 307,
+        "premierOctetSerieMs": 3883,
+        "noyauVersMontageMs": 20145,
+        "montageVersLancementMs": 1919,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 87854,
+        "healthMs": 113803,
+        "invariantMs": 58,
+        "noyauDmesgDernierSec": 21.0427
+      },
+      "santeMs": 113803,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    },
+    {
+      "charge": {
+        "cpuPourcent": 20,
+        "coeurs": 4,
+        "chargeMoyenne": 3.7,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 2670,
+      "depuisCreerMonCoffreMs": 152054,
+      "totalMs": 150218,
+      "etapes": {
+        "telechargementEtPreparationMs": 32607,
+        "noyauEtInitramfsMs": 24125,
+        "montageMs": 2076,
+        "chargementDeRailsMs": 89315,
+        "premiereReponseMs": 2095
+      },
+      "lien": {
+        "octetsAvantLeClic": 27096618,
+        "octetsApresLeClic": 145493839,
+        "lienOccupeApresLeClicMs": 11640,
+        "dernierOctetApresLeClicMs": 31202
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1401,
+        "empreintesV86Ms": 2.4,
+        "initEmulateurMs": 317,
+        "premierOctetSerieMs": 3927,
+        "noyauVersMontageMs": 19881,
+        "montageVersLancementMs": 2076,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 89313,
+        "healthMs": 115199,
+        "invariantMs": 134,
+        "noyauDmesgDernierSec": 20.773416
+      },
+      "santeMs": 115199,
+      "pageServie": "Home HQ\n\nPlease sign in.\n\nSign in\n\nYour email address, and we send you a six-digit code. No password.\n\n "
+    }
+  ],
+  "resume": {
+    "reussis": 10,
+    "echoues": 0,
+    "totalMs": {
+      "p50": 155402,
+      "p95": 162612
+    },
+    "depuisCreerMonCoffreMs": {
+      "p50": 157247,
+      "p95": 164454
+    },
+    "etapes": {
+      "telechargementEtPreparationMs": {
+        "p50": 33804,
+        "p95": 34741
+      },
+      "noyauEtInitramfsMs": {
+        "p50": 24335,
+        "p95": 25996
+      },
+      "montageMs": {
+        "p50": 2190,
+        "p95": 2812
+      },
+      "chargementDeRailsMs": {
+        "p50": 91740,
+        "p95": 98538
+      },
+      "premiereReponseMs": {
+        "p50": 1998,
+        "p95": 2095
+      }
+    }
+  }
+}

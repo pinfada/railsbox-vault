@@ -113,6 +113,39 @@ async function ouvrirParLeCode(page, { code, version }) {
   await page.click("#ouvrir-par-code");
 }
 
+// La sauvegarde n'est acceptée qu'une fois l'inventaire RELU (#490) : l'état « ouvert » est publié avant.
+// La vue de la révocation n'offre son geste qu'après l'acceptation de cette lecture : c'est le signal.
+async function sauvegarderLeCoffre(page) {
+  const telechargement = page.waitForEvent("download", { timeout: DELAI });
+  telechargement.catch(() => {});
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await page.click("#sauvegarder-le-coffre");
+  return telechargement;
+}
+
+// Retient, dans la page, les demandes d'inventaire envoyées au Worker tant que `retenir` est posé.
+async function instrumenterLInventaire(page) {
+  await page.addInitScript(() => {
+    const envoyer = MessagePort.prototype.postMessage;
+    const retenues = [];
+    window.__inventaire = {
+      retenir: false,
+      relacher() {
+        this.retenir = false;
+        for (const envoi of retenues.splice(0)) envoi();
+        return true;
+      },
+    };
+    MessagePort.prototype.postMessage = function (message, ...reste) {
+      const envoi = () => envoyer.call(this, message, ...reste);
+      const retenue =
+        window.__inventaire.retenir && message?.type === "vault.coquille.inventaire-prive";
+      if (retenue) retenues.push(envoi);
+      else envoi();
+    };
+  });
+}
+
 async function installerLApplication(page) {
   await page.click("#demarrer-application");
   await expect(page.locator("#cycle-etat")).not.toHaveText(/au-repos|demarrage-en-cours/, {
@@ -146,10 +179,7 @@ test("#218 : retirer les autres codes garde la phrase et le code gardé, ferme l
   const feuille2 = await creerLaFeuille(page);
 
   // 3. Sauvegarder pour ouvrir un lien `blob:` sur la page (constat MEDIUM-1).
-  const [telechargement] = await Promise.all([
-    page.waitForEvent("download", { timeout: DELAI }),
-    page.click("#sauvegarder-le-coffre"),
-  ]);
+  const telechargement = await sauvegarderLeCoffre(page);
   await telechargement.path();
   await expect(page.locator("#sauvegarde-lien")).toBeVisible({ timeout: DELAI });
 
@@ -195,10 +225,7 @@ test("#218 : retirer les autres codes garde la phrase et le code gardé, ferme l
   await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
 
   // 9. Deux origines réelles : sauvegarder après retrait, restaurer sur localhost, vérifier code gardé vs retiré.
-  const [telechargementApres] = await Promise.all([
-    page.waitForEvent("download", { timeout: DELAI }),
-    page.click("#sauvegarder-le-coffre"),
-  ]);
+  const telechargementApres = await sauvegarderLeCoffre(page);
   const cheminArchive = await telechargementApres.path();
   const octetsArchive = await readFile(cheminArchive);
 
@@ -223,6 +250,45 @@ test("#218 : retirer les autres codes garde la phrase et le code gardé, ferme l
   await ouvrirParLeCode(autrePage, { code: feuille2.code, version: "" });
   await attendreLEtat(autrePage, ETATS_DU_VOLUME.ouvert);
 
+  await contexte.close();
+});
+
+test("#490 : la sauvegarde attend la relecture de l'inventaire retenue après l'ouverture", async ({
+  browser,
+}) => {
+  const contexte = await browser.newContext({ acceptDownloads: true });
+  await servirLApplication(contexte);
+  const page = await contexte.newPage();
+  await instrumenterLInventaire(page);
+
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) {
+    await contexte.close();
+    return;
+  }
+
+  // Une sauvegarde demande une application installée : créer le coffre, puis le rouvrir.
+  await ouvrirParLaPhrase(page);
+  await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
+  await installerLApplication(page);
+  await ouvrirLaCoquille(page);
+
+  await page.evaluate(() => (window.__inventaire.retenir = true));
+  await ouvrirParLaPhrase(page);
+  await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
+  await expect(page.locator('[data-impose="chargement"]')).toBeVisible();
+
+  const sauvegarde = sauvegarderLeCoffre(page);
+  sauvegarde.catch(() => {});
+  // Laisser à un clic prématuré le temps de partir avant de relâcher la lecture : c'est l'ordre forcé.
+  await Promise.race([sauvegarde, page.waitForTimeout(2_000)]);
+  await page.evaluate(() => window.__inventaire.relacher());
+
+  await expect(page.locator("#portabilite-etat")).toHaveText(/^portabilite:sauvegarde-prete:/, {
+    timeout: DELAI,
+  });
+  await expect(page.locator("#portabilite-refus")).toHaveText("");
+  await (await sauvegarde).path();
   await contexte.close();
 });
 

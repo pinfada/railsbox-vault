@@ -295,6 +295,21 @@ gzip passe de **43,0 à 48,5 Mio** — +5,5 Mio d'octets transférés, soit ≈ 
 sous le budget de 500 Mio. Le rootfs est inchangé (126,8 Mio compressés). Deux gemmes entrent dans
 le verrou, `bootsnap` et `msgpack`.
 
+#### Fuseaux horaires chargés à la demande (#542)
+
+Le coffre laisse Rails charger son code d'avance et charge chaque fuseau à sa première utilisation.
+Il fournit les données de `tzinfo-data` avec le paquet applicatif. La version des données suit celle
+de la gemme épinglée à la fabrication. Si l'application livre sa propre gemme, Bundler la fait
+passer en premier. La fabrication compile les définitions de fuseaux et vérifie que Bootsnap les
+relit. Si la version ou la configuration de Bootsnap empêche une vérification, le journal indique
+pourquoi et la fabrication se poursuit.
+
+L'image ainsi fabriquée écarte les instantanés pris sous l'ancienne image, comme prévu par
+l'[ADR 0024](decisions/0024-instantane-de-reprise.md). Les épreuves existantes de Reprise MVP
+relèvent le démarrage à froid et chronomètrent le premier fuseau après la première page dans une
+requête de contrôle. Le relevé est désactivé dans l'image publiée. Les relevés avant et après sont
+consignés dans la [PR #544](https://github.com/pinfada/railsbox-vault/pull/544).
+
 #### Levier RETIRÉ — lanceur mono-processus, gain non établi
 
 `bundle exec puma` démarre **deux** machines virtuelles Ruby et charge Bundler, Rack et Puma
@@ -1880,3 +1895,21 @@ Instruments : ceux du lot D-0 (`docs/mesures/2026-10-lot-d-reference.md`) et l'�
    (confiance de l'origine, ADR 0046 § 6, #299). Le coût des empreintes de cinq artefacts de plus au
    premier démarrage et la taille du magasin restent à mesurer en CI : aucune mesure n'est donc
    inscrite ici.
+
+## Le premier démarrage à froid dans la coquille (#444, 30/12/2026)
+
+Exécutant GitHub de 4 processeurs virtuels et 16 Gio, Chromium, 100 Mbit/s, profil neuf, dix essais
+après échauffement, du clic « Démarrer l'application » à la première page affichée. Protocole,
+décomposition et relevés bruts :
+[`mesures/2026-12-30-premier-demarrage.md`](mesures/2026-12-30-premier-demarrage.md) ;
+[run 52744793199](https://github.com/pinfada/railsbox-vault/actions/runs/52744793199).
+
+| Application (processeur) |     p50 |     p95 | Chargement de Rails (p50) |
+| ------------------------ | ------: | ------: | ------------------------: |
+| Référence (EPYC 7763)    | 171,3 s | 171,9 s |                    98,1 s |
+| `home-hq` (EPYC 9V74)    | 155,4 s | 162,6 s |                    91,7 s |
+
+**La cible de 60 secondes n'est pas tenue à froid**, et le chargement de Rails pèse le plus : il
+dépasse 60 secondes dans les vingt essais. Sur des machines différentes, les temps observés
+diffèrent beaucoup, et les deux lignes ne comparent donc pas les deux applications. Le démarrage par
+instantané distribué n'est pas mesuré ici.

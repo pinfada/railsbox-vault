@@ -14,6 +14,7 @@ import {
 import {
   descripteurDEpreuve,
   installerLeDisque,
+  poserLEnveloppe,
   poserLeVolumeCoquille,
 } from "./support-coffre-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
@@ -25,10 +26,18 @@ import {
 } from "../../src/coquille/identite-editeur.mjs";
 import { manifestSidecarName, voisinsDunVolume } from "../../src/vm/opfs-sync-access.mjs";
 import { IDENTIFIANT_DU_VOLUME_COQUILLE } from "../../src/coquille/identites-du-coffre.mjs";
-import { revoquerToutSauf } from "../../src/vm/enveloppe-de-cle.mjs";
+import {
+  creerEnveloppe,
+  ouvrirEnveloppe,
+  revoquerToutSauf,
+} from "../../src/vm/enveloppe-de-cle.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { ENVELOPPE_ERROR_CODES } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import { supportDe } from "./support-archive-recuperation.mjs";
+import {
+  construireEnveloppeDeRecuperation,
+  fichierDEnveloppeDepuisLaPage,
+} from "../../src/vm/enveloppe-de-recuperation.mjs";
 
 // LE DÉVERROUILLAGE DU WORKER DE PRODUIT, EXÉCUTÉ (#311, C5).
 //
@@ -206,6 +215,254 @@ test("une enveloppe en page v2 s'ouvre sans migration, sous la même version", a
   assert.equal(reponse.versionEnveloppe, 1);
   assert.deepEqual(octets(w.banc, ENVELOPPE), avant, "ouvrir n'écrit pas une enveloppe v2");
   assert.equal(w.interne.etat, ETATS_DU_VOLUME.ouvert);
+});
+
+test("la DEK de première passe est effacée après une ouverture réussie", async () => {
+  const w = await workerDeverrouillage();
+  const message = await messageDePhrase();
+  await w.deverrouiller(message);
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const temoin = await ouvrirEnveloppe({
+    support: supportDe(w.banc, VOLUME),
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  const attendue = Uint8Array.from(temoin.dek);
+  temoin.dek.fill(0);
+  const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+  const tampons = [];
+  crypto.subtle.decrypt = async (...args) => {
+    const resultat = await decrypt(...args);
+    const vue = new Uint8Array(resultat);
+    if (vue.length === attendue.length && vue.every((octet, i) => octet === attendue[i])) {
+      tampons.push(vue);
+    }
+    return resultat;
+  };
+  try {
+    await w.deverrouiller(message);
+  } finally {
+    delete crypto.subtle.decrypt;
+    attendue.fill(0);
+  }
+  assert.equal(w.interne.etat, ETATS_DU_VOLUME.ouvert);
+  assert.ok(tampons.length >= 2, "les deux passes ont développé la DEK");
+  assert.ok(
+    tampons[0].every((octet) => octet === 0),
+    "la DEK de première passe est effacée",
+  );
+});
+
+test("le Worker transmet l'ancre saisie et refuse une enveloppe antérieure", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const avant = octets(w.banc, ENVELOPPE);
+  const prisesAvant = w.ouvertures.filter((nom) => nom === VOLUME).length;
+  await assert.rejects(w.deverrouiller(await messageDePhrase({ versionMinimale: 99 })), {
+    code: ENVELOPPE_ERROR_CODES.rejeu,
+  });
+  assert.equal(w.interne.backend, null);
+  assert.equal(w.ouvertures.filter((nom) => nom === VOLUME).length, prisesAvant);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+});
+
+test("le Worker transmet aussi l'ancre à l'ouverture par code", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  const { creerMoyenDeRecuperation } = await import("../../src/vm/moyen-de-recuperation.mjs");
+  const moyen = await creerMoyenDeRecuperation({
+    support: supportDe(w.banc, VOLUME),
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  const code = moyen.rendre();
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const avant = octets(w.banc, ENVELOPPE);
+  const prisesAvant = w.ouvertures.filter((nom) => nom === VOLUME).length;
+  await assert.rejects(w.deverrouiller(messageDeCode(code, 99)), {
+    code: ENVELOPPE_ERROR_CODES.rejeu,
+  });
+  assert.equal(w.interne.backend, null);
+  assert.equal(w.ouvertures.filter((nom) => nom === VOLUME).length, prisesAvant);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+});
+
+test("une clé étrangère est refusée sans ouvrir ni modifier l'enveloppe", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const avant = octets(w.banc, ENVELOPPE);
+  const prisesAvant = w.ouvertures.filter((nom) => nom === VOLUME).length;
+  await assert.rejects(w.deverrouiller(await messageDePhrase({ kek: new Uint8Array(32) })), {
+    code: ENVELOPPE_ERROR_CODES.cleRefusee,
+  });
+  assert.equal(w.interne.backend, null);
+  assert.equal(w.ouvertures.filter((nom) => nom === VOLUME).length, prisesAvant);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+});
+
+test("une enveloppe d'un autre coffre est refusée sans ouvrir le volume", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await w.interne.backend.close();
+  w.interne.backend = null;
+  w.interne.etat = ETATS_DU_VOLUME.verrouille;
+  const autre = magasin();
+  await creerEnveloppe({
+    support: supportDe(autre, VOLUME),
+    identifiantVolume: "ff".repeat(16),
+    dek: new Uint8Array(32).fill(12),
+    kek: KEK,
+  });
+  await w.banc.ecrire(ENVELOPPE, autre.lire(ENVELOPPE));
+  const avant = octets(w.banc, ENVELOPPE);
+  const prisesAvant = w.ouvertures.filter((nom) => nom === VOLUME).length;
+  await assert.rejects(w.deverrouiller(await messageDePhrase()), {
+    code: ENVELOPPE_ERROR_CODES.identite,
+  });
+  assert.equal(w.interne.backend, null);
+  assert.equal(w.ouvertures.filter((nom) => nom === VOLUME).length, prisesAvant);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+});
+
+test("sans enveloppe, un code ne crée pas de coffre", async () => {
+  const w = await workerDeverrouillage();
+  await assert.rejects(w.deverrouiller(messageDeCode("code")), {
+    code: CODES_REFUS_COQUILLE.recuperation,
+  });
+  assert.equal((await w.banc.stat(ENVELOPPE)).present, false);
+  assert.equal(w.interne.backend, null);
+  assert.equal(w.ouvertures.includes(VOLUME), false);
+});
+
+/**
+ * Un coffre RESTAURÉ, SERVI depuis, dont le manifeste s'est perdu (#486) : disque installé, page
+ * d'enveloppe telle qu'une archive l'emporte (domaine `recuperation`), volume `coquille` né.
+ */
+async function coffreServiSansManifeste() {
+  const banc = magasin();
+  await installerLeDisque(banc);
+  const { support, code } = await poserLEnveloppe(banc);
+  const { octets: page } = await construireEnveloppeDeRecuperation({
+    support,
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  await banc.ecrire(ENVELOPPE, fichierDEnveloppeDepuisLaPage(page));
+  await poserLeVolumeCoquille(banc, IDENTIFIANT_DU_VOLUME_COQUILLE);
+  await banc.retirer(manifestSidecarName("application"));
+  return { w: await workerDeverrouillage({ banc }), code };
+}
+
+/**
+ * Le JOURNAL des mutations du support, à poser après la mise en place du coffre. Il note les gestes et
+ * non les octets : une réécriture à l'identique, ou sur un fichier absent, y paraît aussi. Ouvrir un
+ * fichier absent le CRÉE. Le banc ne sait pas renommer : un renommage passerait par l'OPFS, espionné.
+ */
+function journalDesMutations(t, banc) {
+  const gestes = [];
+  const noter = (geste, nom, faire) => {
+    gestes.push(`${geste} ${nom}`);
+    return faire();
+  };
+  const { store, ecrire, retirer } = banc;
+  banc.ecrire = (nom, contenu) => noter("écrire", nom, () => ecrire(nom, contenu));
+  banc.retirer = (nom) => noter("supprimer", nom, () => retirer(nom));
+  banc.store = {
+    ...store,
+    resize: (nom, taille) => noter("tronquer", nom, () => store.resize(nom, taille)),
+    async openHandle(nom) {
+      if (store.sizeOf(nom) === 0) gestes.push(`créer ${nom}`);
+      const handle = await store.openHandle(nom);
+      return {
+        ...handle,
+        write: (...args) => noter("écrire", nom, () => handle.write(...args)),
+        truncate: (taille) => noter("tronquer", nom, () => handle.truncate(taille)),
+      };
+    },
+  };
+  poserUnOpfsEspion(t, noter);
+  return gestes;
+}
+
+/**
+ * Sous Node, les portes OPFS réelles refusent avant d'atteindre le support (« hors Worker ») : un
+ * retrait y serait sans effet, donc invisible. Le temps de l'épreuve, elles le croient atteint.
+ */
+function poserUnOpfsEspion(t, noter) {
+  const racine = {
+    getDirectoryHandle: async () => racine,
+    removeEntry: async (nom) => noter("supprimer", nom, () => {}),
+    getFileHandle: async (nom) => noter("atteindre", nom, () => assert.fail("OPFS espion")),
+  };
+  const poser = (cible, cle, value) => {
+    const avant = Object.getOwnPropertyDescriptor(cible, cle);
+    Object.defineProperty(cible, cle, { configurable: true, value });
+    t.after(() => {
+      if (avant) Object.defineProperty(cible, cle, avant);
+      else delete cible[cle];
+    });
+  };
+  poser(
+    globalThis,
+    "WorkerGlobalScope",
+    class {
+      static [Symbol.hasInstance]() {
+        return true;
+      }
+    },
+  );
+  poser(navigator, "storage", { getDirectory: async () => racine });
+}
+
+test("le journal des mutations voit les écritures d'une ouverture normale", async (t) => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller(await messageDePhrase());
+  await fermer(w);
+  const gestes = journalDesMutations(t, w.banc);
+
+  await w.deverrouiller(await messageDePhrase());
+
+  assert.ok(gestes.includes(`écrire ${VOLUME}`), gestes.join(", "));
+});
+
+// Une archive n'emporte jamais de phrase : sur ce coffre, seul le code ouvrirait. La phrase saisie
+// doit pourtant recevoir le MÊME refus, avant que l'enveloppe ne soit lue.
+for (const [moyen, messageDe] of [
+  ["PHRASE", () => messageDePhrase()],
+  ["CODE", (code) => messageDeCode(code)],
+]) {
+  test(`${moyen} sur un coffre servi sans manifeste : refusé avant tout handle et toute écriture`, async (t) => {
+    const { w, code } = await coffreServiSansManifeste();
+    const gestes = journalDesMutations(t, w.banc);
+
+    await assert.rejects(w.deverrouiller(await messageDe(code)), {
+      code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+    });
+
+    assert.deepEqual(gestes, [], "aucune écriture");
+    assert.deepEqual(w.ouvertures, [], "aucun handle pris, pas même celui de l'enveloppe");
+    assert.equal(w.interne.etat, ETATS_DU_VOLUME.verrouille);
+    assert.equal(w.interne.backend, null);
+    assert.equal(w.interne.barrieres, 0);
+  });
+}
+
+test("un type non servi est refusé sans écriture", async () => {
+  const w = await workerDeverrouillage();
+  await w.deverrouiller({ moyen: "harnais" });
+  assert.equal(w.reponses.at(-1)?.code, CODES_REFUS_COQUILLE.typeInconnu);
+  assert.equal((await w.banc.stat(ENVELOPPE)).present, false);
+  assert.equal(w.ouvertures.length, 0);
 });
 
 test("un emplacement RÉVOQUÉ entre l'enveloppe et le handle est refusé : rien d'ouvert, handle rendu", async () => {

@@ -25,8 +25,8 @@ const PREFIXE = "/artifacts/reference-image/";
 export function disqueSystemeDuManifeste(manifeste) {
   const morceau = (role) => {
     const nom = manifeste.boot[role];
-    const { byteSize, sha256 } = artefact(manifeste, nom);
-    return { url: `${PREFIXE}${nom}`, octets: byteSize, sha256 };
+    const { byteSize, sha256, racine } = artefact(manifeste, nom);
+    return { url: `${PREFIXE}${nom}`, octets: byteSize, sha256, ...(racine ? { racine } : {}) };
   };
   return { rootfs: morceau("rootfs"), paquet: morceau("paquet") };
 }

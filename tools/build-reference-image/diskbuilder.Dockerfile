@@ -17,6 +17,7 @@ RUN set -eu; \
 
 COPY tools/build-reference-image/fabriquer-systeme-de-fichiers.sh /usr/local/bin/fabriquer
 COPY tools/build-reference-image/fabriquer-paquet-et-graine.sh /usr/local/bin/fabriquer-paquet
+COPY tools/build-reference-image/figer-le-disque.sh /usr/local/lib/vault/figer-le-disque.sh
 RUN chmod +x /usr/local/bin/fabriquer /usr/local/bin/fabriquer-paquet
 
 ENTRYPOINT ["/usr/local/bin/fabriquer"]

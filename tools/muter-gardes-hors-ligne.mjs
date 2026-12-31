@@ -262,6 +262,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.hors, T.demarrage],
   },
   {
+    nom: "une lecture qui lève n'est pas une copie absente (#511)",
+    garde: "repliHorsConnexion — lecture échouée",
+    fichier: HORS,
+    avant: "      return sansDescripteur(C.horsLigneLectureEchouee);\n",
+    apres: "      return sansDescripteur(C.horsLigneSansCopie);\n",
+    epreuves: [T.hors, T.demarrage],
+  },
+  {
     nom: "le descripteur n'est rangé qu'après une acquisition COMPLÈTE",
     garde: "rangerLeDescripteur — complet",
     fichier: HORS,
@@ -638,13 +646,23 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.magasin],
   },
   {
-    nom: "un magasin lent est « sans descripteur » : le démarrage hors connexion cède",
+    nom: "une lecture trop lente du descripteur cède (MAGASIN_LENT) au lieu d'attendre sans fin",
     garde: "borneDansLeTemps — lireLeDescripteurScelle",
     fichier: OPFS,
     avant:
-      "      avantLEcheance(\n        () => magasin.lireLeDescripteurScelle(),\n        delaiMs,\n        () => null,\n      );\n",
+      '      avantLEcheance(\n        () => magasin.lireLeDescripteurScelle(),\n        delaiMs,\n        magasinLent("lecture du descripteur"),\n      );\n',
     apres: "      magasin.lireLeDescripteurScelle();\n",
-    epreuves: [T.opfs],
+    epreuves: [T.opfs, T.hors],
+  },
+  {
+    nom: "une lecture trop lente du descripteur échoue MAGASIN_LENT, jamais « absent » (#516)",
+    garde: "borneDansLeTemps — lireLeDescripteurScelle (MAGASIN_LENT)",
+    fichier: OPFS,
+    avant:
+      '      avantLEcheance(\n        () => magasin.lireLeDescripteurScelle(),\n        delaiMs,\n        magasinLent("lecture du descripteur"),\n      );\n',
+    apres:
+      "      avantLEcheance(\n        () => magasin.lireLeDescripteurScelle(),\n        delaiMs,\n        () => null,\n      );\n",
+    epreuves: [T.opfs, T.hors],
   },
   {
     nom: "le rangement du descripteur est borné par un jeton d'échéance",
