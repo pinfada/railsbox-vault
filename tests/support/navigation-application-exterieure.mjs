@@ -16,6 +16,7 @@ export async function allerA(page, chemin, timeout = 120_000) {
     predicate: (cadre) => cadre === frame && cadre.url() === url,
     timeout,
   });
+  let contexteDetruit;
   const evaluation = pageServie(page)
     .locator("body")
     .evaluate((corps, vers) => {
@@ -24,6 +25,16 @@ export async function allerA(page, chemin, timeout = 120_000) {
     }, chemin)
     .catch((erreur) => {
       if (!/Execution context was destroyed/.test(erreur.message)) throw erreur;
+      contexteDetruit = erreur;
     });
-  await Promise.all([arrivee, evaluation]);
+  try {
+    await Promise.all([arrivee, evaluation]);
+  } catch (erreur) {
+    if (contexteDetruit && erreur.name === "TimeoutError") {
+      throw new Error(`${erreur.message}\nÉvaluation interrompue : ${contexteDetruit.message}`, {
+        cause: erreur,
+      });
+    }
+    throw erreur;
+  }
 }

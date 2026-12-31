@@ -8,15 +8,12 @@ const test = base.extend({
   serveur: async ({}, use) => {
     const etat = {
       destination: "normale",
-      avantReponse: async () => {},
       arrivee: 0,
       redirections: 0,
-      interorigine: false,
     };
     const serveur = createServer(async (req, res) => {
       const chemin = new URL(req.url, "http://localhost").pathname;
       if (chemin === "/notes") {
-        await etat.avantReponse();
         if (etat.destination === "ailleurs") {
           etat.redirections++;
           res.writeHead(302, { Location: "/autre" });
@@ -28,7 +25,7 @@ const test = base.extend({
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(
         chemin === "/"
-          ? `<iframe id="document-applicatif" src="${etat.interorigine ? `http://localhost:${serveur.address().port}` : ""}/cadre"></iframe>`
+          ? '<iframe id="document-applicatif" src="/cadre"></iframe>'
           : chemin === "/cadre"
             ? '<iframe id="application-servie" src="/depart"></iframe>'
             : `<body>${chemin}</body>`,
@@ -46,22 +43,14 @@ const test = base.extend({
   },
 });
 
-async function installerPages(
-  page,
-  serveur,
-  destination = "normale",
-  avantReponse = async () => {},
-  { interorigine = false } = {},
-) {
+async function installerPages(page, serveur, destination = "normale") {
   serveur.destination = destination;
-  serveur.interorigine = interorigine;
-  serveur.avantReponse = avantReponse;
   if (destination === "bloquee") await page.route(`${serveur.url}/notes`, (route) => route.abort());
   await page.goto(serveur.url);
   await expect(pageServie(page).locator("body")).toHaveText("/depart");
 }
 
-test("#513 : la navigation ne détruit pas la réponse de l'évaluation initiale", async ({
+test("#513 : l'arrivée confirme la navigation malgré la destruction du contexte", async ({
   page,
   serveur,
 }) => {
@@ -174,6 +163,20 @@ test("#513 : une autre erreur d'évaluation est transmise", async ({ page, serve
   prototype.evaluate = () => Promise.reject(new Error("erreur témoin"));
   try {
     await expect(allerA(page, "/notes", 500)).rejects.toThrow("erreur témoin");
+  } finally {
+    prototype.evaluate = evaluation;
+  }
+});
+
+test("#513 : l'arrivée absente conserve l'erreur de contexte", async ({ page, serveur }) => {
+  await installerPages(page, serveur);
+  const prototype = Object.getPrototypeOf(page.locator("body"));
+  const evaluation = prototype.evaluate;
+  prototype.evaluate = () => Promise.reject(new Error("Execution context was destroyed : témoin"));
+  try {
+    await expect(allerA(page, "/notes", 500)).rejects.toThrow(
+      /framenavigated[\s\S]*Execution context was destroyed : témoin/,
+    );
   } finally {
     prototype.evaluate = evaluation;
   }
