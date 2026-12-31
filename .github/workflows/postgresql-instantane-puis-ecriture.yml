@@ -109,7 +109,8 @@ jobs:
         timeout-minutes: 6
         run: bash tools/installer-playwright.sh chromium
 
-      - name: Appliquer le témoin rouge dans la copie de travail (temporaire pour preuve rouge)
+      - name: Appliquer le témoin rouge dans la copie de travail (uniquement à la demande)
+        if: github.event_name == 'workflow_dispatch' && inputs.temoin == 'instantane-perime'
         run: node tests/e2e/postgresql-instantane-temoin.mjs --appliquer
 
       - name: Épreuve E4 dans la coquille réelle

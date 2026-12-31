@@ -22,13 +22,14 @@
 //
 // ## Ce que la mort brutale (`Browser.crash`) reproduit et ce qu'elle ne reproduit pas
 //
-//  - Reproduit : la mort brutale du processus Chromium entier (onglet, Worker dédié, Service
-//    Worker et processus navigateur), sans verrouillage, sans `pagehide`/`beforeunload`, sans
-//    fermeture propre du profil, sans capture d'instantané ni arrêt propre de PostgreSQL. La note
-//    B a déjà été acquittée avant le crash.
-//  - Ne reproduit pas : une panne de courant ou un arrêt brutal de la machine entière (perte des
-//    tampons du noyau Linux ou du disque matériel sous-jacents à OPFS), ni une coupure en cours
-//    de `CHECKPOINT` avant l'acquittement (E3, #505).
+//  - Reproduit : la mort brutale du processus navigateur Chromium entier (onglet, Worker dédié,
+//    Service Worker et processus principal), sans verrouillage, sans `pagehide`/`beforeunload`,
+//    sans fermeture propre du profil, sans capture d'instantané ni arrêt propre de PostgreSQL.
+//    C'est une coupure plus large que la perte d'un seul onglet demandée par le ticket #522 ; la
+//    note B était déjà acquittée avant le crash.
+//  - Ne reproduit pas : une panne de courant ou un arrêt brutal de la machine entière — le système
+//    d'exploitation reste en marche, ses tampons et le disque matériel sous-jacents à OPFS ne sont
+//    pas coupés —, ni une coupure en cours de `CHECKPOINT` avant l'acquittement (E3, #505).
 //
 // ## Témoin rouge (hors produit livré)
 //
@@ -68,6 +69,25 @@ const BUDGET_DEMARRAGE_MS = 900_000;
 const BUDGET_DEVERROUILLAGE_MS = 180_000;
 const BUDGET_PAGE_MS = 180_000;
 const BUDGET_VERROUILLAGE_MS = 600_000;
+const BUDGET_NAVIGATEUR_MS = 60_000;
+
+/** Borne une étape de mécanique navigateur pour qu'un blocage échoue en 60 s en nommant l'étape. */
+async function bornerEtapeNavigateur(nom, promesse) {
+  let minuterie;
+  try {
+    return await Promise.race([
+      promesse,
+      new Promise((_, rejeter) => {
+        minuterie = setTimeout(
+          () => rejeter(new Error(`délai dépassé (${BUDGET_NAVIGATEUR_MS} ms) à l'étape : ${nom}`)),
+          BUDGET_NAVIGATEUR_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
 
 function raisonDIndisponibilite() {
   if (!existsSync(CHEMIN_MANIFESTE)) return "manifeste de l'image absent : « npm run image:build »";
@@ -105,11 +125,19 @@ async function sansNavigation(page, fonction, argument) {
   }
 }
 
-async function ouvrirCoquille(context, erreurs) {
-  const page = await context.newPage();
+async function ouvrirCoquille(context, erreurs, etiquette) {
+  const page = await bornerEtapeNavigateur(`ouvrir un onglet (${etiquette})`, context.newPage());
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
-  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
-  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60_000 });
+  await bornerEtapeNavigateur(
+    `charger la coquille (${etiquette})`,
+    page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, {
+      waitUntil: "load",
+      timeout: BUDGET_NAVIGATEUR_MS,
+    }),
+  );
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", {
+    timeout: BUDGET_NAVIGATEUR_MS,
+  });
   return page;
 }
 
@@ -194,28 +222,24 @@ async function observerInstantaneApplication(page) {
 }
 
 async function tuerOngletBrutalement(context, page) {
-  const cdp = await context.newCDPSession(page);
-  const fermeture = new Promise((resoudre, rejeter) => {
-    const minuterie = setTimeout(
-      () => rejeter(new Error("le processus navigateur ne s'est pas arrêté après Browser.crash")),
-      30_000,
-    );
-    context.once("close", () => {
-      clearTimeout(minuterie);
-      resoudre();
-    });
+  const cdp = await bornerEtapeNavigateur("ouvrir la session CDP", context.newCDPSession(page));
+  const fermeture = new Promise((resoudre) => {
+    context.once("close", resoudre);
   });
   void cdp.send("Browser.crash").catch(() => {});
-  await fermeture;
+  await bornerEtapeNavigateur("arrêt du processus navigateur après Browser.crash", fermeture);
   return { geste: "Browser.crash", crashConstate: true };
 }
 
-async function lancerProfilPersistant(profilDir, testInfo) {
-  return chromium.launchPersistentContext(profilDir, {
-    baseURL: testInfo.project.use?.baseURL,
-    headless: testInfo.project.use?.headless ?? true,
-    channel: testInfo.project.use?.channel,
-  });
+async function lancerProfilPersistant(profilDir, testInfo, etiquette) {
+  return bornerEtapeNavigateur(
+    `lancer le profil persistant (${etiquette})`,
+    chromium.launchPersistentContext(profilDir, {
+      baseURL: testInfo.project.use?.baseURL,
+      headless: testInfo.project.use?.headless ?? true,
+      channel: testInfo.project.use?.channel,
+    }),
+  );
 }
 
 function resumeflotBoot(application) {
@@ -268,8 +292,8 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
   let context2 = null;
   try {
     // 1. Démarrage initial, note A acquittée, verrouillage qui capture l'instantané.
-    context1 = await lancerProfilPersistant(profilDir, testInfo);
-    const page1 = await ouvrirCoquille(context1, erreurs);
+    context1 = await lancerProfilPersistant(profilDir, testInfo, "session-1");
+    const page1 = await ouvrirCoquille(context1, erreurs, "session-1");
     const appInitiale = await ouvrirEtDemarrer(page1);
     rapport.bootInitial = resumeflotBoot(appInitiale);
     chronologie.etape("boot-initial", rapport.bootInitial);
@@ -321,8 +345,8 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
     ecrireLeReleve();
 
     // 4. Deuxième réouverture dans un nouveau processus Chromium sur le même profil persistant.
-    context2 = await lancerProfilPersistant(profilDir, testInfo);
-    const page2 = await ouvrirCoquille(context2, erreurs);
+    context2 = await lancerProfilPersistant(profilDir, testInfo, "session-2");
+    const page2 = await ouvrirCoquille(context2, erreurs, "session-2");
     const instantaneAvant2 = await observerInstantaneApplication(page2);
     rapport.avantReprise2 = {
       instantaneApplication: instantaneAvant2,
@@ -380,8 +404,12 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
     chronologie.etape("note-c-relue", rapport.noteC);
     ecrireLeReleve();
   } finally {
-    await context2?.close().catch(() => {});
-    await context1?.close().catch(() => {});
+    if (context2 !== null) {
+      await bornerEtapeNavigateur("fermer le profil (session-2)", context2.close()).catch(() => {});
+    }
+    if (context1 !== null) {
+      await bornerEtapeNavigateur("fermer le profil (session-1)", context1.close()).catch(() => {});
+    }
   }
 
   await testInfo.attach("postgresql-instantane-puis-ecriture.json", {
