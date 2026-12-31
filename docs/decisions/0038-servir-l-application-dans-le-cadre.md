@@ -440,12 +440,13 @@ chaque ressource peut différer. Le Worker de confiance applique lui aussi un pl
 en cours. Son 33e appel direct reçoit toujours un refus. Le pont série garde son délai et son mode
 de service.
 
-[Sur une vraie page Rails avec importmap, home-hq a reçu 28 refus en une seconde](https://github.com/pinfada/railsbox-vault/issues/442).
-L'essai a été répété sur deux démarrages, avec 32 places occupées lors des refus de la coquille. Le
-relevé ne mesure pas un pic exact de 60 requêtes simultanées. Il mesure le débordement à absorber.
-La file de 64 places couvre ces 28 demandes et laisse 36 places pour une rafale plus grande. Lorsque
-32 requêtes sont en cours, la 64e attente est admise et la 65e reçoit immédiatement
-`VAULT_COQUILLE_TROP_DE_REQUETES`. La limite se rouvre lorsqu'une place d'attente se libère.
+Sur une vraie page Rails avec importmap, home-hq a reçu 28 refus en une seconde, sur deux
+démarrages. Le relevé compte les refus. Il ne donne ni le pic exact de requêtes simultanées ni le
+partage de ces refus entre la coquille et le Worker. La file de 64 places couvre ces 28 demandes et
+laisse 36 places pour une rafale plus grande. Lorsque 32 requêtes sont en cours, la 64e attente est
+admise et la 65e reçoit immédiatement `VAULT_COQUILLE_TROP_DE_REQUETES`. La limite se rouvre
+lorsqu'une place d'attente se libère.
+[Relevé de l'essai sur home-hq](https://github.com/pinfada/railsbox-vault/issues/442)
 
 Les corps en attente occupent au plus 4 Mio, en comptant deux octets par caractère base64. Un corps
 peut remplir exactement ce budget avec ceux qui attendent déjà. Le corps qui le dépasserait est
