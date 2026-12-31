@@ -1,5 +1,5 @@
 // #518 : les restes de l'écran de démarrage sur de très petites fenêtres. La carte d'attente tient dans
-// la fenêtre, et l'anneau décoratif est entier quand le bandeau est absent. Le démarrage est un vrai
+// la fenêtre ; sans bandeau, l'anneau décoratif entoure la phrase entière, ou n'est pas là. Le démarrage est un vrai
 // clic (`outils-du-refus.mjs`) ; seuls la première réponse de Rails et, pour le message long, le temps
 // écoulé sont simulés. Chromium seul (Firefox et WebKit éphémère n'atteignent pas l'étape 4).
 
@@ -25,15 +25,32 @@ const DE_LA_CARTE = fenetres(
   [667, 375],
   [320, 568],
 );
-const DE_L_ANNEAU = fenetres(
-  [1366, 768],
-  [1024, 600],
-  [844, 390],
-  [667, 375],
-  [320, 568],
-  [683, 384],
-  [512, 300],
-);
+/** Là où tout tenait déjà, le texte garde sa taille. */
+const SANS_REDUCTION = fenetres([390, 844], [375, 667], [1366, 768]);
+/** Aux tailles courantes, l'anneau est là : l'épreuve ne passe pas en le masquant partout. */
+const AVEC_ANNEAU = fenetres([1366, 768], [390, 844], [1366, 650], [768, 1024], [320, 640]);
+/** Ailleurs, les deux issues sont permises : un anneau entier autour de la phrase, ou rien. */
+const DE_L_ANNEAU = [
+  ...AVEC_ANNEAU,
+  ...fenetres(
+    [1920, 1080],
+    [1024, 600],
+    [844, 390],
+    [667, 375],
+    [667, 580],
+    [320, 568],
+    [360, 560],
+    [375, 540],
+    [414, 540],
+    [540, 540],
+    [541, 580],
+    [671, 580],
+    [681, 600],
+    [710, 600],
+    [683, 384],
+    [512, 300],
+  ),
+];
 
 /** « C'est plus long que prévu… » : la vraie phrase, dite sans attendre deux minutes. */
 const direQueCEstLong = (page) =>
@@ -102,9 +119,16 @@ for (const long of [false, true]) {
       expect(releve.coupes, `aucun texte coupé à ${etiquette}`).toEqual([]);
       expect(releve.petitesPolices, `rien sous 13 px à ${etiquette}`).toBe(0);
     }
+    for (const fenetre of SANS_REDUCTION) {
+      await page.setViewportSize(fenetre);
+      await expect(
+        page.locator("#parcours-attente"),
+        `texte non réduit à ${fenetre.width}x${fenetre.height}`,
+      ).toHaveCSS("font-size", "16px");
+    }
   });
 
-  test(`#518 (3) : ${message}, sans bandeau, l'anneau décoratif est entier autour de la phrase`, async ({
+  test(`#518 (3) : ${message}, sans bandeau, l'anneau entoure toute la phrase ou n'est pas là`, async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -120,48 +144,53 @@ for (const long of [false, true]) {
       const releve = await page.evaluate(() => {
         const zone = document.querySelector('[data-application="attente"]');
         const cadre = zone.getBoundingClientRect();
-        const phrase = document.querySelector("#cycle-description").getBoundingClientRect();
+        // Le texte RENDU : une boîte par ligne, et non le bloc qui le porte.
+        const texte = document.createRange();
+        texte.selectNodeContents(document.querySelector("#cycle-description"));
         return {
           zone: cadre.toJSON(),
-          milieuDeLaPhrase: (phrase.top + phrase.bottom) / 2,
+          lignes: [...texte.getClientRects()].map((ligne) => ligne.toJSON()),
           anneaux: ["::before", "::after"].map((pseudo) => {
             const style = getComputedStyle(zone, pseudo);
-            const haut = cadre.top + parseFloat(style.top) + parseFloat(style.marginTop);
-            const gauche = cadre.left + parseFloat(style.left) + parseFloat(style.marginLeft);
-            const hauteur = parseFloat(style.height);
-            const largeur = parseFloat(style.width);
             return {
               affiche: style.display !== "none",
-              haut,
-              bas: haut + hauteur,
-              gauche,
-              droite: gauche + largeur,
-              hauteur,
-              largeur,
+              haut: cadre.top + parseFloat(style.top) + parseFloat(style.marginTop),
+              gauche: cadre.left + parseFloat(style.left) + parseFloat(style.marginLeft),
+              hauteur: parseFloat(style.height),
+              largeur: parseFloat(style.width),
             };
           }),
         };
       });
-      for (const anneau of releve.anneaux) {
+      const affiches = releve.anneaux.filter((anneau) => anneau.affiche);
+      if (AVEC_ANNEAU.some((f) => f.width === fenetre.width && f.height === fenetre.height)) {
+        expect(affiches.length, `les deux anneaux sont là à ${etiquette}`).toBe(2);
+      } else {
+        expect([0, 2], `les deux anneaux, ou aucun, à ${etiquette}`).toContain(affiches.length);
+      }
+      for (const anneau of affiches) {
         const dit = `à ${etiquette} : ${JSON.stringify({ anneau, zone: releve.zone })}`;
-        expect(anneau.affiche, `l'anneau est affiché ${dit}`).toBe(true);
-        expect(anneau.haut, `entier en haut ${dit}`).toBeGreaterThanOrEqual(releve.zone.top - 0.5);
-        expect(anneau.bas, `entier en bas ${dit}`).toBeLessThanOrEqual(releve.zone.bottom + 0.5);
-        expect(anneau.gauche, `entier à gauche ${dit}`).toBeGreaterThanOrEqual(
-          releve.zone.left - 0.5,
+        const { haut, gauche, hauteur, largeur } = anneau;
+        expect(haut, `entier en haut ${dit}`).toBeGreaterThanOrEqual(releve.zone.top - 0.5);
+        expect(haut + hauteur, `entier en bas ${dit}`).toBeLessThanOrEqual(
+          releve.zone.bottom + 0.5,
         );
-        expect(anneau.droite, `entier à droite ${dit}`).toBeLessThanOrEqual(
+        expect(gauche, `entier à gauche ${dit}`).toBeGreaterThanOrEqual(releve.zone.left - 0.5);
+        expect(gauche + largeur, `entier à droite ${dit}`).toBeLessThanOrEqual(
           releve.zone.right + 0.5,
         );
-        expect(Math.abs(anneau.largeur - anneau.hauteur), `rond ${dit}`).toBeLessThanOrEqual(1);
-        // Un anneau réduit à un point ne serait plus un décor : il garde une taille visible.
-        expect(anneau.hauteur, `visible ${dit}`).toBeGreaterThanOrEqual(64);
-        expect(
-          Math.abs((anneau.haut + anneau.bas - releve.zone.top - releve.zone.bottom) / 2),
-          `centré dans la zone ${dit}`,
-        ).toBeLessThanOrEqual(1);
-        expect(releve.milieuDeLaPhrase, `autour de la phrase ${dit}`).toBeGreaterThan(anneau.haut);
-        expect(releve.milieuDeLaPhrase, `autour de la phrase ${dit}`).toBeLessThan(anneau.bas);
+        expect(Math.abs(largeur - hauteur), `rond ${dit}`).toBeLessThanOrEqual(1);
+        // Le bord INTÉRIEUR de l'arc de laiton est à 86 % du rayon : le texte reste en deçà.
+        const rayon = (0.86 * hauteur) / 2;
+        const distance = (x, y) => Math.hypot(x - (gauche + largeur / 2), y - (haut + hauteur / 2));
+        expect(releve.lignes.length, `la phrase est rendue ${dit}`).toBeGreaterThan(0);
+        for (const ligne of releve.lignes) {
+          for (const x of [ligne.left, ligne.right]) {
+            for (const y of [ligne.top, ligne.bottom]) {
+              expect(distance(x, y), `la phrase dans l'anneau ${dit}`).toBeLessThanOrEqual(rayon);
+            }
+          }
+        }
       }
     }
   });
