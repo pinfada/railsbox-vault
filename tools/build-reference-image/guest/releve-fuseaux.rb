@@ -79,15 +79,20 @@ module ReleveFuseaux
   end
 
   def self.mesurer_gemmes_par_defaut
-    require "rbconfig"
-    desactiver = %w[--disable-did_you_mean --disable-error_highlight --disable-syntax_suggest]
-    [[], desactiver, desactiver, []].map do |options|
+    ruby = ENV.fetch("PATH").split(File::PATH_SEPARATOR).map { |dossier| File.join(dossier, "ruby") }
+              .find { |fichier| File.file?(fichier) && File.executable?(fichier) }
+    raise "Le ruby du PATH ne correspond pas au Ruby de Puma." unless ruby && File.identical?(ruby, "/proc/self/exe")
+
+    [true, false, false, true].map do |gemmes_par_defaut|
       succes, duree_us = duree do
-        pid = Process.spawn({ "RUBYOPT" => nil }, [RbConfig.ruby, "ruby"], *options, "-e", "0",
-                            out: File::NULL, err: File::NULL)
-        Process.wait2(pid).last.success?
+        if gemmes_par_defaut
+          system({ "RUBYOPT" => nil }, "ruby", "-e", "0", out: File::NULL, err: File::NULL)
+        else
+          system({ "RUBYOPT" => nil }, "ruby", "--disable-did_you_mean", "--disable-error_highlight",
+                 "--disable-syntax_suggest", "-e", "0", out: File::NULL, err: File::NULL)
+        end
       end
-      { gemmesParDefaut: options.empty?, dureeUs: duree_us, succes: succes }
+      { gemmesParDefaut: gemmes_par_defaut, dureeUs: duree_us, succes: succes }
     end
   end
 
