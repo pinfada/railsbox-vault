@@ -192,3 +192,66 @@ test("le verdict au seuil tient compte du coût absolu et exige six paires", asy
   assert.equal(verdictSeuil(paires, "stricte", 95), "manqué");
   assert.equal(verdictSeuil(paires.slice(1), "stricte", 85), "indéterminé");
 });
+
+test("le socle de la vierge inclut ses gemmes exécutées et exclut les simples activations", async () => {
+  const { attribuerSelonVierge, inventaireVierge, lireTrace } =
+    await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const donnees = TRACE.replace(
+    "require\t\t10900000\t11000000\t/app/vendor/gems/railties-8.1.4.1/lib/rails/application.rb",
+    [
+      "gemme\tpuma\t8.1.3\t/app/vendor/gems/puma-8.1.3",
+      "gemme\trailties\t8.1.4.1\t/app/vendor/gems/railties-8.1.4.1",
+      "gemme\tlocale\t1.0\t/app/vendor/gems/locale-1.0",
+      "gemme\tsqlite3\t2.9\t/app/vendor/gems/sqlite3-2.9",
+      "gemme\tactivee-seulement\t1.0\t/app/vendor/gems/activee-seulement-1.0",
+      "fichier\t/app/vendor/gems/sqlite3-2.9/lib/sqlite3.rb",
+      "initialiseur\t\t10800000\t11100000\t/app/vendor/gems/railties-8.1.4.1/lib/rails/application.rb\t10",
+      "load\t3\t10900000\t11000000\t/app/config/initializers/sqlite.rb\t10",
+      "require\t4\t10925000\t10975000\t/app/vendor/gems/sqlite3-2.9/lib/sqlite3.rb\t10",
+    ].join("\n"),
+  );
+  const application = lireTrace(donnees);
+  const vierge = lireTrace(donnees.replace(/\ngemme\tlocale[^\n]+/, ""));
+  const inventaire = inventaireVierge([vierge]);
+  assert.equal(inventaire.get("sqlite3"), "2.9");
+  assert.equal(inventaire.has("activee-seulement"), false);
+  const resultat = attribuerSelonVierge(application, inventaire);
+  assert.equal(resultat.communMs, 860);
+  assert.equal(resultat.propreMs, 250);
+  assert.equal(resultat.nonAttribueMs, 890);
+  assert.equal(resultat.communAvantPropre, true);
+  assert.equal(resultat.communApresPropre, true);
+
+  const versionDifferente = lireTrace(donnees.replaceAll("2.9", "2.8"));
+  const autre = attribuerSelonVierge(versionDifferente, inventaire);
+  assert.equal(autre.communMs, 810);
+  assert.equal(autre.propreMs, 300);
+  assert.equal(autre.nonAttribueMs, 890);
+});
+
+test("la différence couple les bras sans sonde du même tour et garde les rapports au-delà de 100 %", async () => {
+  const { comparerSansSonde } = await import("../../tools/sonde-chargement-rails/mesurer.mjs");
+  const essai = (tour, ms) => ({ tour, etapes: { chargementDeRailsMs: ms } });
+  const comparaison = comparerSansSonde(
+    [essai(2, 80_000), essai(1, 100_000), essai(5, 20_000)],
+    [essai(1, 85_000), essai(2, 96_000)],
+  );
+  assert.deepEqual(comparaison.tours, [
+    { tour: 2, rapportPourcent: 120, ecartMs: -16_000 },
+    { tour: 1, rapportPourcent: 85, ecartMs: 15_000 },
+  ]);
+  assert.equal(comparaison.statistiques.seuil85, "indéterminé");
+});
+
+test("le temps non attribué empêche de déclarer le seuil manqué", async () => {
+  const { verdictSeuil } = await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const paire = {
+    coutMs: 1000,
+    attribution: {
+      totalMs: 100_000,
+      lectures: { socleVierge: { communPourcent: 80, nonAttribuePourcent: 6 } },
+    },
+  };
+  assert.equal(verdictSeuil(Array(6).fill(paire), "socleVierge", 85), "indéterminé");
+  assert.equal(verdictSeuil(Array(6).fill(paire), "socleVierge", 90), "manqué");
+});

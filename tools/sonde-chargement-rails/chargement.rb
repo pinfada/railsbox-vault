@@ -15,10 +15,10 @@ module MesureChargementRails
     File.open(JOURNAL, "a") { |fichier| fichier.puts "#{nom}\t#{instant}" }
   end
 
-  def self.commencer
+  def self.commencer(type = "require")
     parent = Thread.current[:parent_mesure_rails]
     rang = @appels.length
-    @appels << [parent, horloge]
+    @appels << [type, parent, horloge, Fiber.current.object_id]
     Thread.current[:parent_mesure_rails] = rang
     rang
   end
@@ -26,7 +26,7 @@ module MesureChargementRails
   def self.terminer(rang, fichier)
     entree = @appels.fetch(rang)
     entree.push(horloge, fichier)
-    Thread.current[:parent_mesure_rails] = entree.first
+    Thread.current[:parent_mesure_rails] = entree[1]
   end
 
   def self.exporter
@@ -44,8 +44,12 @@ module MesureChargementRails
         spec = specs[nom]
         fichier.puts ["socle", nom, spec.version].join("\t") if spec
       end
-      @appels.each do |parent, debut, fin, chemin|
-        fichier.puts ["require", parent, debut, fin, chemin].join("\t")
+      specs.each_value do |spec|
+        fichier.puts ["gemme", spec.name, spec.version, spec.full_gem_path].join("\t")
+      end
+      $LOADED_FEATURES.each { |chemin| fichier.puts ["fichier", chemin].join("\t") }
+      @appels.each do |type, parent, debut, fibre, fin, chemin|
+        fichier.puts [type, parent, debut, fin, chemin, fibre].join("\t")
       end
     end
   end
@@ -58,6 +62,7 @@ module MesureChargementRails
     # Bootsnap crée un alias de Kernel#require au démarrage. Une méthode
     # préposée appelant super serait ainsi reprise par l'alias et se rappellerait.
     sous_jacent = Kernel.instance_method(:require)
+    chargement = Kernel.instance_method(:load)
     Kernel.module_eval do
       define_method(:require) do |nom|
         return sous_jacent.bind_call(self, nom) unless MesureChargementRails.actif?
@@ -68,7 +73,19 @@ module MesureChargementRails
       ensure
         MesureChargementRails.terminer(rang, charge ? $LOADED_FEATURES.last : nil) if rang
       end
-      private :require
+      define_method(:load) do |nom, *options|
+        if MesureChargementRails.actif?
+          source = File.path(nom)
+          if source.start_with?("/", "./", "../")
+            chemin = File.expand_path(source)
+            rang = MesureChargementRails.commencer("load") if chemin.start_with?("/app/")
+          end
+        end
+        chargement.bind_call(self, nom, *options)
+      ensure
+        MesureChargementRails.terminer(rang, chemin) if rang
+      end
+      private :require, :load
     end
   end
 
@@ -87,6 +104,18 @@ module MesureChargementRails
     def initialize!(...)
       MesureChargementRails.jalon("debut-initialisation")
       super.tap { MesureChargementRails.jalon("initialisee") }
+    end
+  end
+
+  module Initialiseur
+    def run(...)
+      return super unless MesureChargementRails.actif?
+
+      origine = block.source_location&.first
+      rang = MesureChargementRails.commencer("initialiseur")
+      super
+    ensure
+      MesureChargementRails.terminer(rang, origine) if rang
     end
   end
 
@@ -110,6 +139,7 @@ MesureChargementRails.suivre_les_chargements
 classes = {
   "Bundler::Runtime" => MesureChargementRails::Resolution,
   "Rails::Application" => MesureChargementRails::Initialisation,
+  "Rails::Initializable::Initializer" => MesureChargementRails::Initialiseur,
   "Puma::Binder" => MesureChargementRails::Ecoute
 }
 TracePoint.new(:end) do |evenement|

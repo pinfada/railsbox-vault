@@ -4,10 +4,21 @@ import { setTimeout as attendre } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 
 import { ouvrirBanc } from "../mesurer-premier-demarrage.mjs";
-import { attribuer, lireTrace, socleObserve, statistiques, verdictSeuil } from "./attribuer.mjs";
+import {
+  attribuer,
+  attribuerSelonVierge,
+  inventaireVierge,
+  lireTrace,
+  socleObserve,
+  statistiques,
+  verdictBornes,
+  verdictSeuil,
+  verifierHorloge,
+} from "./attribuer.mjs";
 
 const APPLICATIONS = ["vierge", "reference", "home-hq"];
 const PROTOCOLE = "f248848";
+const AMENDEMENT = "6411235";
 const PREFIXE = "[mesure-rails] ";
 
 export function ordreDesEssais() {
@@ -82,16 +93,54 @@ function observer(sonde) {
   };
 }
 
+function duree(essai) {
+  return essai.etapes.chargementDeRailsMs;
+}
+
 function verifier(essai) {
   if (essai.echec) throw new Error(essai.echec);
   if (essai.instantaneUtilise !== false) throw new Error("démarrage à froid non prouvé");
   if (essai.erreurTrace) throw new Error(essai.erreurTrace);
-  if (!Number.isFinite(essai.etapes?.chargementDeRailsMs)) {
+  if (!Number.isFinite(essai.etapes?.chargementDeRailsMs) || duree(essai) <= 0) {
     throw new Error("durée navigateur absente");
   }
   if (!essai.sonde) return null;
   if (!essai.trace) throw new Error("trace absente");
-  return lireTrace(essai.trace);
+  const trace = lireTrace(essai.trace);
+  verifierHorloge(trace, duree(essai));
+  if (
+    trace.fichiers.length === 0 ||
+    !trace.appels.some((a) => a.type === "initialiseur" && a.chemin)
+  )
+    throw new Error("inventaire chargé ou origine des initialiseurs absent");
+  return trace;
+}
+
+export function comparerSansSonde(essais, vierges) {
+  const tours = essais.flatMap((essai) => {
+    const vierge = vierges.find((temoin) => temoin.tour === essai.tour);
+    if (vierge === undefined) return [];
+    return [
+      {
+        tour: essai.tour,
+        rapportPourcent: (100 * duree(vierge)) / duree(essai),
+        ecartMs: duree(essai) - duree(vierge),
+      },
+    ];
+  });
+  const rapports = tours.map(({ rapportPourcent }) => rapportPourcent);
+  const bornes = rapports.map((rapport) => ({ min: rapport, max: rapport }));
+  return {
+    tours,
+    statistiques: tours.length
+      ? {
+          rapportPourcent: statistiques(rapports),
+          ecartMs: statistiques(tours.map(({ ecartMs }) => ecartMs)),
+          seuil85: verdictBornes(bornes, 85),
+          seuil90: verdictBornes(bornes, 90),
+        }
+      : null,
+  };
 }
 
 function analyser(rapport) {
@@ -110,35 +159,53 @@ function analyser(rapport) {
     }
   }
   const traces = [...exploits.values()].filter(Boolean);
-  if (traces.length === 0) return { exclusions };
-  const socle = socleObserve(traces);
+  const socle = traces.length === 0 ? null : socleObserve(traces);
+  const vierges = [...exploits].filter(([essai, trace]) => essai.application === "vierge" && trace);
+  const inventaire = inventaireVierge(vierges.map(([, trace]) => trace));
+  const pureteMinimalePourcent = 90;
   const attributions = new Map();
-  const duree = (essai) => essai.etapes.chargementDeRailsMs;
   for (const [essai, trace] of exploits) {
     if (trace === null) continue;
-    try {
-      attributions.set(essai, attribuer(trace, socle, duree(essai)));
-    } catch (erreur) {
-      exclusions.push({
-        tour: essai.tour,
-        application: essai.application,
-        sonde: true,
-        motif: erreur.message,
-      });
-    }
+    const attribution = attribuer(trace, socle, duree(essai));
+    if (inventaire.size > 0)
+      attribution.lectures.socleVierge = attribuerSelonVierge(trace, inventaire);
+    attributions.set(essai, attribution);
   }
+  const puretes = vierges.map(
+    ([essai]) => attributions.get(essai).lectures.socleVierge.communPourcent,
+  );
+  const controleVierge = {
+    pureteMinimalePourcent,
+    valeursObserveesPourcent: puretes,
+    valide: puretes.length === 6 && puretes.every((part) => part >= pureteMinimalePourcent),
+  };
+  const sansSonde = [...exploits.keys()].filter((essai) => !essai.sonde);
+  const viergesSansSonde = sansSonde.filter((essai) => essai.application === "vierge");
   return {
     exclusions,
-    socle: Object.fromEntries([...socle.gemmes].map(([nom, versions]) => [nom, [...versions]])),
+    socle: Object.fromEntries(
+      [...(socle?.gemmes ?? [])].map(([nom, versions]) => [nom, [...versions]]),
+    ),
+    inventaireVierge: Object.fromEntries(inventaire),
+    controleVierge,
     applications: Object.fromEntries(
       APPLICATIONS.map((nom) => {
         const essais = [...exploits.keys()].filter((essai) => essai.application === nom);
+        const essaisSansSonde = essais.filter((essai) => !essai.sonde);
+        const dispersion = essaisSansSonde.length ? statistiques(essaisSansSonde.map(duree)) : null;
+        const differenceVierge = comparerSansSonde(essaisSansSonde, viergesSansSonde);
         const paires = essais.flatMap((avec) => {
           const attribution = attributions.get(avec);
-          const sans = essais.find((essai) => !essai.sonde && essai.tour === avec.tour);
+          const sans = essaisSansSonde.find((essai) => essai.tour === avec.tour);
           if (!attribution || !sans) return [];
           return [{ tour: avec.tour, attribution, coutMs: duree(avec) - duree(sans) }];
         });
+        const resume = paires.length === 0 ? null : resumerPaires(paires, controleVierge.valide);
+        const verdict = (seuil) => {
+          const difference = differenceVierge.statistiques?.[`seuil${seuil}`];
+          const parSource = resume?.lectures.socleVierge?.[`seuil${seuil}`];
+          return difference !== undefined && difference === parSource ? difference : "indéterminé";
+        };
         return [
           nom,
           {
@@ -146,7 +213,13 @@ function analyser(rapport) {
               attributions.has(essai) ? [{ tour: essai.tour, ...attributions.get(essai) }] : [],
             ),
             paires: paires.map(({ tour, coutMs }) => ({ tour, coutMs })),
-            statistiques: paires.length === 0 ? null : resumerPaires(paires),
+            sansSondeMs:
+              dispersion === null
+                ? null
+                : { ...dispersion, amplitude: dispersion.max - dispersion.min },
+            differenceVierge,
+            statistiques: resume,
+            verdict: { seuil85: verdict(85), seuil90: verdict(90) },
           },
         ];
       }),
@@ -154,7 +227,7 @@ function analyser(rapport) {
   };
 }
 
-function resumerPaires(paires) {
+function resumerPaires(paires, controleValide) {
   const resumer = (lire) => statistiques(paires.map(lire));
   return {
     coutMs: resumer((paire) => paire.coutMs),
@@ -163,17 +236,25 @@ function resumerPaires(paires) {
     ecartHorlogesMs: resumer((paire) => paire.attribution.ecartHorlogesMs),
     attenteSanteMs: resumer((paire) => paire.attribution.attenteSanteMs),
     lectures: Object.fromEntries(
-      ["parComposant", "stricte"].map((lecture) => [
+      Object.keys(paires[0].attribution.lectures).map((lecture) => [
         lecture,
         {
           ...Object.fromEntries(
-            ["communMs", "propreMs", "communPourcent", "proprePourcent"].map((champ) => [
-              champ,
-              resumer((paire) => paire.attribution.lectures[lecture][champ]),
-            ]),
+            Object.keys(paires[0].attribution.lectures[lecture])
+              .filter((champ) => champ.endsWith("Ms") || champ.endsWith("Pourcent"))
+              .map((champ) => [
+                champ,
+                resumer((paire) => paire.attribution.lectures[lecture][champ]),
+              ]),
           ),
-          seuil85: verdictSeuil(paires, lecture, 85),
-          seuil90: verdictSeuil(paires, lecture, 90),
+          seuil85:
+            lecture === "socleVierge" && !controleValide
+              ? "indéterminé"
+              : verdictSeuil(paires, lecture, 85),
+          seuil90:
+            lecture === "socleVierge" && !controleValide
+              ? "indéterminé"
+              : verdictSeuil(paires, lecture, 90),
         },
       ]),
     ),
@@ -185,12 +266,13 @@ async function mesurer(mode) {
     throw new Error("mesure autorisée uniquement sur un exécutant hébergé par GitHub");
   }
   const pilote = [
+    { tour: 0, application: "vierge", sonde: true },
     { tour: 0, application: "home-hq", sonde: true },
-    { tour: 0, application: "reference", sonde: true },
   ];
   const rapport = {
     mode,
     protocole: PROTOCOLE,
+    amendement: AMENDEMENT,
     revision: process.env.GITHUB_SHA,
     execution: process.env.GITHUB_RUN_ID,
     machine: { processeur: cpus()[0].model, coeurs: cpus().length, memoireOctets: totalmem() },

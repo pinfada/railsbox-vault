@@ -83,6 +83,7 @@ jobs:
       options: --ipc=host
     timeout-minutes: 240
     env:
+      # Après l'amendement, la mise au point joue la vierge puis home-hq.
       MODE: ${{ inputs.mode || 'mise-au-point' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
