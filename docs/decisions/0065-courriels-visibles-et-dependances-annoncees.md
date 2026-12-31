@@ -172,8 +172,8 @@ nom de gemme. Les phrases appartiennent à la coquille : un paquet ne peut donc 
 message. Le champ est facultatif, comme `instantane`, et la version du descripteur ne change pas :
 
 - une ancienne coquille ignore le champ et démarre l'application, sans annonce ;
-- une catégorie inconnue mais bien formée est ignorée ; une valeur mal formée refuse le descripteur
-  ;
+- une catégorie inconnue mais bien formée est ignorée ;
+- une valeur mal formée fait refuser le descripteur ;
 - la signature de l'éditeur et le scellement local couvrent ce champ comme les autres.
 
 L'auteur peut remplacer la liste dans `vault-app.json`. La fabrication affiche alors la liste
@@ -273,9 +273,9 @@ en parallèle.
   `src/vm/serial-http-client.mjs`, `src/vm/reference-guest-session.mjs`, un module neuf
   `src/coquille/boite-des-courriels.mjs`, `src/coquille/contrat-de-messages.mjs`,
   `public/runtime-worker.mjs`, `SECURITY.md`.
-- Fini quand : une réponse forgée, trop grande ou mal formée est refusée. La boîte est vide après un
-  verrouillage, après une reprise d'instantané et après une restauration. Une capture publique avec
-  un courriel est refusée. L'application malveillante n'obtient rien.
+- Fini quand : une réponse trop grande ou mal formée est refusée. La boîte est vide après un
+  verrouillage, après une reprise d'instantané et après une restauration. Une capture publique ne
+  contient aucun courriel. L'application malveillante n'obtient rien.
 
 **3. Montrer la boîte dans le panneau « Coffre ».** Il attend le ticket 2, et il clôt la partie «
 montrer » de #443.
