@@ -519,3 +519,5 @@ de l'algorithme de mise à jour d'un Service Worker reste non mesurée par ce ha
 cache long est désormais `/vendor/v86/artefacts/`, avec un an et `immutable`, comme l'amendement
 précédent le décide ; le manifeste relève de `no-cache`. Aucun essai court ne prouve la conservation
 pendant un an ni l'absence de stockage dans toutes les couches.
+
+La présence d’un validateur sur l’hébergement réel est à vérifier dans **#555**.

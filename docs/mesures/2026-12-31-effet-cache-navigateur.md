@@ -51,3 +51,5 @@ vérification de leur empreinte et télécharge les entrées manquantes avec `ca
 Service Worker applicatif relaie le trafic du guest. Une absence de requête à l'origine dans le
 parcours contrôlé ne prouve donc pas à elle seule une réutilisation du cache HTTP. L'OPFS conserve
 par ailleurs les artefacts vérifiés ; le cache HTTP concerne notamment le premier téléchargement.
+
+La présence d’un validateur sur l’hébergement réel est à vérifier dans **#555**.
