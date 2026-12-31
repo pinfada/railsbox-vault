@@ -3,9 +3,6 @@ name: Mesure du premier démarrage
 # Premier démarrage à froid dans Chromium, à 100 Mbit/s, sur un exécutant au calme (#444). Le
 # protocole est écrit dans `docs/mesures/2026-12-30-premier-demarrage.md`. Le job ne décide rien : il
 # publie ses relevés. Les paquets sont fabriqués AILLEURS que sur la machine qui mesure.
-#
-# `workflow_dispatch` n'existe qu'une fois ce fichier sur `main` : avant, la série part d'un envoi
-# qui touche ce fichier ou le script de mesure.
 
 on:
   workflow_dispatch:
@@ -15,11 +12,6 @@ on:
         required: false
         default: "10"
         type: string
-  push:
-    branches-ignore: [main]
-    paths:
-      - .github/workflows/mesure-premier-demarrage.yml
-      - tools/mesurer-premier-demarrage.mjs
 
 permissions:
   contents: read
