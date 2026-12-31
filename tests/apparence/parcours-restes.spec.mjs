@@ -478,7 +478,9 @@ test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte
         boites.bandeau.bottom,
         `le bandeau doit être au-dessus du titre à ${etiquette}`,
       ).toBeLessThanOrEqual(boites.titre.top + 0.5);
-      if (fenetre.height > 580) {
+      // #534 : l'anneau n'est là que si la place sous le bandeau suffit à la phrase (seuils de la
+      // feuille). Ailleurs il est masqué ; `parcours-demarrage-restes.spec.mjs` le compare au texte.
+      if (fenetre.width >= 340 && fenetre.height >= (fenetre.width >= 660 ? 960 : 840)) {
         expect(
           boites.anneauExterne,
           `l'anneau externe doit être visible à ${etiquette}`,
