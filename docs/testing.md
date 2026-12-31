@@ -1225,11 +1225,11 @@ fonctions pures, qu'aucun `Proxy` n'atteint. Deux points méritent d'être connu
 Les deux défauts ont été trouvés par exécution : la campagne rendait « 11/11 tués » lancée seule et
 « 11 survivants » sous `test:unit`.
 
-**Ce que la campagne a changé dans le produit.** Un mutant a survécu au premier passage — le
-contrôle « la taille du fichier vaut celle que l'en-tête déclare » de `lireInstantane`. Il n'a pas
-été couvert par une épreuve de plus : il a été SUPPRIMÉ, parce qu'aucun état atteignable ne le
-distinguait de la marque de complétude. C'est le second service d'une campagne de mutation, et il
-est plus rare que le premier : elle dit parfois « il y a une garde de trop ».
+**Le contrôle de taille de `lireInstantane`.** Le premier mutant a montré que le contrôle d'égalité
+de taille faisait doublon avec la lecture de la marque de complétude. Ce contrôle a été retiré.
+Depuis #494, une taille observée trop petite fait retirer le fichier tronqué, tandis qu'une lecture
+courte malgré une taille suffisante laisse le fichier en place. Un mutant vérifie que cette
+distinction est nécessaire.
 
 **Au-dessus de l'unitaire, deux niveaux, et ils ne mesurent pas la même chose.**
 

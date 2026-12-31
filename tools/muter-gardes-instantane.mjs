@@ -38,12 +38,10 @@
 //
 // ## Ce que la première campagne a trouvé
 //
-// Un mutant a SURVÉCU au premier passage : le contrôle « la taille du fichier vaut celle que
-// l'en-tête déclare » de `lireInstantane`. Il n'a pas été couvert par un test de plus — il a été
-// RETIRÉ, parce qu'aucun état atteignable ne le distinguait de la marque de complétude. C'est le
-// service qu'on attend d'une campagne de mutation : elle ne dit pas seulement « il manque une
-// épreuve », elle dit parfois « il y a une garde de trop ». La raison est écrite à l'endroit exact
-// où le contrôle vivait.
+// Le contrôle d'égalité de taille de `lireInstantane` faisait doublon avec la lecture de la
+// marque de complétude et son mutant a survécu. Ce contrôle a été retiré. Depuis #494, une autre
+// garde utilise la taille minimale déclarée pour distinguer un fichier tronqué d'une lecture
+// courte. Son mutant vérifie que le fichier tronqué serait conservé à tort sans cette garde.
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

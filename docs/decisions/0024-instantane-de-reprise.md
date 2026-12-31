@@ -222,26 +222,35 @@ est le témoin qui manquait ; sans elle, la garde d'égalité serait revenue au 
 
 ### Lecture refusée ou interrompue (#494)
 
-Tout refus conduit à un démarrage à froid et publie le motif. Un fichier absent ou vide est signalé
-comme absent. Une lecture impossible ne justifie aucun retrait, qu'il s'agisse d'une erreur de
-stockage, d'un accès refusé ou d'une lecture interrompue. Un compte court alors que la taille
-observée suffit est aussi une erreur de lecture. Une lecture complète qui révèle une marque invalide
-ou une taille observée trop petite justifie le retrait.
+Tout refus conduit à un démarrage à froid et publie le motif. Aucun message ne laisse croire à une
+reprise. Un fichier absent ou vide est signalé comme absent. Une erreur de stockage, un accès refusé
+ou une lecture interrompue laisse le fichier en place. Un compte court alors que la taille observée
+suffit est aussi une erreur de lecture. Une marque lue en entier et invalide ou une taille observée
+trop petite justifie le retrait.
 
 Une erreur inconnue conduit aussi à garder le fichier. Une panne du moteur ou un état présent
 impossible à établir ne prouve rien sur le fichier. Le rapport donne le code textuel ou, à défaut,
 le nom de l'erreur. Un retrait refusé par le stockage laisse le motif initial et permet le démarrage
 à froid.
 
-Chaque ouverture tente la lecture une fois. Le démarrage à froid peut ensuite remplacer un fichier
-durablement illisible. La capture normale au repos, ou au verrouillage, écrit un nouvel instantané
-sans lire l'ancien. Dès que cette capture réussit, la réouverture suivante lit le nouveau fichier.
-Si le stockage refuse aussi la capture, le coffre peut continuer à démarrer à froid.
+Le démarrage à froid de l'application écrit normalement dans le volume. Dans le
+[relevé du 31 décembre 2026](https://github.com/pinfada/railsbox-vault/actions/runs/52966604311), le
+démarrage complet a fait 12 écritures et franchi 6 barrières acquittées. La réouverture suivante a
+écarté l'instantané pour écart de génération et a pris 72,7 s à froid. Le fichier gardé peut servir
+tant que l'état du volume lui correspond. L'épreuve de réutilisation ouvre deux fois l'instantané
+sans démarrer le guest entre les deux. Elle couvre le cas d'un démarrage à froid qui n'écrit rien.
 
-À chaque réouverture, l'instantané est confronté à l'état actuel du volume. Si une écriture a été
-validée après un démarrage à froid, la génération diffère. L'empreinte de la région est aussi
-vérifiée. La mémoire périmée est écartée, même si le fichier avait été gardé au démarrage précédent.
-L'épreuve injecte une panne de lecture, valide une écriture et relit les données après une coupure.
+Chaque ouverture tente la lecture une fois. Après une panne de lecture suivie d'un démarrage normal,
+c'est la nouvelle capture, au repos ou au verrouillage, qui rend la réouverture rapide. Elle
+remplace le fichier gardé sans le lire. Dans le relevé du 31 décembre, un instantané occupait
+environ 180 Mo. Si la capture échoue pendant sa préparation ou son écriture, le coffre essaie de
+supprimer le fichier gardé, même si l'écriture n'a pas commencé (#574). Un report faute de repos ou
+de journal soldé laisse le fichier en place.
+
+À chaque réouverture, l'instantané est confronté à l'état actuel du volume. La génération validée et
+l'empreinte de la région sont vérifiées. La mémoire périmée est écartée, même si le fichier avait
+été gardé au démarrage précédent. L'épreuve injecte une panne de lecture, valide une écriture et
+relit les données après une coupure.
 
 **Pourquoi RETIRER et pas seulement ignorer** : un instantané périmé qu'on laisse en place est relu
 à chaque ouverture, et son coût — lire 152 octets — est négligeable, mais son existence ne l'est pas
