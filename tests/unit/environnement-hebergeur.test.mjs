@@ -446,11 +446,13 @@ test("le produit ne demande pas le relevé des fuseaux", { skip: SANS_RUBY }, ()
   );
   assert.doesNotMatch(manifeste.boot.cmdline, /VAULT_RELEVE_FUSEAUX/);
   const lanceur = readFileSync(join(GUEST, "start-app.sh"), "utf8");
-  const garde = lanceur.match(
-    /if \[ "\$\{VAULT_RELEVE_FUSEAUX:-0\}" = 1 \]; then\n[^\n]+releve-fuseaux\.rb"\nfi/,
+  const gardes = lanceur.match(
+    /^if \[ "\$\{VAULT_RELEVE_FUSEAUX:-0\}" = 1 \]; then\n[\s\S]*?^fi$/gm,
   );
-  assert.ok(garde, "le chargement de la sonde dépend du paramètre réservé aux épreuves");
-  assert.doesNotMatch(lanceur.replace(garde[0], ""), /releve-fuseaux\.rb/);
+  assert.ok(gardes, "Le relevé dépend du paramètre réservé aux épreuves.");
+  const codeSansReleve = gardes.reduce((code, garde) => code.replace(garde, ""), lanceur);
+  assert.match(gardes.join("\n"), /RUBYOPT="-r\/opt\/vault\/releve-fuseaux\.rb \$RUBYOPT"/);
+  assert.doesNotMatch(codeSansReleve, /releve-fuseaux\.rb|\/run\/vault-releve-/);
   assert.equal(ruby("defined?(ReleveFuseaux)"), null);
 });
 

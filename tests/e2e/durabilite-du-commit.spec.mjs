@@ -44,7 +44,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { armerReleveFuseaux, publierReleveFuseaux } from "./releve-fuseaux.mjs";
+import {
+  armerReleveFuseaux,
+  publierReleveFuseaux,
+  publierGemmesParDefaut,
+} from "./releve-fuseaux.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
@@ -303,6 +307,7 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
     }
 
     const delaiS = DELAIS_S[rang];
+    if (court && rang === 0) await publierGemmesParDefaut(page);
     const note = await ecrireUneNote(page, rang);
     const acquitteeA = Date.now();
     chronologie.etape("note-et-piece-acquittees", { rang, identifiant: note.identifiant, delaiS });

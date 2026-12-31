@@ -238,6 +238,13 @@ def main():
     threading.Thread(target=follow_logs, daemon=True).start()
     emit("%s LOG pont serie pret" % MAGIC)
     entree = sys.stdin.buffer
+    if os.environ.get("VAULT_RELEVE_FUSEAUX") == "1":
+        instant = time.monotonic_ns() // 1000
+        try:
+            with open("/run/vault-releve-pont", "w") as fichier:
+                fichier.write("%d %d\n" % (instant, os.getpid()))
+        except OSError:
+            pass
     for brut in entree:
         if brut == b"@VLP2 INIT\n":
             echanger_parametres(entree)
