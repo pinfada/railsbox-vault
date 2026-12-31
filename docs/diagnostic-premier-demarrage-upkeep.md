@@ -3,71 +3,85 @@
 ## État au 31 décembre 2026
 
 Les relevés d'Upkeep plus bas datent du 28 novembre 2026 : ils sont historiques et ne mesurent pas
-Upkeep sur `main`. Aucune nouvelle mesure d'Upkeep n'a été réalisée depuis. Les mesures ultérieures
-portent sur l'application de référence, l'application vierge ou `home-hq`, sur des exécutants GitHub
-distincts : leurs durées ne s'attribuent pas à Upkeep et ne se comparent pas d'une machine à
-l'autre.
+Upkeep sur `main`. Upkeep 1.0.0 a été remesuré le 29 novembre sous Node v86 dans la
+[PR #365](https://github.com/pinfada/railsbox-vault/pull/365), mais aucune nouvelle mesure de bout
+en bout d'Upkeep dans le navigateur n'a été faite depuis le 28 novembre. Les autres mesures
+ci-dessous portent sur l'application de référence, l'application vierge ou `home-hq`, sur des
+machines différentes : leurs durées ne s'attribuent pas à Upkeep et ne se comparent pas d'une
+machine à l'autre.
 
-- **Instantané distribué ([PR #364](https://github.com/pinfada/railsbox-vault/pull/364)) et paquet
-  élagué ([PR #365](https://github.com/pinfada/railsbox-vault/pull/365)).** Sur trois premiers
-  démarrages Chromium de l'application de référence 1.1.0 avec instantané utilisable, le boot passe
-  à **5,4 à 6,9 s** (mesure de la référence, pas d'Upkeep ; sans instantané, le coffre démarre à
-  froid). L'élagage a ramené l'image applicative compressée d'Upkeep 1.0.0 de **51,6 à 21,5 Mio**
-  (hors runtime et éventuel instantané).
+- **Instantané distribué ([PR #364](https://github.com/pinfada/railsbox-vault/pull/364)).** Sur une
+  machine de 28 cœurs chargée par des constructions Docker parallèles (Chromium, profil neuf,
+  référence 1.1.0), trois premiers démarrages avec instantané utilisable donnent **5,4 à 6,9 s** de
+  boot, pour **82 à 177 s** du clic à l'application (le reste étant la graine et le runtime). Ce
+  n'est pas une mesure d'Upkeep ; sans instantané, le coffre démarre à froid.
+- **Paquet élagué ([PR #365](https://github.com/pinfada/railsbox-vault/pull/365),
+  [`docs/quality-attributes.md`](quality-attributes.md)).** Le 29 novembre, sur un poste de
+  développement partagé avec d'autres constructions Docker, l'image applicative compressée d'Upkeep
+  1.0.0 passe de **51,6 à 21,5 Mio** (hors runtime et éventuel instantané). Dans la même PR, six
+  démarrages à froid d'Upkeep sous Node v86 (sans navigateur ni OPFS) passent de **137,1 à 128,1 s**
+  en médiane.
 - **Paquet lu à la demande ([#238](https://github.com/pinfada/railsbox-vault/issues/238),
   [`2026-12-08-paquet-a-la-demande.md`](mesures/2026-12-08-paquet-a-la-demande.md)).** Ce n'est plus
-  une piste : le mécanisme est livré dans `main`, avec un cache de deux tranches vérifiées par
-  SHA-256. Sur six blocs appariés sur un même exécutant GitHub (référence sans instantané, 30
-  décembre), il ajoute environ **8 s** face au paquet en RAM (**+7,81 s** en médiane au premier
-  démarrage, pour 163,62 s au total ; **+7,88 s** à la réouverture, pour 98,70 s). Le pic RSS médian
-  baisse de **70,7 Mio** à la réouverture (6 blocs sur 6), sans gain net reproduit au premier
-  démarrage (−9,0 Mio en médiane, 3 blocs sur 6).
+  une piste : le mécanisme est livré dans `main` (cache de deux tranches lues depuis l'OPFS et
+  vérifiées par SHA-256). Il vise la mémoire, pas le transfert réseau. Sur six blocs appariés sur un
+  même exécutant GitHub (référence sans instantané, 30 décembre), il ajoute environ **8 s** face au
+  paquet en RAM (**+7,81 s** en médiane au premier démarrage, pour 163,62 s au total ; **+7,88 s** à
+  la réouverture, pour 98,70 s). Le pic RSS médian baisse de **70,7 Mio** à la réouverture (6 blocs
+  sur 6), sans gain net reproduit au premier démarrage (−9,0 Mio en médiane, 3 blocs sur 6).
 - **Premier démarrage à froid à 100 Mbit/s
   ([#444](https://github.com/pinfada/railsbox-vault/issues/444),
-  [`2026-12-30-premier-demarrage.md`](mesures/2026-12-30-premier-demarrage.md)).** Sur dix essais à
-  froid par application sur exécutants GitHub `ubuntu-24.04` sans instantané, la cible de 60 s est
-  manquée sur chaque essai. La référence met **171,3 s** en médiane (EPYC 7763, p95 : 171,9 s), dont
-  **98,1 s** (57 %) de chargement de Rails et 36,1 s (déduit) de téléchargement et préparation.
-  `home-hq` met **155,4 s** en médiane (EPYC 9V74, p95 : 162,6 s), dont **91,7 s** (59 %) de
-  chargement de Rails et 33,8 s (déduit) de téléchargement et préparation. Les deux séries tournent
-  sur des machines différentes et ne comparent pas les applications entre elles.
+  [`2026-12-30-premier-demarrage.md`](mesures/2026-12-30-premier-demarrage.md)).** Série jouée le 30
+  décembre au commit `8f6f3e8`, **avant** la fusion de #411 (paquet à la demande) et de #544
+  (fuseaux) le 31 décembre : elle ne mesure donc pas `main` après ces deux changements. Sur dix
+  essais à froid par application sur exécutants GitHub `ubuntu-24.04` sans instantané, la cible de
+  60 s est manquée sur chaque essai. La référence met **171,3 s** en médiane (EPYC 7763, p95 : 171,9
+  s), dont **98,1 s** (57 %) de chargement de Rails et 36,1 s (déduit) de téléchargement et
+  préparation. `home-hq` met **155,4 s** en médiane (EPYC 9V74, p95 : 162,6 s), dont **91,7 s** (59
+  %) de chargement de Rails et 33,8 s (déduit) de téléchargement et préparation. Les deux séries
+  tournent sur des machines différentes et ne se comparent pas entre elles.
 - **Décomposition du chargement de Rails
   ([#520](https://github.com/pinfada/railsbox-vault/issues/520),
   [`2026-12-31-chargement-de-rails-resultats.md`](mesures/2026-12-31-chargement-de-rails-resultats.md)).**
-  Sur 36 démarrages à froid joués sur un même exécutant (Xeon Platinum 8370C) pour la vierge, la
-  référence et `home-hq`, la part commune atteint 85 % pour les trois applications (médianes par
-  origine : 92,32 % sur 88,20 s avec sonde pour la référence ; 90,26 % sur 105,33 s pour `home-hq`).
-  Ce verdict reposait toutefois sur un bloc non attribué de **24 à 25 s** dans `eager_load!`,
-  présent dans les trois applications. Le travail commun et le travail propre s'entremêlent dans les
-  18 essais instrumentés.
+  Sur 36 démarrages à froid joués sur un même exécutant GitHub (Xeon Platinum 8370C) pour la vierge,
+  la référence et `home-hq`, le seuil de 85 % de travail commun est atteint pour les trois
+  applications, mais le seuil de 90 % reste indéterminé pour la référence (92,32 % en médiane sur
+  88,20 s avec sonde) et `home-hq` (90,26 % sur 105,33 s). Ce verdict reposait toutefois sur un bloc
+  inexpliqué de **24 à 25 s** dans `eager_load!`, compté commun par convention dans les trois
+  applications. Le travail commun et le travail propre s'entremêlent dans les 18 essais
+  instrumentés.
 - **Fuseaux horaires chargés à la demande
   ([#542](https://github.com/pinfada/railsbox-vault/issues/542),
-  [PR #544](https://github.com/pinfada/railsbox-vault/pull/544),
+  [PR #544](https://github.com/pinfada/railsbox-vault/pull/544), mécanisme résumé dans
   [`docs/quality-attributes.md`](quality-attributes.md)).** Ce bloc d'environ 24 s était
   `TZInfo.eager_load!`, qui décodait 598 fuseaux depuis `/usr/share/zoneinfo` en Ruby pur. `TZInfo`
   est désormais retiré du préchargement et le coffre livre `tzinfo-data` compilé dans le cache
-  Bootsnap (603 entrées, +2,1 Mio sur le paquet compressé de la référence et de la vierge). Dans les
-  trois démarrages CI de validation (référence et vierge), la part d'`eager_load!` dans le
-  chargement de Rails passe en médiane de **35,79 % à 13,44 %** (sans comparer les durées brutes
-  entre exécutants de vitesses différentes).
+  Bootsnap (chiffres de la PR #544 : 603 entrées vérifiées, **+2,0 Mio** sur le paquet compressé de
+  la référence et de la vierge). Dans les trois démarrages CI de validation sur exécutants GitHub
+  (référence et vierge), la part d'`eager_load!` dans le chargement de Rails passe en médiane de
+  **35,79 % à 13,44 %** (sans comparer les durées brutes entre exécutants de vitesses différentes).
 - **Avant la première ligne de Ruby ([#545](https://github.com/pinfada/railsbox-vault/issues/545),
   [`2026-12-31-avant-ruby.md`](mesures/2026-12-31-avant-ruby.md)).** Dans trois démarrages CI à
-  froid (référence et vierge), l'intervalle entre le lancement de l'application et la première ligne
-  de Ruby représente **20,6 % à 27,2 %** du chargement de Rails (10,06 à 16,06 s selon l'épreuve et
-  l'exécutant). Les deux postes dominants sont le calcul utilisateur hors pont (43,3 à 48,5 %,
-  attribué à l'amorçage de Ruby et RubyGems) et le pont série lancé en concurrence (37,0 à 39,6 % de
-  temps CPU, suivi dans [#549](https://github.com/pinfada/railsbox-vault/issues/549)). Les lectures
-  disque ne pèsent que 2,2 à 2,6 % de temps cumulé, avec zéro attente d'E/S (`iowait` à 0 ms).
+  froid sur exécutants GitHub (référence et vierge), l'intervalle entre le lancement de
+  l'application et la première ligne de Ruby représente **20,6 % à 27,2 %** du chargement de Rails
+  (10,06 à 16,06 s selon l'épreuve et l'exécutant). Les deux postes dominants sont le calcul
+  utilisateur hors pont (43,3 à 48,5 %, **déduit** comme amorçage de Ruby et RubyGems, sans compteur
+  par processus) et le pont série lancé en concurrence (37,0 à 39,6 % de temps CPU, suivi dans
+  [#549](https://github.com/pinfada/railsbox-vault/issues/549)). Les lectures disque ne pèsent que
+  2,2 à 2,6 % de temps cumulé, avec zéro attente d'E/S (`iowait` à 0 ms).
 
 L'essai historique d'Upkeep à 5 Mbit/s attribue environ **75 %** du délai au téléchargement du
 runtime. Ce pourcentage dépend du débit simulé et ne se transpose ni aux artefacts actuels ni aux
-essais à 100 Mbit/s de #444, où le chargement de Rails domine (57 à 59 %).
+essais à 100 Mbit/s de #444 (antérieurs à #411 et #544), où le chargement de Rails représentait 57 à
+59 %.
 
 ## Mesures historiques du 28 novembre
 
 Les commandes de mesure mentionnées dans cette partie décrivent les bancs utilisés à l'époque dans
-la branche de la [PR #358](https://github.com/pinfada/railsbox-vault/pull/358) ; seuls les relevés
-bruts d'Upkeep sont conservés ici.
+la branche de la [PR #358](https://github.com/pinfada/railsbox-vault/pull/358) :
+`mesurer-phases-guest.mjs`, `playwright.mesure-upkeep.config.mjs` et les variables `VAULT_MESURE_*`
+sont absents de `main`, et `tools/mesurer-premier-demarrage.mjs` sur `main` est le banc de #444, pas
+le banc exploratoire décrit ci-dessous. Seuls les relevés bruts d'Upkeep sont conservés ici.
 
 Relevés du 28 novembre 2026, sans modification du produit. Deux essais exploratoires utilisaient
 `node tools/mesurer-premier-demarrage.mjs` avec un profil Chromium privé. Le banc utilise maintenant
@@ -164,12 +178,12 @@ phase affichée « préparation » dure 51,0 s. Ces résultats renforcent l'attr
 à l'installation et au chargement à froid de Rails, mais ne démontrent pas la cause de l'attente
 initiale de 7 à 10 minutes. Le relevé complet, les repères et l'empreinte de la copie instrumentée
 figurent dans
-[`docs/mesures/phases-guest-upkeep-chrome.json`](mesures/phases-guest-upkeep-chrome.json). Pour
-rejouer cette mesure, `VAULT_MESURE_GUEST_SORTIE` désigne un dossier vide où le banc
-`mesurer-phases-guest.mjs` prépare l'image et son JSON. La copie compressée doit être placée sous un
-nouveau nom dans `artifacts/reference-image/`, sans écraser une image existante. Le scénario
-Playwright utilise ce nom avec `VAULT_MESURE_GUEST_NOM` et le JSON avec `VAULT_MESURE_GUEST_JSON`,
-en plus de `VAULT_MESURE_JALONS=1` et `VAULT_MESURE_PARCOURS=1`. Le serveur local doit exposer le
+[`docs/mesures/phases-guest-upkeep-chrome.json`](mesures/phases-guest-upkeep-chrome.json). Sur la
+branche de #358, `VAULT_MESURE_GUEST_SORTIE` désignait un dossier vide où le banc
+`mesurer-phases-guest.mjs` préparait l'image et son JSON. La copie compressée devait être placée
+sous un nouveau nom dans `artifacts/reference-image/`, sans écraser une image existante. Le scénario
+Playwright utilisait ce nom avec `VAULT_MESURE_GUEST_NOM` et le JSON avec `VAULT_MESURE_GUEST_JSON`,
+en plus de `VAULT_MESURE_JALONS=1` et `VAULT_MESURE_PARCOURS=1`. Le serveur local devait exposer le
 paquet Upkeep 1.0.0 et la copie instrumentée.
 
 Un essai supplémentaire a utilisé Chrome installé sur la même machine (version 158.0.8127.37, mode
@@ -214,7 +228,7 @@ Ce débit et cette latence sont simulés dans Chrome ; ils ne mesurent ni la con
 l'hébergement de l'essai initial. Il reste nécessaire d'obtenir ces conditions pour attribuer sa
 cause à celui-ci. Le relevé brut est conservé dans
 [`docs/mesures/premier-demarrage-upkeep-chrome-5mbps.json`](mesures/premier-demarrage-upkeep-chrome-5mbps.json).
-Pour reproduire le scénario, le banc utilise `VAULT_MESURE_DEBIT_MBPS=5` en complément de
+Sur la branche de #358, le banc utilisait `VAULT_MESURE_DEBIT_MBPS=5` en complément de
 `VAULT_MESURE_PARCOURS=1` et `VAULT_MESURE_JALONS=1`.
 
 ### Parcours guidé avec l'application réelle
@@ -285,9 +299,11 @@ ni la cause du parcours de 7 à 10 minutes. Les tests qui le suivent emploient u
 ## Conclusion
 
 Dans l'essai historique d'Upkeep à 5 Mbit/s, le téléchargement représente environ 75 % du premier
-démarrage. Sur `main` au 31 décembre 2026, les mesures sur la référence, la vierge et `home-hq`
-montrent un autre équilibre à 100 Mbit/s sans instantané : le chargement de Rails domine (#444), la
-lecture du paquet à la demande est livrée avec un surcoût d'environ 8 s (#238), le préchargement des
-fuseaux horaires a été retiré (#542), et la fenêtre avant la première ligne de Ruby concentre une
-part notable du démarrage entre l'amorçage de Ruby et le pont série (#545). Ces mesures ne
-remplacent pas un relevé de bout en bout sur Upkeep.
+démarrage. Dans la série à 100 Mbit/s de #444 (commit `8f6f3e8`, référence et `home-hq` sans
+instantané), le chargement de Rails dominait (57 à 59 %). Depuis ce commit, trois évolutions et
+mesures ont précisé la suite : la lecture du paquet depuis l'OPFS est livrée pour réduire la mémoire
+(sans réduire le transfert réseau), au coût d'environ 8 s (#238, PR #411) ; le préchargement des
+fuseaux horaires a été retiré (#542, PR #544) ; la fenêtre avant la première ligne de Ruby concentre
+une part notable du chargement de Rails entre l'amorçage de Ruby et le pont série (#545). Aucune
+nouvelle série de bout en bout n'a encore mesuré `main` après #411 et #544, ni Upkeep dans le
+navigateur.
