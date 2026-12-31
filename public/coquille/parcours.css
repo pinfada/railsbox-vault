@@ -1924,9 +1924,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
 /* Le même refus, menu « Coffre » OUVERT (#502) : il naît au bas du panneau, là où la personne vient
    d'agir. Dans le flux, il naissait au-dessus de la partie visible. Il s'arrête sous la barre de
    progression collée en tête, et le panneau défile assez pour que rien ne reste dessous. */
-html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]):has(
-    #rouvrir-la-coquille[hidden]
-  ) {
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has(#rouvrir-la-coquille[hidden]) {
   & #parcours-refus:not(:empty) {
     position: fixed;
     right: 20px;
@@ -1942,6 +1940,46 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application=
     padding-bottom: min(280px, 50vh);
     scroll-padding-bottom: min(280px, 50vh);
   }
+}
+/* APPLICATION DÉMARRÉE (#519) : le même refus se pose juste AU-DESSUS du bouton pressé, qui garde le
+   focus. Il ne couvre jamais ce bouton et s'arrête sous le bandeau du lien ; s'il y manque de place, il
+   passe SOUS le bouton. Sans bouton focalisé ou sans ancrage CSS, il reste au bas du panneau. */
+@supports (anchor-name: --geste) {
+  html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="demarree"]) {
+    /* L'ancrage d'un refus fixé exige un panneau qui n'est pas lui-même fixé. Même place à l'écran. */
+    & main {
+      position: relative;
+      /* Un décalage, et non une marge : elle allongerait la page et la ferait défiler sous la barre. */
+      inset: calc(var(--barre) + var(--lien-panneau)) auto auto;
+      height: calc(100vh - var(--barre) - var(--lien-panneau));
+      height: calc(100dvh - var(--barre) - var(--lien-panneau));
+      margin: 0 0 0 auto;
+    }
+    & main button:focus {
+      anchor-name: --geste;
+    }
+    &:has(main button:focus):has(#rouvrir-la-coquille[hidden]) #parcours-refus:not(:empty) {
+      position-anchor: --geste;
+      position-try-fallbacks: --sous-le-geste, --serre-au-dessus;
+      position-visibility: always;
+      top: auto;
+      bottom: calc(anchor(top, 0px) + 8px);
+      margin-top: calc(var(--barre) + var(--lien-panneau) + 4px);
+      /* S'il ne tient pas entier au-dessus, il passe dessous ; s'il ne tient nulle part, il défile. */
+      min-height: min-content;
+      max-height: -webkit-fill-available;
+      max-height: stretch;
+    }
+  }
+}
+@position-try --sous-le-geste {
+  top: calc(anchor(bottom) + 8px);
+  bottom: 8px;
+  margin-top: 0;
+  align-self: start;
+}
+@position-try --serre-au-dessus {
+  min-height: 0;
 }
 /* LE WORKER EST MORT (#502) : le refus et « Rouvrir le coffre » forment une seule couche opaque, fixée
    en bas de la fenêtre sur tous les écrans. Elle ne déplace rien. Le bouton est le pied de la couche,
@@ -2008,6 +2046,7 @@ html[data-vue="parcours"]:has(#menu-du-coffre[open]):has(#rouvrir-la-coquille:no
 /* Fenêtre basse ou étroite : le plus long refus tient sans défiler. */
 @media (max-height: 620px), (max-width: 400px) {
   html[data-travail-pret="true"]:has([data-application="attente"]) #parcours-refus:not(:empty),
+  html[data-travail-pret="true"]:has(#menu-du-coffre[open]) #parcours-refus:not(:empty),
   html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty) {
     padding: 8px 14px;
     font-size: 14px;
