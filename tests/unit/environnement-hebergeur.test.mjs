@@ -340,9 +340,12 @@ test("db:prepare ne voit que la base primaire : la couche est chargée dans le m
 test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () => {
   assert.ok(
     DOCKERFILE.includes(
-      `    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" \\\n      linux32 ruby -e 'require "./config/environment"'; \\\n`,
+      `SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" linux32 ruby <<'RUBY'
+  require "./config/environment"`,
     ),
   );
+  assert.match(DOCKERFILE, /unless iseq\.precompile\(fichier\)/);
+  assert.match(DOCKERFILE, /Native\.readonly = true[\s\S]+unless entree && hits\[fichier\]/);
 });
 
 test(
@@ -395,3 +398,45 @@ test("le retrait des fuseaux garde les autres espaces dans leur ordre", { skip: 
     [true, 4, true],
   );
 });
+
+test(
+  "Bundler garde les données du coffre derrière celles de l'application",
+  { skip: SANS_RUBY },
+  () => {
+    for (const dependance of [false, true]) {
+      assert.deepEqual(
+        ruby(`
+        require "fileutils"
+        require "tmpdir"
+        Dir.mktmpdir do |dossier|
+          coffre = File.join(dossier, "coffre")
+          gemme = File.join(dossier, "gemme")
+          lib = File.join(gemme, "lib")
+          [coffre, lib].each do |chemin|
+            FileUtils.mkdir_p(File.join(chemin, "tzinfo"))
+            File.write(File.join(chemin, "tzinfo/data.rb"), "ORIGINE = #{chemin.inspect}")
+          end
+          File.write(File.join(gemme, "tzinfo-data.gemspec"), <<~SPEC)
+            Gem::Specification.new do |spec|
+              spec.name = "tzinfo-data"
+              spec.version = "1.2026.2"
+              spec.summary = "Données d'essai de l'application"
+              spec.authors = ["RailsBox Vault"]
+              spec.files = ["lib/tzinfo/data.rb"]
+            end
+          SPEC
+          Dir.chdir(dossier) do
+            File.write("Gemfile", ${dependance ? `'gem "tzinfo-data", path: "gemme"'` : '""'})
+            ENV["BUNDLE_GEMFILE"] = File.join(dossier, "Gemfile")
+            VaultEnvironnement.ajouter_donnees_fuseaux(coffre)
+            require "bundler/setup"
+            require "tzinfo/data"
+            [$LOAD_PATH.include?(coffre), ORIGINE == ${dependance ? "lib" : "coffre"}]
+          end
+        end
+      `),
+        [true, true],
+      );
+    }
+  },
+);

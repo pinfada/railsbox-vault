@@ -26,6 +26,7 @@
 module VaultEnvironnement
   DONNEES = "/app/var"
   COURRIER = File.join(DONNEES, "courrier")
+  DONNEES_FUSEAUX = "/app/vendor/vault-tzinfo-data/lib"
   SERVICE_LOCAL = { "service" => "Disk", "root" => File.join(DONNEES, "storage") }.freeze
   NOM_DU_SERVICE_LOCAL = "vault"
 
@@ -202,6 +203,13 @@ module VaultEnvironnement
   def self.espaces_sans_fuseaux(espaces, fuseaux)
     espaces.reject { |espace| espace.equal?(fuseaux) }
   end
+
+  # Bundler garde ce chemin pendant setup et insère les chemins du bundle avant lui.
+  def self.ajouter_donnees_fuseaux(dossier = DONNEES_FUSEAUX)
+    $LOAD_PATH << dossier if File.directory?(dossier)
+  end
+
+  ajouter_donnees_fuseaux
 
   # --- Le Railtie --------------------------------------------------------------------------------
 

@@ -295,6 +295,19 @@ gzip passe de **43,0 à 48,5 Mio** — +5,5 Mio d'octets transférés, soit ≈ 
 sous le budget de 500 Mio. Le rootfs est inchangé (126,8 Mio compressés). Deux gemmes entrent dans
 le verrou, `bootsnap` et `msgpack`.
 
+#### Fuseaux horaires chargés à la demande (#542)
+
+Le coffre laisse Rails charger son code d'avance et charge chaque fuseau à sa première utilisation.
+Il fournit les données de `tzinfo-data` avec le paquet applicatif. La version des données suit celle
+de la gemme épinglée à la fabrication. Si l'application livre sa propre gemme, Bundler la fait
+passer en premier. La fabrication compile les définitions de fuseaux et vérifie que Bootsnap les
+relit.
+
+L'image ainsi fabriquée écarte les instantanés pris sous l'ancienne image, comme prévu par
+l'[ADR 0024](decisions/0024-instantane-de-reprise.md). Le
+[protocole #542](mesures/2026-12-31-fuseaux-horaires-protocole.md) mesure le démarrage complet, la
+première utilisation d'un fuseau et le coût de la liste de choix des fuseaux.
+
 #### Levier RETIRÉ — lanceur mono-processus, gain non établi
 
 `bundle exec puma` démarre **deux** machines virtuelles Ruby et charge Bundler, Rack et Puma

@@ -193,8 +193,10 @@ jobs:
           node --input-type=module - "$revision" "$RUNNER_TEMP/fabrication.log" <<'JS'
           import { readFileSync, writeFileSync } from "node:fs";
           const [, , revision, journal] = process.argv;
-          const constats = readFileSync(journal, "utf8").split("\n").filter((ligne) => ligne.includes("[fuseaux]"));
-          writeFileSync("artifacts/fabrication.json", JSON.stringify({ revision, constats }) + "\n");
+          const { paquet } = JSON.parse(readFileSync("artifacts/application.json", "utf8"));
+          const constats = readFileSync(journal, "utf8").split("\n").filter((ligne) => /\[fuseaux\] \d+ définitions/.test(ligne));
+          const fabrication = { revision, octetsPaquet: paquet.octets, octetsTransferes: paquet.transfertOctets, cache: constats.at(-1) ?? null };
+          writeFileSync("artifacts/fabrication.json", JSON.stringify(fabrication) + "\n");
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

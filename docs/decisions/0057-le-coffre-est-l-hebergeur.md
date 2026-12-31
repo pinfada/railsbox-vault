@@ -84,6 +84,18 @@ ne reproduit pas l'infrastructure que l'application déclare.
    ligne de commande du noyau, et seul le banc (`tools/vm/banc-environnement-hebergeur.mjs`) l'y
    pose. Une épreuve vérifie que la ligne de commande publiée ne la contient pas.
 
+6. **Les fuseaux horaires se chargent à la demande (#542).** Après
+   `active_support.initialize_time_zone` et avant `eager_load!`, le coffre retire `TZInfo` de la
+   liste des espaces de noms à précharger. Il retire aussi les entrées que l'application a ajoutées
+   à cette liste. Une seule entrée suffirait à charger tous les fuseaux dès le démarrage. Rails
+   applique toujours son réglage `config.eager_load` au code.
+
+   Le coffre fournit les données de fuseaux de la gemme `tzinfo-data`. Leur version suit celle de la
+   gemme épinglée dans `sources.json`. Bundler place la gemme de l'application en premier quand elle
+   est présente. Les données du coffre et le cache de compilation sont livrés ensemble dans le
+   paquet applicatif. Leur chemin est identique à la fabrication et au démarrage. La fabrication
+   compile explicitement les définitions et relit chaque entrée du cache en lecture seule.
+
 ## Ce qui est perdu, et l'atténuation retenue pour l'instant
 
 | Perte                                                   | Pourquoi                                                     | Atténuation retenue                                                                                                                   |
@@ -110,6 +122,8 @@ ne reproduit pas l'infrastructure que l'application déclare.
   `connects_to(database:, shards:)` et de l'ordre des initialiseurs (`load_environment_config` avant
   `initialize_cache`). Le banc v86 est la preuve. Il est rejoué à chaque montée de Rails d'une
   application de référence.
+- **Une page qui énumère les fuseaux peut avancer leur coût à la première visite.** Le banc #542
+  relève séparément le premier fuseau et la liste complète, avec et sans cache.
 - **Un comportement différent de la production de l'application.** Un développeur qui teste son
   application chez un hébergeur Solid ne voit pas exactement le comportement du coffre. Le tableau
   de la décision 3 est la liste complète des différences.
@@ -130,3 +144,5 @@ ne reproduit pas l'infrastructure que l'application déclare.
 - Le contrat de distribution reste à une base. La partie multi-bases de la PR #358 n'a plus d'objet.
 - Une application qui a besoin d'une seconde base de données reste hors du coffre, et le sait à la
   fabrication.
+- Une nouvelle image écarte les instantanés pris sous l'ancienne. C'est le comportement attendu de
+  l'[ADR 0024](0024-instantane-de-reprise.md).

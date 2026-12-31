@@ -81,6 +81,14 @@ function verifier(essai, mode) {
       ? `${fuseaux.gemmeApplication}/lib/tzinfo/data.rb`
       : "/app/vendor/vault-tzinfo-data/lib/tzinfo/data.rb";
     assert.equal(fuseaux.donnees, chemin);
+    if (!essai.sansCache) {
+      assert.match(essai.fabrication.cache ?? "", /\d+ définitions, \d+ entrées vérifiées/);
+      assert.equal(
+        fuseaux.definitionDansCache,
+        true,
+        "Le guest ne relit pas la définition dans le cache.",
+      );
+    }
   }
   assert.deepEqual(fuseaux.valeurs, {
     UTC: ["UTC", "UTC", true, true, 0, 0],

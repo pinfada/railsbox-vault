@@ -22,8 +22,11 @@ module MesureFuseaux
 
   module AppelDeTousLesFuseaux
     def all(...)
-      MesureFuseaux.premier_appel_de_all ||= MesureFuseaux.horloge
-      super
+      return super if MesureFuseaux.premier_appel_de_all
+
+      premier = { debutUs: MesureFuseaux.horloge, chemin: Thread.current[:mesure_fuseaux_chemin] }
+      MesureFuseaux.premier_appel_de_all = premier
+      super.tap { premier[:dureeUs] = MesureFuseaux.horloge - premier[:debutUs] }
     end
   end
 
@@ -35,7 +38,7 @@ module MesureFuseaux
   end
 
   class << self
-    attr_accessor :premier_appel_de_all, :appels, :demarrage, :fin_initialiseur
+    attr_accessor :premier_appel_de_all, :appels, :demarrage
   end
 
   module Initialiseur
@@ -47,7 +50,6 @@ module MesureFuseaux
 
       MesureFuseaux.appels = 0
       TZInfo.singleton_class.prepend(Prechargement)
-      ActiveSupport::TimeZone.singleton_class.prepend(AppelDeTousLesFuseaux)
       namespaces = application.config.eager_load_namespaces
       present = namespaces.include?(TZInfo)
       actif = application.config.eager_load
@@ -56,7 +58,6 @@ module MesureFuseaux
         tzinfoPrecharge: present, appels: MesureFuseaux.appels, eagerLoad: actif, eagerLoadUs: duree,
         fuseauxApresInitialiseur: MesureFuseaux.cache.size
       }
-      MesureFuseaux.fin_initialiseur = MesureFuseaux.horloge
       sortie
     end
   end
@@ -67,14 +68,23 @@ module MesureFuseaux
     end
 
     def call(env)
-      return @application.call(env) unless env["PATH_INFO"] == CHEMIN
-      releve = MesureFuseaux.relever
-      [200, { "content-type" => "application/json", "cache-control" => "no-store" }, [JSON.generate(releve)]]
+      chemin = env["PATH_INFO"]
+      if chemin == CHEMIN
+        releve = MesureFuseaux.relever
+        return [200, { "content-type" => "application/json", "cache-control" => "no-store" }, [JSON.generate(releve)]]
+      end
+
+      Thread.current[:mesure_fuseaux_chemin] = chemin
+      @application.call(env)
+    ensure
+      Thread.current[:mesure_fuseaux_chemin] = nil
     end
   end
 
   def self.relever
-    debut = horloge
+    require "digest"
+    require "json"
+
     all_avant = premier_appel_de_all
     fuseaux_avant = cache.size
     deja_charge = cache.key?(PREMIER)
@@ -91,27 +101,54 @@ module MesureFuseaux
       end]
     end
     source = TZInfo::DataSource.get
+    donnees = $LOADED_FEATURES.find { |fichier| fichier.end_with?("/tzinfo/data.rb") }
     demarrage.merge(
       source: source.class.name,
-      donnees: $LOADED_FEATURES.find { |fichier| fichier.end_with?("/tzinfo/data.rb") },
+      donnees: donnees,
+      versionDonnees: defined?(TZInfo::Data::VERSION) && TZInfo::Data::VERSION.to_s,
       gemmeApplication: Gem.loaded_specs["tzinfo-data"]&.full_gem_path,
       donneesSurChemin: $LOAD_PATH.include?("/app/vendor/vault-tzinfo-data/lib"),
       versions: [RUBY_VERSION, Rails.version, Bundler::VERSION],
       verrous: %w[Gemfile Gemfile.lock].map { |nom| Digest::SHA256.file("/app/#{nom}").hexdigest },
-      cacheDesactive: ENV["DISABLE_BOOTSNAP"] == "1",
+      cacheDesactive: !(defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir),
+      definitionDansCache: definition_dans_cache(donnees),
       fuseauxAvantSonde: fuseaux_avant,
-      allPendantInitialiseur: !!(all_avant && all_avant <= fin_initialiseur),
-      allApresInitialiseur: !!(all_avant && all_avant > fin_initialiseur && all_avant < debut),
+      premierAllAvantSonde: all_avant,
       premierDejaCharge: deja_charge, premierUs: premier_us, tousUs: tous_us,
       liste: zones.map { |zone| [zone.name, zone.tzinfo.identifier] },
       valeurs: valeurs
     )
   end
+
+  def self.definition_dans_cache(donnees)
+    return unless donnees && defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir
+
+    chemin = File.join(File.dirname(donnees), "data/definitions/#{PREMIER}.rb")
+    hit = false
+    Bootsnap::CompileCache::Native.readonly = true
+    Bootsnap.instrumentation = ->(evenement, fichier) { hit = evenement == :hit if fichier == chemin }
+    RubyVM::InstructionSequence.load_iseq(chemin)
+    hit
+  ensure
+    if donnees && defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir
+      Bootsnap.instrumentation = nil
+      Bootsnap::CompileCache::Native.readonly = false
+    end
+  end
 end
 
+attendus = {
+  "Rails::Initializable::Initializer" => MesureFuseaux::Initialiseur,
+  "ActiveSupport::TimeZone" => MesureFuseaux::AppelDeTousLesFuseaux
+}
 TracePoint.new(:end) do |point|
-  next unless point.self.is_a?(Class) && point.self.name == "Rails::Initializable::Initializer"
+  next unless point.self.is_a?(Class)
 
-  point.self.prepend(MesureFuseaux::Initialiseur)
-  point.disable
+  greffe = attendus.delete(point.self.name)
+  next unless greffe
+
+  cible = point.self
+  cible = cible.singleton_class if greffe == MesureFuseaux::AppelDeTousLesFuseaux
+  cible.prepend(greffe)
+  point.disable if attendus.empty?
 end.enable

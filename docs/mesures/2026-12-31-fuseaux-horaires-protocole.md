@@ -32,11 +32,11 @@ la première page, puis `ActiveSupport::TimeZone.all`. Ordre et fuseau sont iden
 essai. Les prélèvements indiquent aussi si la première page réelle a déjà appelé `all` ou chargé des
 fuseaux. Si la page paie ce coût, le compte rendu le dit pour l'application concernée.
 
-Pour la vierge, des démarrages supplémentaires des deux variantes, sans Bootsnap, suivent la série.
-Trois paires alternées comparent les mêmes opérations en l'absence de cache. Ces démarrages
-n'entrent pas dans le calcul du total à froid. Le contrôle fonctionnel compare `Time.zone`,
-`Time.zone.now` et la liste complète des fuseaux. Il vérifie les décalages en hiver et en été pour
-UTC et Paris.
+Pour la vierge, deux démarrages sans Bootsnap suivent son triplet à chaque tour. Leur ordre alterne
+entre le volet 1 et les volets 1 et 2. On compare chacun d'entre eux à l'essai avec Bootsnap de la
+même variante et du même tour. Ces six démarrages supplémentaires n'entrent pas dans le calcul du
+total à froid. Le contrôle fonctionnel compare `Time.zone`, `Time.zone.now` et la liste complète des
+fuseaux. Il vérifie les décalages en hiver et en été pour UTC et Paris.
 
 ## Règle de décision
 

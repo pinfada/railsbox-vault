@@ -5,7 +5,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
-import { analyserDockerfile, analyserSources, digestsDeclares } from "./pinning-contract.mjs";
+import {
+  analyserDockerfile,
+  analyserSources,
+  digestsDeclares,
+  instructionsDockerfile,
+} from "./pinning-contract.mjs";
 import {
   analyserConfigurationPostgresql,
   analyserLanceurPostgresql,
@@ -48,6 +53,9 @@ export function verifierEpinglage(options = {}) {
     for (const anomalie of analyserDockerfile(texte, { digestsConnus })) {
       anomalies.push({ ...anomalie, message: `${nom}:${anomalie.ligne} : ${anomalie.message}` });
     }
+    if (nom === "guest.Dockerfile") {
+      anomalies.push(...anomaliesDesFuseaux(sources.tzinfoData, texte));
+    }
   }
 
   anomalies.push(...anomaliesDePostgresql(sources, options));
@@ -71,6 +79,33 @@ export function verifierEpinglage(options = {}) {
   }
 
   return { anomalies, fichiers };
+}
+
+function anomaliesDesFuseaux(source, dockerfile) {
+  const url = `https://rubygems.org/downloads/tzinfo-data-${source?.version}.gem`;
+  const archive = "/tmp/vault-tzinfo-data.gem";
+  if (
+    /^\d+\.\d{4}\.\d+$/.test(source?.version) &&
+    /^[0-9a-f]{64}$/.test(source?.sha256) &&
+    source.url === url &&
+    source.license === "MIT" &&
+    instructionsDockerfile(dockerfile).some(
+      ({ contenu }) =>
+        contenu.startsWith("RUN ") &&
+        contenu.includes(`curl -fsSL "${url}" -o ${archive}`) &&
+        contenu.includes(`echo "${source.sha256}  ${archive}" | sha256sum -c -`),
+    )
+  ) {
+    return [];
+  }
+  return [
+    {
+      code: "tzinfo-data-non-epinglee",
+      ligne: 0,
+      message:
+        "Le téléchargement de tzinfo-data doit suivre la version et l’empreinte de sources.json.",
+    },
+  ];
 }
 
 /**
