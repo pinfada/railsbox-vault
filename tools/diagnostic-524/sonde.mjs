@@ -12,13 +12,15 @@ const { chromium } = createRequire(join(depot, "package.json"))("@playwright/tes
 const { CHROMIUM_COMPLET } = await import(pathToFileURL(join(depot, "playwright.e2e.config.mjs")).href);
 const PS = Number(port), PA = PS + 1;
 const { creerLien, creerRelais } = await import(pathToFileURL(join(depot, "tools/mesurer-premier-demarrage.mjs")).href);
-const ecart = mode === "relais" ? 100 : 0;
+const ecart = mode === "direct" ? 0 : 100;
+// « corrige » : le SEUL écart avec « relais » est l'adresse de l'amont, écrite au lieu d'être résolue.
+const amont = (h) => (mode === "corrige" ? "127.0.0.1" : h);
 const srv = [
   ["--role","shell","--host","127.0.0.1","--port",PS + ecart,"--alias",`127.0.0.1:${PS}`,"--app-origin",`http://localhost:${PA}`],
-  ["--role","app","--host","localhost","--port",PA + ecart,"--alias",`localhost:${PA}`],
+  ["--role","app","--host",amont("localhost"),"--port",PA + ecart,"--alias",`localhost:${PA}`],
 ].map((a) => spawn(process.execPath, ["tools/serve.mjs", ...a.map(String)], { stdio: ["ignore","inherit","inherit"] }));
 const lien = creerLien(100_000_000);
-const relais = ecart ? [["127.0.0.1", PS], ["localhost", PA]].map(([h, p]) => creerRelais({ amont: `http://${h}:${p + ecart}`, lien }).listen(p, h)) : [];
+const relais = ecart ? [["127.0.0.1", PS], ["localhost", PA]].map(([h, p]) => creerRelais({ amont: `http://${amont(h)}:${p + ecart}`, lien }).listen(p, h)) : [];
 const dit = (t, o) => console.log(t, JSON.stringify(o));
 try {
   dit("resolution", await lookup("localhost", { all: true }));

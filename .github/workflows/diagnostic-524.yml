@@ -44,9 +44,25 @@ jobs:
         shell: bash
         run: |
           v80=$([ -d /ms-playwright ] && echo /ms-playwright || echo /tmp/v80)
-          for mode in direct relais; do for v in 4 80; do
-            racine=$([ $v = 4 ] && echo /tmp/v4 || echo "$v80")
-            echo "::group::${{ matrix.lieu }} .$v $mode"
-            timeout 60 node tools/diagnostic-524/sonde.mjs "$PWD" "$racine/chromium-1248/chrome-linux64/chrome" 4293 $mode 2>&1 | cut -c1-1200 || true
-            echo "::endgroup::"
-          done; done
+          racine() { [ "$1" = 4 ] && echo /tmp/v4 || echo "$v80"; }
+          jouer() { # version, mode, port, cas
+            echo "=== ${{ matrix.lieu }} .$1 $2 [$4]" > "/tmp/r-$3"
+            timeout 60 node tools/diagnostic-524/sonde.mjs "$PWD" "$(racine $1)/chromium-1248/chrome-linux64/chrome" $3 $2 2>&1 | grep -v verbose | cut -c1-1000 >> "/tmp/r-$3" || true
+          }
+          tour() { # cas, port de base
+            echo "--- $1"; cat /etc/hosts; node tools/diagnostic-524/resolution.mjs
+            jouer 4 relais $2 "$1" & jouer 80 relais $(($2 + 10)) "$1" & wait
+            jouer 4 corrige $(($2 + 20)) "$1" & jouer 80 corrige $(($2 + 30)) "$1" & wait
+            cat /tmp/r-$2 /tmp/r-$(($2 + 10)) /tmp/r-$(($2 + 20)) /tmp/r-$(($2 + 30))
+          }
+          ecrire() { if [ "$(id -u)" = 0 ]; then cat > /etc/hosts; else sudo tee /etc/hosts > /dev/null; fi; }
+          cp /etc/hosts /tmp/hosts.origine
+          tour "hosts d'origine" 4300
+          # Seul facteur changé : la ligne « ::1 localhost » du fichier hosts, inversée.
+          if grep -qE '^::1.*[[:space:]]localhost([[:space:]]|$)' /tmp/hosts.origine; then
+            sed -E '/^::1/s/[[:space:]]localhost([[:space:]]|$)/ \1/' /tmp/hosts.origine | ecrire
+            tour "::1 localhost RETIRE" 4500
+          else
+            { cat /tmp/hosts.origine; echo "::1 localhost"; } | ecrire
+            tour "::1 localhost AJOUTE" 4500
+          fi
