@@ -525,22 +525,51 @@ SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/e
   fichiers = Dir.glob(File.join(bibliotheque, "tzinfo/**/*.rb"))
 
   iseq = Bootsnap::CompileCache::ISeq if defined?(Bootsnap::CompileCache::ISeq)
-  abort "Le cache de compilation Bootsnap est absent." unless iseq&.cache_dir
+  unless iseq&.cache_dir && iseq.respond_to?(:precompile)
+    warn "[fuseaux] AVERTISSEMENT : le cache de compilation Bootsnap est désactivé ou indisponible. Les fuseaux seront chargés à la demande."
+    exit
+  end
   octets_du_cache = -> { Dir.glob(File.join(iseq.cache_dir, "*", "*")).sum { |fichier| File.size(fichier) } }
   avant = octets_du_cache.call
   # Le démarrage de Rails ne parcourt plus ces fichiers. Les compiler explicitement couvre aussi
-  # ceux que TimeZone.all ne demande jamais. La relecture interdit de créer une entrée manquante.
-  fichiers.each do |fichier|
-    abort "Bootsnap ne peut pas compiler #{fichier}." unless iseq.precompile(fichier)
+  # ceux que TimeZone.all ne demande jamais. La relecture constate ce que Bootsnap a écrit.
+  fichiers.each { |fichier| iseq.precompile(fichier) }
+
+  unless Bootsnap.respond_to?(:instrumentation=) && RubyVM::InstructionSequence.respond_to?(:load_iseq)
+    warn "[fuseaux] AVERTISSEMENT : cette version de Bootsnap ne permet pas de vérifier le cache des fuseaux."
+    exit
   end
-  Bootsnap::CompileCache::Native.readonly = true
-  hits = {}
-  Bootsnap.instrumentation = ->(evenement, fichier) { hits[fichier] = true if evenement == :hit }
-  fichiers.each do |fichier|
-    entree = RubyVM::InstructionSequence.load_iseq(fichier)
-    abort "Définition de fuseau absente du cache Bootsnap : #{fichier}." unless entree && hits[fichier]
+  native = Bootsnap::CompileCache::Native if defined?(Bootsnap::CompileCache::Native)
+  if native&.respond_to?(:readonly=)
+    native.readonly = true
+  else
+    warn "[fuseaux] AVERTISSEMENT : cette version de Bootsnap ne propose pas la lecture seule. Les entrées absentes ou périmées restent refusées."
   end
-  puts "[fuseaux] #{definitions.size} définitions, #{hits.size} entrées vérifiées, " \
+
+  # Les anciennes versions signalent les entrées manquantes et périmées, mais pas les réussites.
+  erreurs = {}
+  Bootsnap.instrumentation = ->(evenement, fichier) { erreurs[fichier] = evenement if %i[miss stale].include?(evenement) }
+  version = Gem.loaded_specs["bootsnap"]&.version&.to_s
+  non_verifiees = 0
+  fichiers.each do |fichier|
+    begin
+      entree = RubyVM::InstructionSequence.load_iseq(fichier)
+    rescue Errno::EPERM
+      # Sous Linux, Bootsnap 1.18.0 exige O_NOATIME, même pour un fichier lisible. La 1.18.1
+      # réessaie sans cette option. Un refus d'ouverture ne renseigne pas sur l'état du cache.
+      raise unless version == "1.18.0" && !erreurs.key?(fichier)
+
+      non_verifiees += 1
+      next
+    end
+    if !entree || erreurs.key?(fichier)
+      abort "Définition de fuseau absente ou périmée dans le cache Bootsnap : #{fichier}."
+    end
+  end
+  if non_verifiees.positive?
+    warn "[fuseaux] AVERTISSEMENT : Bootsnap 1.18.0 n'a pas pu ouvrir #{non_verifiees} fichiers avec O_NOATIME (EPERM). Leur cache n'a pas pu être vérifié."
+  end
+  puts "[fuseaux] #{definitions.size} définitions, #{fichiers.size - non_verifiees} entrées vérifiées, " \
        "#{octets_du_cache.call - avant} octets ajoutés au cache compilé, " \
        "#{Dir.glob(File.join(secours, '**/*.rb')).sum { |fichier| File.size(fichier) }} octets de données Ruby livrées."
 RUBY

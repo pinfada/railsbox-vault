@@ -301,7 +301,8 @@ Le coffre laisse Rails charger son code d'avance et charge chaque fuseau à sa p
 Il fournit les données de `tzinfo-data` avec le paquet applicatif. La version des données suit celle
 de la gemme épinglée à la fabrication. Si l'application livre sa propre gemme, Bundler la fait
 passer en premier. La fabrication compile les définitions de fuseaux et vérifie que Bootsnap les
-relit.
+relit. Si la version ou la configuration de Bootsnap empêche une vérification, le journal indique
+pourquoi et la fabrication se poursuit.
 
 L'image ainsi fabriquée écarte les instantanés pris sous l'ancienne image, comme prévu par
 l'[ADR 0024](decisions/0024-instantane-de-reprise.md). Les épreuves existantes de Reprise MVP

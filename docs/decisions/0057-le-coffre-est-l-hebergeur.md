@@ -94,7 +94,9 @@ ne reproduit pas l'infrastructure que l'application déclare.
    gemme épinglée dans `sources.json`. Bundler place la gemme de l'application en premier quand elle
    est présente. Les données du coffre et le cache de compilation sont livrés ensemble dans le
    paquet applicatif. Leur chemin est identique à la fabrication et au démarrage. La fabrication
-   compile explicitement les définitions et relit chaque entrée du cache en lecture seule.
+   compile explicitement les définitions et relit chaque entrée du cache. Elle utilise la lecture
+   seule quand Bootsnap la propose et refuse toute entrée détectée absente ou périmée. Si cette
+   vérification est indisponible, elle avertit et poursuit la fabrication.
 
 ## Ce qui est perdu, et l'atténuation retenue pour l'instant
 

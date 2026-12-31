@@ -13,7 +13,8 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -344,8 +345,6 @@ test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () =
   require "./config/environment"`,
     ),
   );
-  assert.match(DOCKERFILE, /unless iseq\.precompile\(fichier\)/);
-  assert.match(DOCKERFILE, /Native\.readonly = true[\s\S]+unless entree && hits\[fichier\]/);
 });
 
 test(
@@ -453,4 +452,94 @@ test("le produit ne demande pas le relevé des fuseaux", { skip: SANS_RUBY }, ()
   assert.ok(garde, "le chargement de la sonde dépend du paramètre réservé aux épreuves");
   assert.doesNotMatch(lanceur.replace(garde[0], ""), /releve-fuseaux\.rb/);
   assert.equal(ruby("defined?(ReleveFuseaux)"), null);
+});
+
+/** Joue le code Ruby exact du Dockerfile, avec les interfaces des différentes versions de Bootsnap. */
+function chaufferLesFuseaux(mode) {
+  const code = DOCKERFILE.match(/linux32 ruby <<'RUBY'\n([\s\S]*?)\nRUBY\n/)?.[1];
+  assert.ok(code, "étape de préchauffage introuvable");
+  const dossier = mkdtempSync(join(tmpdir(), "vault-bootsnap-"));
+  try {
+    mkdirSync(join(dossier, "config"));
+    mkdirSync(join(dossier, "donnees", "tzinfo", "data", "definitions"), { recursive: true });
+    writeFileSync(join(dossier, "donnees", "tzinfo", "data", "definitions", "Abidjan.rb"), "");
+    writeFileSync(
+      join(dossier, "config", "environment.rb"),
+      `
+        module VaultEnvironnement
+          DONNEES_FUSEAUX = File.expand_path("donnees")
+        end
+        $LOAD_PATH << VaultEnvironnement::DONNEES_FUSEAUX
+
+        module Bootsnap
+          class << self
+            attr_accessor :instrumentation
+          end
+          module CompileCache
+            module ISeq
+              def self.cache_dir = ("cache" unless ENV["CAS_BOOTSNAP"] == "désactivé")
+              def self.precompile(_) = ENV["CAS_BOOTSNAP"] != "permission"
+            end
+            module Native
+              class << self
+                attr_accessor :readonly unless ENV["CAS_BOOTSNAP"] == "sans lecture seule"
+              end
+            end
+          end
+        end
+
+        class << RubyVM::InstructionSequence
+          def load_iseq(fichier)
+            cas = ENV.fetch("CAS_BOOTSNAP")
+            if cas == "permission"
+              raise Errno::EPERM, fichier
+            end
+            unless cas == "sans hit" || cas == "sans lecture seule"
+              raise "Le cache a été relu en écriture" unless Bootsnap::CompileCache::Native.readonly
+              evenement = %w[miss stale].include?(cas) ? cas.to_sym : :hit
+              Bootsnap.instrumentation.call(evenement, fichier)
+            end
+            Object.new
+          end
+        end
+
+        if ENV["CAS_BOOTSNAP"] == "permission"
+          Gem.loaded_specs["bootsnap"] = Gem::Specification.new("bootsnap", "1.18.0")
+        end
+      `,
+    );
+    return spawnSync("ruby", ["-e", code], {
+      cwd: dossier,
+      env: { ...process.env, CAS_BOOTSNAP: mode },
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+test("un cache lisible sans événement hit est accepté", { skip: SANS_RUBY }, () => {
+  const resultat = chaufferLesFuseaux("sans hit");
+  assert.equal(resultat.status, 0, resultat.stderr);
+  assert.match(resultat.stdout, /1 entrées vérifiées/);
+});
+
+test(
+  "la fabrication avertit quand Bootsnap ne permet pas la vérification habituelle",
+  { skip: SANS_RUBY },
+  () => {
+    for (const mode of ["sans lecture seule", "désactivé", "permission"]) {
+      const resultat = chaufferLesFuseaux(mode);
+      assert.equal(resultat.status, 0, `${mode} : ${resultat.stderr}`);
+      assert.match(resultat.stderr, /AVERTISSEMENT.*Bootsnap/);
+    }
+  },
+);
+
+test("la fabrication refuse une entrée réellement absente ou périmée", { skip: SANS_RUBY }, () => {
+  for (const mode of ["miss", "stale"]) {
+    const resultat = chaufferLesFuseaux(mode);
+    assert.notEqual(resultat.status, 0, mode);
+    assert.match(resultat.stderr, /absente|périmée/);
+  }
 });
