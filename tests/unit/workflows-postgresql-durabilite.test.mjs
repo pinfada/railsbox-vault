@@ -96,6 +96,10 @@ test("paquet-temoin fabrique une seule fois le témoin PostgreSQL puis le partag
       /!test-results\/e2e\/\*\*\/profil-navigateur\/\*\*/,
       `${nomJob} doit exclure le profil Chromium`,
     );
-    assert.match(bloc, /^ {4}timeout-minutes:\s*\d+\s*$/m, `${nomJob} doit borner sa durée`);
+    const plafond = /^ {4}timeout-minutes:\s*(\d+)\s*$/m.exec(bloc);
+    assert.ok(plafond, `${nomJob} doit borner sa durée`);
+    if (nomJob === "epreuve-e2") {
+      assert.ok(Number(plafond[1]) <= 60, `epreuve-e2 : timeout-minutes ${plafond[1]} > 60`);
+    }
   }
 });
