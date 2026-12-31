@@ -1,7 +1,7 @@
 # Exploration #571 — ce que la coquille installée peut vérifier de sa propre mise à jour
 
-Rien ici n'est du produit. Ce dossier contient un banc d'essai jetable, dont le compte rendu vit sous
-`docs/mesures/`. Il ne modifie ni `public/coquille/`, ni `tools/reserve/`, ni `src/coquille/`.
+Rien ici n'est du produit. Ce dossier contient un banc d'essai jetable, dont le compte rendu vit
+sous `docs/mesures/`. Il ne modifie ni `public/coquille/`, ni `tools/reserve/`, ni `src/coquille/`.
 
 ## Protocole
 
