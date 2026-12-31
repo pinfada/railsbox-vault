@@ -77,34 +77,16 @@ jobs:
       - name: Construction de l'image
         run: npm run image:build
 
-      # TEMPORAIRE (#212, constat) : deux fabrications à la suite, puis une sans cache, et le relevé
-      # de ce qui diffère. Rouge attendu avant le correctif ; l'étape est retirée ensuite.
-      - name: Constat des écarts entre deux fabrications
+      # #212 : DEUX fabrications à la suite, même machine, même cache de couches, mêmes empreintes.
+      # Rien de plus n'est promis : voir `comparer-fabrications.mjs`. Les images de la première sont
+      # effacées, pour qu'aucune ne passe la comparaison sans avoir été refabriquée.
+      - name: Seconde fabrication, mêmes empreintes
         run: |
-          a=artifacts/reference-image
-          relever() { sudo python3 -I tools/build-reference-image/relever-les-ecarts.py "$@"; }
-          temoin() { npm run app:paquet -- --source apps/rails-new-postgresql --id rails-new-postgresql --version 1.0.0; }
-          df -h /
-          cp -a "$a" "$RUNNER_TEMP/f1"
-          debut=$(date +%s)
+          cp tools/build-reference-image/manifest.json "$RUNNER_TEMP/premier-manifeste.json"
+          rm artifacts/reference-image/*.ext4* artifacts/reference-image/reference-rootfs-{vmlinuz,initrd}
           npm run image:build
-          echo "seconde fabrication : $(( $(date +%s) - debut )) s"
-          echo "::group::(a) deux fabrications à la suite, même cache"
-          code=0; relever "$RUNNER_TEMP/f1" "$a" || code=$?
-          echo "::endgroup::"
-          temoin
-          cp -a "$a" "$RUNNER_TEMP/t1"
-          temoin
-          echo "::group::paquet témoin PostgreSQL, même cache"
-          relever "$RUNNER_TEMP/t1" "$a" rails-new-postgresql || true
-          echo "::endgroup::"
-          rm -rf "$a" "$RUNNER_TEMP/t1"
-          cp -a "$RUNNER_TEMP/f1" "$a"
-          node tools/build-reference-image/build-image.mjs --seulement=rootfs --sans-cache
-          echo "::group::rootfs refabriqué sans cache"
-          relever "$RUNNER_TEMP/f1" "$a" reference-rootfs || true
-          echo "::endgroup::"
-          exit "$code"
+          node tools/build-reference-image/comparer-fabrications.mjs \
+            "$RUNNER_TEMP/premier-manifeste.json" tools/build-reference-image/manifest.json
 
       - name: Manifeste produit
         run: cat tools/build-reference-image/manifest.json
