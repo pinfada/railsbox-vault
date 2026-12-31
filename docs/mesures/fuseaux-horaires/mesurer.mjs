@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import console from "node:console";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
+import process from "node:process";
 import { ouvrirBanc } from "../../../tools/mesurer-premier-demarrage.mjs";
 
 const applications = ["vierge", "reference", "home-hq"];
@@ -42,8 +44,8 @@ function observer(page) {
     const cadre = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
     return {
       fuseaux: await cadre.locator("body").evaluate(async () => {
-        const reponse = await fetch("/vault/mesure-fuseaux-542", {
-          signal: AbortSignal.timeout(90_000),
+        const reponse = await globalThis.fetch("/vault/mesure-fuseaux-542", {
+          signal: globalThis.AbortSignal.timeout(90_000),
         });
         if (!reponse.ok) throw new Error(`La requête de mesure a répondu ${reponse.status}.`);
         return reponse.json();
