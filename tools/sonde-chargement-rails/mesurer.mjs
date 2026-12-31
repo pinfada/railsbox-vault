@@ -253,7 +253,7 @@ function analyser(rapport) {
   };
 }
 
-function resumerPaires(paires, controleValide) {
+export function resumerPaires(paires, controleValide) {
   const resumer = (lire) => statistiques(paires.map(lire));
   return {
     coutMs: resumer((paire) => paire.coutMs),
@@ -267,12 +267,24 @@ function resumerPaires(paires, controleValide) {
         {
           ...Object.fromEntries(
             Object.keys(paires[0].attribution.lectures[lecture])
-              .filter((champ) => champ.endsWith("Ms") || champ.endsWith("Pourcent"))
+              .filter(
+                (champ) =>
+                  typeof paires[0].attribution.lectures[lecture][champ] === "number" &&
+                  (champ.endsWith("Ms") || champ.endsWith("Pourcent")),
+              )
               .map((champ) => [
                 champ,
                 resumer((paire) => paire.attribution.lectures[lecture][champ]),
               ]),
           ),
+          ...(lecture === "socleVierge" && {
+            eagerLoadMs: Object.fromEntries(
+              ["application", "gemmes", "reste"].map((part) => [
+                part,
+                resumer((paire) => paire.attribution.lectures.socleVierge.eagerLoadMs[part]),
+              ]),
+            ),
+          }),
           seuil85:
             lecture === "socleVierge" && !controleValide
               ? "indéterminé"

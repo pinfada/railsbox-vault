@@ -295,3 +295,28 @@ test("un appel encore ouvert à l'écoute conserve son enfant sans lui attribuer
   assert.ok(resultat.nonAttribueMs > 790);
   assert.ok(resultat.communMs >= 410);
 });
+
+test("la synthèse calcule séparément les trois durées numériques d'eager_load!", async () => {
+  const { resumerPaires } = await import("../../tools/sonde-chargement-rails/mesurer.mjs");
+  const paires = [3, 1, 2, 6, 5, 4].map((valeur) => ({
+    coutMs: 0,
+    attribution: {
+      totalMs: 100,
+      ecartHorlogesMs: 0,
+      attenteSanteMs: 0,
+      lectures: {
+        socleVierge: {
+          communPourcent: 95,
+          eagerLoadMs: { application: valeur, gemmes: valeur * 2, reste: 10 - valeur },
+        },
+      },
+    },
+  }));
+  const lecture = resumerPaires(paires, true).lectures.socleVierge;
+  assert.deepEqual(lecture.eagerLoadMs, {
+    application: { min: 1, mediane: 3.5, p95: 6, max: 6 },
+    gemmes: { min: 2, mediane: 7, p95: 12, max: 12 },
+    reste: { min: 4, mediane: 6.5, p95: 9, max: 9 },
+  });
+  assert.equal(lecture.seuil90, "atteint");
+});

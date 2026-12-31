@@ -3,6 +3,14 @@
 **Le seuil de 85 % est atteint pour les trois applications. À 90 %, seule la vierge satisfait les
 deux lectures. Le verdict reste indéterminé pour la référence et `home-hq`.**
 
+**Ce verdict dépend d'un bloc d'environ 23 à 25 s dans `eager_load!`.** Le protocole classe le temps
+exclusif de ce bloc dans le commun par convention, car l'initialiseur est défini dans `railties`. Sa
+composition est inconnue. Il représente environ 23 à 27 % du total selon l'application. Si ce bloc
+est laissé non attribué, la part commune médiane tombe à **67,2 % pour `home-hq`** et **65,0 % pour
+la référence**. La lecture 2 devient indéterminée à 85 % pour les trois applications. Sa durée
+proche dans les trois applications, et le rapport de 93,6 % de `home-hq` à l'étalon dans la lecture
+1, sont des indices en faveur d'un travail partagé. Ils n'identifient pas les opérations de ce bloc.
+
 | Application | Total avec sonde | Commun            | Propre          | Non attribué    | Écart avec moins sans sonde                  |
 | ----------- | ---------------- | ----------------- | --------------- | --------------- | -------------------------------------------- |
 | Référence   | 88,20 s          | 81,43 s (92,32 %) | 3,21 s (3,63 %) | 3,57 s (4,04 %) | +1,95 s en médiane, 4,58 s au maximum absolu |
@@ -144,12 +152,36 @@ appel propre dans leur pile. Les colonnes sont des médianes par essai, sans ver
 | Référence   | 32,35 s                                           | 32,02 s      | 48,78 s      | 5,27 s                    |
 | `home-hq`   | 35,08 s                                           | 34,69 s      | 60,26 s      | 7,42 s                    |
 
+Pour les deux variantes suivantes, le « commun avant » exclut tout l'intervalle de Ruby prêt à
+Bundler résolu ainsi que les segments dont l'origine est Bundler. La seconde variante attend le
+premier fichier de l'application sous `/app` ou la première gemme dont le nom est absent de la
+vierge, quelle que soit la version.
+
+| Application | Commun avant, sans Bundler | Dont avant Ruby prêt | Commun avant, sans Bundler, avec la seconde coupure |
+| ----------- | -------------------------- | -------------------- | --------------------------------------------------- |
+| Vierge      | 40,22 s                    | 17,78 s              | 40,22 s                                             |
+| Référence   | 17,79 s                    | 17,27 s              | 32,19 s                                             |
+| `home-hq`   | 17,36 s                    | 17,36 s              | 36,20 s                                             |
+
+Pour `home-hq`, tout le commun avant la première coupure, une fois Bundler retiré, se situe avant
+Ruby prêt. La coupure est sensible aux versions. Puma 8.1.4 déclenche le premier classement propre
+parce que la vierge embarque Puma 8.1.3. Dans la référence, le premier composant propre est `uri`
+1.1.1. La seconde coupure ignore ces différences de version. Elle déplace donc le point à partir
+duquel le commun est compté « après ».
+
 **Commun ne veut pas dire préchargeable.** La résolution de Bundler est comptée commune dans cette
 lecture, bien qu'elle lise le `Gemfile` et le fichier de verrouillage de l'application. Des
 initialiseurs issus de gemmes communes peuvent également utiliser sa configuration. Même le temps
 commun observé avant le premier appel propre peut donc dépendre de l'application. Les traces situent
 le travail et renseignent son origine. Elles ne démontrent pas qu'un état préchargé puisse être
 partagé.
+
+Si les segments dont l'origine instrumentée est Bundler passent dans le propre, mon recalcul donne
+**78,5 % pour `home-hq` et 81,7 % pour la référence**. La relecture indépendante rapporte **78,1 %
+et 81,2 %**, respectivement. Si l'on reclasse aussi le reste de l'intervalle entre Ruby prêt et
+Bundler résolu que le banc rattache à Bundler, on obtient **73,9 % et 76,1 %**. Ces variantes
+donnent toutes moins de 85 %. Dans le verdict du protocole, la borne basse de `home-hq` dépasse 85 %
+de **3,02 points**. Ces calculs de sensibilité ne changent pas ce verdict.
 
 Ruby 3.3.12, Bundler 2.5.22 et les composants Rails 8.1.4.1 coïncident dans les trois paquets. Puma
 8.1.4 dans `home-hq` diffère de Puma 8.1.3 dans la vierge. Bootsnap 1.27.1 dans la référence diffère
@@ -170,10 +202,10 @@ Dans l'initialiseur `eager_load!`, le détail en temps exclusif est le suivant.
 Le reste du bloc représente environ 24 à 25 s, y compris pour la vierge. La trace ne l'associe à
 aucun chargement de fichier observé. Sa composition est inconnue.
 
-La synthèse automatique de `eagerLoadMs` agrège des objets et rend une médiane nulle. Le tableau
-ci-dessus a été recalculé séparément sur chacune des trois durées par essai. Les traces et les
-verdicts sont indépendants de cette erreur de synthèse.
-[Défaut #528](https://github.com/pinfada/railsbox-vault/issues/528).
+La synthèse de l'artefact GitHub avait agrégé les trois durées de `eager_load!` en un objet et rendu
+une médiane nulle. La correction de #528 calcule désormais une distribution par durée. Le tableau
+reprend ces distributions recalculées depuis les relevés bruts de la série. Les verdicts sont
+identiques à ceux de l'artefact original.
 
 Les durées, les écarts d'horloge et les origines de fichiers sont observés. Les parts et les
 verdicts sont des attributions selon les règles écrites. La série couvre trois applications à froid,

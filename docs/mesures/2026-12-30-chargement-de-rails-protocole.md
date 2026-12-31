@@ -246,3 +246,6 @@ vaut −5,501 ms pour la vierge et −0,167 ms pour `home-hq`. Le plus grand int
 avant l'écoute vaut respectivement 370,3 ms et 267,8 ms. La vierge atteint 95,75 % de commun dans la
 lecture par origine sur cet essai de mise au point. Le contrôle automatique passe. Ces deux essais
 restent exclus de la série et leur rôle s'arrête à la validation de la sonde et du banc.
+
+Dans les mises au point 52879695347, 52886510478 et 52889736465, la part commune de `home-hq` est
+passée de 71,2 % à 88,1 % puis 90,2 % à la suite des réparations successives de la sonde.
