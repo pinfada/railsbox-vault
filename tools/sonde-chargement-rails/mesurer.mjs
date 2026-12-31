@@ -286,7 +286,7 @@ async function mesurer(mode) {
   const restaurer = relayerLeJournal();
   let banc;
   try {
-    banc = await ouvrirBanc();
+    banc = await ouvrirBanc({ jusquaSante: true });
     rapport.navigateur = await banc.preparer();
     let active = null;
     for (const contexte of mode === "mise-au-point" ? pilote : ordreDesEssais()) {

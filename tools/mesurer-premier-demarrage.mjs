@@ -200,7 +200,7 @@ async function parcoursJusquAuDemarrage(page) {
   return { demarrer, creation };
 }
 
-async function unEssai({ lien, chromium, reglages, chargeMachine, observer }) {
+async function unEssai({ lien, chromium, reglages, chargeMachine, observer, jusquaSante }) {
   const profil = mkdtempSync(join(tmpdir(), "vault-premier-demarrage-"));
   lien.vider();
   const contexte = await chromium.launchPersistentContext(profil, {
@@ -230,6 +230,21 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer }) {
     if (rapport.application?.demarree !== true) {
       throw new Error(`démarrage refusé : ${rapport.application?.motif ?? "sans motif"}`);
     }
+    const compte = rapport.application.compte ?? rapport.application;
+    const jalons = compte.decomposition;
+    if (jusquaSante) {
+      const dureeMs = Math.round(demarree - clic);
+      const etapes = decomposer({ totalMs: dureeMs, demarreeMs: dureeMs, jalons });
+      return {
+        charge,
+        clicVersDemarrageAnnonceMs: dureeMs,
+        etapes: { chargementDeRailsMs: etapes.chargementDeRailsMs },
+        instantaneUtilise: compte.instantaneUtilise ?? null,
+        jalons,
+        santeMs: compte.santeMs ?? null,
+        ...((await lireObservation?.()) ?? {}),
+      };
+    }
     const corps = page
       .frameLocator("#document-applicatif")
       .frameLocator("#application-servie")
@@ -242,8 +257,6 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer }) {
     if (/something went wrong|exception caught/i.test(texte)) {
       throw new Error(`page d'erreur servie : ${texte}`);
     }
-    const compte = rapport.application.compte ?? rapport.application;
-    const jalons = compte.decomposition;
     const totalMs = Math.round(affichee - clic);
     return {
       charge,
@@ -270,7 +283,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer }) {
   }
 }
 
-export async function ouvrirBanc() {
+export async function ouvrirBanc({ jusquaSante = false } = {}) {
   const { chromium } = await import("@playwright/test");
   const { CHROMIUM_COMPLET } = await import("../playwright.e2e.config.mjs");
   const { chargeMachine } = await import("./instantane-distribue/distribution-locale.mjs");
@@ -289,7 +302,7 @@ export async function ouvrirBanc() {
   });
   return {
     essayer: (observer) =>
-      unEssai({ lien, chromium, reglages: CHROMIUM_COMPLET, chargeMachine, observer }),
+      unEssai({ lien, chromium, reglages: CHROMIUM_COMPLET, chargeMachine, observer, jusquaSante }),
     async preparer() {
       await attendreLeServeur(`${COQUILLE}/index.html`);
       const temoin = await chromium.launch({ channel: CHROMIUM_COMPLET.channel });

@@ -155,3 +155,21 @@ parts en secondes et en pourcentage. Son dénominateur est l'intervalle entier d
 des chargements d'une famille est le dernier chargement effectivement observé dans cette famille.
 Quand la famille n'est pas chargée, le relevé porte explicitement une absence. Les lectures
 historiques gardent leur méthode et leurs jalons.
+
+## Correction du 31 décembre 2026 après les deux mises au point
+
+Les mises au point [52868104027](https://github.com/pinfada/railsbox-vault/actions/runs/52868104027)
+et [52869193172](https://github.com/pinfada/railsbox-vault/actions/runs/52869193172) ont attendu
+cinq minutes l'affichage de la page après que la coquille a annoncé le démarrage. Le cadre est resté
+en erreur (#524). Le banc n'a conservé aucune trace de l'invité pour ces essais. Ils restent exclus
+et ne permettent de vérifier ni les jalons ni les horloges.
+
+Le banc récupère désormais le relevé navigateur dès l'annonce du démarrage, puis attend seulement le
+dernier fragment de la sonde quand elle est active. La durée comparée à l'horloge de l'invité reste
+celle de #444, du lancement à la première réponse de santé, prise dans les jalons du navigateur. Le
+temps écoulé du clic à l'annonce est enregistré séparément. L'affichage du cadre ne participe pas à
+cette mesure. La prochaine mise au point rejoue la vierge et `home-hq`.
+
+Les deux mises au point ont relevé Chromium 156.0.8078.80 dans l'image épinglée. #444 relevait
+Chromium 156.0.8078.4. Au sein de la série, la version du navigateur est commune aux trois
+applications et aux deux bras.
