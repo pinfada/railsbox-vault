@@ -20,7 +20,7 @@ export async function armerReleveFuseaux(context, chemin) {
 function lireReleve(page, requete = "") {
   return pageServie(page)
     .locator("body")
-    .evaluate(async (suffixe) => {
+    .evaluate(async (_corps, suffixe) => {
       const reponse = await globalThis.fetch("/vault/releve-fuseaux" + suffixe, {
         signal: globalThis.AbortSignal.timeout(90_000),
       });

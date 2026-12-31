@@ -83,7 +83,9 @@ module ReleveFuseaux
     desactiver = %w[--disable-did_you_mean --disable-error_highlight --disable-syntax_suggest]
     [[], desactiver, desactiver, []].map do |options|
       succes, duree_us = duree do
-        system({ "RUBYOPT" => nil }, RbConfig.ruby, *options, "-e", "0", out: File::NULL, err: File::NULL)
+        pid = Process.spawn({ "RUBYOPT" => nil }, [RbConfig.ruby, "ruby"], *options, "-e", "0",
+                            out: File::NULL, err: File::NULL)
+        Process.wait2(pid).last.success?
       end
       { gemmesParDefaut: options.empty?, dureeUs: duree_us, succes: succes }
     end
