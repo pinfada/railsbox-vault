@@ -24,7 +24,7 @@ gem "activejob", "8.1.4.1"
 gem "activemodel", "8.1.4.1"
 gem "activesupport", "8.1.4.1"
 
-gem "sqlite3", "= 2.10.2"
+gem "sqlite3", "2.12.0"
 
 # Puma 8.1.3 (version installée, 27/12/2026) : elle corrige cinq avis relevés par `bundler-audit` le
 # 27/12/2026 sur la 8.1.2 : GHSA-7q89-p6pc-544r (traces rendues par le serveur de contrôle),
@@ -43,7 +43,7 @@ gem "sqlite3", "= 2.10.2"
 # réduit l'exposition, sans établir à soi seul qu'aucun de ces avis n'est exploitable (par exemple
 # l'épuisement de descripteurs vise toute écoute TCP). Une dépendance vulnérable se corrige donc.
 # Voir `SECURITY.md`, section « Analyse de secrets ».
-gem "puma", "8.1.3"
+gem "puma", "8.2.1"
 
 # Bootsnap ne change ni le comportement ni le code : il met en cache ce que le
 # démarrage recalcule à chaque fois — la résolution du `$LOAD_PATH` et la
