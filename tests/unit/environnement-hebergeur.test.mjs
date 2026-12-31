@@ -13,7 +13,8 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -340,7 +341,207 @@ test("db:prepare ne voit que la base primaire : la couche est chargée dans le m
 test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () => {
   assert.ok(
     DOCKERFILE.includes(
-      `    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" \\\n      linux32 ruby -e 'require "./config/environment"'; \\\n`,
+      `SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" linux32 ruby <<'RUBY'
+  require "./config/environment"`,
     ),
   );
+});
+
+test(
+  "le guest retire TZInfo entre l'ajout par Rails et le préchargement du code",
+  { skip: SANS_RUBY },
+  () => {
+    const code = `
+    module TZInfo; end
+    module ActiveSupport
+      def self.on_load(*) = nil
+    end
+    module Rails
+      class Railtie
+        def self.config = self
+        def self.before_configuration(*) = nil
+        def self.initializer(nom, **ordre, &bloc)
+          (@initialiseurs ||= []) << [nom, ordre, bloc]
+        end
+        def self.initialiseurs = @initialiseurs || []
+      end
+      class Application; end
+    end
+    config = Struct.new(:eager_load_namespaces, :eager_load).new([ActiveSupport, TZInfo], true)
+    application = Struct.new(:config).new(config)
+    # L'application l'a ajoutée elle aussi. Un autre espace de noms reste à précharger.
+    config.eager_load_namespaces << TZInfo
+    VaultEnvironnement::Railtie.initialiseurs.each do |_, ordre, bloc|
+      if ordre[:after] == "active_support.initialize_time_zone" && ordre[:before] == :eager_load!
+        bloc.call(application)
+      end
+    end
+    [config.eager_load_namespaces.map(&:name), config.eager_load]
+  `;
+    assert.deepEqual(
+      ruby(code),
+      [["ActiveSupport"], true],
+      "TZInfo figure encore dans le préchargement",
+    );
+  },
+);
+
+test("le retrait des fuseaux garde les autres espaces dans leur ordre", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`
+      fuseaux, autre, dernier = Object.new, Object.new, Object.new
+      espaces = [autre, fuseaux, dernier, fuseaux]
+      gardes = VaultEnvironnement.espaces_sans_fuseaux(espaces, fuseaux)
+      [gardes == [autre, dernier], espaces.size, VaultEnvironnement.espaces_sans_fuseaux(gardes, fuseaux) == gardes]
+    `),
+    [true, 4, true],
+  );
+});
+
+test(
+  "Bundler garde les données du coffre derrière celles de l'application",
+  { skip: SANS_RUBY },
+  () => {
+    for (const dependance of [false, true]) {
+      assert.deepEqual(
+        ruby(`
+        require "fileutils"
+        require "tmpdir"
+        Dir.mktmpdir do |dossier|
+          coffre = File.join(dossier, "coffre")
+          gemme = File.join(dossier, "gemme")
+          lib = File.join(gemme, "lib")
+          [coffre, lib].each do |chemin|
+            FileUtils.mkdir_p(File.join(chemin, "tzinfo"))
+            File.write(File.join(chemin, "tzinfo/data.rb"), "ORIGINE = #{chemin.inspect}")
+          end
+          File.write(File.join(gemme, "tzinfo-data.gemspec"), <<~SPEC)
+            Gem::Specification.new do |spec|
+              spec.name = "tzinfo-data"
+              spec.version = "1.2026.2"
+              spec.summary = "Données d'essai de l'application"
+              spec.authors = ["RailsBox Vault"]
+              spec.files = ["lib/tzinfo/data.rb"]
+            end
+          SPEC
+          Dir.chdir(dossier) do
+            File.write("Gemfile", ${dependance ? `'gem "tzinfo-data", path: "gemme"'` : '""'})
+            ENV["BUNDLE_GEMFILE"] = File.join(dossier, "Gemfile")
+            VaultEnvironnement.ajouter_donnees_fuseaux(coffre)
+            require "bundler/setup"
+            require "tzinfo/data"
+            [$LOAD_PATH.include?(coffre), ORIGINE == ${dependance ? "lib" : "coffre"}]
+          end
+        end
+      `),
+        [true, true],
+      );
+    }
+  },
+);
+
+test("le produit ne demande pas le relevé des fuseaux", { skip: SANS_RUBY }, () => {
+  const manifeste = JSON.parse(
+    readFileSync(join(RACINE, "tools", "build-reference-image", "manifest.json"), "utf8"),
+  );
+  assert.doesNotMatch(manifeste.boot.cmdline, /VAULT_RELEVE_FUSEAUX/);
+  const lanceur = readFileSync(join(GUEST, "start-app.sh"), "utf8");
+  const gardes = lanceur.match(
+    /^if \[ "\$\{VAULT_RELEVE_FUSEAUX:-0\}" = 1 \]; then\n[\s\S]*?^fi$/gm,
+  );
+  assert.ok(gardes, "Le relevé dépend du paramètre réservé aux épreuves.");
+  const codeSansReleve = gardes.reduce((code, garde) => code.replace(garde, ""), lanceur);
+  assert.match(gardes.join("\n"), /RUBYOPT="-r\/opt\/vault\/releve-fuseaux\.rb \$RUBYOPT"/);
+  assert.doesNotMatch(codeSansReleve, /releve-fuseaux\.rb|\/run\/vault-releve-/);
+  assert.equal(ruby("defined?(ReleveFuseaux)"), null);
+});
+
+/** Joue le code Ruby exact du Dockerfile, avec les interfaces des différentes versions de Bootsnap. */
+function chaufferLesFuseaux(mode) {
+  const code = DOCKERFILE.match(/linux32 ruby <<'RUBY'\n([\s\S]*?)\nRUBY\n/)?.[1];
+  assert.ok(code, "étape de préchauffage introuvable");
+  const dossier = mkdtempSync(join(tmpdir(), "vault-bootsnap-"));
+  try {
+    mkdirSync(join(dossier, "config"));
+    mkdirSync(join(dossier, "donnees", "tzinfo", "data", "definitions"), { recursive: true });
+    writeFileSync(join(dossier, "donnees", "tzinfo", "data", "definitions", "Abidjan.rb"), "");
+    writeFileSync(
+      join(dossier, "config", "environment.rb"),
+      `
+        module VaultEnvironnement
+          DONNEES_FUSEAUX = File.expand_path("donnees")
+        end
+        $LOAD_PATH << VaultEnvironnement::DONNEES_FUSEAUX
+
+        module Bootsnap
+          class << self
+            attr_accessor :instrumentation
+          end
+          module CompileCache
+            module ISeq
+              def self.cache_dir = ("cache" unless ENV["CAS_BOOTSNAP"] == "désactivé")
+              def self.precompile(_) = ENV["CAS_BOOTSNAP"] != "permission"
+            end
+            module Native
+              class << self
+                attr_accessor :readonly unless ENV["CAS_BOOTSNAP"] == "sans lecture seule"
+              end
+            end
+          end
+        end
+
+        class << RubyVM::InstructionSequence
+          def load_iseq(fichier)
+            cas = ENV.fetch("CAS_BOOTSNAP")
+            if cas == "permission"
+              raise Errno::EPERM, fichier
+            end
+            unless cas == "sans hit" || cas == "sans lecture seule"
+              raise "Le cache a été relu en écriture" unless Bootsnap::CompileCache::Native.readonly
+              evenement = %w[miss stale].include?(cas) ? cas.to_sym : :hit
+              Bootsnap.instrumentation.call(evenement, fichier)
+            end
+            Object.new
+          end
+        end
+
+        if ENV["CAS_BOOTSNAP"] == "permission"
+          Gem.loaded_specs["bootsnap"] = Gem::Specification.new("bootsnap", "1.18.0")
+        end
+      `,
+    );
+    return spawnSync("ruby", ["-e", code], {
+      cwd: dossier,
+      env: { ...process.env, CAS_BOOTSNAP: mode },
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+test("un cache lisible sans événement hit est accepté", { skip: SANS_RUBY }, () => {
+  const resultat = chaufferLesFuseaux("sans hit");
+  assert.equal(resultat.status, 0, resultat.stderr);
+  assert.match(resultat.stdout, /1 entrées vérifiées/);
+});
+
+test(
+  "la fabrication avertit quand Bootsnap ne permet pas la vérification habituelle",
+  { skip: SANS_RUBY },
+  () => {
+    for (const mode of ["sans lecture seule", "désactivé", "permission"]) {
+      const resultat = chaufferLesFuseaux(mode);
+      assert.equal(resultat.status, 0, `${mode} : ${resultat.stderr}`);
+      assert.match(resultat.stderr, /AVERTISSEMENT.*Bootsnap/);
+    }
+  },
+);
+
+test("la fabrication refuse une entrée réellement absente ou périmée", { skip: SANS_RUBY }, () => {
+  for (const mode of ["miss", "stale"]) {
+    const resultat = chaufferLesFuseaux(mode);
+    assert.notEqual(resultat.status, 0, mode);
+    assert.match(resultat.stderr, /absente|périmée/);
+  }
 });

@@ -262,6 +262,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.hors, T.demarrage],
   },
   {
+    nom: "une lecture qui lève n'est pas une copie absente (#511)",
+    garde: "repliHorsConnexion — lecture échouée",
+    fichier: HORS,
+    avant: "      return sansDescripteur(C.horsLigneLectureEchouee);\n",
+    apres: "      return sansDescripteur(C.horsLigneSansCopie);\n",
+    epreuves: [T.hors, T.demarrage],
+  },
+  {
     nom: "le descripteur n'est rangé qu'après une acquisition COMPLÈTE",
     garde: "rangerLeDescripteur — complet",
     fichier: HORS,

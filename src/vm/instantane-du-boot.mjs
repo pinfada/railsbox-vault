@@ -23,9 +23,11 @@
 // L'empreinte de l'IMAGE, elle, ne se prend pas ici : elle est prise à l'ACQUISITION du runtime,
 // avant le premier battement du guest. Voir `empreinteDeLImage`.
 
+import { estLectureVerifiee } from "./lecture-verifiee.mjs";
 import { capturerInstantane, ouvrirInstantaneDeReprise } from "./instantane-de-reprise.mjs";
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
+import { CODE_DELTA_PAQUET_TROP_GRAND } from "./instantane/delta-paquet.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
 import { octetsEnHex } from "./format-chiffre/octets.mjs";
@@ -70,12 +72,16 @@ const ARTEFACTS_DE_L_IMAGE = Object.freeze([
  * `empreintesVerifiees` (#247) : l'empreinte hexadécimale d'un artefact DÉJÀ confrontée à son
  * descripteur par l'acquisition (rootfs, paquet). Elle remplace le hachage de ses octets, à valeur
  * identique au bit près : c'est le même SHA-256, déjà calculé.
+ * Depuis #238, le paquet peut être un lecteur authentifié : son identité reste celle épinglée,
+ * sa liste est liée à la racine du descripteur, et ses octets sont vérifiés avant chaque usage.
  */
 export async function empreinteDeLImage(artifacts, empreintesVerifiees = {}) {
   const flux = createSha256Stream();
   for (const nom of ARTEFACTS_DE_L_IMAGE) {
     const octets = artifacts[nom];
-    if (!(octets instanceof Uint8Array)) {
+    const differe =
+      nom === "paquet" && estLectureVerifiee(octets) && octets.sha256 === empreintesVerifiees[nom];
+    if (!(octets instanceof Uint8Array) && !differe) {
       throw new Error(`Empreinte d'image impossible : l'artefact « ${nom} » manque.`);
     }
     flux.update(new TextEncoder().encode(`${nom}:`));
@@ -144,13 +150,18 @@ async function sousQuiescence({ adapter, session, backend, volume, etatPresent, 
       // Le QUOTA est demandé avant que `allouer` ne réserve un quart de gibioctet d'un seul
       // `truncate` (#9). Un moteur sans `estimate()` rend l'état « inconnu », que la conduite
       // laisse passer : l'inconnu n'est pas une capacité nulle.
-      // Le magasin d'artefacts cède sa place avant que la capture n'en manque (#247).
-      budget: budgetQuiCedeLeMagasin(createStorageBudget(bindNavigatorStorage(navigator.storage))),
+      budget: budgetDeCapture(session),
     });
     return { capture, violations: adapter.status().violations };
   } finally {
     adapter.reprendre();
   }
+}
+
+function budgetDeCapture(session) {
+  const budget = createStorageBudget(bindNavigatorStorage(navigator.storage));
+  // Un paquet OPFS actif fait partie du disque. Une capture peut céder, jamais son disque.
+  return session.mesuresDuPaquet?.()?.lectureDifferee ? budget : budgetQuiCedeLeMagasin(budget);
 }
 
 /**
@@ -331,5 +342,34 @@ export async function ouvrirInstantanePourReprise({ backend, volume, empreinteIm
     };
   } finally {
     support.fermer();
+  }
+}
+
+/** Écarte un instantané local devenu inutilisable avant que le guest n'ait pu démarrer. */
+export async function demarrerLaSession(session, instantane, volume) {
+  try {
+    await session.boot({
+      etatARestaurer: instantane?.utilise ? instantane.etat : null,
+      retenir: instantane?.utilise === true && instantane?.distribue === true,
+    });
+  } catch (cause) {
+    if (
+      !instantane?.utilise ||
+      instantane.distribue ||
+      cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND
+    )
+      throw cause;
+    Object.assign(instantane, {
+      utilise: false,
+      etat: null,
+      liaison: null,
+      motif: cause.code,
+      message: cause.message,
+    });
+    await supportInstantaneOpfs(volume)
+      .retirer()
+      .catch(() => {});
+    await session.abandonnerRestauration();
+    await session.boot();
   }
 }

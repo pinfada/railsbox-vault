@@ -109,3 +109,28 @@ octet servi.
 - Rapport du défi C-K du lot D : commentaire sur #247 (run 4fb3, 20/09/2026).
 - Mesures de référence : `docs/mesures/2026-10-lot-d-reference.md` ; mesures de sortie :
   `docs/quality-attributes.md`.
+
+## Note du 07/12/2026 — Lecteur du paquet à la demande (#238)
+
+`ouvrirLecture` vérifie la taille et la liste contre la racine **du descripteur**, sans lire le
+paquet entier. Le lecteur sérialise ses lectures et conserve au plus **deux tampons privés de 8
+Mio**. Chaque tranche nouvellement chargée est lue entièrement et confrontée à son SHA-256 avant la
+copie des octets demandés. Une plage chevauchante n'est rendue qu'après vérification de toutes ses
+tranches. Le cache évince la tranche la moins récemment utilisée. Une tranche évincée est relue et
+revérifiée ; les sorties ne partagent jamais le cache.
+
+Après ouverture, une lecture courte, une altération, une suppression, une erreur OPFS ou un délai de
+20 s dépassé condamne le lecteur et arrête la VM. Aucun repli réseau ne remplace silencieusement une
+source en cours de session. Le lecteur n'écrit ni ne supprime l'artefact ; les écritures du guest
+restent dans le delta RAM de l'ADR 0041.
+
+La capture d'un instantané pour une session qui lit son paquet dans OPFS utilise le quota courant
+sans demander de purge. Si la place manque, elle rend `VAULT_INSTANTANE_CAPTURE_REFUSEE` et laisse
+reprendre la session suspendue au repos. Une suppression externe ou la purge d'une autre opération
+sur le même magasin peut interrompre la session à son prochain chargement. Les octets déjà en cache
+restent ceux authentifiés. Toute tranche rechargée doit passer la vérification.
+
+La racine suit exactement le descripteur acquis et son épinglage existant. Les deux tranches bornent
+la mémoire retenue par le lecteur du paquet. Le rootfs reste intégralement en RAM. Les
+[mesures appariées de #238](../mesures/2026-12-08-paquet-a-la-demande.md) décrivent le pic du
+navigateur.

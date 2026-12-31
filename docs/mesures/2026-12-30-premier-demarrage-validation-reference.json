@@ -1,0 +1,129 @@
+{
+  "etiquette": "reference",
+  "mesureLe": "2026-12-30T11:11:31.167Z",
+  "revision": "75714aba3f1ca0245ed91490a0896c2b626678d2",
+  "execution": "52733889307",
+  "debitBitsParSeconde": 100000000,
+  "machine": {
+    "processeur": "AMD EPYC 9V45 96-Core Processor",
+    "coeurs": 4,
+    "memoireGio": 15.6
+  },
+  "navigateur": "Chromium 156.0.8078.4",
+  "echauffement": {
+    "charge": {
+      "cpuPourcent": 13,
+      "coeurs": 4,
+      "chargeMoyenne": 0.79,
+      "memoireLibreGio": 14
+    },
+    "delaiAvantClicMs": 3206,
+    "depuisCreerMonCoffreMs": 119625,
+    "totalMs": 117783,
+    "etapes": {
+      "telechargementEtPreparationMs": 29533,
+      "noyauEtInitramfsMs": 20592,
+      "montageMs": 2418,
+      "chargementDeRailsMs": 64161,
+      "premiereReponseMs": 1079
+    },
+    "lien": {
+      "octetsAvantLeClic": 31798829,
+      "octetsApresLeClic": 132251381,
+      "lienOccupeApresLeClicMs": 10580,
+      "dernierOctetApresLeClicMs": 28240
+    },
+    "instantaneUtilise": false,
+    "jalons": {
+      "acquisitionRuntimeMs": 1286,
+      "empreintesV86Ms": 2.1,
+      "initEmulateurMs": 240,
+      "premierOctetSerieMs": 3201,
+      "noyauVersMontageMs": 17151,
+      "montageVersLancementMs": 2418,
+      "lancementVersPontMs": 10,
+      "pontVersSanteMs": 64151,
+      "healthMs": 86931,
+      "invariantMs": 670,
+      "noyauDmesgDernierSec": 18.41095
+    },
+    "santeMs": 86931,
+    "pageServie": "Application de référence\n\nvues dans cette session : 1\n\nNotes\nLibellé  Pièce jointe  \n\n0\n\ndisque de données : 0 erreur(s)"
+  },
+  "essais": [
+    {
+      "charge": {
+        "cpuPourcent": 22,
+        "coeurs": 4,
+        "chargeMoyenne": 4.62,
+        "memoireLibreGio": 14
+      },
+      "delaiAvantClicMs": 2756,
+      "depuisCreerMonCoffreMs": 112323,
+      "totalMs": 110506,
+      "etapes": {
+        "telechargementEtPreparationMs": 28316,
+        "noyauEtInitramfsMs": 19432,
+        "montageMs": 1663,
+        "chargementDeRailsMs": 60036,
+        "premiereReponseMs": 1059
+      },
+      "lien": {
+        "octetsAvantLeClic": 27335901,
+        "octetsApresLeClic": 136714309,
+        "lienOccupeApresLeClicMs": 10937,
+        "dernierOctetApresLeClicMs": 27105
+      },
+      "instantaneUtilise": false,
+      "jalons": {
+        "acquisitionRuntimeMs": 1162,
+        "empreintesV86Ms": 2.1,
+        "initEmulateurMs": 233,
+        "premierOctetSerieMs": 3181,
+        "noyauVersMontageMs": 16018,
+        "montageVersLancementMs": 1663,
+        "lancementVersPontMs": 2,
+        "pontVersSanteMs": 60034,
+        "healthMs": 80897,
+        "invariantMs": 642,
+        "noyauDmesgDernierSec": 16.80895
+      },
+      "santeMs": 80897,
+      "pageServie": "Application de référence\n\nvues dans cette session : 1\n\nNotes\nLibellé  Pièce jointe  \n\n0\n\ndisque de données : 0 erreur(s)"
+    }
+  ],
+  "resume": {
+    "reussis": 1,
+    "echoues": 0,
+    "totalMs": {
+      "p50": 110506,
+      "p95": 110506
+    },
+    "depuisCreerMonCoffreMs": {
+      "p50": 112323,
+      "p95": 112323
+    },
+    "etapes": {
+      "telechargementEtPreparationMs": {
+        "p50": 28316,
+        "p95": 28316
+      },
+      "noyauEtInitramfsMs": {
+        "p50": 19432,
+        "p95": 19432
+      },
+      "montageMs": {
+        "p50": 1663,
+        "p95": 1663
+      },
+      "chargementDeRailsMs": {
+        "p50": 60036,
+        "p95": 60036
+      },
+      "premiereReponseMs": {
+        "p50": 1059,
+        "p95": 1059
+      }
+    }
+  }
+}
