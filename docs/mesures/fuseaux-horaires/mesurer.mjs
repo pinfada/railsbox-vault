@@ -15,7 +15,10 @@ function tourner(liste, tour) {
 function plan(mode) {
   if (mode === "fuseaux-rouge") return [{ tour: 0, application: "reference", version: "temoin" }];
   if (mode === "fuseaux-pilote")
-    return versions.map((version) => ({ tour: 0, application: "vierge", version }));
+    return [
+      ...versions.map((version) => ({ tour: 0, application: "vierge", version })),
+      { tour: 0, application: "vierge", version: "complet", sansCache: true },
+    ];
   return [0, 1, 2].flatMap((tour) =>
     tourner(applications, tour).flatMap((application) => {
       const controles = application === "vierge" ? tourner(["volet1", "complet"], tour % 2) : [];
@@ -83,6 +86,8 @@ function verifier(essai, mode) {
     assert.equal(fuseaux.donnees, chemin);
     if (!essai.sansCache) {
       assert.match(essai.fabrication.cache ?? "", /\d+ définitions, \d+ entrées vérifiées/);
+    }
+    if (!essai.sansCache && !fuseaux.premierDejaCharge) {
       assert.equal(
         fuseaux.definitionDansCache,
         true,

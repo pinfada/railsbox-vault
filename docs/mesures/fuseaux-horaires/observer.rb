@@ -88,9 +88,8 @@ module MesureFuseaux
     all_avant = premier_appel_de_all
     fuseaux_avant = cache.size
     deja_charge = cache.key?(PREMIER)
-    _, premier_us = chronometrer do
-      Time.find_zone!(PREMIER).at(1_783_166_400).utc_offset
-    end
+    donnees = $LOADED_FEATURES.find { |fichier| fichier.end_with?("/tzinfo/data.rb") }
+    premier_us, cache_lu = mesurer_premier_fuseau(donnees)
     zones, tous_us = chronometrer { ActiveSupport::TimeZone.all }
     valeurs = %w[UTC Paris].to_h do |nom|
       [nom, Time.use_zone(nom) do
@@ -101,7 +100,6 @@ module MesureFuseaux
       end]
     end
     source = TZInfo::DataSource.get
-    donnees = $LOADED_FEATURES.find { |fichier| fichier.end_with?("/tzinfo/data.rb") }
     demarrage.merge(
       source: source.class.name,
       donnees: donnees,
@@ -111,7 +109,7 @@ module MesureFuseaux
       versions: [RUBY_VERSION, Rails.version, Bundler::VERSION],
       verrous: %w[Gemfile Gemfile.lock].map { |nom| Digest::SHA256.file("/app/#{nom}").hexdigest },
       cacheDesactive: !(defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir),
-      definitionDansCache: definition_dans_cache(donnees),
+      definitionDansCache: cache_lu,
       fuseauxAvantSonde: fuseaux_avant,
       premierAllAvantSonde: all_avant,
       premierDejaCharge: deja_charge, premierUs: premier_us, tousUs: tous_us,
@@ -120,20 +118,16 @@ module MesureFuseaux
     )
   end
 
-  def self.definition_dans_cache(donnees)
-    return unless donnees && defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir
-
-    chemin = File.join(File.dirname(donnees), "data/definitions/#{PREMIER}.rb")
-    hit = false
-    Bootsnap::CompileCache::Native.readonly = true
-    Bootsnap.instrumentation = ->(evenement, fichier) { hit = evenement == :hit if fichier == chemin }
-    RubyVM::InstructionSequence.load_iseq(chemin)
-    hit
-  ensure
+  def self.mesurer_premier_fuseau(donnees)
+    cache_lu = nil
     if donnees && defined?(Bootsnap::CompileCache::ISeq) && Bootsnap::CompileCache::ISeq.cache_dir
-      Bootsnap.instrumentation = nil
-      Bootsnap::CompileCache::Native.readonly = false
+      chemin = File.join(File.dirname(donnees), "data/definitions/#{PREMIER}.rb")
+      Bootsnap.instrumentation = ->(evenement, fichier) { cache_lu = evenement == :hit if fichier == chemin }
     end
+    _, duree = chronometrer { Time.find_zone!(PREMIER).at(1_783_166_400).utc_offset }
+    [duree, cache_lu]
+  ensure
+    Bootsnap.instrumentation = nil if chemin
   end
 end
 
