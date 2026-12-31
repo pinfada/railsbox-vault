@@ -8,10 +8,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dephasagePourLaPage } from "../../src/coquille/application-de-reference.mjs";
+import { CONDUITE_GENERIQUE, conduiteHumaine } from "../../src/coquille/conduites-du-parcours.mjs";
+import { lireLeDescripteur } from "../../src/coquille/descripteur-applicatif.mjs";
+import { lireEtPreparer } from "../../src/coquille/preparation-du-demarrage.mjs";
 import {
   horsConnexionPublie,
   refusDuRepli,
   rangerLeDescripteur,
+  repliHorsConnexion,
 } from "../../src/coquille/hors-connexion.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
@@ -116,6 +120,59 @@ test("la page : une origine qui répond 500 n'ouvre PAS le repli — l'origine f
   assert.equal(publie.issue, "refus");
   assert.equal(publie.code, C.applicationNonServie);
   assert.equal(publie.horsConnexion, null);
+});
+
+test("lecture qui échoue : la page et le démarrage refusent, et rien n'est effacé ni réécrit", async () => {
+  const primitives = primitivesEnMemoire();
+  await rangerLeDescripteur({
+    magasin: creerMagasinDArtefacts({ primitives }),
+    cleDeVolume,
+    descripteur: descripteurDEpreuve(),
+    manifesteV86: MANIFESTE_V86,
+    complet: true,
+  });
+  const contenu = async () => {
+    const rendu = [];
+    for (const nom of (await primitives.lister()).sort()) {
+      const octets = new Uint8Array(await primitives.taille(nom));
+      await primitives.lire(nom, 0, octets);
+      rendu.push([nom, octets]);
+    }
+    return rendu;
+  };
+  const avant = await contenu();
+  const ecritures = [];
+  const noter = (geste) => async () => void ecritures.push(geste);
+  const magasin = creerMagasinDArtefacts({
+    primitives: {
+      ...primitives,
+      lire: async () => Promise.reject(new DOMException("tenu", "NoModificationAllowedError")),
+      ecrire: noter("ecrire"),
+      renommer: noter("renommer"),
+      supprimer: noter("supprimer"),
+    },
+  });
+  const code = "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE";
+
+  const publie = await constat({ magasin, manifeste: coffre("1.0.0") });
+  assert.equal(publie.issue, "refus");
+  assert.equal(publie.code, code);
+  assert.equal(publie.horsConnexion, null);
+
+  const { rendu } = await lireEtPreparer({
+    cleDeVolume,
+    lire: () =>
+      lireLeDescripteur({
+        recuperer: reseauCoupe,
+        repliHorsConnexion: repliHorsConnexion({ magasin, cleDeVolume }),
+      }),
+  });
+  assert.equal(rendu.demarree, false);
+  assert.equal(rendu.code, code);
+
+  assert.notEqual(conduiteHumaine(code), CONDUITE_GENERIQUE);
+  assert.deepEqual(ecritures, []);
+  assert.deepEqual(await contenu(), avant);
 });
 
 // --- refusDuRepli, horsConnexionPublie ------------------------------------------------------------
