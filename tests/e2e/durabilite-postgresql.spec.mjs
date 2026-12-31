@@ -45,6 +45,7 @@ import { fileURLToPath } from "node:url";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
+import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
 import { GESTE_DU_TEMOIN, ID_DU_TEMOIN } from "../../tools/vm/postgresql-temoin.mjs";
@@ -89,8 +90,6 @@ function raisonDIndisponibilite() {
 const raison = raisonDIndisponibilite();
 
 const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
-const pageServie = (page) =>
-  page.frameLocator("#document-applicatif").frameLocator("#application-servie");
 
 async function sansNavigation(page, fonction, argument) {
   try {
@@ -98,13 +97,6 @@ async function sansNavigation(page, fonction, argument) {
   } catch {
     return null;
   }
-}
-
-/** NAVIGUE le cadre servi vers un chemin de l'application, comme un lien suivi. */
-async function naviguer(page, chemin) {
-  await pageServie(page)
-    .locator("html")
-    .evaluate((_, cible) => location.assign(cible), chemin);
 }
 
 async function ouvrirEtDemarrer(page) {
@@ -119,13 +111,18 @@ async function ouvrirEtDemarrer(page) {
     { timeout: BUDGET_DEMARRAGE_MS },
   );
   await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree");
+  // Attendre que la première page servie (`/`, page 404 Rails par défaut) soit affichée afin de
+  // protéger `allerA` de la navigation initiale du cadre applicatif (#513, PR #515).
+  await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
+    timeout: BUDGET_PAGE_MS,
+  });
   return (await releve(page)).application;
 }
 
 /** ÉCRIT une note par le formulaire du scaffold ; rend son libellé une fois la page de la note rendue. */
 async function ecrireUneNote(page, rang) {
   const libelle = `note durable PostgreSQL du tour ${rang} (#343)`;
-  await naviguer(page, "/notes/new");
+  await allerA(page, "/notes/new", BUDGET_PAGE_MS);
   const servie = pageServie(page);
   await servie.locator("#note_libelle").fill(libelle, { timeout: BUDGET_PAGE_MS });
   await servie.locator('input[type="submit"]').click();
@@ -137,7 +134,7 @@ async function ecrireUneNote(page, rang) {
 
 /** RELIT la liste des notes, et dit si le libellé y est. */
 async function noteListee(page, libelle) {
-  await naviguer(page, "/notes");
+  await allerA(page, "/notes", BUDGET_PAGE_MS);
   const servie = pageServie(page);
   await expect(servie.locator("h1")).toHaveText("Notes", { timeout: BUDGET_PAGE_MS });
   return (await servie.locator("body").textContent()).includes(libelle);
