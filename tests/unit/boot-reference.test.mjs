@@ -26,6 +26,7 @@ test("l'arrêt termine une requête en vol et retire sa minuterie", () => {
   `;
   const enfant = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
+    timeout: 10000,
   });
   assert.equal(enfant.status, 0, enfant.stderr);
   const resultat = JSON.parse(enfant.stdout);
@@ -56,9 +57,12 @@ test("les arrêts et les délais écartent les acquittements tardifs", () => {
     const vm = await creer();
     const envoi = vm.requete('POST', '/notes', { corps: new Uint8Array([1]) });
     const rejet = assert.rejects(envoi, /machine virtuelle a été arrêtée/);
-    const sante = assert.rejects(vm.attendreSante({ delaiTotalMs: 600000 }), /machine virtuelle a été arrêtée/);
+    const sante = assert.rejects(vm.attendreSante({ delaiTotalMs: 10 }), /^Error: la machine virtuelle a été arrêtée$/);
+    const minuterieSante = globalThis.setTimeout;
+    globalThis.setTimeout = (fn) => setImmediate(fn);
     await vm.arreter();
     await Promise.all([rejet, sante]);
+    globalThis.setTimeout = minuterieSante;
     await assert.rejects(vm.requete('GET', '/'), /machine virtuelle a été arrêtée/);
     const nombre = vm.emulateur.envois.length;
     vm.emulateur.ack('r1');
@@ -81,6 +85,7 @@ test("les arrêts et les délais écartent les acquittements tardifs", () => {
   `;
   const enfant = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
+    timeout: 10000,
   });
   assert.equal(enfant.status, 0, enfant.stderr);
 });
