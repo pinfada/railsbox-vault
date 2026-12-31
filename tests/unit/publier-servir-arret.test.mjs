@@ -126,9 +126,11 @@ test("arreter() attend la fin d'une ouverture retenue avant de se résoudre, pro
   }
 });
 
-test("un fichier supprimé après stat et avant ouverture fait échouer le processus, hors arrêt et pendant l'arrêt (#529)", async () => {
-  const marqueur = "arret-demande-pendant-ouverture";
+test("un fichier supprimé après stat et avant ouverture fait échouer le processus, hors arrêt, pendant l'arrêt et après départ du client (#529)", async () => {
+  const marqueurArret = "arret-demande-pendant-ouverture";
+  const marqueurClient = "client-parti-constate";
   const script = `
+    import { subscribe } from "node:diagnostics_channel";
     import { rmSync, writeSync } from "node:fs";
     import { open } from "node:fs/promises";
     import { get } from "node:http";
@@ -137,38 +139,73 @@ test("un fichier supprimé après stat et avant ouverture fait échouer le proce
 
     const dossier = process.env.DOSSIER_EPREUVE;
     const port = Number(process.env.PORT_EPREUVE);
-    const arreterPendantOuverture = process.env.ARRET_PENDANT_OUVERTURE === "1";
+    const mode = process.env.MODE_EPREUVE;
     const fichier = join(dossier, "origines-de-la-coquille.mjs");
     let serveur = null;
+    let signalerOuvertureRetenue;
+    const ouvertureRetenue = new Promise((resoudre) => {
+      signalerOuvertureRetenue = resoudre;
+    });
+    let relacherApresDepartClient;
+    const clientParti = new Promise((resoudre) => {
+      relacherApresDepartClient = resoudre;
+    });
+
+    if (mode === "client-parti") {
+      subscribe("http.server.request.start", ({ response }) => {
+        response.once("close", () => {
+          if (!response.destroyed) {
+            writeSync(2, "reponse-non-detruite\\n");
+            process.exit(2);
+          }
+          writeSync(2, "${marqueurClient}\\n");
+          relacherApresDepartClient();
+        });
+      });
+    }
+
     serveur = await demarrer({
       arbre: dossier,
       host: "127.0.0.1",
       port,
       retires: [],
-      ouvrir: (chemin) => {
+      ouvrir: async (chemin) => {
         if (chemin !== fichier) return open(chemin);
         rmSync(fichier, { force: true });
+        if (mode === "client-parti") {
+          signalerOuvertureRetenue();
+          await clientParti;
+          const ouverture = open(chemin);
+          ouverture.catch(() => {}).finally(() => {
+            setImmediate(() => serveur.arreter().catch(() => {}));
+          });
+          return ouverture;
+        }
         const ouverture = open(chemin);
-        if (arreterPendantOuverture) {
+        if (mode === "pendant-arret") {
           if (serveur === null) {
             writeSync(2, "serveur-non-affecte\\n");
             process.exit(2);
           }
           const arret = serveur.arreter();
           arret.catch(() => {});
-          writeSync(2, "${marqueur}\\n");
+          writeSync(2, "${marqueurArret}\\n");
         }
         return ouverture;
       },
     });
-    await new Promise((resoudre) => {
-      const req = get({ host: "127.0.0.1", port, path: "/origines-de-la-coquille.mjs", agent: false });
-      req.on("error", resoudre);
-      req.on("close", resoudre);
-    });
-    await serveur.arreter().catch(() => {});
+
+    const req = get({ host: "127.0.0.1", port, path: "/origines-de-la-coquille.mjs", agent: false });
+    req.on("error", () => {});
+    if (mode === "client-parti") {
+      await ouvertureRetenue;
+      req.destroy();
+    } else {
+      await new Promise((resoudre) => req.on("close", resoudre));
+      await serveur.arreter().catch(() => {});
+    }
   `;
-  for (const arretPendantOuverture of ["0", "1"]) {
+  for (const mode of ["hors-arret", "pendant-arret", "client-parti"]) {
     const dossier = creerArbreMinimal();
     const port = await portLibre();
     try {
@@ -179,38 +216,32 @@ test("un fichier supprimé après stat et avant ouverture fait échouer le proce
           ...process.env,
           DOSSIER_EPREUVE: dossier,
           PORT_EPREUVE: String(port),
-          ARRET_PENDANT_OUVERTURE: arretPendantOuverture,
+          MODE_EPREUVE: mode,
         },
         timeout: 15_000,
       });
-      const indexMarqueur = resultat.stderr.indexOf(marqueur);
+      const indexArret = resultat.stderr.indexOf(marqueurArret);
+      const indexClient = resultat.stderr.indexOf(marqueurClient);
       const indexEnoent = resultat.stderr.search(/ENOENT.*origines-de-la-coquille\.mjs/);
-      assert.notEqual(
-        resultat.status,
-        0,
-        `arretPendantOuverture=${arretPendantOuverture} aurait dû échouer`,
-      );
-      assert.notEqual(
-        indexEnoent,
-        -1,
-        `arretPendantOuverture=${arretPendantOuverture} stderr=${resultat.stderr}`,
-      );
-      if (arretPendantOuverture === "1") {
-        assert.notEqual(
-          indexMarqueur,
-          -1,
-          `marqueur absent pour arretPendantOuverture=1 stderr=${resultat.stderr}`,
-        );
+      assert.notEqual(resultat.status, 0, `mode=${mode} aurait dû échouer`);
+      assert.notEqual(indexEnoent, -1, `mode=${mode} stderr=${resultat.stderr}`);
+      if (mode === "pendant-arret") {
+        assert.notEqual(indexArret, -1, `marqueur arret absent stderr=${resultat.stderr}`);
         assert.ok(
-          indexMarqueur < indexEnoent,
-          `le marqueur doit précéder ENOENT stderr=${resultat.stderr}`,
+          indexArret < indexEnoent,
+          `marqueur arret apres ENOENT stderr=${resultat.stderr}`,
         );
+        assert.equal(indexClient, -1, `marqueur client inattendu stderr=${resultat.stderr}`);
+      } else if (mode === "client-parti") {
+        assert.notEqual(indexClient, -1, `marqueur client absent stderr=${resultat.stderr}`);
+        assert.ok(
+          indexClient < indexEnoent,
+          `marqueur client apres ENOENT stderr=${resultat.stderr}`,
+        );
+        assert.equal(indexArret, -1, `marqueur arret inattendu stderr=${resultat.stderr}`);
       } else {
-        assert.equal(
-          indexMarqueur,
-          -1,
-          `marqueur inattendu pour arretPendantOuverture=0 stderr=${resultat.stderr}`,
-        );
+        assert.equal(indexArret, -1, `marqueur arret inattendu stderr=${resultat.stderr}`);
+        assert.equal(indexClient, -1, `marqueur client inattendu stderr=${resultat.stderr}`);
       }
     } finally {
       rmSync(dossier, { recursive: true, force: true });
