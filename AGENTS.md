@@ -34,6 +34,26 @@ pas pour la session suivante.
   `status:pris` si le ticket n'est pas fini.
 - Changer l'ordre de la file revient au propriétaire.
 
+## Créer un ticket
+
+Le propriétaire lit [le tableau du projet](https://github.com/users/pinfada/projects/2) pour juger
+de l'avancement. Un ticket non classé y apparaît en vrac et donne l'image d'un projet sans feuille
+de route.
+
+- Dès sa création, un ticket porte un jalon, un libellé `lot:*`, un libellé `area:*` et un type
+  (`bug`, `enhancement`, `documentation` ou `type:spike`).
+- Le jalon dit quelle étape de la vision le ticket fait avancer : `5b` le parcours et une
+  application extérieure, `5c` la coquille authentifiée, `5d` les 60 secondes, `7` les applications
+  tierces, `6` les échanges chiffrés. `S` reçoit la stabilité et l'outillage. Si aucun jalon ne
+  convient, le dire dans le ticket : en créer un revient au propriétaire.
+- Dans le tableau, renseigner Lot, Statut et Priorité. Le Lot suit le libellé `lot:*`. Le Statut
+  reste « À trier » tant que le propriétaire n'a pas placé le ticket dans la file ; il devient «
+  Bloquée » quand le ticket attend une décision ou un autre ticket.
+- Ne pas poser `status:ready` soi-même : cela place le ticket dans la file, ce qui revient au
+  propriétaire.
+- Un outil qui n'a pas accès au tableau le dit en commentaire sur le ticket, avec le lot et la
+  priorité qu'il propose.
+
 ## Fils courts
 
 - Un fil par lot. Quand le lot est livré ou abandonné, écrire l'état dans le suivi du projet (issue
