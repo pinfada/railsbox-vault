@@ -89,6 +89,7 @@ export async function demarrer(options) {
   const sockets = new Set();
   const requetesEnCours = new Set();
   const fluxOuverts = new Set();
+  const erreursLecture = [];
   let arrete = false;
   let promesseArret = null;
 
@@ -147,6 +148,7 @@ export async function demarrer(options) {
       const flux = createReadStream(candidat);
       fluxOuverts.add(flux);
       let termine = false;
+      let abandonClient = false;
       const finir = () => {
         if (termine) return;
         termine = true;
@@ -154,7 +156,7 @@ export async function demarrer(options) {
         resoudre();
       };
       flux.once("open", () => {
-        if (arrete || reponse.destroyed) {
+        if (arrete || abandonClient || reponse.destroyed) {
           flux.destroy();
           return;
         }
@@ -164,20 +166,26 @@ export async function demarrer(options) {
         });
         flux.pipe(reponse);
       });
-      flux.once("error", () => {
-        if (!reponse.destroyed) {
-          if (!reponse.headersSent) {
-            reponse
-              .writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...enTetesDAbsence() })
-              .end("Not found");
-          } else {
-            reponse.destroy();
-          }
+      flux.once("error", (erreur) => {
+        if (!arrete && !abandonClient) {
+          const detail = new Error(
+            `Erreur de lecture inattendue sur ${candidat} : ${erreur.message}`,
+            { cause: erreur },
+          );
+          detail.code = erreur.code;
+          detail.path = candidat;
+          erreursLecture.push(detail);
         }
+        if (!reponse.destroyed) reponse.destroy();
         finir();
       });
       flux.once("close", finir);
-      reponse.once("close", () => flux.destroy());
+      reponse.once("close", () => {
+        if (!reponse.writableEnded) {
+          abandonClient = true;
+          flux.destroy();
+        }
+      });
     });
   }
 
@@ -222,6 +230,7 @@ export async function demarrer(options) {
           serveur.close(tenu);
         });
         await Promise.allSettled(requetesEnCours);
+        if (erreursLecture.length > 0) throw erreursLecture[0];
       })();
       return promesseArret;
     },

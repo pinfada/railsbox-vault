@@ -209,6 +209,63 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
   }
 });
 
+test("PUBLICATION : un fichier supprimé après stat et avant ouverture fait échouer l'arrêt du serveur (#529)", async ({
+  browserName,
+}) => {
+  test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
+  const artefacts = join(RACINE, "artifacts");
+  mkdirSync(artefacts, { recursive: true });
+  const sortie = mkdtempSync(join(artefacts, "publication-origines-"));
+  const hoteApplication = "127.0.0.1";
+  const portApplication = portDe(browserName, 14) + 7;
+  const origineCoquille = `http://localhost:${portDe(browserName, 14)}`;
+  const origineApplication = `http://${hoteApplication}:${portApplication}`;
+  const cheminCible = "/src/coquille/origines-de-la-coquille.mjs";
+  const fichierCible = join(
+    sortie,
+    "application",
+    "src",
+    "coquille",
+    "origines-de-la-coquille.mjs",
+  );
+  let serveur = null;
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        "tools/publier.mjs",
+        "--sortie",
+        sortie,
+        "--tolerer-incomplet",
+        "--origine-coquille",
+        origineCoquille,
+        "--origine-application",
+        origineApplication,
+      ],
+      { cwd: RACINE },
+    );
+    serveur = await demarrer({
+      arbre: join(sortie, "application"),
+      host: hoteApplication,
+      port: portApplication,
+      retires: [],
+      avantLecture: (chemin) => {
+        if (chemin === cheminCible) rmSync(fichierCible, { force: true });
+      },
+    });
+    await expect(fetch(`${origineApplication}${cheminCible}`)).rejects.toThrow();
+    expect(serveur.journal).toEqual([{ methode: "GET", chemin: cheminCible }]);
+    const aArreter = serveur;
+    serveur = null;
+    await expect(aArreter.arreter()).rejects.toThrow(
+      /Erreur de lecture inattendue.*origines-de-la-coquille\.mjs.*ENOENT/,
+    );
+  } finally {
+    await serveur?.arreter().catch(() => {});
+    rmSync(sortie, { recursive: true, force: true });
+  }
+});
+
 test("GARDE FERMÉE : sous contrôle, tout ce qui n'est pas listé est refusé par le SW et n'atteint JAMAIS l'origine (critère 6)", async ({
   browserName,
 }) => {
