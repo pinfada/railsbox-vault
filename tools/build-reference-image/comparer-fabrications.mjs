@@ -14,16 +14,23 @@
 // ## La graine n'est pas promise
 //
 // La graine devient le volume de données de l'utilisateur. Son UUID, sa graine de hachage et ses
-// dates restent tirés à chaque fabrication ; la comparaison le dit, et ne l'exige pas.
+// dates restent tirés à chaque fabrication ; la comparaison le dit, et ne l'exige pas. Sont exclus les
+// seuls NOMS que le manifeste déclare comme graines, courante et précédente, brutes et servies.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-/** La graine brute et son fichier servi. */
-const GRAINE = /-graine\.ext4(\.gz)?$/;
 
 /** Le nom d'un artefact sans le préfixe d'empreinte, qui change avec le contenu. */
 export function nomStable(nom) {
   return nom.replace(/-[0-9a-f]{8}(?=\.)/, "");
+}
+
+/** Les noms stables des graines que le manifeste déclare. */
+function graines({ boot, precedent }) {
+  return new Set(
+    [boot?.graine, boot?.servis?.graine, precedent?.graine, precedent?.servis?.graine]
+      .filter((nom) => nom !== undefined)
+      .map(nomStable),
+  );
 }
 
 /**
@@ -42,6 +49,7 @@ export function comparerManifestes(premier, second) {
   const avant = indexer(premier);
   const apres = indexer(second);
   if (avant.size === 0) ecarts.push("aucun artefact à comparer");
+  const exclus = graines(premier);
   for (const nom of [...new Set([...avant.keys(), ...apres.keys()])].sort()) {
     const a = avant.get(nom);
     const b = apres.get(nom);
@@ -50,7 +58,7 @@ export function comparerManifestes(premier, second) {
       continue;
     }
     const detail = `${nom}  ${a?.slice(0, 16) ?? "absent"} / ${b?.slice(0, 16) ?? "absent"}`;
-    if (GRAINE.test(nom) && a !== undefined && b !== undefined) {
+    if (exclus.has(nom) && a !== undefined && b !== undefined) {
       lignes.push(`non promis ${detail}  (volume de données de l'utilisateur)`);
     } else {
       ecarts.push(`diffère    ${detail}`);

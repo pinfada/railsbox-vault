@@ -17,6 +17,14 @@
 # gibioctet, et l'exporter deux fois doublerait la fabrication sans rien prouver de plus.
 set -euo pipefail
 
+# shellcheck source=figer-le-disque.sh
+. /usr/local/lib/vault/figer-le-disque.sh
+
+# Identifiants FIXES du paquet, un disque livré (#212). La graine n'en reçoit pas, ni date figée :
+# elle devient le volume de données de l'utilisateur.
+UUID_PAQUET=c3d9822e-8560-4981-8c69-178e58c134d8
+HACHAGE_PAQUET=121b8c1b-3631-4522-b429-d87ced06ea8d
+
 TAILLE_GRAINE_MIB="${1:?taille de la graine attendue, en Mio}"
 
 BLOC="${BLOC:-4096}"
@@ -45,8 +53,10 @@ TAILLE_PAQUET_MIB=$((UTILISE_MIB + UTILISE_MIB * MARGE_PAQUET_POURCENT / 100 + M
 
 echo "[paquet] paquet.ext4 : ${TAILLE_PAQUET_MIB} Mio (code : ${UTILISE_MIB} Mio, ext4 sans journal)…" >&2
 rm -f /sortie/paquet.ext4
-mke2fs -q -t ext4 -b "$BLOC" -O ^has_journal -E lazy_itable_init=0 \
+E2FSPROGS_FAKE_TIME="$DATE_FIGEE" mke2fs -q -t ext4 -b "$BLOC" -U "$UUID_PAQUET" \
+  -O ^has_journal -E "lazy_itable_init=0,hash_seed=$HACHAGE_PAQUET" \
   -d "$TRAVAIL/racine/app" /sortie/paquet.ext4 "${TAILLE_PAQUET_MIB}M"
+figer_les_dates /sortie/paquet.ext4
 e2fsck -fn /sortie/paquet.ext4 > /dev/null
 
 echo "[paquet] graine.ext4 : ${TAILLE_GRAINE_MIB} Mio (données, ext4 journalisé)…" >&2

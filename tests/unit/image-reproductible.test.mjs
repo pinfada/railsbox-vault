@@ -18,6 +18,10 @@ const FIGER = fileURLToPath(
 
 const manifeste = (generatedAt, empreintes) => ({
   generatedAt,
+  boot: {
+    graine: "app-1.0.0-graine-11111111.ext4",
+    servis: { graine: "app-1.0.0-graine-11111111.ext4.gz" },
+  },
   artifacts: Object.entries(empreintes).map(([name, sha256]) => ({ name, sha256 })),
 });
 
@@ -33,6 +37,15 @@ test("deux fabrications identiques passent, la graine seule peut différer et c'
   );
   assert.deepEqual(ecarts, []);
   assert.equal(lignes.filter((ligne) => ligne.startsWith("non promis")).length, 1);
+});
+
+test("seule la graine que le manifeste nomme est exclue, pas ce qui lui ressemble", () => {
+  const { ecarts } = comparerManifestes(
+    manifeste("t1", { "autre-graine.ext4": "a", "app-1.0.0-graine-11111111.ext4": "1" }),
+    manifeste("t2", { "autre-graine.ext4": "b", "app-1.0.0-graine-22222222.ext4": "2" }),
+  );
+  assert.equal(ecarts.length, 1);
+  assert.match(ecarts[0], /autre-graine\.ext4/);
 });
 
 test("un paquet ou un rootfs qui change, un artefact absent : échec, nom à l'appui", () => {
@@ -100,7 +113,15 @@ test("rootfs et paquet ont des identifiants fixes et distincts ; la graine n'en 
     assert.match(commande, /^E2FSPROGS_FAKE_TIME=.* -U "\$UUID_(ROOTFS|PAQUET)"/);
     assert.match(commande, /-E "[^"]*(\$ETENDUES|hash_seed=\$HACHAGE_PAQUET)"/);
   }
+  // Aucun ricochet sur la graine : ni identifiant, ni date figée, ni réécriture de ses inodes, et
+  // la date figée n'est jamais exportée à tout un script.
   assert.doesNotMatch(graine[0], /-U |hash_seed|FAKE_TIME/);
+  const figes = scripts.join("").match(/^figer_les_dates .*$/gm);
+  assert.deepEqual(figes, [
+    'figer_les_dates "/sortie/$NOM.$TYPE"',
+    "figer_les_dates /sortie/paquet.ext4",
+  ]);
+  assert.doesNotMatch(scripts.join("") + readFileSync(FIGER, "utf8"), /export E2FSPROGS|tune2fs/);
   const identifiants = scripts.join("").match(/^(UUID|HACHAGE)_\w+=\S+$/gm);
   assert.equal(new Set(identifiants.map((ligne) => ligne.split("=")[1])).size, 4);
 });

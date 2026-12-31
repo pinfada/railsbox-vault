@@ -156,3 +156,25 @@ jobs:
             tests/vm/postgresql-configuration.test.mjs tests/vm/postgresql-coupure.test.mjs
           grep -qx '# skipped 0' "$RUNNER_TEMP/e1-e2.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e1-e2.tap" ||
             { echo "::error::une épreuve E1 ou E2 a été ignorée ou reste à faire"; exit 1; }
+
+      # TEMPORAIRE (#212) : le paquet témoin fabriqué deux fois, puis les disques avant et après le
+      # correctif (mêmes couches, fabricants de `main`). En fin de job, pour ne rien avoir à remettre
+      # en place. Retiré après le relevé.
+      - name: Constat avant et après le correctif
+        run: |
+          a=artifacts/reference-image
+          d=tools/build-reference-image
+          mkdir "$RUNNER_TEMP/t1" "$RUNNER_TEMP/apres"
+          cp --sparse=always "$a"/rails-new-postgresql-* "$RUNNER_TEMP/t1/"
+          npm run app:paquet -- --source apps/rails-new-postgresql --id rails-new-postgresql --version 1.0.0
+          echo "== paquet témoin, deux fabrications"
+          (cd "$RUNNER_TEMP/t1" && sha256sum *.ext4 *.ext4.gz)
+          (cd "$a" && sha256sum rails-new-postgresql-*)
+          cp --sparse=always "$a"/* "$RUNNER_TEMP/apres/"
+          for f in fabriquer-systeme-de-fichiers.sh fabriquer-paquet-et-graine.sh diskbuilder.Dockerfile diskbuilder.Dockerfile.dockerignore; do
+            git show "origin/main:$d/$f" > "$d/$f"
+          done
+          npm run image:build
+          echo "== noyau et initrd, avant puis après"
+          sha256sum "$a"/reference-rootfs-{vmlinuz,initrd} "$RUNNER_TEMP"/apres/reference-rootfs-{vmlinuz,initrd}
+          sudo python3 -I "$d/comparer-avant-apres.py" "$a" "$RUNNER_TEMP/apres"
