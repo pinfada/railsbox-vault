@@ -116,6 +116,94 @@ test("PUBLICATION : le courtier reçoit le port sur l’origine applicative déc
     );
     await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
   } finally {
+    await navigateur?.fermer();
+    navigateur = null;
+    await Promise.all(serveurs.map((serveur) => serveur.arreter()));
+    rmSync(sortie, { recursive: true, force: true });
+  }
+});
+
+test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif ne provoque aucun ENOENT (#529)", async ({
+  browserName,
+}) => {
+  test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
+  const artefacts = join(RACINE, "artifacts");
+  mkdirSync(artefacts, { recursive: true });
+  const sortie = mkdtempSync(join(artefacts, "publication-origines-"));
+  const hoteCoquille = "127.0.0.1";
+  const hoteApplication = "localhost";
+  const portCoquille = portDe(browserName, 14);
+  const portApplication = portCoquille + 7;
+  const origineCoquille = `http://${hoteCoquille}:${portCoquille}`;
+  const origineApplication = `http://${hoteApplication}:${portApplication}`;
+  const serveurs = [];
+  let lecturesOrigines = 0;
+  let signalerDeuxiemeLecture;
+  const deuxiemeLectureEnVol = new Promise((resoudre) => {
+    signalerDeuxiemeLecture = resoudre;
+  });
+  let relacherBarriere;
+  const barriere = new Promise((resoudre) => {
+    relacherBarriere = resoudre;
+  });
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        "tools/publier.mjs",
+        "--sortie",
+        sortie,
+        "--tolerer-incomplet",
+        "--origine-coquille",
+        origineCoquille,
+        "--origine-application",
+        origineApplication,
+      ],
+      { cwd: RACINE },
+    );
+    serveurs.push(
+      await demarrer({
+        arbre: join(sortie, "coquille"),
+        host: hoteCoquille,
+        port: portCoquille,
+        retires: [],
+      }),
+    );
+    serveurs.push(
+      await demarrer({
+        arbre: join(sortie, "application"),
+        host: hoteApplication,
+        port: portApplication,
+        retires: [],
+        avantLecture: async (chemin) => {
+          if (chemin !== "/src/coquille/origines-de-la-coquille.mjs") return;
+          lecturesOrigines += 1;
+          if (lecturesOrigines === 2) {
+            signalerDeuxiemeLecture();
+            await barriere;
+          }
+        },
+      }),
+    );
+    navigateur = await ouvrirUnNavigateur(browserName);
+    const page = await navigateur.page();
+    await visiter(page, { origine: origineCoquille }, "/?vue=complete");
+    await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
+    await deuxiemeLectureEnVol;
+    let dossierSupprime = false;
+    const arret = Promise.all(serveurs.map((serveur) => serveur.arreter())).then(() => {
+      rmSync(sortie, { recursive: true, force: true });
+      dossierSupprime = true;
+    });
+    await new Promise((resoudre) => setImmediate(resoudre));
+    expect(dossierSupprime).toBe(false);
+    relacherBarriere();
+    await arret;
+    expect(dossierSupprime).toBe(true);
+  } finally {
+    relacherBarriere();
+    await navigateur?.fermer();
+    navigateur = null;
     await Promise.all(serveurs.map((serveur) => serveur.arreter()));
     rmSync(sortie, { recursive: true, force: true });
   }

@@ -76,6 +76,9 @@ function lireRepetable(argv, nom) {
  * @param {(chemin: string) => null | { statut: number, type?: string, corps?: string | Buffer, entetes?: Record<string, string> }} [options.surcharge]
  *   la réponse d'un chemin, quand l'épreuve veut qu'une origine mente (500, portail captif, script de SW
  *   modifié) : jamais utilisée en production, seulement par les épreuves qui démarrent ce serveur elles-mêmes
+ * @param {(chemin: string) => Promise<void> | void} [options.avantLecture]
+ *   point de synchronisation entre la vérification du fichier sur disque et son ouverture en lecture,
+ *   réservé aux épreuves qui forcent un ordre d'arrêt pendant une requête en vol (#529)
  */
 export async function demarrer(options) {
   const racine = resolve(options.arbre);
@@ -84,6 +87,10 @@ export async function demarrer(options) {
   /** Chaque requête reçue : `{ methode, chemin }` — « zéro requête de boot » se mesure ici. */
   const journal = [];
   const sockets = new Set();
+  const requetesEnCours = new Set();
+  const fluxOuverts = new Set();
+  let arrete = false;
+  let promesseArret = null;
 
   async function fichierDe(chemin) {
     const candidat = resolve(racine, chemin.slice(1));
@@ -101,7 +108,8 @@ export async function demarrer(options) {
     return null;
   }
 
-  const serveur = createServer(async (requete, reponse) => {
+  async function traiter(requete, reponse) {
+    if (arrete || reponse.destroyed) return;
     const url = new URL(requete.url ?? "/", "http://localhost");
     const chemin = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     journal.push({ methode: requete.method, chemin: url.pathname });
@@ -121,6 +129,7 @@ export async function demarrer(options) {
       return;
     }
     const candidat = await fichierDe(chemin);
+    if (arrete || reponse.destroyed) return;
     if (candidat === null) {
       // Le `_headers` de l'arbre annonce sa politique pour un CHEMIN ; ce serveur sert une
       // RÉPONSE, et une absence n'est jamais cachable (constat 1 de la revue de #123). Sans cela,
@@ -130,11 +139,53 @@ export async function demarrer(options) {
         .end("Not found");
       return;
     }
-    reponse.writeHead(200, {
-      "Content-Type": TYPES.get(extname(candidat)) ?? "application/octet-stream",
-      ...enTetesPour(regles, chemin, options.retires),
+    if (options.avantLecture) {
+      await options.avantLecture(chemin);
+      if (arrete || reponse.destroyed) return;
+    }
+    await new Promise((resoudre) => {
+      const flux = createReadStream(candidat);
+      fluxOuverts.add(flux);
+      let termine = false;
+      const finir = () => {
+        if (termine) return;
+        termine = true;
+        fluxOuverts.delete(flux);
+        resoudre();
+      };
+      flux.once("open", () => {
+        if (arrete || reponse.destroyed) {
+          flux.destroy();
+          return;
+        }
+        reponse.writeHead(200, {
+          "Content-Type": TYPES.get(extname(candidat)) ?? "application/octet-stream",
+          ...enTetesPour(regles, chemin, options.retires),
+        });
+        flux.pipe(reponse);
+      });
+      flux.once("error", () => {
+        if (!reponse.destroyed) {
+          if (!reponse.headersSent) {
+            reponse
+              .writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...enTetesDAbsence() })
+              .end("Not found");
+          } else {
+            reponse.destroy();
+          }
+        }
+        finir();
+      });
+      flux.once("close", finir);
+      reponse.once("close", () => flux.destroy());
     });
-    createReadStream(candidat).pipe(reponse);
+  }
+
+  const serveur = createServer((requete, reponse) => {
+    const enCours = traiter(requete, reponse).finally(() => {
+      requetesEnCours.delete(enCours);
+    });
+    requetesEnCours.add(enCours);
   });
   serveur.on("connection", (socket) => {
     sockets.add(socket);
@@ -161,11 +212,19 @@ export async function demarrer(options) {
     origine: `http://${options.host}:${options.port}`,
     journal,
     /** « Réseau coupé » : les connexions sont détruites et le port refuse (jamais `setOffline`). */
-    arreter: () =>
-      new Promise((tenu) => {
+    arreter: () => {
+      if (promesseArret) return promesseArret;
+      arrete = true;
+      promesseArret = (async () => {
+        for (const flux of fluxOuverts) flux.destroy();
         for (const socket of sockets) socket.destroy();
-        serveur.close(tenu);
-      }),
+        await new Promise((tenu) => {
+          serveur.close(tenu);
+        });
+        await Promise.allSettled(requetesEnCours);
+      })();
+      return promesseArret;
+    },
   };
 }
 
