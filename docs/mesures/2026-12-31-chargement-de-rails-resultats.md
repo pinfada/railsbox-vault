@@ -3,13 +3,13 @@
 **Le seuil de 85 % est atteint pour les trois applications. À 90 %, seule la vierge satisfait les
 deux lectures. Le verdict reste indéterminé pour la référence et `home-hq`.**
 
-**Ce verdict dépend d'un bloc d'environ 23 à 25 s dans `eager_load!`.** Le protocole classe le temps
-exclusif de ce bloc dans le commun par convention, car l'initialiseur est défini dans `railties`. Sa
-composition est inconnue. Il représente environ 23 à 27 % du total selon l'application. Si ce bloc
-est laissé non attribué, la part commune médiane tombe à **67,2 % pour `home-hq`** et **65,0 % pour
-la référence**. La lecture 2 devient indéterminée à 85 % pour les trois applications. Sa durée
-proche dans les trois applications, et le rapport de 93,6 % de `home-hq` à l'étalon dans la lecture
-1, sont des indices en faveur d'un travail partagé. Ils n'identifient pas les opérations de ce bloc.
+**Ce verdict dépend d'un bloc d'environ 24 s dont nous ne savons pas ce qu'il fait.** Il se situe au
+moment où Rails charge tout le code d'avance (`eager_load!`) et pèse 23 à 27 % du total. Nous le
+comptons commun par convention, parce que c'est Rails qui le lance. Sans cette convention, la part
+commune tombe à **67,2 % pour `home-hq`** et **65,0 % pour la référence**, et l'on ne peut plus dire
+si le seuil de 85 % est atteint. Un indice va dans le sens d'un travail commun : ce bloc dure
+presque autant dans les trois applications, alors que leur code diffère beaucoup. Ce n'est pas une
+preuve.
 
 | Application | Total avec sonde | Commun            | Propre          | Non attribué    | Écart avec moins sans sonde                  |
 | ----------- | ---------------- | ----------------- | --------------- | --------------- | -------------------------------------------- |
@@ -42,7 +42,7 @@ commit mesuré est `b421cbf`. Les précisions antérieures à la série figurent
 [protocole](2026-12-30-chargement-de-rails-protocole.md). Le
 [relevé brut](2026-12-31-chargement-de-rails-serie.json) contient les 36 essais et les 18 traces de
 l'invité. L'ordre des essais a été vérifié et l'analyse recalculée à partir de ce relevé est
-identique à celle de GitHub.
+identique à celle de GitHub, hors la synthèse d'`eager_load!`, corrigée depuis (#528).
 
 La somme des intervalles dans l'invité et la durée navigateur diffèrent au plus de **15,134 ms** en
 valeur absolue, soit **0,0173 %**. Les écarts signés vont de −9,401 à −0,400 ms pour la vierge, de
@@ -176,12 +176,10 @@ commun observé avant le premier appel propre peut donc dépendre de l'applicati
 le travail et renseignent son origine. Elles ne démontrent pas qu'un état préchargé puisse être
 partagé.
 
-Si les segments dont l'origine instrumentée est Bundler passent dans le propre, mon recalcul donne
-**78,5 % pour `home-hq` et 81,7 % pour la référence**. La relecture indépendante rapporte **78,1 %
-et 81,2 %**, respectivement. Si l'on reclasse aussi le reste de l'intervalle entre Ruby prêt et
-Bundler résolu que le banc rattache à Bundler, on obtient **73,9 % et 76,1 %**. Ces variantes
-donnent toutes moins de 85 %. Dans le verdict du protocole, la borne basse de `home-hq` dépasse 85 %
-de **3,02 points**. Ces calculs de sensibilité ne changent pas ce verdict.
+Si tout ce que le protocole compte pour Bundler passe dans le propre, la part commune médiane est de
+**78,1 % pour `home-hq` et 81,2 % pour la référence**. Si l'on y ajoute la bibliothèque standard de
+Ruby chargée avant que Bundler soit résolu, soit environ 4,4 s, elle est de **73,9 % et 76,1 %**.
+Ces variantes donnent toutes moins de 85 %.
 
 Ruby 3.3.12, Bundler 2.5.22 et les composants Rails 8.1.4.1 coïncident dans les trois paquets. Puma
 8.1.4 dans `home-hq` diffère de Puma 8.1.3 dans la vierge. Bootsnap 1.27.1 dans la référence diffère
