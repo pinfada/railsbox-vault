@@ -496,3 +496,24 @@ Cette décision est révisée par un nouvel ADR si l'un de ces faits est établi
 | Un bloc précis ne portant que `Cache-Control`                          | Dépendrait d'une sémantique de fusion que le format `_headers` ne spécifie pas (fait 4), et retirerait la CSP aux artefacts v86 chez un hébergeur qui ne l'appliquerait pas       |
 | Retirer le cliquet « politique uniforme » plutôt que le remplacer      | Il tenait une propriété réelle — ce qui est annoncé est ce qui est servi. Le retirer aurait payé la politique par nature du prix d'une garantie de sécurité                       |
 | `max-age=0, must-revalidate` au lieu de `no-cache` sur la coquille     | Équivalent en effet, plus long à lire, et `no-cache` est la formulation dont le nom dit ce qu'elle fait                                                                           |
+
+## Amendement du 31/12/2026 — mesure de l'effet (#125)
+
+Le [protocole de mesure](../mesures/2026-12-31-effet-cache-navigateur.md) sépare le cache HTTP du
+stockage géré par les Service Workers, désormais présents. Les affirmations historiques ci-dessus
+selon lesquelles aucun Service Worker n'existe ne décrivent plus le produit. La réserve de coquille
+sert ses entrées vérifiées depuis Cache Storage et les télécharge avec `cache: "no-store"` ; une
+visite contrôlée ne suit donc pas nécessairement le scénario réseau d'abord envisagé ici. Le magasin
+OPFS intervient aussi pour les artefacts. Le banc isole la couche HTTP et ne mesure pas le parcours
+complet.
+
+Sous Chromium, le banc observe une revalidation 304 de la coquille, aucune requête pour l'artefact
+frais, une nouvelle réponse applicative `no-store` et le dépôt de celle-ci dans Cache Storage. Cela
+confirme localement le fait 5 et l'effet attendu à court terme, sans prouver les autres moteurs.
+
+Les serveurs du dépôt n'émettent pas de validateur : le 304 de l'épreuve vient d'un relais de test
+qui en ajoute un, et ne prouve pas qu'un hébergement de production le fournit. La limite de 86 400 s
+de l'algorithme de mise à jour d'un Service Worker reste non mesurée par ce harnais. Le préfixe de
+cache long est désormais `/vendor/v86/artefacts/`, avec un an et `immutable`, comme l'amendement
+précédent le décide ; le manifeste relève de `no-cache`. Aucun essai court ne prouve la conservation
+pendant un an ni l'absence de stockage dans toutes les couches.
