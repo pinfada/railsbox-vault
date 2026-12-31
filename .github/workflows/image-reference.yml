@@ -77,6 +77,17 @@ jobs:
       - name: Construction de l'image
         run: npm run image:build
 
+      # #212 : DEUX fabrications à la suite, même machine, même cache de couches, mêmes empreintes.
+      # Rien de plus n'est promis : voir `comparer-fabrications.mjs`. Les images de la première sont
+      # effacées, pour qu'aucune ne passe la comparaison sans avoir été refabriquée.
+      - name: Seconde fabrication, mêmes empreintes
+        run: |
+          cp tools/build-reference-image/manifest.json "$RUNNER_TEMP/premier-manifeste.json"
+          rm artifacts/reference-image/*.ext4* artifacts/reference-image/reference-rootfs-{vmlinuz,initrd}
+          npm run image:build
+          node tools/build-reference-image/comparer-fabrications.mjs \
+            "$RUNNER_TEMP/premier-manifeste.json" tools/build-reference-image/manifest.json
+
       - name: Manifeste produit
         run: cat tools/build-reference-image/manifest.json
 
