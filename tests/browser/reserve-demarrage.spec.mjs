@@ -116,6 +116,8 @@ test("PUBLICATION : le courtier reçoit le port sur l’origine applicative déc
     );
     await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
   } finally {
+    await navigateur?.fermer();
+    navigateur = null;
     await Promise.all(serveurs.map((serveur) => serveur.arreter()));
     rmSync(sortie, { recursive: true, force: true });
   }
