@@ -344,3 +344,42 @@ test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () =
     ),
   );
 });
+
+test(
+  "le guest retire TZInfo entre l'ajout par Rails et le préchargement du code",
+  { skip: SANS_RUBY },
+  () => {
+    const code = `
+    module TZInfo; end
+    module ActiveSupport
+      def self.on_load(*) = nil
+    end
+    module Rails
+      class Railtie
+        def self.config = self
+        def self.before_configuration(*) = nil
+        def self.initializer(nom, **ordre, &bloc)
+          (@initialiseurs ||= []) << [nom, ordre, bloc]
+        end
+        def self.initialiseurs = @initialiseurs || []
+      end
+      class Application; end
+    end
+    config = Struct.new(:eager_load_namespaces, :eager_load).new([ActiveSupport, TZInfo], true)
+    application = Struct.new(:config).new(config)
+    # L'application l'a ajoutée elle aussi. Un autre espace de noms reste à précharger.
+    config.eager_load_namespaces << TZInfo
+    VaultEnvironnement::Railtie.initialiseurs.each do |_, ordre, bloc|
+      if ordre[:after] == "active_support.initialize_time_zone" && ordre[:before] == :eager_load!
+        bloc.call(application)
+      end
+    end
+    [config.eager_load_namespaces.map(&:name), config.eager_load]
+  `;
+    assert.deepEqual(
+      ruby(code),
+      [["ActiveSupport"], true],
+      "TZInfo figure encore dans le préchargement",
+    );
+  },
+);
