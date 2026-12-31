@@ -1,0 +1,138 @@
+name: PostgreSQL — instantané puis écriture (E4)
+
+# Épreuve E4 (#522, épique #343) : sous PostgreSQL, écrire après une reprise par l'instantané,
+# puis perdre l'onglet sans verrouillage ni fermeture propre.
+#
+# Déclenchée par ses propres fichiers, par le code qui décide d'écarter un instantané périmé, et à
+# la main (`workflow_dispatch`). Une épreuve ignorée ou un paquet différent du témoin PostgreSQL
+# fait échouer le job (`VAULT_E2E_EXIGER=1` et contrôle du relevé produit).
+
+on:
+  workflow_dispatch:
+    inputs:
+      temoin:
+        description:
+          "Témoin rouge optionnel (vide pour le scénario normal, « instantane-perime » pour
+          neutraliser les gardes dans la copie de travail du job)"
+        required: false
+        default: ""
+        type: string
+  pull_request:
+    paths:
+      - "apps/rails-new-postgresql/**"
+      - "src/vm/instantane-de-reprise.mjs"
+      - "src/vm/instantane-du-boot.mjs"
+      - "src/vm/instantane/**"
+      - "src/vm/v86-buffer-adapter.mjs"
+      - "src/vm/boot-de-reference.mjs"
+      - "tools/vm/postgresql-temoin.mjs"
+      - "tests/e2e/contexte-persistant.mjs"
+      - "tests/support/navigation-application-exterieure.mjs"
+      - "tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs"
+      - "tests/e2e/postgresql-instantane-verdict.mjs"
+      - "tests/e2e/postgresql-instantane-temoin.mjs"
+      - "tests/unit/postgresql-instantane-verdict.test.mjs"
+      - ".github/workflows/postgresql-instantane-puis-ecriture.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgresql-instantane-puis-ecriture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  epreuve-e4:
+    name: Épreuve E4 (instantané puis écriture sous PostgreSQL)
+    # PROVISOIRE (#295) : ubuntu-24.04 et non ubuntu-latest (Docker i386 cassé sur 26.04).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Installation de Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Épinglage de la chaîne de construction
+        run: node tools/build-reference-image/verify-pinning.mjs
+
+      - name: Empreinte de la recette et des sources
+        id: entrees
+        run: node tools/strategie/image.mjs cle
+
+      - name: Restaurer l'image de base si présente dans le cache
+        id: cache-image
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            artifacts/reference-image/
+            artifacts/application.json
+            artifacts/empreintes-ci.json
+            tools/build-reference-image/manifest.json
+          key: vault-image-ci-v1-ubuntu24-${{ steps.entrees.outputs.cle }}
+
+      - name: Vérifier l'image de base restaurée
+        if: steps.cache-image.outputs.cache-hit == 'true'
+        run: node tools/strategie/image.mjs verifier
+
+      - name: Construire l'image de base si absente du cache
+        if: steps.cache-image.outputs.cache-hit != 'true'
+        run: npm run image:build
+
+      - name: Fabriquer le paquet PostgreSQL témoin
+        run: |
+          npm run app:paquet -- --retirer-precedent
+          npm run app:paquet -- --source apps/rails-new-postgresql --id rails-new-postgresql --version 1.0.0
+          npm run image:manifest
+
+      - name: Vérifier que le manifeste porte le témoin PostgreSQL
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("tools/build-reference-image/manifest.json", "utf8"));
+            if (m.application?.id !== "rails-new-postgresql") {
+              throw new Error(`paquet inadapté : ${m.application?.id ?? "inconnu"}`);
+            }
+          '
+
+      - name: Récupération des artefacts v86
+        run: npm run vm:fetch
+
+      - name: Installation des moteurs Playwright
+        timeout-minutes: 6
+        run: bash tools/installer-playwright.sh chromium
+
+      - name: Appliquer le témoin rouge dans la copie de travail (uniquement à la demande)
+        if: github.event_name == 'workflow_dispatch' && inputs.temoin == 'instantane-perime'
+        run: node tests/e2e/postgresql-instantane-temoin.mjs --appliquer
+
+      - name: Épreuve E4 dans la coquille réelle
+        env:
+          VAULT_E2E_EXIGER: "1"
+        run: |
+          npx playwright test --config playwright.e2e.config.mjs tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs
+          test -f reports/e2e/postgresql-instantane-puis-ecriture.json
+
+      - name: Relevé et chronologie de l'épreuve E4
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preuves-postgresql-e4
+          path: |
+            reports/e2e/
+            test-results/e2e/
+            !test-results/e2e/**/profil-navigateur-e4/**
+            !test-results/e2e/**/profil-navigateur/**
+          if-no-files-found: warn
+          retention-days: 14

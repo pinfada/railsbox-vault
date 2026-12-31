@@ -345,6 +345,11 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
    */
   horsLigneSansCopie: "VAULT_COQUILLE_HORS_LIGNE_SANS_COPIE",
   /**
+   * La lecture du descripteur rangé a levé (fichier tenu, erreur du navigateur) : on ne sait pas si
+   * une copie existe (#511). Aucun repli, et ce chemin n'efface rien.
+   */
+  horsLigneLectureEchouee: "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE",
+  /**
    * Le magasin garde un descripteur, mais il n'est pas accepté : altéré, fabriqué sans la clé du
    * coffre, scellé par un autre coffre, d'un format inconnu ou non scellé. Aucun repli.
    */
@@ -501,6 +506,8 @@ const MESSAGES = Object.freeze({
     "Le paquet booté dépasse le schéma des données, mais aucune mise à jour n'a été demandée : Rails n'est pas lancé, rien n'est migré.",
   [CODES_REFUS_COQUILLE.horsLigneSansCopie]:
     "L'origine est injoignable et aucune version vérifiée de l'application n'est gardée sur cet appareil : rien n'est démarré.",
+  [CODES_REFUS_COQUILLE.horsLigneLectureEchouee]:
+    "L'origine est injoignable, et cet appareil n'a pas pu vérifier s'il garde une version de l'application : rien n'est démarré, cette tentative n'a rien effacé.",
   [CODES_REFUS_COQUILLE.horsLigneDescripteurRefuse]:
     "L'origine est injoignable, et la version gardée sur cet appareil n'a pas passé la vérification : elle n'est pas utilisée, rien n'est démarré.",
   [CODES_REFUS_COQUILLE.horsLigneSansCoffre]:
