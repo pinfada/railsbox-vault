@@ -12,9 +12,10 @@ Le banc de la réserve sert une coquille publiée et ses en-têtes. Un relais lo
 stable et répond 304 aux requêtes conditionnelles : les serveurs du dépôt ne produisent pas
 eux-mêmes de validateur ou de 304. L'artefact v86 et la réponse applicative sont des octets témoins,
 servis respectivement sous le préfixe de cache long et avec `no-store`. Ce ne sont pas une VM ni une
-réponse Rails. Le navigateur visite deux pages distinctes dans le même contexte, séparées de 50
-secondes. Le journal du relais distingue les requêtes réellement reçues des réponses livrées à la
-page.
+réponse Rails. Le navigateur visite deux pages distinctes dans le même contexte, séparées d’une
+seconde. Ce délai sépare les visites sans prétendre mesurer la durée de fraîcheur : les politiques
+testées ne dépendent pas d’une attente de 50 secondes. Le journal du relais distingue les requêtes
+réellement reçues des réponses livrées à la page.
 
 Le témoin négatif force ensuite `cache: "reload"` pour chaque chemin et exige une requête par
 chemin. Une réponse `no-store` est aussi déposée dans Cache Storage puis relue. Les Service Workers

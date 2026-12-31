@@ -59,7 +59,7 @@ test("effet du cache HTTP entre deux visites et Cache Storage", async ({
     await visite();
     const premiere = journal.filter((r) => chemins.includes(r.chemin));
     expect(premiere.map((r) => r.statut).sort()).toEqual([200, 200, 200]);
-    await new Promise((ok) => setTimeout(ok, 50_000));
+    await new Promise((ok) => setTimeout(ok, 1_000));
     journal.length = 0;
     await visite();
     const seconde = journal.filter((r) => chemins.includes(r.chemin));
