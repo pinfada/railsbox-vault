@@ -1,316 +1,272 @@
 # ADR 0065 — Les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage
 
 - Statut : **proposé**. Rien n'est codé. Le propriétaire décide d'abord (§ « En une page »).
-- Date : 2027-01-01
-- Issue : [#443](https://github.com/pinfada/railsbox-vault/issues/443) · lot
-  `lot:applications-tierces` · bloque le MVP, fonctionnalité A
-- **S'appuie** sur l'[ADR 0028](0028-coquille-de-produit-et-frontiere.md) (deux canaux, deux
-  vocabulaires), l'[ADR 0052](0052-le-cadre-ne-peut-rien-envoyer-hors-de-son-origine.md) (le cadre
-  ne sort pas de son origine) et l'[ADR 0058](0058-l-instantane-distribue-pre-demarre.md) (canal de
-  contrôle du guest).
-- **Amenderait**, une fois accepté, l'[ADR 0057](0057-le-coffre-est-l-hebergeur.md), décision 3 : le
-  courrier ne va plus dans `/app/var/courrier`.
-- Défauts trouvés en route : [#572](https://github.com/pinfada/railsbox-vault/issues/572) et
-  [#573](https://github.com/pinfada/railsbox-vault/issues/573).
+- Date : 2027-01-01, révisé le même jour après une relecture indépendante
+- Issue : [#443](https://github.com/pinfada/railsbox-vault/issues/443) · bloque le MVP,
+  fonctionnalité A
+- **S'appuie** sur l'[ADR 0028](0028-coquille-de-produit-et-frontiere.md) (canaux séparés),
+  l'[ADR 0024](0024-instantane-de-reprise.md) et
+  l'[ADR 0058](0058-l-instantane-distribue-pre-demarre.md) (instantanés, canal de contrôle).
+- **Amenderait** l'[ADR 0057](0057-le-coffre-est-l-hebergeur.md), décision 3 : le courrier ne va
+  plus dans `/app/var/courrier`.
 
 ## Contexte
 
-`joelgaff/home-hq` démarre dans un coffre, puis demande un code à six chiffres envoyé par courriel.
-Le guest n'a pas de réseau. Le code n'arrive nulle part, et la personne reste devant la porte.
-
-Le propriétaire a tranché le 1er janvier 2027. Les courriels sont **montrés** dans une boîte locale
-visible depuis la coquille. Les autres dépendances évidentes (connexion par un autre site, paiement,
-services en ligne) sont **annoncées** avant le démarrage. La fabrication ne refuse pas ces
-applications.
+`joelgaff/home-hq` démarre dans un coffre, puis demande un code envoyé par courriel. Le guest n'a
+pas de réseau : la personne reste devant la porte. Le propriétaire a tranché le 1er janvier 2027.
+Les courriels sont **montrés** dans une boîte locale. Les autres dépendances évidentes sont
+**annoncées** avant le démarrage. La fabrication ne refuse pas ces applications.
 
 ## Ce qui a été essayé, et ce qui a seulement été lu
 
-**Essayé, hors de la machine virtuelle.** L'essai emploie Ruby 3.3.12 et Rails 8.1.4.1, les versions
-du guest, en `production`, sur une machine Linux amd64. La couche `environnement-vault.rb` du dépôt
-est chargée telle quelle par `RUBYOPT`. L'application est celle de
-`tests/fixtures/application-rails-new`, avec des courriels ajoutés.
+**Essayé hors de la machine virtuelle**, avec Ruby 3.3.12, Rails 8.1.4.1 et la couche
+`environnement-vault.rb` du dépôt :
 
-| Ce que fait l'application                                           | Ce qui se passe                                                    |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `:smtp` dans `production.rb`, puis `deliver_now`                    | Le courriel est retenu dans `/app/var/courrier`.                   |
-| Le même, avec `deliver_later` et `queue_adapter = :solid_queue`     | Le job part sur `:async`. Le courriel est retenu.                  |
-| `:smtp` dans `config/initializers/`, puis `deliver_now`             | `Socket::ResolutionError`. Rien n'est retenu.                      |
-| Le même, avec `deliver_later`                                       | L'appel réussit, **le courriel est perdu sans erreur visible**.    |
-| `:smtp` sur une classe ou sur un seul message, puis `deliver_now`   | `Socket::ResolutionError`. Rien n'est retenu.                      |
-| `ActiveJob::Base.queue_adapter = :solid_queue` dans un initialiseur | `deliver_later` échoue : la table `solid_queue_jobs` n'existe pas. |
-| `:test` dans un initialiseur                                        | L'envoi « réussit ». Rien n'est retenu.                            |
-| `Mail.deliver` sans passer par Action Mailer                        | Connexion refusée sur le port 25. Rien n'est retenu.               |
+- `:smtp` et `:solid_queue` réglés dans `production.rb` sont bien remplacés. `deliver_now` et
+  `deliver_later` retiennent le courriel dans `/app/var/courrier`. C'est le cas de `home-hq`
+  (`18a4536`) : le code lu dans ce fichier a ouvert la session.
+- Ce dossier n'est pas une boîte : un fichier par destinataire, des messages bout à bout, sans
+  borne.
+- Un réglage posé dans un initialiseur, une classe ou un message gagne sur celui du coffre. Avec
+  `deliver_later`, le courriel est alors perdu sans erreur visible
+  ([#572](https://github.com/pinfada/railsbox-vault/issues/572)).
+- `deliver_later` écrit le code en clair dans le journal
+  ([#573](https://github.com/pinfada/railsbox-vault/issues/573)).
 
-Trois autres constats viennent du même essai :
+**Essayé avec les modules JavaScript du dépôt, sous Node, sans machine virtuelle** :
 
-- **Le fichier retenu n'est pas une boîte.** Il y a un fichier par destinataire, et non par message.
-  Les messages s'y ajoutent bout à bout, sans borne. Une copie cachée a son propre fichier.
-- **Le code est dans le journal.** `deliver_later` écrit les arguments du courriel au niveau `info`,
-  code compris (#573). Au niveau `debug`, le courriel entier est écrit.
-- **Le chemin complet fonctionne.** `home-hq` (`18a4536`), servie par Puma avec la couche du dépôt,
-  a retenu le code. Ce code, lu dans le fichier et saisi dans la page, a ouvert la session. La cause
-  de l'impasse est donc bien l'absence d'affichage.
+- une réponse du canal de contrôle se retrouve en base64 dans la transcription série ;
+- une trame `RSB` jamais demandée fait allouer la taille annoncée (50 Mo dans l'essai) ;
+- une ligne sans fin grossit sans borne ;
+- une erreur du canal de contrôle recopie dans son message ce que le guest a répondu.
 
-**Essayé, comme maquette jetable.** Une surcharge de `ActionMailer::Base.wrap_delivery_behavior`
-retient le courriel dans les trois cas qui échappent au coffre : initialiseur, classe, message. Un
-dépôt en JSON, borné et sans HTML, coûte 0,36 ms par message sur cette machine.
-`ActionMailer::MailDeliveryJob.log_arguments = false` et `ActionMailer::Base.logger = nil` retirent
-le code du journal d'envoi, en `info` comme en `debug`.
+**Lu, non essayé** : le pont, les instantanés et la sauvegarde. Rien n'a été essayé dans la machine
+virtuelle.
 
-**Lu dans le code, non essayé.** Le pont série, le canal de contrôle, le Worker, l'instantané et la
-sauvegarde. **Aucun essai n'a eu lieu dans la machine virtuelle.** Le banc qui compte les courriers
-retenus (`tools/vm/banc-environnement-hebergeur.mjs`) n'est pas joué par la CI, et son verdict
-ignore ce compte.
+## Où garder les messages
 
-## Les chemins possibles pour amener le courriel à la coquille
+| Question                     | Chemin A : le disque de données         | Chemin B : la mémoire du guest                         |
+| ---------------------------- | --------------------------------------- | ------------------------------------------------------ |
+| Emplacement                  | `/app/var/courrier`                     | `/run/vault-courriels`, un `tmpfs`                     |
+| Ce qui traverse la frontière | Un objet JSON de texte                  | Le même                                                |
+| Maximum                      | 20 messages, 16 Kio de texte chacun     | Le même                                                |
+| Chiffré ?                    | Oui, avec le volume                     | Non pendant la séance. L'instantané privé, lui, l'est. |
+| Dans une sauvegarde ?        | **Oui**, avec tout le disque de données | **Non** : elle ne prend ni la mémoire ni l'instantané  |
+| La boîte est vidée           | Sur un geste, ou au-delà de 20 messages | Aussi à chaque ouverture du coffre                     |
+| Des traces peuvent rester    | Sur le disque et dans les sauvegardes   | Dans l'instantané privé, chiffré, sur cet appareil     |
 
-| Question                           | Chemin A : dossier du disque de données                                                                       | Chemin B : boîte en mémoire du guest                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Où est-ce gardé ?                  | `/app/var/courrier`, comme aujourd'hui, un fichier par message                                                | `/run/vault-courrier`, un `tmpfs` : la mémoire de la machine virtuelle                          |
-| Ce qui traverse la frontière       | Le même objet JSON de texte                                                                                   | Le même objet JSON de texte                                                                     |
-| Nombre et taille maximum           | 20 messages, 16 Kio de texte chacun                                                                           | 20 messages, 16 Kio de texte chacun                                                             |
-| Est-ce chiffré ?                   | Oui, avec le volume du coffre                                                                                 | Non pendant la séance, comme toute la mémoire de l'application. L'instantané, lui, est chiffré. |
-| Cela part-il dans une sauvegarde ? | **Oui.** La sauvegarde prend tout le disque de données.                                                       | **Non.** La sauvegarde ne prend ni `/run` ni l'instantané (ADR 0024).                           |
-| Quand est-ce effacé ?              | Quand la boîte dépasse 20 messages, ou sur un geste. Des octets effacés peuvent rester sur le disque virtuel. | Au même moment, **et** à chaque verrouillage ou fermeture.                                      |
-| Ce qu'on y gagne                   | Un message non lu est encore là demain.                                                                       | Un code de connexion ne survit pas à la séance.                                                 |
-| Ce qu'on y perd                    | Des codes et des liens de connexion voyagent dans les sauvegardes.                                            | Un message non lu est perdu au verrouillage. Il faut le redemander.                             |
+Un troisième chemin est écarté : une page servie par l'application. Elle pourrait lire et imiter la
+boîte, et son HTML s'y exécuterait.
 
-**Chemin C, écarté : une page servie par l'application** (sur le modèle de `letter_opener_web`). Le
-courriel passerait par le port restreint et s'afficherait dans le cadre. Le code de l'application
-pourrait lire, modifier ou imiter la boîte. Son HTML s'exécuterait dans la même origine qu'elle.
+**Recommandation : le chemin B.** Un code vit quelques minutes. Il n'a rien à faire dans une
+sauvegarde.
 
-**Recommandation : le chemin B.** Un code vit quelques minutes. Le garder dans une sauvegarde ajoute
-un risque sans rendre service. Une boîte vide à chaque ouverture se comprend aussi en une phrase.
+## Une boîte vide n'est pas un message effacé
 
-## Décision proposée 1 — Le trajet d'un courriel
+La mémoire du guest est copiée dans l'instantané privé dans trois cas : après quatre secondes sans
+écriture, au verrouillage, et avant une sauvegarde. Supprimer un fichier ne retire ni la copie que
+Rails garde en mémoire, ni une capture déjà faite. Le propriétaire choisit donc entre deux garanties
+:
 
-1. **Rails dépose.** Le coffre remplace la livraison au dernier moment, dans
-   `wrap_delivery_behavior`. Le réglage de l'application ne peut donc plus gagner par accident. Un
-   test vérifie cette couture à chaque montée de Rails, car c'est une méthode interne.
-   `Mail.deliver` hors d'Action Mailer n'est pas couvert, et la documentation le dit.
-2. **Le guest réduit le message à du texte.** Il écrit un objet JSON fermé : expéditeur (320
-   caractères), cinq destinataires au plus, objet (200 caractères), texte (16 Kio), « texte coupé »,
-   « tiré du HTML », nombre de pièces jointes. Sans partie texte, le guest retire les balises et
-   écrit l'adresse réelle après chaque lien. Le HTML, les images et les pièces jointes ne sortent
-   jamais du guest. Le fichier est écrit sous un nom provisoire, puis renommé.
-3. **Le pont prévient, sans rien dire du contenu.** Sa boucle de journal regarde déjà le guest
-   chaque seconde. Elle annonce seulement que la boîte a changé.
-4. **Le Worker vient chercher.** Une opération neuve du canal de contrôle (`@VLT1 CTL`) rend un
-   message à la fois, de 64 Kio encodés au plus. Le Worker fait une demande à la fois, et une par
-   seconde au plus. Ce trafic ne compte pas parmi les requêtes de l'application (#442).
-5. **La page demande par le canal privilégié.** Trois types neufs : lire la boîte, la vider, et
-   l'annonce « N messages ». Le port restreint et le canal de relais n'en connaissent aucun. Une
-   épreuve le prouve avec l'application malveillante de l'ADR 0028.
+| Garantie                                | Ce qui est tenu                                                                                                                       | Ce que cela coûte                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **1. La boîte est vide à l'ouverture**  | La coquille n'affiche aucun message d'une séance passée. Des traces peuvent rester dans l'instantané, chiffrées par la clé du coffre. | Rien à l'ouverture.                                                                                                                |
+| **2. Aucune capture après un courriel** | En plus, l'instantané ne contient pas les messages retenus par le coffre.                                                             | Dès le premier courriel, l'instantané est retiré et plus rien n'est capturé. La réouverture passe d'environ 15 s à 1 ou 2 minutes. |
 
-Au-delà de 20 messages, le plus ancien part, et la boîte dit combien sont partis. Le Worker ne garde
-qu'un compte. La page garde les textes tant que la boîte est affichée, puis les retire du document.
+**Recommandation : la garantie 1.** La session de Rails est oubliée à chaque verrouillage. `home-hq`
+enverra donc un code à presque chaque ouverture, et la garantie 2 la rendrait toujours lente.
+L'instantané est chiffré par la même clé que les données de l'application.
 
-**L'effacement a trois moments.** Le guest vide la boîte à l'ouverture du coffre, reprise
-d'instantané comprise, avant la première requête. Il la vide aussi avant la capture de l'instantané,
-au verrouillage. La personne peut la vider elle-même. « Vider » supprime les fichiers : cela ne
-promet pas d'effacer chaque octet de la mémoire, dont Rails a sa propre copie.
+Avec la garantie 1, chaque cas a sa conduite :
 
-**L'instantané public de l'ADR 0058 ne doit contenir aucun courriel.** `preparer-capture` vide la
-boîte et refuse la capture s'il n'y arrive pas.
+- **Réouverture, fermeture brutale ou sauvegarde.** Une ancienne capture peut contenir la boîte, et
+  le guest repart avant tout vidage. Le Worker demande donc le vidage à chaque ouverture. **Tant que
+  le vidage n'est pas confirmé, il refuse de lire la boîte.** S'il échoue, l'application reste
+  utilisable, et la boîte se dit indisponible.
+- **Capture publique.** La fabrication chauffe Rails avant la capture, et vider ne suffirait pas.
+  `preparer-capture` **refuse** donc la capture si un courriel a été déposé depuis le démarrage. La
+  distribution part alors sans instantané, avec un premier démarrage plus lent.
+- **Verrouillage.** Les textes affichés disparaissent avec la page. Rien d'autre n'est promis.
 
-## Décision proposée 2 — Le contenu n'est jamais digne de confiance
+## Le trajet, et ses gardes
 
-L'application écrit le courriel. Elle peut aussi écrire une ligne `@VLT1` dans son journal, que le
-pont recopie telle quelle. Rien ne prouve donc au Worker qui a écrit. **Toute la boîte est traitée
-comme un texte hostile.**
+Puma tourne avec les droits de l'init. Une application hostile peut donc modifier la boîte, se faire
+passer pour le pont ou confirmer un faux vidage. **Le pont et le dossier ne sont pas une frontière :
+la seule frontière est le Worker.** Une confirmation de vidage vaut pour une application ordinaire.
+Une application hostile peut toujours garder ses propres messages.
 
-- **Aucun HTML.** Le Worker vérifie la forme, les types et les tailles, et refuse un champ inconnu.
-  La page pose chaque valeur par `textContent`, jamais par `innerHTML`.
-- **Aucune image distante.** Seul du texte traverse. La CSP de la coquille reste inchangée.
-- **Aucun lien trompeur.** Une adresse s'affiche en entier, comme du texte, sans être cliquable. Les
-  caractères de contrôle, les caractères invisibles et ceux qui inversent le sens de lecture sont
-  retirés. Le cas du lien de connexion est traité par la question 3.
-- **Aucune imitation de RailsBox Vault.** Les messages vivent dans un encadré du panneau « Coffre »,
-  sous le titre fixe « Messages écrits par l'application ». Le nom affiché vient du descripteur, pas
-  du courriel. L'objet et l'expéditeur portent toujours l'étiquette « selon l'application ». Une
-  phrase fixe reste visible : « RailsBox Vault n'écrit jamais ici et ne vous demandera jamais votre
-  phrase secrète ni votre code de récupération dans un message. »
-- **Aucune prise sur l'écran.** L'encadré a une hauteur bornée et son propre défilement. Il ne
-  s'ouvre pas seul et ne prend pas le focus. L'annonce dit « 1 nouveau message de l'application ».
-  Elle ne cite jamais l'objet, qui contient souvent le code.
+1. **Rails dépose du texte.** Un objet JSON fermé porte l'expéditeur (320 caractères), cinq
+   destinataires, l'objet (200 caractères), le texte (16 Kio), « texte coupé » et le nombre de
+   pièces jointes. Sans partie texte, le guest retire les balises et écrit l'adresse réelle après
+   chaque lien. Au-delà de 20 messages, le plus ancien part, et la boîte le dit.
+2. **La personne ouvre la boîte.** Le Worker lit alors les messages un par un, par le canal de
+   contrôle. Il n'y a ni lecture automatique ni annonce en direct.
+3. **Le Worker borne avant de lire** :
+   - une ligne série de plus de 16 Kio est jetée, sans être gardée ;
+   - une réponse n'est allouée que si elle est attendue, une seule fois, et sous la taille maximale
+     de cette demande : 64 Kio pour un courriel, la limite actuelle de 8 Mio pour une page ;
+   - le Worker ne garde d'un journal que des tampons de taille fixe.
+4. **Le Worker ferme la transcription à la première réponse de Rails.** Elle ne sert qu'à expliquer
+   un démarrage raté. Il détache alors ses observateurs, et il refuse toute lecture de courriel
+   avant ce moment. Une erreur de lecture rend un code fixe, jamais le contenu reçu.
+5. **Le Worker contrôle, puis la page affiche.** Un champ inconnu, un mauvais type ou une taille
+   dépassée est refusé. Les caractères de contrôle, invisibles ou qui inversent la lecture sont
+   retirés. Deux types neufs suffisent, « lire » et « vider », sur le canal privilégié seulement.
 
-**Un code de connexion est un secret.** Il ne doit apparaître dans aucun de ces endroits :
+Le pont coupe aussi les longues lignes de journal et refuse celles qui imitent ses trames. C'est une
+aide contre un accident, pas une garde. **Le débit n'est pas entièrement borné** : une application
+hostile peut ralentir ou bloquer sa propre séance. Elle ne peut pas faire grossir sans limite la
+mémoire du Worker par la série.
 
-- le journal de Rails, la transcription série, un message d'erreur ou un relevé de diagnostic ;
-- le port restreint, le canal de relais, ou une page de l'application que la coquille aurait remplie
-  ;
-- l'adresse de la page, le titre de l'onglet ou une notification du système ;
-- `localStorage`, l'OPFS en clair, le cache du navigateur ou le presse-papiers sans un geste ;
-- une sauvegarde, l'instantané public, le paquet, le descripteur ou les traces de la CI.
+## L'affichage
 
-**Deux limites restent.** Quand la personne saisit le code, Rails peut l'écrire dans le journal avec
-les paramètres du formulaire. `home-hq` le fait, car elle ne filtre pas `code`. Une application peut
-aussi l'écrire elle-même. Le coffre ne corrige pas cela. Le journal reste donc à traiter comme un
-secret, et il ne va jamais à la page. L'instantané privé peut contenir le code dans la mémoire de
-Rails : il est chiffré, et il n'entre jamais dans une sauvegarde.
+- **Du texte seulement**, posé par `textContent` : ni HTML, ni image, ni pièce jointe.
+- **Aucun lien cliquable.** Une adresse s'affiche en entier.
+- **La provenance reste visible.** Le titre « Messages écrits par l'application » ne défile pas.
+  Chaque message porte « Écrit par » et le nom venu du descripteur. Un faux avis de RailsBox Vault
+  reste possible dans le texte : l'encadré et cette étiquette disent qui l'a écrit.
+- **Aucune prise sur l'écran.** La hauteur est bornée, et la boîte ne s'ouvre jamais seule.
 
-## Décision proposée 3 — L'annonce des autres dépendances
+Un code est un secret. Le coffre ne l'écrit ni dans un journal, un diagnostic ou une erreur, ni dans
+une adresse, un titre, une notification ou un stockage du navigateur en clair, ni dans une
+sauvegarde ou l'instantané public. Il ne passe jamais par le port restreint. **Deux exceptions
+échappent au coffre** : l'application peut écrire le code dans sa propre base ou son propre journal.
+`home-hq` écrit dans son journal le code que la personne saisit.
 
-**Détecter.** La fabrication lit les fichiers retenus, sans exécuter l'application. Elle ignore les
-commentaires et les gemmes de `development` et `test`. Elle ne lit que les dépendances directes :
-une gemme transitive ne prouve rien.
+## L'annonce
 
-| Catégorie          | Signes                                                                                | Ce que la personne lit avant le démarrage                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `courriel`         | Une classe de courriel sous `app/`, ou `devise`                                       | « Cette application envoie des courriels. Ici, ils ne partent pas : vous les lirez dans le menu Coffre. »               |
-| `connexion-tierce` | `omniauth-*`, `omniauth_*`, `google_sign_in`                                          | « Se connecter avec Google, GitHub ou un autre site ne marchera pas ici. Utilisez une autre connexion si elle existe. » |
-| `paiement`         | `stripe`, `pay`, `braintree`, `paypal*`, `mollie*`, `adyen*`                          | « Les paiements ne marcheront pas ici. »                                                                                |
-| `sms`              | `twilio-ruby`, `vonage`                                                               | « Les SMS ne partiront pas. Un code envoyé par SMS n'arrivera pas. »                                                    |
-| `internet`         | `Net::HTTP`, Faraday, HTTParty… dans le code Ruby, ou un script distant dans une page | « Certaines parties cherchent des informations sur Internet. Elles resteront vides ou afficheront une erreur. »         |
+La fabrication lit la source sans l'exécuter. Elle écrit dans le paquet, le manifeste puis le
+descripteur un champ facultatif `dependancesExterieures`, une liste de mots connus. Les phrases
+appartiennent à la coquille : un paquet ne peut pas y écrire un message.
 
-Une phrase commune suit : « RailsBox Vault a repéré ces points dans le code. Il a pu se tromper ou
-en oublier. » Aucune case n'est à cocher, et le bouton « Démarrer l'application » reste actif.
+| Mot                | Signe                                                      | Phrase                                                              |
+| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| `courriel`         | Une classe de courriel sous `app/`                         | « Les courriels ne partent pas. Lisez-les dans le menu Coffre. »    |
+| `connexion-tierce` | Gemme directe `omniauth-*`, `omniauth_*`, `google_sign_in` | « Se connecter avec un autre site, comme Google, ne marchera pas. » |
+| `paiement`         | Gemme directe `stripe`, `pay`, `braintree`, `paypal*`      | « Les paiements ne marcheront pas. »                                |
+| `internet`         | `Net::HTTP`, Faraday ou HTTParty dans un fichier Ruby      | « Ce qui vient d'Internet peut manquer ou afficher une erreur. »    |
 
-**Déclarer.** Le paquet, le manifeste puis le descripteur portent un champ facultatif
-`dependancesExterieures`. C'est une liste de mots pris dans la première colonne, sans texte libre ni
-nom de gemme. Les phrases appartiennent à la coquille : un paquet ne peut donc pas y écrire un
-message. Le champ est facultatif, comme `instantane`, et la version du descripteur ne change pas :
+Le titre est « Certaines fonctions peuvent ne pas marcher ici ». La liste est suivie de : « Cette
+liste vient d'une lecture automatique. Elle peut se tromper ou oublier quelque chose. » Le bouton de
+démarrage reste actif.
 
-- une ancienne coquille ignore le champ et démarre l'application, sans annonce ;
-- une catégorie inconnue mais bien formée est ignorée ;
-- une valeur mal formée fait refuser le descripteur ;
-- la signature de l'éditeur et le scellement local couvrent ce champ comme les autres.
+- Champ absent, mal formé, ou coffre ouvert sur sa version précédente : « Cette version n'a pas été
+  vérifiée. Certaines fonctions peuvent ne pas marcher ici. » L'application démarre.
+- Un mot inconnu est ignoré. La version du descripteur ne change pas, et une ancienne coquille
+  ignore le champ.
 
-L'auteur peut remplacer la liste dans `vault-app.json`. La fabrication affiche alors la liste
-détectée et la liste retenue. Cette annonce est une aide, et non une garde de sécurité : un auteur
-malhonnête peut l'omettre. Le guest reste sans réseau dans tous les cas.
+Une maquette a lu dix applications publiques. Elle a trouvé un courriel dans huit, un appel HTTP
+dans huit, un paiement dans quatre et `omniauth` dans trois. **Faux positif probable** : `maybe` a
+une gemme de paiement et un mode auto-hébergé. **Oubli constaté** : `lobsters` range son appel HTTP
+dans `extras/`, donc il faut lire tout le Ruby. **Oublis attendus** : un appel fait par une gemme,
+ou par le JavaScript de la page.
 
-**Montrer.** Le Worker lit déjà le descripteur après le déverrouillage, pour constater le déphasage
-(ADR 0042). Il joint la liste à cette réponse. La coquille l'affiche au-dessus du bouton « Démarrer
-l'application », et la garde dans le panneau « Coffre ». Un coffre ouvert sur sa version précédente
-n'affiche rien, car la liste décrit la version courante.
+## Premier lot — le plus petit qui rende `home-hq` utilisable
 
-**Ce que vaut cette détection.** Une maquette a lu dix applications publiques : `home-hq`, `upkeep`,
-`once-campfire`, `writebook`, `fizzy`, `lobsters`, `maybe`, `sure`, `gumroad` et `forem`.
+Ces tickets ne sont pas créés. Ils se suivent, sauf 1 et 2, qui peuvent avancer ensemble.
 
-| Signe                                  | Trouvé dans | Ce que cela apprend                                                                                                                    |
-| -------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Classe de courriel                     | 8 sur 10    | Le signe ne dit pas si le courriel sert à **se connecter**. La phrase reste donc neutre.                                               |
-| Appel HTTP dans `app`, `lib`, `config` | 8 sur 10    | Presque toutes. La phrase ne doit pas alarmer. `lobsters` est **oubliée** : son appel est dans `extras/`. Il faut lire tout le Ruby.   |
-| Gemme de paiement                      | 4 sur 10    | **Faux positif probable** pour `maybe`, qui a un mode auto-hébergé. Une gemme présente n'est pas toujours utilisée.                    |
-| Gemme `omniauth`                       | 3 sur 10    | Ces applications peuvent aussi avoir une connexion par mot de passe. `doorkeeper` est exclue : l'application y est le **fournisseur**. |
+**1. Borner la série et fermer la transcription.**
 
-Les **oublis** connus sont : un appel fait par une gemme (`aws-sdk`, `ruby-openai`), un appel fait
-par le JavaScript de la page, un moteur Rails rangé ailleurs, et un service choisi à l'exécution.
+- Territoire : `src/vm/serial-protocol.mjs`, `serial-http-client.mjs`,
+  `reference-guest-session.mjs`, `boot-de-reference.mjs`, `guest/serial-bridge.py`, leurs épreuves,
+  `SECURITY.md`.
+- Fini quand : une fausse trame, une réponse hors taille et une ligne sans fin n'allouent rien
+  au-delà des bornes. Pendant un flot de journaux, une page répond encore. Un code témoin est
+  absent, en clair et en base64, de la transcription, des journaux gardés, des erreurs et du relevé,
+  **aussi quand la lecture échoue** (réponse coupée, JSON faux, délai dépassé). Un démarrage raté
+  garde son diagnostic, et une page trop grande garde son refus actuel.
 
-## Ce que cet ADR ne fait pas
+**2. Retenir les courriels dans le guest. Ferme #573.**
 
-- Il n'envoie aucun courriel et n'ouvre aucun réseau.
-- Il ne montre ni les pièces jointes ni la mise en page d'un courriel.
-- Il ne rend pas possible une connexion par Google, GitHub ou SMS.
-- Il ne détecte pas si une application a un autre moyen de se connecter.
+- Territoire : `guest/environnement-vault.rb`, un fichier neuf du guest pour le dépôt,
+  `guest/controle_du_coffre.py`, `guest/guest-init.sh`, `guest.Dockerfile`,
+  `tools/instantane-distribue/fabriquer-l-instantane.mjs`,
+  `tests/unit/environnement-hebergeur.test.mjs`, `tools/muter-gardes-environnement-hebergeur.mjs`,
+  notes datées aux ADR 0057 et 0058.
+- Fini quand : les bornes sont éprouvées, pour `deliver_now` et `deliver_later`. Un code envoyé par
+  `deliver_later` est absent du journal en `info` **et** en `debug`, y compris avec une classe de
+  job propre à l'application. Les autres jobs gardent leur journal. Le constat est rejoué dans le
+  guest. Un courriel envoyé pendant `db:prepare` n'est ni dans le paquet ni dans la graine. Un
+  courriel envoyé pendant la chauffe fait refuser la capture publique. Si la décision 5 est « oui »,
+  l'ancien dossier est supprimé à chaque démarrage, même après la restauration d'une ancienne
+  sauvegarde.
+
+**3. Montrer la boîte, et se connecter pour de vrai.** Attend 1 et 2.
+
+- Territoire : un module neuf `src/coquille/boite-des-courriels.mjs`,
+  `src/coquille/contrat-de-messages.mjs`, `src/coquille/application-de-reference.mjs`,
+  `src/coquille/textes-du-parcours.mjs`, `src/vm/boot-de-reference.mjs`,
+  `public/runtime-worker.mjs`, `public/main.mjs`, un module neuf sous `public/coquille/`,
+  `public/coquille/parcours-de-la-page.mjs`, `parcours.css`, `public/index.html`,
+  `tests/apparence/`, `tests/browser/`, `tests/e2e/`, `.github/workflows/reprise.yml`.
+- Fini quand : une épreuve ouvre par le lien « Ouvrir dans un coffre » une application témoin réglée
+  comme `home-hq`, lit le code dans le panneau « Coffre » et atteint la page connectée. La boîte est
+  vide après une réouverture par instantané, une fermeture brutale, une sauvegarde et une
+  restauration. Un vidage refusé rend la boîte indisponible, sans arrêter l'application.
+  L'application malveillante n'obtient rien par le port restreint. Un message hostile reste du
+  texte, et sa provenance se lit même après défilement.
+
+**4. Annoncer avant le démarrage. Ferme #443.** Attend 3, dont il partage la page.
+
+- Territoire : un module neuf `tools/paquet/dependances-exterieures.mjs`,
+  `tools/paquet/fabriquer-paquet.mjs`, `contrat-du-paquet.mjs`,
+  `tools/build-reference-image/manifest.mjs`, `src/coquille/descripteur-applicatif.mjs`,
+  `application-de-reference.mjs`, `preparation-du-demarrage.mjs`, `geste-de-mise-a-jour.mjs`,
+  `textes-du-parcours.mjs`, `public/index.html`, `tests/apparence/`.
+- Fini quand : chaque mot a une source qui le déclenche et une qui ne le déclenche pas. L'annonce
+  est visible avant le premier démarrage, et ne le bloque jamais. **`home-hq`, non modifiée, est
+  ouverte depuis son lien, et la connexion aboutit** : l'essai est daté dans #443. Cet essai attend
+  #442, sans quoi des images ou des styles peuvent manquer.
+
+## Ce qui attend
+
+- **#572**, dans son propre ticket. `home-hq` n'en dépend pas. Il couvre le courrier **et** les jobs
+  réglés dans un initialiseur, garde les adaptateurs locaux, et rejoue chaque ligne de son tableau
+  dans le guest.
+- **Le bouton « Ouvrir dans l'application »** pour les liens de connexion. Il ajoute une navigation
+  commandée par la coquille : il faudra décider du sort des adresses complètes et des redirections.
+  Il dépend des tickets 1 à 3.
+- **Le compteur de nouveaux messages en direct**, qui demande une annonce du guest.
+- **La détection élargie** : SMS, scripts distants, correction par l'auteur.
 
 ## En une page, pour décider
 
-### Ce que la personne verra
+### Ce qui sera vrai après le premier lot
 
-**Avant de démarrer.** Une courte liste, au-dessus du bouton :
+**Avant de démarrer `home-hq`**, la personne lit :
 
-> **Ce qui ne marchera pas comme d'habitude**
+> **Certaines fonctions peuvent ne pas marcher ici**
 >
-> - Cette application envoie des courriels. Ici, ils ne partent pas : vous les lirez dans le menu
->   Coffre.
-> - Certaines parties cherchent des informations sur Internet. Elles resteront vides ou afficheront
->   une erreur.
-
-**Pendant l'utilisation.** L'application dit « Nous vous avons envoyé un code ». Le bouton « Coffre
-» affiche « 1 nouveau message ». La personne l'ouvre et lit :
-
-> **Messages écrits par l'application home-hq**
+> - Les courriels ne partent pas. Lisez-les dans le menu Coffre.
+> - Ce qui vient d'Internet peut manquer ou afficher une erreur.
 >
-> RailsBox Vault n'écrit jamais ici et ne vous demandera jamais votre phrase secrète ni votre code
-> de récupération dans un message.
+> Cette liste vient d'une lecture automatique. Elle peut se tromper ou oublier quelque chose.
+
+**Quand l'application dit « Nous vous avons envoyé un code »**, la personne ouvre le menu « Coffre
+», appuie sur « Lire les messages », et lit :
+
+> **Messages écrits par l'application**
 >
-> Objet, selon l'application : Your login code: 295651
+> Écrit par home-hq · Objet : Your login code: 295651
 >
 > Your login code is: 295651. It expires in 10 minutes.
 >
-> Ce message n'a pas été envoyé. Il disparaîtra quand vous verrouillerez le coffre.
+> Ces messages n'ont pas été envoyés. La boîte sera vide à la prochaine ouverture.
 
-Elle recopie le code dans l'application, et elle entre.
+Elle recopie le code et entre. Elle devra demander un nouveau code après chaque verrouillage. Une
+application qui envoie un lien au lieu d'un code restera fermée.
 
 ### Les décisions à prendre
 
-1. **Combien de temps garder les messages ?** Recommandation : jusqu'au verrouillage, en mémoire
-   seulement (chemin B). Aucun code ne part dans une sauvegarde. En échange, un message non lu est
-   perdu.
-2. **Montrer seulement du texte ?** Recommandation : oui, sans image, sans mise en page et sans
-   pièce jointe. C'est la protection la plus simple contre un message piégé. Certains messages
-   seront moins beaux.
-3. **Que faire d'un lien de connexion ?** Recommandation : ajouter un bouton « Ouvrir dans
-   l'application », dans le MVP, avec son propre ticket. Le bouton n'ouvre qu'une page de cette
-   application, jamais un site. Sans lui, confirmer une adresse ou changer un mot de passe par lien
-   reste impossible.
-4. **L'annonce doit-elle demander un accord ?** Recommandation : non, elle informe, et le bouton de
-   démarrage reste actif. La détection se trompe parfois. Une case à cocher sur presque chaque
-   application lasserait.
-5. **Que faire des courriels déjà retenus dans les coffres existants ?** Recommandation : les
-   effacer au premier démarrage de la nouvelle version, et l'écrire dans les notes de version. La
-   personne ne les a jamais vus, et ils contiennent d'anciens codes. L'effacement est définitif.
-
-## Découpage proposé, après accord
-
-Ces tickets **ne sont pas créés**. L'ordre est celui de la liste. Les tickets 1 et 4 peuvent avancer
-en parallèle.
-
-**1. Retenir tout courriel dans le guest, et le taire dans le journal.** Il ferme #572 et #573.
-
-- Territoire : `tools/build-reference-image/guest/environnement-vault.rb`,
-  `tests/unit/environnement-hebergeur.test.mjs`, `tools/muter-gardes-environnement-hebergeur.mjs`,
-  ADR 0057 (note datée).
-- Fini quand : chaque ligne du tableau d'essai a son épreuve, sauf `Mail.deliver`, qui est
-  documenté. La borne de 20 messages et celle de 16 Kio sont éprouvées. Un code envoyé n'est dans
-  aucun journal d'envoi.
-
-**2. Amener la boîte jusqu'au Worker, et la vider.** Il attend le ticket 1.
-
-- Territoire : `controle_du_coffre.py` et `serial-bridge.py` (dossier `guest/`),
-  `src/vm/serial-http-client.mjs`, `src/vm/reference-guest-session.mjs`, un module neuf
-  `src/coquille/boite-des-courriels.mjs`, `src/coquille/contrat-de-messages.mjs`,
-  `public/runtime-worker.mjs`, `SECURITY.md`.
-- Fini quand : une réponse trop grande ou mal formée est refusée. La boîte est vide après un
-  verrouillage, après une reprise d'instantané et après une restauration. Une capture publique ne
-  contient aucun courriel. L'application malveillante n'obtient rien.
-
-**3. Montrer la boîte dans le panneau « Coffre ».** Il attend le ticket 2, et il clôt la partie «
-montrer » de #443.
-
-- Territoire : un module neuf sous `public/coquille/`, `public/index.html`,
-  `public/coquille/parcours.css`, `src/coquille/textes-du-parcours.mjs`, `tests/apparence/`,
-  `tests/e2e/`.
-- Fini quand : une épreuve fabrique une application dont la connexion passe par un courriel, lit le
-  code dans la coquille et se connecte, dans le guest. Un message hostile (HTML, image, caractères
-  inversés, faux avis de RailsBox Vault) reste du texte dans son encadré. L'écran passe les
-  contrôles d'accessibilité.
-
-**4. Détecter et déclarer les dépendances à la fabrication.**
-
-- Territoire : un module neuf `tools/paquet/dependances-exterieures.mjs`,
-  `tools/paquet/fabriquer-paquet.mjs`, `tools/paquet/contrat-du-paquet.mjs`,
-  `tools/build-reference-image/manifest.mjs`, `src/coquille/descripteur-applicatif.mjs`,
-  `docs/publier-son-application.md`.
-- Fini quand : chaque catégorie a une source qui la déclenche et une qui ne la déclenche pas. La
-  liste de l'auteur remplace la liste détectée. Un descripteur sans ce champ reste admis.
-
-**5. Annoncer les dépendances avant le démarrage.** Il attend le ticket 4. Il suit le ticket 3, dont
-il partage la page et les textes.
-
-- Territoire : `src/coquille/dephasage.mjs`, `src/coquille/geste-de-mise-a-jour.mjs`,
-  `src/coquille/textes-du-parcours.mjs`, `public/index.html`, `tests/apparence/`.
-- Fini quand : la liste est visible avant le premier démarrage et reste dans le panneau. Le
-  démarrage n'est jamais bloqué. Une personne non technique redit avec ses mots ce qui ne marchera
-  pas.
-
-**6. Ouvrir un lien de connexion dans l'application**, si la décision 3 est « oui ».
-
-- Territoire : `src/coquille/contrat-de-messages.mjs`, `public/coquille/frontiere-applicative.mjs`,
-  `public/cadre/courtier-du-cadre.mjs`, le module de la boîte. Il recoupe #442 : jamais en
-  parallèle.
-- Fini quand : seul un chemin admis par `cheminRelayable` s'ouvre, dans le cadre et après un clic.
-  Le port restreint n'est accordé qu'une fois : le cadre reçoit donc une demande de navigation, et
-  il n'est pas rechargé. Un lien vers un autre site n'a pas de bouton.
+1. **Que garantir sur les messages ?** Recommandation : la boîte est vide à chaque ouverture, et
+   elle ne part dans aucune sauvegarde. Des traces chiffrées peuvent rester sur l'appareil. Les
+   exclure rendrait presque chaque ouverture de `home-hq` plus longue d'une à deux minutes.
+2. **Montrer seulement du texte ?** Recommandation : oui, c'est la protection la plus simple. Un
+   message dont l'utilité est une image ou une pièce jointe perd son contenu.
+3. **Attendre pour les liens de connexion ?** Recommandation : oui, `home-hq` n'en a pas besoin. Les
+   applications qui se connectent par un lien restent bloquées jusque-là.
+4. **Informer sans demander d'accord ?** Recommandation : oui, car la liste peut se tromper ou
+   oublier une dépendance. Une version non vérifiée le dit, et démarre quand même.
+5. **Supprimer les anciens courriels du disque ?** Recommandation : oui, à chaque démarrage si le
+   dossier existe. Les fichiers disparaissent, mais des octets peuvent rester sur le disque chiffré.
+   Les anciennes sauvegardes peuvent encore contenir ces messages.
