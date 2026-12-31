@@ -173,3 +173,17 @@ cette mesure. La prochaine mise au point rejoue la vierge et `home-hq`.
 Les deux mises au point ont relevé Chromium 156.0.8078.80 dans l'image épinglée. #444 relevait
 Chromium 156.0.8078.4. Au sein de la série, la version du navigateur est commune aux trois
 applications et aux deux bras.
+
+## Correction du relais le 31 décembre 2026
+
+Le diagnostic de
+[#524](https://github.com/pinfada/railsbox-vault/issues/524#issuecomment-8240513081) a reproduit
+l'erreur du cadre dans le conteneur. Le serveur applicatif écoutait sur `::1` tandis que le client
+du relais tentait `127.0.0.1`. Le banc fixe ces deux extrémités à `127.0.0.1`. L'origine applicative
+publique reste `localhost`. Un test vérifie que le serveur accepte la connexion IPv4 en conservant
+cet en-tête d'origine.
+
+Le passage [52876568221](https://github.com/pinfada/railsbox-vault/actions/runs/52876568221) reste
+une mise au point du relevé et des horloges. Avant toute série, la mise au point suivante doit aussi
+montrer une page servie par Rails dans le cadre du navigateur du conteneur. Ce contrôle intervient
+après la collecte. L'intervalle de mesure se termine toujours à la première réponse de santé.

@@ -24,6 +24,8 @@ const RATTRAPAGE_MS = 20;
 const PORT_COQUILLE = 4293;
 const PORT_APPLICATION = 4294;
 const DECALAGE_AMONT = 100;
+/** Adresse écrite : l'écoute et la connexion peuvent résoudre localhost différemment. */
+const AMONT = "127.0.0.1";
 const COQUILLE = `http://127.0.0.1:${PORT_COQUILLE}`;
 const PHRASE = "une phrase du banc de mesure du premier démarrage assez longue";
 const BUDGET_DEMARRAGE_MS = 1_200_000;
@@ -162,7 +164,7 @@ function serveur(role, hote, port) {
     "--role",
     role,
     "--host",
-    hote,
+    AMONT,
     "--port",
     String(port + DECALAGE_AMONT),
     "--alias",
@@ -200,7 +202,30 @@ async function parcoursJusquAuDemarrage(page) {
   return { demarrer, creation };
 }
 
-async function unEssai({ lien, chromium, reglages, chargeMachine, observer, jusquaSante }) {
+async function lirePageServie(page) {
+  const corps = page
+    .frameLocator("#document-applicatif")
+    .frameLocator("#application-servie")
+    // Le cadre marque ses pages d'attente et de refus avec data-cadre.
+    .locator("html:not([data-cadre]) > body");
+  await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 300_000 });
+  const affichee = performance.now();
+  const texte = (await corps.innerText()).slice(0, 200);
+  if (/something went wrong|exception caught/i.test(texte)) {
+    throw new Error(`page d'erreur servie : ${texte}`);
+  }
+  return { affichee, texte };
+}
+
+async function unEssai({
+  lien,
+  chromium,
+  reglages,
+  chargeMachine,
+  observer,
+  jusquaSante,
+  verifierAffichage,
+}) {
   const profil = mkdtempSync(join(tmpdir(), "vault-premier-demarrage-"));
   lien.vider();
   const contexte = await chromium.launchPersistentContext(profil, {
@@ -235,6 +260,8 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer, jusq
     if (jusquaSante) {
       const dureeMs = Math.round(demarree - clic);
       const etapes = decomposer({ totalMs: dureeMs, demarreeMs: dureeMs, jalons });
+      const observation = await lireObservation?.();
+      const pageServie = verifierAffichage ? (await lirePageServie(page)).texte : undefined;
       return {
         charge,
         clicVersDemarrageAnnonceMs: dureeMs,
@@ -242,21 +269,11 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer, jusq
         instantaneUtilise: compte.instantaneUtilise ?? null,
         jalons,
         santeMs: compte.santeMs ?? null,
-        ...((await lireObservation?.()) ?? {}),
+        pageServie,
+        ...observation,
       };
     }
-    const corps = page
-      .frameLocator("#document-applicatif")
-      .frameLocator("#application-servie")
-      // `data-cadre` marque les pages du coffre lui-même (attente, refus) : ce n'est pas encore
-      // l'application (`public/service-worker-du-cadre.mjs`).
-      .locator("html:not([data-cadre]) > body");
-    await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 300_000 });
-    const affichee = performance.now();
-    const texte = (await corps.innerText()).slice(0, 200);
-    if (/something went wrong|exception caught/i.test(texte)) {
-      throw new Error(`page d'erreur servie : ${texte}`);
-    }
+    const { affichee, texte } = await lirePageServie(page);
     const totalMs = Math.round(affichee - clic);
     return {
       charge,
@@ -283,7 +300,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine, observer, jusq
   }
 }
 
-export async function ouvrirBanc({ jusquaSante = false } = {}) {
+export async function ouvrirBanc({ jusquaSante = false, verifierAffichage = false } = {}) {
   const { chromium } = await import("@playwright/test");
   const { CHROMIUM_COMPLET } = await import("../playwright.e2e.config.mjs");
   const { chargeMachine } = await import("./instantane-distribue/distribution-locale.mjs");
@@ -297,12 +314,20 @@ export async function ouvrirBanc({ jusquaSante = false } = {}) {
     ["127.0.0.1", PORT_COQUILLE],
     ["localhost", PORT_APPLICATION],
   ].map(([hote, port]) => {
-    const amont = `http://${hote}:${port + DECALAGE_AMONT}`;
+    const amont = `http://${AMONT}:${port + DECALAGE_AMONT}`;
     return creerRelais({ amont, lien }).listen(port, hote);
   });
   return {
     essayer: (observer) =>
-      unEssai({ lien, chromium, reglages: CHROMIUM_COMPLET, chargeMachine, observer, jusquaSante }),
+      unEssai({
+        lien,
+        chromium,
+        reglages: CHROMIUM_COMPLET,
+        chargeMachine,
+        observer,
+        jusquaSante,
+        verifierAffichage,
+      }),
     async preparer() {
       await attendreLeServeur(`${COQUILLE}/index.html`);
       const temoin = await chromium.launch({ channel: CHROMIUM_COMPLET.channel });

@@ -1,15 +1,38 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { setTimeout as attendre } from "node:timers/promises";
 import test from "node:test";
 
 import {
   creerLien,
   creerRelais,
   decomposer,
+  ouvrirBanc,
   percentile,
   resumer,
 } from "../../tools/mesurer-premier-demarrage.mjs";
+
+test("le serveur applicatif du banc accepte la connexion interne IPv4 avec l'origine localhost", async () => {
+  const banc = await ouvrirBanc();
+  try {
+    // Le nom d'origine reste celui du navigateur. La connexion interne emploie
+    // une adresse écrite, indépendante de la résolution de ce nom.
+    for (let essai = 0; essai < 20; essai += 1) {
+      const reponse = await fetch("http://127.0.0.1:4394/document-applicatif.html", {
+        headers: { Host: "localhost:4294" },
+      }).catch(() => null);
+      if (reponse?.ok) {
+        assert.match(await reponse.text(), /document-applicatif\.mjs/);
+        return;
+      }
+      await attendre(50);
+    }
+    assert.fail("le serveur applicatif ne répond pas sur la boucle locale IPv4");
+  } finally {
+    banc.fermer();
+  }
+});
 
 const JALONS = {
   initEmulateurMs: 100,
