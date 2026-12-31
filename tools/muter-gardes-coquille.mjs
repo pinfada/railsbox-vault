@@ -17,6 +17,9 @@
 // enfant borné — et une garde qu'aucune mutation ne peut atteindre est une garde qu'on croit sur
 // parole.
 //
+// Exception (#337) : la ligne du parcours qui applique `limitesAffichees` est mutée sur la page. Son
+// épreuve joue le parcours sous Node, avec un document factice.
+//
 // ## Ce que la campagne ne peut PAS mesurer, et il faut le dire
 //
 // Elle ne mesure pas ce que le NAVIGATEUR fait de ces décisions : que `postMessage` transfère
@@ -95,6 +98,9 @@ const PORTABILITE_DU_WORKER = "public/portabilite-du-worker.mjs";
 const EPREUVE_SOUS_LE_HANDLE = "tests/unit/vm-ouverture-sous-le-handle.test.mjs";
 const LIMITES_DE_LA_VERSION = "src/coquille/limites-de-cette-version.mjs";
 const EPREUVE_LIMITES = "tests/unit/coquille-limites-affichage.test.mjs";
+const PARCOURS_DE_LA_PAGE = "public/coquille/parcours-de-la-page.mjs";
+const EPREUVE_LIMITES_DE_LA_PAGE = "tests/unit/coquille-limites-de-la-page.test.mjs";
+const VERDICT_APPLIQUE = '    noeud("limites").hidden = !limitesAffichees(ecranId);\n';
 const AJOUT_DE_MOYEN = "src/coquille/ajout-de-moyen.mjs";
 const EPREUVE_AJOUT_DE_MOYEN = "tests/unit/coquille-ajout-de-moyen.test.mjs";
 
@@ -2227,7 +2233,7 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_WORKER_DEVERROUILLAGE],
   },
   // La règle d'affichage des limites de la version (#195, revue de la PR #332) : à la création, et nulle
-  // part ailleurs. La page applique le verdict de `limitesAffichees` ; l'épreuve joue la fonction.
+  // part ailleurs. La fonction décide, la page applique : chacune a son épreuve et ses mutants.
   {
     nom: "les limites de la version ne reviennent pas à la réouverture (#195)",
     garde: "ECRANS_DES_LIMITES — la liste des écrans qui les montrent",
@@ -2251,6 +2257,30 @@ export const MUTATIONS = Object.freeze([
     avant: "  return ECRANS_DES_LIMITES.includes(ecranId);\n",
     apres: "  return true;\n",
     epreuves: [EPREUVE_LIMITES],
+  },
+  {
+    nom: "la page applique le verdict des limites (#337)",
+    garde: "rendre — la ligne qui écrit `#limites`",
+    fichier: PARCOURS_DE_LA_PAGE,
+    avant: VERDICT_APPLIQUE,
+    apres: "",
+    epreuves: [EPREUVE_LIMITES_DE_LA_PAGE],
+  },
+  {
+    nom: "la page masque les limites à la réouverture (#337)",
+    garde: "rendre — `#limites` n'est pas montré partout",
+    fichier: PARCOURS_DE_LA_PAGE,
+    avant: VERDICT_APPLIQUE,
+    apres: '    noeud("limites").hidden = false;\n',
+    epreuves: [EPREUVE_LIMITES_DE_LA_PAGE],
+  },
+  {
+    nom: "la page n'inverse pas le verdict des limites (#337)",
+    garde: "rendre — le sens du verdict appliqué à `#limites`",
+    fichier: PARCOURS_DE_LA_PAGE,
+    avant: VERDICT_APPLIQUE,
+    apres: '    noeud("limites").hidden = limitesAffichees(ecranId);\n',
+    epreuves: [EPREUVE_LIMITES_DE_LA_PAGE],
   },
   // --- #218 (ADR 0061) : retrait des autres codes de récupération ---
   {
