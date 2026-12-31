@@ -24,6 +24,8 @@ const RATTRAPAGE_MS = 20;
 const PORT_COQUILLE = 4293;
 const PORT_APPLICATION = 4294;
 const DECALAGE_AMONT = 100;
+/** Adresse écrite : l'écoute et la connexion peuvent résoudre localhost différemment. */
+const AMONT = "127.0.0.1";
 const COQUILLE = `http://127.0.0.1:${PORT_COQUILLE}`;
 const PHRASE = "une phrase du banc de mesure du premier démarrage assez longue";
 const BUDGET_DEMARRAGE_MS = 1_200_000;
@@ -162,7 +164,7 @@ function serveur(role, hote, port) {
     "--role",
     role,
     "--host",
-    hote,
+    AMONT,
     "--port",
     String(port + DECALAGE_AMONT),
     "--alias",
@@ -200,7 +202,30 @@ async function parcoursJusquAuDemarrage(page) {
   return { demarrer, creation };
 }
 
-async function unEssai({ lien, chromium, reglages, chargeMachine }) {
+async function lirePageServie(page) {
+  const corps = page
+    .frameLocator("#document-applicatif")
+    .frameLocator("#application-servie")
+    // Le cadre marque ses pages d'attente et de refus avec data-cadre.
+    .locator("html:not([data-cadre]) > body");
+  await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 300_000 });
+  const affichee = performance.now();
+  const texte = (await corps.innerText()).slice(0, 200);
+  if (/something went wrong|exception caught/i.test(texte)) {
+    throw new Error(`page d'erreur servie : ${texte}`);
+  }
+  return { affichee, texte };
+}
+
+async function unEssai({
+  lien,
+  chromium,
+  reglages,
+  chargeMachine,
+  observer,
+  jusquaSante,
+  verifierAffichage,
+}) {
   const profil = mkdtempSync(join(tmpdir(), "vault-premier-demarrage-"));
   lien.vider();
   const contexte = await chromium.launchPersistentContext(profil, {
@@ -211,6 +236,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
   let page;
   try {
     page = contexte.pages()[0] ?? (await contexte.newPage());
+    const lireObservation = observer?.(page);
     const ouverture = performance.now();
     const { demarrer, creation } = await parcoursJusquAuDemarrage(page);
     const charge = await chargeMachine();
@@ -229,20 +255,25 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
     if (rapport.application?.demarree !== true) {
       throw new Error(`démarrage refusé : ${rapport.application?.motif ?? "sans motif"}`);
     }
-    const corps = page
-      .frameLocator("#document-applicatif")
-      .frameLocator("#application-servie")
-      // `data-cadre` marque les pages du coffre lui-même (attente, refus) : ce n'est pas encore
-      // l'application (`public/service-worker-du-cadre.mjs`).
-      .locator("html:not([data-cadre]) > body");
-    await corps.filter({ hasText: /\S/ }).waitFor({ state: "visible", timeout: 300_000 });
-    const affichee = performance.now();
-    const texte = (await corps.innerText()).slice(0, 200);
-    if (/something went wrong|exception caught/i.test(texte)) {
-      throw new Error(`page d'erreur servie : ${texte}`);
-    }
     const compte = rapport.application.compte ?? rapport.application;
     const jalons = compte.decomposition;
+    if (jusquaSante) {
+      const dureeMs = Math.round(demarree - clic);
+      const etapes = decomposer({ totalMs: dureeMs, demarreeMs: dureeMs, jalons });
+      const observation = await lireObservation?.();
+      const pageServie = verifierAffichage ? (await lirePageServie(page)).texte : undefined;
+      return {
+        charge,
+        clicVersDemarrageAnnonceMs: dureeMs,
+        etapes: { chargementDeRailsMs: etapes.chargementDeRailsMs },
+        instantaneUtilise: compte.instantaneUtilise ?? null,
+        jalons,
+        santeMs: compte.santeMs ?? null,
+        pageServie,
+        ...observation,
+      };
+    }
+    const { affichee, texte } = await lirePageServie(page);
     const totalMs = Math.round(affichee - clic);
     return {
       charge,
@@ -255,6 +286,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
       jalons,
       santeMs: compte.santeMs ?? null,
       pageServie: texte,
+      ...((await lireObservation?.()) ?? {}),
     };
   } catch (erreur) {
     // L'écran de l'échec, publié avec les relevés : le journal seul ne dit pas où le parcours est.
@@ -268,15 +300,7 @@ async function unEssai({ lien, chromium, reglages, chargeMachine }) {
   }
 }
 
-async function principal() {
-  const lire = (nom, defaut) => {
-    const rang = process.argv.indexOf(nom);
-    return rang === -1 ? defaut : process.argv[rang + 1];
-  };
-  const etiquette = lire("--etiquette", "reference");
-  const nombre = Number(lire("--essais", "10"));
-  if (!Number.isInteger(nombre) || nombre < 1) throw new Error("--essais : entier positif attendu");
-
+export async function ouvrirBanc({ jusquaSante = false, verifierAffichage = false } = {}) {
   const { chromium } = await import("@playwright/test");
   const { CHROMIUM_COMPLET } = await import("../playwright.e2e.config.mjs");
   const { chargeMachine } = await import("./instantane-distribue/distribution-locale.mjs");
@@ -290,10 +314,48 @@ async function principal() {
     ["127.0.0.1", PORT_COQUILLE],
     ["localhost", PORT_APPLICATION],
   ].map(([hote, port]) => {
-    const amont = `http://${hote}:${port + DECALAGE_AMONT}`;
+    const amont = `http://${AMONT}:${port + DECALAGE_AMONT}`;
     return creerRelais({ amont, lien }).listen(port, hote);
   });
+  return {
+    essayer: (observer) =>
+      unEssai({
+        lien,
+        chromium,
+        reglages: CHROMIUM_COMPLET,
+        chargeMachine,
+        observer,
+        jusquaSante,
+        verifierAffichage,
+      }),
+    async preparer() {
+      await attendreLeServeur(`${COQUILLE}/index.html`);
+      const temoin = await chromium.launch({ channel: CHROMIUM_COMPLET.channel });
+      try {
+        return `Chromium ${temoin.version()}`;
+      } finally {
+        await temoin.close();
+      }
+    },
+    fermer() {
+      for (const r of relais) {
+        r.closeAllConnections();
+        r.close();
+      }
+      for (const s of serveurs) s.kill();
+    },
+  };
+}
 
+async function principal() {
+  const lire = (nom, defaut) => {
+    const rang = process.argv.indexOf(nom);
+    return rang === -1 ? defaut : process.argv[rang + 1];
+  };
+  const etiquette = lire("--etiquette", "reference");
+  const nombre = Number(lire("--essais", "10"));
+  if (!Number.isInteger(nombre) || nombre < 1) throw new Error("--essais : entier positif attendu");
+  const banc = await ouvrirBanc();
   const rapport = {
     etiquette,
     mesureLe: new Date().toISOString(),
@@ -316,29 +378,21 @@ async function principal() {
   // Écrit dès maintenant : un échec précoce publie quand même son relevé (machine, motif).
   ecrire();
   try {
-    await attendreLeServeur(`${COQUILLE}/index.html`);
-    const temoin = await chromium.launch({ channel: CHROMIUM_COMPLET.channel });
-    rapport.navigateur = `Chromium ${temoin.version()}`;
-    await temoin.close();
-    const outils = { lien, chromium, reglages: CHROMIUM_COMPLET, chargeMachine };
+    rapport.navigateur = await banc.preparer();
     // L'échauffement échoue FRANCHEMENT : une série qui ne peut pas aboutir ne se joue pas.
-    rapport.echauffement = await unEssai(outils).catch((erreur) => ({ echec: erreur.message }));
+    rapport.echauffement = await banc.essayer().catch((erreur) => ({ echec: erreur.message }));
     ecrire();
     process.stderr.write(`échauffement ${JSON.stringify(rapport.echauffement)}\n`);
     if (rapport.echauffement.echec !== undefined) throw new Error(rapport.echauffement.echec);
     for (let essai = 1; essai <= nombre; essai += 1) {
-      const mesure = await unEssai(outils).catch((erreur) => ({ echec: erreur.message }));
+      const mesure = await banc.essayer().catch((erreur) => ({ echec: erreur.message }));
       rapport.essais.push(mesure);
       rapport.resume = resumer(rapport.essais);
       ecrire();
       process.stderr.write(`essai ${essai} ${JSON.stringify(mesure)}\n`);
     }
   } finally {
-    for (const r of relais) {
-      r.closeAllConnections();
-      r.close();
-    }
-    for (const s of serveurs) s.kill();
+    banc.fermer();
   }
   process.stdout.write(`${JSON.stringify(rapport.resume, null, 2)}\n`);
   if (rapport.resume.reussis < nombre) process.exitCode = 1;
