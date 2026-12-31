@@ -16,8 +16,7 @@
 // NÉGATIF : sans une condition où `Cross-Origin-Opener-Policy` est absent et où `window.opener`
 // SURVIT, un relevé « opener === null » ne prouverait pas que COOP y est pour quelque chose.
 
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
@@ -76,14 +75,22 @@ function lireRepetable(argv, nom) {
  * @param {(chemin: string) => null | { statut: number, type?: string, corps?: string | Buffer, entetes?: Record<string, string> }} [options.surcharge]
  *   la réponse d'un chemin, quand l'épreuve veut qu'une origine mente (500, portail captif, script de SW
  *   modifié) : jamais utilisée en production, seulement par les épreuves qui démarrent ce serveur elles-mêmes
+ * @param {(chemin: string) => Promise<import("node:fs/promises").FileHandle>} [options.ouvrir]
+ *   ouverture du fichier servi (par défaut `open` de `node:fs/promises`), réservée aux épreuves qui
+ *   retiennent ou font échouer une ouverture en cours (#529)
  */
 export async function demarrer(options) {
   const racine = resolve(options.arbre);
   const regles = analyserHeaders(await readFile(resolve(racine, FICHIER_HEADERS), "utf8"));
   const artefacts = options.artefacts === undefined ? null : resolve(options.artefacts);
+  const ouvrir = options.ouvrir ?? open;
   /** Chaque requête reçue : `{ methode, chemin }` — « zéro requête de boot » se mesure ici. */
   const journal = [];
   const sockets = new Set();
+  const requetesEnCours = new Set();
+  const fluxOuverts = new Set();
+  let arrete = false;
+  let promesseArret = null;
 
   async function fichierDe(chemin) {
     const candidat = resolve(racine, chemin.slice(1));
@@ -101,7 +108,8 @@ export async function demarrer(options) {
     return null;
   }
 
-  const serveur = createServer(async (requete, reponse) => {
+  async function traiter(requete, reponse) {
+    if (arrete || reponse.destroyed) return;
     const url = new URL(requete.url ?? "/", "http://localhost");
     const chemin = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     journal.push({ methode: requete.method, chemin: url.pathname });
@@ -121,6 +129,7 @@ export async function demarrer(options) {
       return;
     }
     const candidat = await fichierDe(chemin);
+    if (arrete || reponse.destroyed) return;
     if (candidat === null) {
       // Le `_headers` de l'arbre annonce sa politique pour un CHEMIN ; ce serveur sert une
       // RÉPONSE, et une absence n'est jamais cachable (constat 1 de la revue de #123). Sans cela,
@@ -130,11 +139,39 @@ export async function demarrer(options) {
         .end("Not found");
       return;
     }
+    const poignee = await ouvrir(candidat);
+    if (arrete || reponse.destroyed) {
+      await poignee.close();
+      return;
+    }
     reponse.writeHead(200, {
       "Content-Type": TYPES.get(extname(candidat)) ?? "application/octet-stream",
       ...enTetesPour(regles, chemin, options.retires),
     });
-    createReadStream(candidat).pipe(reponse);
+    const flux = poignee.createReadStream();
+    fluxOuverts.add(flux);
+    await new Promise((resoudre) => {
+      const arreterFlux = () => flux.destroy();
+      reponse.once("close", arreterFlux);
+      flux.once("close", () => {
+        reponse.off("close", arreterFlux);
+        fluxOuverts.delete(flux);
+        resoudre();
+      });
+      flux.pipe(reponse);
+    });
+  }
+
+  const serveur = createServer((requete, reponse) => {
+    let fini;
+    const suivi = new Promise((resoudre) => {
+      fini = resoudre;
+    });
+    requetesEnCours.add(suivi);
+    traiter(requete, reponse).finally(() => {
+      requetesEnCours.delete(suivi);
+      fini();
+    });
   });
   serveur.on("connection", (socket) => {
     sockets.add(socket);
@@ -161,11 +198,19 @@ export async function demarrer(options) {
     origine: `http://${options.host}:${options.port}`,
     journal,
     /** « Réseau coupé » : les connexions sont détruites et le port refuse (jamais `setOffline`). */
-    arreter: () =>
-      new Promise((tenu) => {
+    arreter: () => {
+      if (promesseArret) return promesseArret;
+      arrete = true;
+      promesseArret = (async () => {
+        for (const flux of fluxOuverts) flux.destroy();
         for (const socket of sockets) socket.destroy();
-        serveur.close(tenu);
-      }),
+        await new Promise((tenu) => {
+          serveur.close(tenu);
+        });
+        await Promise.all(requetesEnCours);
+      })();
+      return promesseArret;
+    },
   };
 }
 
