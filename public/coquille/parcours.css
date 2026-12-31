@@ -1857,25 +1857,6 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application=
   background: var(--fond);
   border-bottom: 1px solid var(--separateur);
 }
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]::before,
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]::after {
-  top: 50%;
-}
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
-  --cadran: min(540px, 88vw, calc(100vh - 360px));
-}
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
-  top: calc(50% + 52px);
-  width: var(--cadran);
-  height: var(--cadran);
-  margin: calc(var(--cadran) / -2) 0 0 calc(var(--cadran) / -2);
-}
 @media (max-height: 450px) and (min-width: 560px) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     [data-application="attente"]
@@ -1906,25 +1887,46 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     max-width: 34ch;
   }
 }
-@media (max-height: 580px) {
-  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
-  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
-    display: none;
-  }
-}
-/* SANS BANDEAU, le cadran tient entier dans la zone au-dessus de la barre (#518) : son diamètre ne
-   dépasse jamais la hauteur de cette zone, et il y reste centré, autour de la phrase. */
+/* Le cadran tient entier au-dessus de la barre (#518) : son diamètre ne dépasse jamais la hauteur
+   de la zone, et il y reste centré, autour de la phrase. */
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::before,
+  [data-application="attente"]::before,
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::after {
+  [data-application="attente"]::after {
   inset: 0;
   width: auto;
   height: min(720px, 92vmin, 100%);
   aspect-ratio: 1;
   margin: auto;
+}
+/* Avec le bandeau, la même règle dans la place qui reste SOUS lui (#534). */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
+  top: anchor(--bandeau bottom);
+  height: min(720px, 92vmin, 100% - anchor-size(--bandeau height));
+}
+/* Cette place suffit à la phrase dès 840 px de haut, et dès 960 px sur une fenêtre de 660 px de large
+   ou plus, où la phrase grandit. En dessous, sous 340 px de large ou sans ancrage CSS, le décor
+   disparaît. */
+@media (height < 840px), (width < 340px), (width >= 660px) and (height < 960px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+@supports not (top: anchor(--bandeau bottom)) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
 }
 /* Sous 664 px de haut, le cadran ne peut plus entourer la phrase partout : le décor disparaît. */
 @media (height < 664px) {

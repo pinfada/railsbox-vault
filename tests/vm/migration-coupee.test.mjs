@@ -137,13 +137,17 @@ test(
       schemaAttendu: M,
     });
     try {
+      let minuterieRefus;
       await assert.rejects(
         Promise.race([
           b.veilleur.refus,
-          new Promise((_, rejeter) =>
-            setTimeout(() => rejeter(new Error("B : aucun refus")), BUDGET_REFUS_MS),
-          ),
-        ]),
+          new Promise((_, rejeter) => {
+            minuterieRefus = setTimeout(
+              () => rejeter(new Error("B : aucun refus")),
+              BUDGET_REFUS_MS,
+            );
+          }),
+        ]).finally(() => clearTimeout(minuterieRefus)),
         (erreur) => erreur.motifDeSchema === "anterieur",
       );
     } finally {
