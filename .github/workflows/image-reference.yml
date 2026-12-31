@@ -130,3 +130,18 @@ jobs:
             tests/vm/postgresql-checkpoint.test.mjs
           grep -qx '# skipped 0' "$RUNNER_TEMP/e3.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e3.tap" ||
             { echo "::error::une épreuve E3 a été ignorée"; exit 1; }
+
+      # E1 et E2 exigent le même paquet témoin. Les machines virtuelles tournent à la suite
+      # pour éviter de partager les ressources avec le checkpoint E3.
+      - name: Configuration et coupure PostgreSQL dans le guest (E1 et E2)
+        timeout-minutes: 60
+        env:
+          VAULT_VM_EXIGER: "1"
+          VAULT_VM_VERBEUX: "1"
+        run: |
+          node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/e1-e2.tap" \
+            tests/vm/postgresql-configuration.test.mjs tests/vm/postgresql-coupure.test.mjs
+          grep -qx '# skipped 0' "$RUNNER_TEMP/e1-e2.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e1-e2.tap" ||
+            { echo "::error::une épreuve E1 ou E2 a été ignorée ou reste à faire"; exit 1; }
