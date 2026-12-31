@@ -278,3 +278,19 @@ test("le temps non attribué empêche de déclarer le seuil manqué", async () =
   assert.equal(verdictSeuil(Array(6).fill(paire), "socleVierge", 85), "indéterminé");
   assert.equal(verdictSeuil(Array(6).fill(paire), "socleVierge", 90), "manqué");
 });
+
+test("un appel encore ouvert à l'écoute conserve son enfant sans lui attribuer le temps du lanceur", async () => {
+  const { attribuerSelonVierge, inventaireVierge, lireTrace } =
+    await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const trace = lireTrace(
+    TRACE.replace(
+      "require\t\t10300000",
+      "gemme\tpuma\t8.1.3\t/app/vendor/gems/puma-8.1.3\n" +
+        "appel-ouvert\t\t10300000\t11210000\t\t10\nrequire\t0\t10300000",
+    ).replace("require\t1\t10500000", "require\t2\t10500000"),
+  );
+  const resultat = attribuerSelonVierge(trace, inventaireVierge([trace]));
+  assert.equal(trace.appels[1].parent, 0);
+  assert.ok(resultat.nonAttribueMs > 790);
+  assert.ok(resultat.communMs >= 410);
+});

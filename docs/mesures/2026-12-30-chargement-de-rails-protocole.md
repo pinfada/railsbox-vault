@@ -187,3 +187,14 @@ Le passage [52876568221](https://github.com/pinfada/railsbox-vault/actions/runs/
 une mise au point du relevé et des horloges. Avant toute série, la mise au point suivante doit aussi
 montrer une page servie par Rails dans le cadre du navigateur du conteneur. Ce contrôle intervient
 après la collecte. L'intervalle de mesure se termine toujours à la première réponse de santé.
+
+### Export des appels encore ouverts, 31 décembre 2026
+
+Les deux traces du passage 52876568221 sont arrivées. Dans chacune, le `load` du lanceur de Puma
+était encore ouvert à la mise à l'écoute. Son champ de fin vide a fait rejeter la trace entière.
+L'export marque désormais les appels encore ouverts, conserve leur rang pour les enfants et écarte
+leur propre durée de l'attribution. Les intervalles des enfants et les jalons restent inchangés. Sur
+ces deux essais hors série, l'écart « invité moins navigateur » calculé à partir des jalons bruts
+était de −7,85 ms pour la vierge et de +0,17 ms pour `home-hq`. Les traces contenaient 379 et 362
+appels d'initialiseurs, respectivement. L'attribution continue de distinguer le code effectivement
+chronométré des fichiers seulement vus dans l'inventaire.

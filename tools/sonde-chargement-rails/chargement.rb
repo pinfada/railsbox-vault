@@ -29,7 +29,7 @@ module MesureChargementRails
     Thread.current[:parent_mesure_rails] = entree[1]
   end
 
-  def self.exporter
+  def self.exporter(ecoute)
     @termine = true
     specs = Gem.loaded_specs
     candidats = RACINES.dup
@@ -49,6 +49,9 @@ module MesureChargementRails
       end
       $LOADED_FEATURES.each { |chemin| fichier.puts ["fichier", chemin].join("\t") }
       @appels.each do |type, parent, debut, fibre, fin, chemin|
+        # Le load du lanceur Puma englobe la mise à l'écoute et est encore ouvert.
+        # Garder son rang pour les appels enfants sans attribuer son temps.
+        type, fin = "appel-ouvert", ecoute if fin.nil?
         fichier.puts [type, parent, debut, fin, chemin, fibre].join("\t")
       end
     end
@@ -124,8 +127,9 @@ module MesureChargementRails
       debut = MesureChargementRails.horloge
       super.tap do
         MesureChargementRails.jalon("debut-ecoute", debut)
-        MesureChargementRails.jalon("ecoute")
-        MesureChargementRails.exporter
+        ecoute = MesureChargementRails.horloge
+        MesureChargementRails.jalon("ecoute", ecoute)
+        MesureChargementRails.exporter(ecoute)
       end
     end
   end

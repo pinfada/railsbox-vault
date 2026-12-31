@@ -83,7 +83,7 @@ jobs:
       options: --ipc=host
     timeout-minutes: 240
     env:
-      # La mise au point joue la vierge puis home-hq, avec relevé dès la santé.
+      # La mise au point relève la santé puis vérifie l'affichage avec le relais corrigé.
       MODE: ${{ inputs.mode || 'mise-au-point' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

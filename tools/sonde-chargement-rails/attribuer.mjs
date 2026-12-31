@@ -21,7 +21,7 @@ export function lireTrace(trace) {
   let statut;
   for (const ligne of trace.trimEnd().split("\n")) {
     const [nom, a, b, c, d, e] = ligne.split("\t");
-    if (["require", "load", "initialiseur"].includes(nom)) {
+    if (["require", "load", "initialiseur", "appel-ouvert"].includes(nom)) {
       const parent = a === "" ? null : Number(a);
       const debut = Number(b);
       const fin = Number(c);
@@ -270,6 +270,7 @@ export function attribuerSelonVierge(trace, inventaire) {
   const { appels, jalons } = trace;
   const identifier = identifierSource(trace);
   const qualifier = (appel) => {
+    if (appel.type === "appel-ouvert") return null;
     const origine = identifier(appel.chemin);
     return origine ?? (appel.type !== "require" || appel.chemin ? {} : null);
   };
