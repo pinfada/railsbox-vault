@@ -168,6 +168,7 @@ export async function demarrerVm({
   });
 
   let compteur = 0;
+  let arretee = false;
 
   /**
    * `entetes` s'AJOUTENT aux trois en-têtes du harnais (un `Accept` fourni remplace le sien), et
@@ -179,6 +180,7 @@ export async function demarrerVm({
    * @param {{ delaiMs?: number, entetes?: [string, string][], corps?: Uint8Array }} [reglages]
    */
   async function requete(methode, chemin_, reglages = {}) {
+    if (arretee) throw new Error("la machine virtuelle a été arrêtée");
     const identifiant = `r${(compteur += 1)}`;
     const entetesEnPlus = reglages.entetes ?? [];
     const remplaces = new Set(entetesEnPlus.map(([nom]) => nom.toLowerCase()));
@@ -199,6 +201,7 @@ export async function demarrerVm({
     const promesse = new Promise((resoudre, rejeter) => {
       const minuterie = setTimeout(() => {
         enAttente.delete(identifiant);
+        acquittements.delete(identifiant);
         rejeter(
           new Error(
             `aucune réponse à ${methode} ${chemin_} en ${reglages.delaiMs ?? DELAI_REQUETE_MS} ms`,
@@ -217,15 +220,18 @@ export async function demarrerVm({
       });
     });
 
-    emulateur.serial0_send(`${trames.ouverture}\n`);
-    for (const tranche of trames.tranches) {
-      const acquitte = new Promise((resoudre) => acquittements.set(identifiant, resoudre));
-      emulateur.serial0_send(`${tranche}\n`);
-      await acquitte;
-      acquittements.delete(identifiant);
-    }
-    emulateur.serial0_send(`${trames.cloture}\n`);
-    return promesse;
+    const envoyer = async () => {
+      emulateur.serial0_send(`${trames.ouverture}\n`);
+      for (const tranche of trames.tranches) {
+        const acquitte = new Promise((resoudre) => acquittements.set(identifiant, resoudre));
+        emulateur.serial0_send(`${tranche}\n`);
+        await acquitte;
+        acquittements.delete(identifiant);
+      }
+      emulateur.serial0_send(`${trames.cloture}\n`);
+      return promesse;
+    };
+    return Promise.race([promesse, envoyer()]);
   }
 
   /**
@@ -249,6 +255,7 @@ export async function demarrerVm({
         }
         derniereErreur = new Error(`/vault/health a répondu ${reponse.statut}`);
       } catch (erreur) {
+        if (arretee) throw erreur;
         derniereErreur = erreur instanceof Error ? erreur : new Error(String(erreur));
       }
       await pause(INTERVALLE_SONDE_MS);
@@ -260,6 +267,12 @@ export async function demarrerVm({
   }
 
   async function arreter() {
+    arretee = true;
+    for (const attente of enAttente.values()) {
+      attente.rejeter(new Error("la machine virtuelle a été arrêtée"));
+    }
+    enAttente.clear();
+    acquittements.clear();
     if (typeof emulateur.destroy === "function") await emulateur.destroy();
     else emulateur.stop();
   }
