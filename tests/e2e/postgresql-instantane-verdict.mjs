@@ -97,6 +97,20 @@ export function evaluerReleveE4(rapport) {
       "l'ancien instantané du volume applicatif était absent ou vide dans l'OPFS avant la deuxième réouverture : " +
         "le comportement d'invalidation à l'ouverture (ADR 0024) n'a pas été exercé",
     );
+  } else {
+    const genVerrou = instantaneVerrou?.generationEnTete ?? null;
+    const genAvant2 = instantaneAvant2.generationEnTete ?? null;
+    const memeInstantane =
+      genVerrou !== null && genAvant2 !== null
+        ? genAvant2 === genVerrou
+        : instantaneAvant2.octets === instantaneVerrou?.octets &&
+          instantaneAvant2.modifieLe === instantaneVerrou?.modifieLe;
+    if (!memeInstantane) {
+      echecs.push(
+        "scénario non mesuré, un nouvel instantané a été capturé avant la coupure " +
+          `(génération en-tête ${String(genAvant2)} au lieu de ${String(genVerrou)})`,
+      );
+    }
   }
 
   const reprise2 = rapport?.reprise2 ?? {};
@@ -120,10 +134,18 @@ export function evaluerReleveE4(rapport) {
   }
 
   const instantaneApres2 = rapport?.apresReprise2?.instantaneApplication;
-  if (instantaneApres2?.present !== false) {
+  const genVerrou = instantaneVerrou?.generationEnTete ?? null;
+  const genApres2 = instantaneApres2?.generationEnTete ?? null;
+  const remplaceParNouvelInstantane =
+    instantaneApres2?.present === true &&
+    instantaneApres2?.octets > 0 &&
+    genVerrou !== null &&
+    genApres2 !== null &&
+    genApres2 > genVerrou;
+  if (instantaneApres2?.present !== false && !remplaceParNouvelInstantane) {
     echecs.push(
       `l'instantané périmé du volume applicatif n'a pas été retiré de l'OPFS à la deuxième réouverture ` +
-        `(present=${String(instantaneApres2?.present ?? null)}, octets=${String(instantaneApres2?.octets ?? null)})`,
+        `(present=${String(instantaneApres2?.present ?? null)}, octets=${String(instantaneApres2?.octets ?? null)}, generationEnTete=${String(genApres2)})`,
     );
   }
 

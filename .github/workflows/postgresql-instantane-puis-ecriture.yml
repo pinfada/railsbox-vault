@@ -19,11 +19,14 @@ on:
         type: string
   pull_request:
     paths:
+      - "apps/rails-new-postgresql/**"
       - "src/vm/instantane-de-reprise.mjs"
       - "src/vm/instantane-du-boot.mjs"
       - "src/vm/instantane/**"
       - "src/vm/v86-buffer-adapter.mjs"
       - "src/vm/boot-de-reference.mjs"
+      - "tools/vm/postgresql-temoin.mjs"
+      - "tests/e2e/contexte-persistant.mjs"
       - "tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs"
       - "tests/e2e/postgresql-instantane-verdict.mjs"
       - "tests/e2e/postgresql-instantane-temoin.mjs"
@@ -128,5 +131,7 @@ jobs:
           path: |
             reports/e2e/
             test-results/e2e/
+            !test-results/e2e/**/profil-navigateur-e4/**
+            !test-results/e2e/**/profil-navigateur/**
           if-no-files-found: warn
           retention-days: 14

@@ -48,6 +48,7 @@ import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { NOM_DU_VOLUME_APPLICATIF } from "../../src/coquille/application-de-reference.mjs";
+import { EN_TETE_OCTETS } from "../../src/vm/instantane/fichier-instantane.mjs";
 import { instantaneSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { GESTE_DU_TEMOIN, ID_DU_TEMOIN } from "../../tools/vm/postgresql-temoin.mjs";
 import {
@@ -202,23 +203,55 @@ async function verrouiller(page) {
 /** Nom exact du fichier d'instantané du volume applicatif (`application.instantane`). */
 const NOM_INSTANTANE_APPLICATION = instantaneSidecarName(NOM_DU_VOLUME_APPLICATIF);
 
+/**
+ * Observe `application.instantane` dans l'OPFS : présence, taille, date et génération lue dans
+ * l'en-tête en clair (u64 petit-boutiste à l'offset 40, ADR 0024). Cela permet de distinguer
+ * l'instantané pris au verrouillage d'un instantané plus récent capturé après 4 s de repos.
+ */
 async function observerInstantaneApplication(page) {
-  return page.evaluate(async (nomAttendu) => {
-    const racine = await navigator.storage.getDirectory();
-    let volumes;
-    try {
-      volumes = await racine.getDirectoryHandle("vault-volumes");
-    } catch {
-      return { nom: nomAttendu, present: false, octets: 0 };
-    }
-    try {
-      const poignee = await volumes.getFileHandle(nomAttendu);
-      const octets = (await poignee.getFile()).size;
-      return { nom: nomAttendu, present: true, octets };
-    } catch {
-      return { nom: nomAttendu, present: false, octets: 0 };
-    }
-  }, NOM_INSTANTANE_APPLICATION);
+  return page.evaluate(
+    async ({ nomAttendu, tailleEnTete }) => {
+      const OFFSET_GENERATION = 40;
+      const racine = await navigator.storage.getDirectory();
+      let volumes;
+      try {
+        volumes = await racine.getDirectoryHandle("vault-volumes");
+      } catch {
+        return {
+          nom: nomAttendu,
+          present: false,
+          octets: 0,
+          generationEnTete: null,
+          modifieLe: null,
+        };
+      }
+      try {
+        const poignee = await volumes.getFileHandle(nomAttendu);
+        const fichier = await poignee.getFile();
+        let generationEnTete = null;
+        if (fichier.size >= tailleEnTete) {
+          const entete = await fichier.slice(0, tailleEnTete).arrayBuffer();
+          generationEnTete = Number(new DataView(entete).getBigUint64(OFFSET_GENERATION, true));
+        }
+        return {
+          nom: nomAttendu,
+          present: true,
+          octets: fichier.size,
+          generationEnTete,
+          modifieLe: fichier.lastModified,
+        };
+      } catch {
+        return {
+          nom: nomAttendu,
+          present: false,
+          octets: 0,
+          generationEnTete: null,
+          modifieLe: null,
+        };
+      }
+    },
+    { nomAttendu: NOM_INSTANTANE_APPLICATION, tailleEnTete: EN_TETE_OCTETS },
+  );
 }
 
 async function tuerOngletBrutalement(context, page) {

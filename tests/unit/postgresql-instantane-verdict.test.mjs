@@ -17,7 +17,13 @@ function releveValide() {
   return {
     noteA: { libelle: "note A", acquittee: true },
     verrouillage: {
-      instantaneApplication: { nom: "application.instantane", present: true, octets: 250_000_000 },
+      instantaneApplication: {
+        nom: "application.instantane",
+        present: true,
+        octets: 250_000_000,
+        generationEnTete: 77,
+        modifieLe: 1_700_000_000_000,
+      },
     },
     reprise1: {
       instantaneUtilise: true,
@@ -28,7 +34,13 @@ function releveValide() {
     noteB: { libelle: "note B", acquittee: true },
     mortOnglet: { geste: "Browser.crash", crashConstate: true },
     avantReprise2: {
-      instantaneApplication: { nom: "application.instantane", present: true, octets: 250_000_000 },
+      instantaneApplication: {
+        nom: "application.instantane",
+        present: true,
+        octets: 250_000_000,
+        generationEnTete: 77,
+        modifieLe: 1_700_000_000_000,
+      },
     },
     reprise2: {
       instantaneUtilise: false,
@@ -36,7 +48,13 @@ function releveValide() {
       instantane: { utilise: false, motif: INSTANTANE_ERROR_CODES.ecartGeneration },
     },
     apresReprise2: {
-      instantaneApplication: { nom: "application.instantane", present: false, octets: 0 },
+      instantaneApplication: {
+        nom: "application.instantane",
+        present: false,
+        octets: 0,
+        generationEnTete: null,
+        modifieLe: null,
+      },
     },
     relectureApresReprise2: {
       noteAListee: true,
@@ -106,10 +124,44 @@ test("un instantané périmé non retiré ou laissé à 0 octet dans l'OPFS fait
     nom: "application.instantane",
     present: true,
     octets: 0,
+    generationEnTete: null,
+    modifieLe: null,
   };
   const verdict = evaluerReleveE4(releve);
   assert.equal(verdict.ok, false);
   assert.ok(verdict.echecs.some((m) => /n'a pas été retiré/.test(m)));
+
+  const releveAncien = releveValide();
+  releveAncien.apresReprise2.instantaneApplication = {
+    nom: "application.instantane",
+    present: true,
+    octets: 250_000_000,
+    generationEnTete: 77,
+    modifieLe: 1_700_000_000_000,
+  };
+  assert.equal(evaluerReleveE4(releveAncien).ok, false);
+});
+
+test("un nouvel instantané capturé avant la coupure échoue avec un message distinct", () => {
+  const releve = releveValide();
+  releve.avantReprise2.instantaneApplication.generationEnTete = 78;
+  const verdict = evaluerReleveE4(releve);
+  assert.equal(verdict.ok, false);
+  assert.ok(
+    verdict.echecs.some((m) => /scénario non mesuré, un nouvel instantané a été capturé/.test(m)),
+  );
+});
+
+test("un nouvel instantané plus récent capturé après la deuxième réouverture est distingué de l'ancien", () => {
+  const releve = releveValide();
+  releve.apresReprise2.instantaneApplication = {
+    nom: "application.instantane",
+    present: true,
+    octets: 251_000_000,
+    generationEnTete: 79,
+    modifieLe: 1_700_000_010_000,
+  };
+  assert.equal(evaluerReleveE4(releve).ok, true);
 });
 
 test("un paquet inadapté est refusé explicitement", () => {
