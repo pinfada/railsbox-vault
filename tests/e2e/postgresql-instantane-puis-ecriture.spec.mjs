@@ -8,24 +8,27 @@
 //     l'OPFS.
 //  2. La première réouverture repart VRAIMENT de cet instantané (`instantaneUtilise: true`) ; si
 //     elle démarre à froid, l'épreuve échoue aussitôt en le disant. La note A est relue.
-//  3. Sur cette session reprise, une note B est écrite et acquittée par PostgreSQL, puis l'onglet
-//     meurt brutalement via CDP `Page.crash`, sans verrouillage ni fermeture propre (`pagehide` et
-//     `beforeunload` ne s'exécutent pas, aucun nouvel instantané n'est capturé).
-//  4. Un nouvel onglet sur le même profil persistant constate d'abord que l'ancien instantané est
-//     toujours présent dans l'OPFS (ADR 0024, décision 8), puis rouvre le coffre : l'instantané
-//     périmé est écarté (`instantaneUtilise: false`, motif `VAULT_INSTANTANE_ECART_GENERATION` ou
-//     `VAULT_INSTANTANE_ECART_REGION`) et retiré de l'OPFS.
+//  3. Sur cette session reprise, une note B est écrite et acquittée par PostgreSQL, puis le
+//     navigateur et son onglet meurent brutalement via CDP `Browser.crash`, sans verrouillage ni
+//     fermeture propre (`pagehide`, `beforeunload` et `context.close()` ne s'exécutent pas, aucun
+//     nouvel instantané n'est capturé).
+//  4. Un nouveau processus Chromium sur le même profil persistant constate d'abord que l'ancien
+//     instantané du volume applicatif (`application.instantane`) est toujours présent et non vide
+//     dans l'OPFS (ADR 0024, décision 8), puis rouvre le coffre : l'instantané périmé est écarté
+//     (`instantaneUtilise: false`, motif `VAULT_INSTANTANE_ECART_GENERATION` ou
+//     `VAULT_INSTANTANE_ECART_REGION`) et retiré de l'OPFS (fichier absent).
 //  5. Les notes A et B sont relues, puis une note C est écrite, acquittée et relue sur la base
 //     rouverte.
 //
-// ## Ce que la mort d'onglet (`Page.crash`) reproduit et ce qu'elle ne reproduit pas
+// ## Ce que la mort brutale (`Browser.crash`) reproduit et ce qu'elle ne reproduit pas
 //
-//  - Reproduit : la mort brutale du processus de rendu de l'onglet et de son Worker dédié (crash
-//    d'onglet ou tueur mémoire sur l'onglet), sans verrouillage, sans `pagehide`/`beforeunload`,
-//    sans capture d'instantané ni arrêt propre de PostgreSQL.
+//  - Reproduit : la mort brutale du processus Chromium entier (onglet, Worker dédié, Service
+//    Worker et processus navigateur), sans verrouillage, sans `pagehide`/`beforeunload`, sans
+//    fermeture propre du profil, sans capture d'instantané ni arrêt propre de PostgreSQL. La note
+//    B a déjà été acquittée avant le crash.
 //  - Ne reproduit pas : une panne de courant ou un arrêt brutal de la machine entière (perte des
-//    tampons système ou matériels sous-jacents à OPFS, crash du processus principal de Chromium),
-//    ni une coupure en cours de `CHECKPOINT` avant l'acquittement (E3, #505).
+//    tampons du noyau Linux ou du disque matériel sous-jacents à OPFS), ni une coupure en cours
+//    de `CHECKPOINT` avant l'acquittement (E3, #505).
 //
 // ## Témoin rouge (hors produit livré)
 //
@@ -43,7 +46,8 @@ import { chromium } from "@playwright/test";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
-import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
+import { NOM_DU_VOLUME_APPLICATIF } from "../../src/coquille/application-de-reference.mjs";
+import { instantaneSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { GESTE_DU_TEMOIN, ID_DU_TEMOIN } from "../../tools/vm/postgresql-temoin.mjs";
 import {
   constaterRepriseParInstantane,
@@ -167,33 +171,43 @@ async function verrouiller(page) {
   expect((await releve(page)).etat, "la coquille rechargée est verrouillée").toBe("verrouille");
 }
 
-async function listerInstantanesOpfs(page) {
-  return page.evaluate(async (suffixe) => {
+/** Nom exact du fichier d'instantané du volume applicatif (`application.instantane`). */
+const NOM_INSTANTANE_APPLICATION = instantaneSidecarName(NOM_DU_VOLUME_APPLICATIF);
+
+async function observerInstantaneApplication(page) {
+  return page.evaluate(async (nomAttendu) => {
     const racine = await navigator.storage.getDirectory();
     let volumes;
     try {
       volumes = await racine.getDirectoryHandle("vault-volumes");
     } catch {
-      return [];
+      return { nom: nomAttendu, present: false, octets: 0 };
     }
-    const presents = [];
-    for await (const [nom, poignee] of volumes.entries()) {
-      if (poignee.kind !== "file" || !nom.endsWith(suffixe)) continue;
+    try {
+      const poignee = await volumes.getFileHandle(nomAttendu);
       const octets = (await poignee.getFile()).size;
-      if (octets === 0) continue;
-      presents.push({ nom, octets });
+      return { nom: nomAttendu, present: true, octets };
+    } catch {
+      return { nom: nomAttendu, present: false, octets: 0 };
     }
-    return presents;
-  }, INSTANTANE_SIDECAR_SUFFIX);
+  }, NOM_INSTANTANE_APPLICATION);
 }
 
 async function tuerOngletBrutalement(context, page) {
   const cdp = await context.newCDPSession(page);
-  const crash = page.waitForEvent("crash", { timeout: 60_000 });
-  await cdp.send("Page.crash").catch(() => {});
-  await crash;
-  await context.close().catch(() => {});
-  return { geste: "Page.crash", crashConstate: true };
+  const fermeture = new Promise((resoudre, rejeter) => {
+    const minuterie = setTimeout(
+      () => rejeter(new Error("le processus navigateur ne s'est pas arrêté après Browser.crash")),
+      30_000,
+    );
+    context.once("close", () => {
+      clearTimeout(minuterie);
+      resoudre();
+    });
+  });
+  void cdp.send("Browser.crash").catch(() => {});
+  await fermeture;
+  return { geste: "Browser.crash", crashConstate: true };
 }
 
 async function lancerProfilPersistant(profilDir, testInfo) {
@@ -266,14 +280,15 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
 
     const departVerrou = Date.now();
     await verrouiller(page1);
-    const instantanesVerrou = await listerInstantanesOpfs(page1);
+    const instantaneVerrou = await observerInstantaneApplication(page1);
     rapport.verrouillage = {
       verrouillageMs: Date.now() - departVerrou,
-      instantanesPresents: instantanesVerrou,
+      instantaneApplication: instantaneVerrou,
     };
     chronologie.etape("verrouille", {
       verrouillageMs: rapport.verrouillage.verrouillageMs,
-      instantanes: instantanesVerrou.length,
+      instantanePresent: instantaneVerrou.present,
+      instantaneOctets: instantaneVerrou.octets,
     });
     ecrireLeReleve();
 
@@ -305,24 +320,25 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
     chronologie.etape("onglet-tue", rapport.mortOnglet);
     ecrireLeReleve();
 
-    // 4. Deuxième réouverture dans un nouvel onglet sur le même profil persistant.
+    // 4. Deuxième réouverture dans un nouveau processus Chromium sur le même profil persistant.
     context2 = await lancerProfilPersistant(profilDir, testInfo);
     const page2 = await ouvrirCoquille(context2, erreurs);
+    const instantaneAvant2 = await observerInstantaneApplication(page2);
     rapport.avantReprise2 = {
-      instantanesPresents: await listerInstantanesOpfs(page2),
+      instantaneApplication: instantaneAvant2,
     };
-    chronologie.etape("avant-reprise-2", {
-      instantanes: rapport.avantReprise2.instantanesPresents.length,
-    });
+    chronologie.etape("avant-reprise-2", instantaneAvant2);
 
     const appReprise2 = await ouvrirEtDemarrer(page2);
     rapport.reprise2 = resumeflotBoot(appReprise2);
+    const instantaneApres2 = await observerInstantaneApplication(page2);
     rapport.apresReprise2 = {
-      instantanesPresents: await listerInstantanesOpfs(page2),
+      instantaneApplication: instantaneApres2,
     };
     chronologie.etape("reprise-2", {
       ...rapport.reprise2,
-      instantanesRestants: rapport.apresReprise2.instantanesPresents.length,
+      instantanePresentApres: instantaneApres2.present,
+      instantaneOctetsApres: instantaneApres2.octets,
     });
     ecrireLeReleve();
 

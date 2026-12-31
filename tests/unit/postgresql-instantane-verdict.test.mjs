@@ -17,7 +17,7 @@ function releveValide() {
   return {
     noteA: { libelle: "note A", acquittee: true },
     verrouillage: {
-      instantanesPresents: [{ nom: "vault-app.instantane", octets: 250_000_000 }],
+      instantaneApplication: { nom: "application.instantane", present: true, octets: 250_000_000 },
     },
     reprise1: {
       instantaneUtilise: true,
@@ -26,9 +26,9 @@ function releveValide() {
       noteAListee: true,
     },
     noteB: { libelle: "note B", acquittee: true },
-    mortOnglet: { geste: "Page.crash", crashConstate: true },
+    mortOnglet: { geste: "Browser.crash", crashConstate: true },
     avantReprise2: {
-      instantanesPresents: [{ nom: "vault-app.instantane", octets: 250_000_000 }],
+      instantaneApplication: { nom: "application.instantane", present: true, octets: 250_000_000 },
     },
     reprise2: {
       instantaneUtilise: false,
@@ -36,7 +36,7 @@ function releveValide() {
       instantane: { utilise: false, motif: INSTANTANE_ERROR_CODES.ecartGeneration },
     },
     apresReprise2: {
-      instantanesPresents: [],
+      instantaneApplication: { nom: "application.instantane", present: false, octets: 0 },
     },
     relectureApresReprise2: {
       noteAListee: true,
@@ -100,9 +100,13 @@ test("un instantané absent au lieu de périmé à la deuxième réouverture fai
   assert.ok(verdict.echecs.some((m) => /motif d'écart/.test(m)));
 });
 
-test("un instantané périmé non retiré de l'OPFS fait échouer E4", () => {
+test("un instantané périmé non retiré ou laissé à 0 octet dans l'OPFS fait échouer E4", () => {
   const releve = releveValide();
-  releve.apresReprise2.instantanesPresents = [{ nom: "vault-app.instantane", octets: 250_000_000 }];
+  releve.apresReprise2.instantaneApplication = {
+    nom: "application.instantane",
+    present: true,
+    octets: 0,
+  };
   const verdict = evaluerReleveE4(releve);
   assert.equal(verdict.ok, false);
   assert.ok(verdict.echecs.some((m) => /n'a pas été retiré/.test(m)));

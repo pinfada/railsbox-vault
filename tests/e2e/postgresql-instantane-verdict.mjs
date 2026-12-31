@@ -1,5 +1,5 @@
 // Verdict pur de l'épreuve E4 (#522) : écrire après une reprise par l'instantané sous PostgreSQL,
-// puis perdre l'onglet sans verrouillage ni fermeture propre.
+// puis perdre l'onglet et le navigateur sans verrouillage ni fermeture propre.
 //
 // Ce module ne dépend ni de Playwright ni du navigateur : il vérifie le relevé produit par
 // `tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs`, afin que chaque condition d'échec
@@ -68,9 +68,11 @@ export function evaluerReleveE4(rapport) {
     echecs.push("la note A n'a pas été acquittée avant le verrouillage");
   }
 
-  const instantanesVerrou = rapport?.verrouillage?.instantanesPresents ?? [];
-  if (instantanesVerrou.length === 0) {
-    echecs.push("aucun fichier d'instantané n'a été capturé dans l'OPFS au verrouillage");
+  const instantaneVerrou = rapport?.verrouillage?.instantaneApplication;
+  if (instantaneVerrou?.present !== true || !(instantaneVerrou?.octets > 0)) {
+    echecs.push(
+      "l'instantané du volume applicatif n'a pas été capturé (présent et non vide) dans l'OPFS au verrouillage",
+    );
   }
 
   const constatReprise1 = constaterRepriseParInstantane(rapport?.reprise1);
@@ -89,10 +91,10 @@ export function evaluerReleveE4(rapport) {
     echecs.push("la mort brutale de l'onglet n'a pas été constatée");
   }
 
-  const instantanesAvant2 = rapport?.avantReprise2?.instantanesPresents ?? [];
-  if (instantanesAvant2.length === 0) {
+  const instantaneAvant2 = rapport?.avantReprise2?.instantaneApplication;
+  if (instantaneAvant2?.present !== true || !(instantaneAvant2?.octets > 0)) {
     echecs.push(
-      "l'ancien instantané était absent de l'OPFS avant la deuxième réouverture : " +
+      "l'ancien instantané du volume applicatif était absent ou vide dans l'OPFS avant la deuxième réouverture : " +
         "le comportement d'invalidation à l'ouverture (ADR 0024) n'a pas été exercé",
     );
   }
@@ -117,10 +119,11 @@ export function evaluerReleveE4(rapport) {
     );
   }
 
-  const instantanesApres2 = rapport?.apresReprise2?.instantanesPresents ?? [];
-  if (instantanesApres2.length > 0) {
+  const instantaneApres2 = rapport?.apresReprise2?.instantaneApplication;
+  if (instantaneApres2?.present !== false) {
     echecs.push(
-      `l'instantané périmé n'a pas été retiré de l'OPFS à la deuxième réouverture (${instantanesApres2.length} fichier(s) restant(s))`,
+      `l'instantané périmé du volume applicatif n'a pas été retiré de l'OPFS à la deuxième réouverture ` +
+        `(present=${String(instantaneApres2?.present ?? null)}, octets=${String(instantaneApres2?.octets ?? null)})`,
     );
   }
 
