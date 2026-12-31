@@ -95,6 +95,7 @@ test(
       const coupure = { armee: false, faite: false };
       const { vm, journal } = await booter(manifeste, donnees, coupure);
       const ligne = { rang };
+      let requeteCoupee = null;
       try {
         ligne.attenteMs = await attendreLesNotes(vm, { delaiMs: BUDGET_BOOT_MS, journal });
         ligne.disque = journal.filter((texte) =>
@@ -109,7 +110,10 @@ test(
         const soumission = await preparerUneNote(vm, libelle);
         coupure.armee = true;
         // La réponse ne reviendra jamais : la machine est arrêtée sur sa première trame.
-        vm.requete("POST", "/notes", { ...soumission, delaiMs: 600_000 }).catch(() => {});
+        requeteCoupee = vm.requete("POST", "/notes", { ...soumission, delaiMs: 600_000 }).then(
+          () => ({ erreur: null }),
+          (erreur) => ({ erreur }),
+        );
         const debut = Date.now();
         while (!coupure.faite) {
           if (Date.now() - debut > 300_000) throw new Error("POST /notes sans réponse en 300 s");
@@ -119,6 +123,10 @@ test(
         precedente = libelle;
       } finally {
         await vm.arreter();
+        if (requeteCoupee !== null) {
+          const { erreur } = await requeteCoupee;
+          assert.match(erreur?.message ?? "", /machine virtuelle a été arrêtée/);
+        }
       }
       tableau.push(ligne);
       assert.ok(
