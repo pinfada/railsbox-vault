@@ -7,14 +7,26 @@
 // distinguer « cette adresse n'a pas servi l'application » d'une panne quelconque, et rendait le
 // fourre-tout que le projet a banni ailleurs (#240, #244 ; contrôle QA du 20/09/2026, rootfs en 403).
 
-import { artefactALAdresse, chargerAdressesV86, empreinteSha256Hex } from "../v86-adresses.mjs";
+import { artefactALAdresse, chargerAdressesV86 } from "../v86-adresses.mjs";
 import { artefactAbsentHorsConnexion } from "./artefact-absent-hors-connexion.mjs";
-import { acquerirLeDisqueSysteme } from "./acquisition-du-disque-systeme.mjs";
+import {
+  acquerirLeDisqueSysteme,
+  acquerirParLot,
+  verserLeMorceau,
+} from "./acquisition-du-disque-systeme.mjs";
 import { admissionSelonLeBudget, ouvrirLeMagasinOpfs } from "./magasin-opfs.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
 import { verifierEmpreintesV86, verifierLeModuleV86 } from "./empreintes-du-runtime-v86.mjs";
 import { empreinteDeLImage } from "./instantane-du-boot.mjs";
 import { exigerContexteExecutable } from "./runtime-environment.mjs";
+import { PHASES_DU_BOOT, poserLaPhase } from "./phase-du-boot.mjs";
+import { sousLeVerrouDesArtefacts } from "./verrou-des-artefacts.mjs";
+
+/**
+ * Le boot va chercher des octets sur le RÉSEAU : la phase le dit (#348). Servi par le magasin, il ne
+ * télécharge rien, et la phase reste celle de la préparation.
+ */
+export const direQueLeBootTelecharge = () => poserLaPhase(PHASES_DU_BOOT.telechargement);
 
 /**
  * MARQUE un échec d'ACQUISITION, et laisse passer tout le reste.
@@ -67,21 +79,6 @@ export function epinglesDuRuntime(runtime, manifeste) {
   };
 }
 
-/** Un artefact reçu du réseau est confronté à son épingle avant d'être rangé : taille, puis empreinte. */
-async function verifierContreLEpingle(nom, octets, pin) {
-  if (octets.byteLength !== pin.octets) {
-    throw new Error(
-      `Artefact ${nom} refusé : ${octets.byteLength} octets reçus, le descripteur en annonce ${pin.octets}.`,
-    );
-  }
-  const mesure = await empreinteSha256Hex(octets);
-  if (mesure !== pin.sha256) {
-    throw new Error(
-      `Artefact ${nom} refusé : empreinte ${mesure}, le descripteur déclare ${pin.sha256}.`,
-    );
-  }
-}
-
 /**
  * Aucun octet n'atteint le guest sans empreinte épinglée : une épingle absente refuse AVANT tout
  * téléchargement. Hors connexion c'est le refus typé de l'artefact absent ; en ligne, une erreur
@@ -97,23 +94,43 @@ function exigerLesEpingles(pins, horsConnexion) {
   }
 }
 
-async function acquerirUnPetit({ nom, url, pin, magasin, recuperer, horsConnexion }) {
+/**
+ * ACQUIERT un petit artefact : servi par le magasin s'il y est et vérifié, sinon téléchargé, confronté
+ * à son épingle, puis rangé. Exporté pour le téléchargement anticipé (#348), qui le joue artefact par
+ * artefact.
+ */
+export async function acquerirUnPetit({
+  nom,
+  url,
+  pin,
+  magasin,
+  recuperer,
+  horsConnexion,
+  avantAdmission,
+}) {
+  const octets = new Uint8Array(pin.octets);
   if (magasin) {
-    const cible = new Uint8Array(pin.octets);
     const servi = await magasin
-      .servir({ sha256: pin.sha256, octets: pin.octets }, cible)
+      .servir({ sha256: pin.sha256, octets: pin.octets }, octets)
       .catch(() => false);
-    if (servi) return { octets: cible, transfere: 0, magasin: "servi" };
+    if (servi) return { octets, transfere: 0, magasin: "servi" };
   }
   if (horsConnexion) throw artefactAbsentHorsConnexion(nom, "manque à la réserve");
-  const octets = await fetchBytes(url, recuperer);
-  await verifierContreLEpingle(nom, octets, pin);
-  if (!magasin) return { octets, transfere: octets.byteLength, magasin: "absent" };
+  direQueLeBootTelecharge();
+  const transfere = await verserLeMorceau({
+    tampon: octets,
+    debut: 0,
+    morceau: { ...pin, url },
+    nom,
+    recuperer,
+  });
+  if (!magasin) return { octets, transfere, magasin: "absent" };
+  await avantAdmission?.();
   try {
     await magasin.admettre({ sha256: pin.sha256, octets });
-    return { octets, transfere: octets.byteLength, magasin: "admis" };
+    return { octets, transfere, magasin: "admis" };
   } catch (erreur) {
-    return { octets, transfere: octets.byteLength, magasin: erreur?.code ?? "echec" };
+    return { octets, transfere, magasin: erreur?.code ?? "echec" };
   }
 }
 
@@ -139,19 +156,24 @@ export async function acquerirLesPetitsArtefacts({
   horsConnexion = false,
 }) {
   exigerLesEpingles(pins, horsConnexion);
-  // En SÉRIE : un artefact de plusieurs Mio en vol à la fois ne sert à rien sur une origine unique.
-  const octets = {};
-  const statuts = {};
-  let transfereOctets = 0;
-  for (const nom of PETITS_ARTEFACTS) {
-    const acquis = await acquerirUnPetit({
+  const morceaux = PETITS_ARTEFACTS.map((nom) => ({ nom, sha256: pins[nom].sha256 }));
+  const acquerir = ({ nom }, options) =>
+    acquerirUnPetit({
       nom,
       url: runtime[nom],
       pin: pins[nom],
       magasin,
       recuperer,
       horsConnexion,
+      ...options,
     });
+  const enLigne = horsConnexion ? null : await acquerirParLot(morceaux, recuperer, acquerir);
+  const octets = {};
+  const statuts = {};
+  let transfereOctets = 0;
+  for (const [index, morceau] of morceaux.entries()) {
+    const { nom } = morceau;
+    const acquis = enLigne === null ? await acquerir(morceau) : enLigne[index];
     octets[nom] = acquis.octets;
     statuts[nom] = acquis.magasin;
     transfereOctets += acquis.transfere;
@@ -177,7 +199,8 @@ export function reserveTientTout(petits, disque) {
 
 /**
  * RÉTENTION de la réserve après une acquisition : le rootfs et le paquet courants (et le paquet
- * précédent), plus les cinq petits artefacts courants, que le démarrage hors connexion lira (#247, D1g).
+ * précédent), les morceaux de l'instantané distribué et les cinq petits artefacts courants.
+ * L'instantané doit survivre à cette rétention : le boot le lit juste après le runtime.
  * Le magasin est un cache : la rétention ne fait jamais échouer un boot, et elle est bornée dans le
  * temps comme `servir` et `admettre` (revue du 04/10/2026, constat 3).
  */
@@ -186,19 +209,36 @@ async function retenirLaReserve({ magasin, runtime, pins }) {
     ?.retenir({
       rootfs: runtime.disqueSysteme.rootfs.sha256,
       paquet: runtime.disqueSysteme.paquet.sha256,
-      autres: Object.values(pins)
-        .filter((pin) => pin !== null)
+      autres: [...Object.values(pins), runtime.instantane?.etat, runtime.instantane?.delta]
+        .filter((pin) => pin != null)
         .map((pin) => pin.sha256),
     })
     .catch(() => {});
 }
 
 /**
+ * Les cinq petits artefacts, le disque système et la rétention, sous le VERROU des artefacts (#348) :
+ * un téléchargement anticipé encore en cours — ici ou dans un autre onglet — finit de ranger ce qu'il
+ * télécharge, puis le boot le SERT au lieu de le redemander. L'attente se dit comme un téléchargement.
+ */
+function acquerirSousLeVerrou({ runtime, pins, magasin, horsConnexion, acquerirLeDisque }) {
+  return sousLeVerrouDesArtefacts(
+    async () => {
+      const petits = await acquerirLesPetitsArtefacts({ runtime, pins, magasin, horsConnexion });
+      const disque = await acquerirLeDisque({ ...runtime.disqueSysteme, magasin, horsConnexion });
+      await retenirLaReserve({ magasin, runtime, pins });
+      return { petits, disqueSysteme: disque };
+    },
+    { quandIlFautAttendre: direQueLeBootTelecharge },
+  );
+}
+
+/**
  * Charge les tampons du runtime. Les DONNÉES n'en font PAS partie : elles vivent dans OPFS.
  *
  * Le disque système (`hda`) n'est plus un artefact mais une COMPOSITION : le rootfs et le paquet
- * applicatif, chacun servi sous son empreinte, rangés aux décalages d'un tampon partitionné
- * (#236, ADR 0041). Les deux morceaux restent exposés comme artefacts — ce sont eux, et non le
+ * applicatif, chacun servi sous son empreinte ; le paquet peut être différé depuis OPFS (#238).
+ * Les deux morceaux restent exposés comme artefacts (ADR 0041) — ce sont eux, et non le
  * disque composé, que l'empreinte d'image et la liaison d'un instantané nomment.
  */
 export async function loadRuntime(
@@ -215,14 +255,14 @@ export async function loadRuntime(
   const horsConnexion = runtime.horsConnexion === true;
   const manifeste = runtime.manifesteV86 ?? (await chargerAdressesV86()).manifeste;
   const pins = epinglesDuRuntime(runtime, manifeste);
-  const petits = await acquerirLesPetitsArtefacts({ runtime, pins, magasin, horsConnexion });
-  const { wasm, bios, vgaBios, kernel, initrd } = petits.octets;
-  const disqueSysteme = await acquerirLeDisque({
-    ...runtime.disqueSysteme,
+  const { petits, disqueSysteme } = await acquerirSousLeVerrou({
+    runtime,
+    pins,
     magasin,
     horsConnexion,
+    acquerirLeDisque,
   });
-  await retenirLaReserve({ magasin, runtime, pins });
+  const { wasm, bios, vgaBios, kernel, initrd } = petits.octets;
   const artifacts = {
     wasm,
     bios,
@@ -234,6 +274,7 @@ export async function loadRuntime(
     // Ce que v86 reçoit en `hda` : le disque ENTIER, table de partitions comprise. Il n'entre pas
     // dans l'empreinte d'image — ses deux morceaux y sont déjà, et la table est calculée.
     disqueSysteme: disqueSysteme.tampon,
+    planDisqueSysteme: disqueSysteme.plan,
   };
   const transferredBytes = petits.transfereOctets + disqueSysteme.mesures.transfereOctets;
   const empreintesV86Ms = await verifierEmpreintesV86(runtime, artifacts, { manifeste });

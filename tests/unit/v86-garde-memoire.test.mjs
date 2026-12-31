@@ -44,6 +44,7 @@ const RACINE_DEPOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", ".."
 const OUTILS = Object.freeze([
   "fetch-v86.mjs",
   "isolation-analyse-wasm.mjs",
+  "telechargement-rejoue.mjs",
   "v86-manifest.mjs",
   "v86-paths.mjs",
 ]);

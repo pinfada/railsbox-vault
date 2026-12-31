@@ -5,10 +5,16 @@
 // un « révoqué » impossible dans un état où la page ne peut pas le savoir.
 
 import { CLES_DE_TEXTE, ETIQUETTES } from "./cles-de-la-revocation.mjs";
-import { MOYEN_NOMME, lesAutresRetires } from "./moyens-nommes.mjs";
+import { MOYEN_NOMME, detailDeRevocation, lesAutresRetires } from "./moyens-nommes.mjs";
 
 const ROUVRIR_LE_COFFRE =
   "Rouvrez votre coffre : rechargez la page, puis ouvrez-le avec le moyen que vous avez utilisé.";
+
+export const LIBELLES_CONFIRMATION = Object.freeze({
+  conserve: "Sera conservé :",
+  retires: "Sera retiré :",
+  aucunRetrait: "aucun autre moyen.",
+});
 
 /** Ce que la révocation retire et garde, au compte exact des feuilles que la page connaît. */
 export function avertissementDeRevocation(moyen, moyens = null, options = {}) {
@@ -176,4 +182,4 @@ export function etiquetteDe(cle) {
   return CLES_DE_TEXTE[cle]?.affirme ?? null;
 }
 
-export { ETIQUETTES };
+export { ETIQUETTES, detailDeRevocation };

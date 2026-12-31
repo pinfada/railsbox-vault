@@ -31,6 +31,18 @@ test("`version` rend l'identité : séquence, plancher, retrait, nombre d'entré
   });
 });
 
+test("après retrait, ni une requête tardive ni la vérification ne recréent la réserve", async () => {
+  const sw = await installe(FICHIERS);
+  sw.caches.set("autre-cache", sw.caches.get(sw.nomDuCache));
+  sw.caches.delete(sw.nomDuCache);
+  const { reponse } = await sw.requete("/main.mjs", { destination: "script" });
+  assert.equal(reponse.headers.get("X-Vault-Refus"), "RESERVE_INCOMPLETE");
+  assert.equal(sw.caches.has(sw.nomDuCache), false);
+  const verdict = await sw.message({ type: "verifier" });
+  assert.deepEqual(verdict.manquants, Object.keys(FICHIERS));
+  assert.equal(sw.caches.has(sw.nomDuCache), false);
+});
+
 test("`verifier` nomme les entrées MANQUANTES et ALTÉRÉES, et rend ok sinon", async () => {
   const sw = await installe(FICHIERS);
   assert.equal((await sw.message({ type: "verifier" })).ok, true);

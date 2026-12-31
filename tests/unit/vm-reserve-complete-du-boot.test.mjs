@@ -57,8 +57,7 @@ async function reserveComplete({ rootfs, paquet, avecMagasin = true }) {
   const reseau = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const octets = fichiers.get(url);
-    if (octets === undefined) return { ok: false, status: 404 };
-    return { ok: true, status: 200, arrayBuffer: async () => octets.slice().buffer };
+    return octets === undefined ? new Response(null, { status: 404 }) : new Response(octets);
   };
   try {
     const base = creerMagasinDArtefacts({ primitives: primitivesEnMemoire() });

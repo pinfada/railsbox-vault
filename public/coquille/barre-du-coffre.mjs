@@ -1,54 +1,110 @@
-// La BARRE DU COFFRE du parcours (ADR 0043, R1-bis), extraite de `parcours-de-la-page.mjs` (#265) quand
-// ce fichier a atteint le plafond de taille. Aucun changement de comportement : mêmes boutons, mêmes
-// largeurs, mêmes attributs.
+// La BARRE DU COFFRE du parcours (ADR 0043, R1-bis puis #370), extraite de `parcours-de-la-page.mjs`
+// (#265) quand ce fichier a atteint le plafond de taille.
+
+const DELAI_DE_REPLI_MS = 1_000;
 
 /**
- * La BARRE DU COFFRE (ADR 0043, R1-bis) : quand l'application tourne, « Sauvegarder »,
- * « Verrouiller » et « Continuer » sont DÉPLACÉS dans la barre, dans son ordre visuel, puis rendus
- * à leur place d'origine. Ce sont les mêmes boutons, mêmes identifiants ; seul le cadre de
- * l'application est intouchable (le déplacer le rechargerait). Un geste dont le bloc d'étape est
- * caché reste caché dans la barre (`data-hors-etape`), sauf Sauvegarder et Verrouiller, toujours
- * offerts tant que l'application tourne.
+ * La BARRE DU COFFRE compacte (ADR 0043, #370) : quand l'application tourne, la barre ne garde que
+ * le nom du coffre, l'état et le menu « Coffre » ; « Sauvegarder », « Verrouiller » et « Continuer »
+ * sont DÉPLACÉS en tête du panneau du coffre (`#gestes-du-panneau`), à toutes les largeurs, puis
+ * rendus à leur place d'origine quand l'application s'arrête. Ce sont les mêmes boutons, mêmes
+ * identifiants ; seul le cadre de l'application est intouchable (le déplacer le rechargerait). Un
+ * geste dont le bloc d'étape est caché reste caché dans le panneau (`data-hors-etape`), sauf
+ * Sauvegarder et Verrouiller, toujours offerts tant que l'application tourne.
  */
 /**
  * @param {{ doc: Document, noeud: (id: string) => HTMLElement | null }} hote
  * @returns {(dansLaBarre: boolean) => void} `placerLesGestes`
  */
 export function creerLaBarreDuCoffre({ doc, noeud }) {
-  const GESTES_DE_LA_BARRE = [
+  const GESTES_DU_PANNEAU = [
     "sauvegarder-le-coffre",
     "verrouiller-le-coffre",
     "parcours-continuer",
   ];
-  // La barre est RESPONSIVE : un geste n'y monte que si la largeur le permet ; sinon il reste à sa
-  // place, dans le panneau du menu « Coffre », où il demeure joignable (ADR 0043). Sous 640 px, la
-  // barre ne porte que le titre et « Coffre ».
-  const LARGEUR_MIN_DANS_LA_BARRE = Object.freeze({
-    "sauvegarder-le-coffre": 640,
-    "verrouiller-le-coffre": 640,
-    "parcours-continuer": 900,
-  });
-  const fenetre = doc.defaultView ?? null;
-  const assezLarge = (id) =>
-    typeof fenetre?.matchMedia !== "function" ||
-    fenetre.matchMedia(`(min-width: ${LARGEUR_MIN_DANS_LA_BARRE[id]}px)`).matches;
-  let barreDemandee = false;
-  for (const largeur of new Set(Object.values(LARGEUR_MIN_DANS_LA_BARRE))) {
-    fenetre
-      ?.matchMedia?.(`(min-width: ${largeur}px)`)
-      ?.addEventListener?.("change", () => placerLesGestes(barreDemandee));
+  const panneau = noeud("gestes-du-panneau");
+  const menu = noeud("menu-du-coffre");
+  const lien = menu?.querySelector("a");
+  if (
+    panneau &&
+    menu &&
+    lien &&
+    globalThis.PerformanceObserver?.supportedEntryTypes?.includes("element")
+  ) {
+    let ouvert = false;
+    let peint = null;
+    let repli = null;
+    let debutVisible = 0;
+    let restant = DELAI_DE_REPLI_MS;
+
+    function offrirLesGestes() {
+      clearTimeout(repli);
+      repli = null;
+      peint?.disconnect();
+      peint = null;
+      panneau.style.removeProperty("pointer-events");
+      panneau.style.removeProperty("opacity");
+    }
+
+    function synchroniserLeRepli() {
+      if (doc.visibilityState !== "visible") {
+        if (repli !== null) {
+          clearTimeout(repli);
+          repli = null;
+          restant = Math.max(0, restant - (performance.now() - debutVisible));
+        }
+        return;
+      }
+      if (peint === null || repli !== null) return;
+      const observation = peint;
+      debutVisible = performance.now();
+      repli = setTimeout(() => {
+        if (peint !== observation || !menu.open) return;
+        if (doc.visibilityState === "visible") offrirLesGestes();
+        else synchroniserLeRepli();
+      }, Math.ceil(restant));
+    }
+
+    function synchroniserLOuverture() {
+      if (menu.open === ouvert) return;
+      ouvert = menu.open;
+      if (!ouvert) return offrirLesGestes();
+      // Le compositeur peut encore livrer le clic au cadre que le DOM vient de rétrécir.
+      // La première présentation du libellé du panneau signale que cette ouverture a été
+      // peinte (#457). Le texte reste le même et les gestes restent accessibles au clavier.
+      panneau.style.pointerEvents = "none";
+      panneau.style.opacity = "0";
+      const libelle = doc.createElement("span");
+      libelle.textContent = lien.textContent;
+      libelle.setAttribute("elementtiming", "panneau-du-coffre");
+      const observation = new PerformanceObserver((liste) => {
+        if (peint !== observation) return;
+        if (
+          liste.getEntries().some((entree) => entree.element === libelle && entree.renderTime > 0)
+        ) {
+          offrirLesGestes();
+        }
+      });
+      peint = observation;
+      observation.observe({ type: "element" });
+      lien.replaceChildren(libelle);
+      restant = DELAI_DE_REPLI_MS;
+      synchroniserLeRepli();
+    }
+    panneau.addEventListener("focusin", () => panneau.style.removeProperty("opacity"));
+    doc.addEventListener("visibilitychange", synchroniserLeRepli);
+    synchroniserLOuverture();
+    new MutationObserver(synchroniserLOuverture).observe(menu, { attributeFilter: ["open"] });
   }
   const placesDOrigine = new Map();
   function placerLesGestes(dansLaBarre) {
-    barreDemandee = dansLaBarre;
-    const barre = noeud("gestes-de-la-barre");
-    if (!barre) return;
-    const panneau = noeud("gestes-du-panneau") ?? barre;
-    for (const id of GESTES_DE_LA_BARRE) {
+    if (!panneau) return;
+    for (const id of GESTES_DU_PANNEAU) {
       const bouton = noeud(id);
-      // Application démarrée : dans la barre si la largeur le permet, sinon en tête du panneau.
-      // Application arrêtée : à sa place d'origine, dans son étape.
-      const cible = !dansLaBarre ? null : assezLarge(id) ? barre : panneau;
+      if (!bouton) continue;
+      // Application démarrée : tous les gestes en tête du panneau, à toutes les largeurs (#370).
+      // Application arrêtée : à leur place d'origine, dans leur étape.
+      const cible = dansLaBarre ? panneau : null;
       if (cible && bouton.parentElement !== cible) {
         if (!placesDOrigine.has(id)) {
           const repere = doc.createComment(id);
@@ -66,7 +122,7 @@ export function creerLaBarreDuCoffre({ doc, noeud }) {
       bouton.toggleAttribute("data-hors-etape", horsEtape);
     }
     const cadre = noeud("cadre-applicatif");
-    if (dansLaBarre) cadre.tabIndex = -1;
+    if (dansLaBarre && cadre) cadre.tabIndex = -1;
     const evitement = noeud("lien-d-evitement");
     if (!evitement) return;
     evitement.setAttribute("href", dansLaBarre ? "#cadre-applicatif" : "#parcours-titre");

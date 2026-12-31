@@ -401,3 +401,9 @@ déphasage s'affichent à l'accueil par la ligne d'état du cycle, avec leurs co
 (`conduites-du-dephasage.mjs`, cliquet `coquille-parcours-conduites`). Le bouton, atteint AVANT le
 déverrouillage par un script, reçoit le refus d'ordre du Worker
 (`tests/browser/coquille-mise-a-jour.spec.mjs`) : le bloc n'autorise rien.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+Le bloc `retirer-codes` (« Retirer les autres codes de récupération ») vit à l'écran `accueil` (hors
+visite, ordre des 9 étapes inchangé), visible uniquement dès que le coffre porte au moins deux
+codes. Voir l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

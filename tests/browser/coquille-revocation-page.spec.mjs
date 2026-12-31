@@ -20,6 +20,7 @@ import { expect, test } from "../support/test.mjs";
 import { ETATS_DU_VOLUME } from "../../src/coquille/etat-de-la-coquille.mjs";
 import { TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { etatsSansVolume, moteurDe } from "../support/refus-de-capacite.mjs";
 
 const PHRASE = "une phrase assez longue pour la revocation d'urgence 265";
@@ -332,7 +333,7 @@ test("[D4] après rechargement, l'indice persisté n'ouvre que « aucun geste de
   for (const texte of lues) expect(texte).not.toMatch(/La révocation a été faite|révoqué\b/i);
 });
 
-test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui de l'ancien, et aucun écran de travail ne s'ouvre", async ({
+test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui de l'ancien et le coffre revient à l'application", async ({
   page,
   context,
 }) => {
@@ -384,15 +385,132 @@ test("[C2-17] deux documents, fermetures INVERSÉES : le fichier final est celui
   });
   expect(final.etapeAtteinte, "la fermeture inversée : le fichier est celui de X").toBe(9);
 
-  // Un troisième document recharge, demande l'étape 9 et ouvre par la phrase : le constat du Worker est
-  // « non éprouvée ». L'écran est celui de la VÉRIFICATION de la feuille — jamais l'étape 9.
+  // Un troisième document demande l'étape 9 et ouvre par la phrase. Le constat du Worker corrige
+  // l'indice de la feuille, et la réouverture ordinaire ramène à l'application.
   await page.goto(new URL("/index.html?etape=9", SHELL_ORIGIN).toString());
   await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
   await ouvrirParLaPhrase(page);
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Vérifier votre code de récupération" }),
-  ).toBeVisible({ timeout: DELAI });
-  // Les gestes de la vue sont dans le DOM mais cachés par leur bloc : l'écran de travail n'est pas ouvert.
+  await expect(page).toHaveURL(/\?etape=4$/, { timeout: DELAI });
+  await expect
+    .poll(async () => (await lireLaProgression(page)).feuilleEprouvee, { timeout: DELAI })
+    .toBe(false);
   await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
   await expect(page.locator("#parcours-sans-revoquer")).toBeHidden();
+});
+
+test("[#318] la confirmation liste exactement le moyen conservé et les moyens retirés, cohérents avec le bilan après acquit", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await coffreOuvert(page);
+  // Un rechargement crée un Worker neuf qui accepte un second code de récupération (#214).
+  await page.reload();
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLaPhrase(page);
+  const feuille2 = await creerLaFeuille(page);
+  await expect(page.locator("#parcours-codes")).toContainText("2", { timeout: DELAI });
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+
+  await page.click("#revoquer-en-urgence");
+  await expect(page.locator("#revocation-confirmation-conserve")).toHaveText(
+    "Sera conservé : votre phrase secrète.",
+  );
+  await expect(page.locator("#revocation-confirmation-retires li")).toHaveText([
+    "2 feuilles de récupération",
+  ]);
+  await page.click("#revocation-annuler");
+
+  // Recharge et rouvre par une feuille : la phrase et l'AUTRE feuille doivent apparaître en retirés.
+  await page.reload();
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLeCode(page, feuille2);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await page.click("#revoquer-en-urgence");
+  await expect(page.locator("#revocation-confirmation-conserve")).toHaveText(
+    "Sera conservé : la feuille avec laquelle vous venez d'ouvrir.",
+  );
+  await expect(page.locator("#revocation-confirmation-retires li")).toHaveText([
+    "votre phrase secrète",
+    "1 autre feuille de récupération",
+  ]);
+  await page.click("#revocation-oui");
+  await expect(page.locator("#affichage")).toContainText("La révocation a été faite", {
+    timeout: DELAI,
+  });
+  const rapport = await releve(page);
+  expect(rapport.portabilite.revocation.retires).toEqual({ phrase: 1, recuperation: 1 });
+  expect(rapport.portabilite.revocation.restants).toEqual({ recuperation: 1 });
+  expect(rapport.portabilite.revocation.nombreRetires).toBe(2);
+  expect(rapport.portabilite.revocation.nombreRestants).toBe(1);
+});
+
+test("[#317] sur l'accueil, la révocation vit dans un repli « Sécurité » fermé par défaut, pilotable au clavier ; l'étape 9 reste inchangée", async ({
+  page,
+}) => {
+  test.skip(
+    moteurDe(page) !== "chromium",
+    "Cette visite atteint l’accueil de l’application sous Chromium.",
+  );
+  test.setTimeout(120_000);
+  const feuille = await coffreOuvert(page);
+  // Rouvrir par le code depuis l’étape 8 conduit à l’étape 9.
+  await page.evaluate(async () => {
+    const { PROGRESSION_INITIALE, ecrireProgression, progressionApres } =
+      await import("/src/coquille/parcours.mjs");
+    let progression = progressionApres(PROGRESSION_INITIALE, "feuille", true);
+    progression = progressionApres(progression, "etape", 8);
+    const racine = await navigator.storage.getDirectory();
+    const flux = await (
+      await racine.getFileHandle("parcours.json", { create: true })
+    ).createWritable();
+    await flux.write(ecrireProgression(progression));
+    await flux.close();
+  });
+  await page.goto(new URL("/index.html?etape=8", SHELL_ORIGIN).toString());
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+  await ouvrirParLeCode(page, feuille);
+  await expect(page.getByRole("heading", { level: 2, name: "Révoquer en urgence" })).toBeVisible({
+    timeout: DELAI,
+  });
+  await expect(page.locator("#revocation-securite")).toHaveCount(0);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible();
+  await page.click("#parcours-sans-revoquer");
+  await page.getByRole("button", { name: "Revenir à mon application" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Votre application" })).toBeVisible({
+    timeout: DELAI,
+  });
+  const repli = page.locator("#affichage #revocation-securite");
+  await expect(repli).toBeVisible({ timeout: DELAI });
+  await expect(repli).not.toHaveAttribute("open", "");
+  await expect(repli.locator("> summary")).toHaveText("Sécurité");
+  await expect(page.locator("#parcours-avertissement-revocation")).toBeHidden();
+  await expect(page.locator("#revoquer-en-urgence")).toBeHidden();
+
+  // Pilotage clavier natif : Entrée sur <summary> ouvre le repli et révèle l'avertissement et le geste.
+  const resume = repli.locator("> summary");
+  for (
+    let appuis = 0;
+    appuis < 40 && !(await resume.evaluate((n) => n === document.activeElement));
+    appuis += 1
+  ) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(resume).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#parcours-avertissement-revocation")).toBeVisible();
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible();
+
+  // Confirmation en deux temps et retour du focus sur Échap : le repli reste ouvert.
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#revoquer-en-urgence")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#revocation-confirmation")).toBeVisible();
+  await expect(page.locator("#revocation-annuler")).toBeFocused();
+  expect(await envois(page, TYPES_PRIVILEGIES.revoquerEnUrgence)).toHaveLength(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#revocation-confirmation")).toHaveCount(0);
+  await expect(repli).toHaveAttribute("open", "");
+  await expect(page.locator("#revoquer-en-urgence")).toBeFocused();
 });

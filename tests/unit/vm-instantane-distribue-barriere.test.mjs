@@ -100,6 +100,30 @@ test("les crochets se jouent dans l'ordre, puis la barrière tombe", async () =>
   assert.equal(session.client.estRetenu(), false);
 });
 
+test("les paramètres suivent le réensemencement sous les deux barrières", async () => {
+  const session = sessionDouble(BONNES);
+  const etapes = [];
+  const controle = session.controle;
+  session.controle = async (op, args) => {
+    const resultat = await controle(op, args);
+    etapes.push(op);
+    return resultat;
+  };
+  const refus = new Error("paramètres refusés");
+  await assert.rejects(
+    jouerLesCrochets(session, {
+      apresReensemencement: async () => {
+        assert.equal(session.client.estRetenu(), true);
+        etapes.push("parametres");
+        throw refus;
+      },
+    }),
+    refus,
+  );
+  assert.deepEqual(etapes, ["horloge", "entropie", "secret", "parametres"]);
+  assert.equal(session.client.estRetenu(), true);
+});
+
 for (const [op, reponse] of [
   ["horloge", [500, { erreur: "x" }]],
   ["entropie", [200, { credites: 8 }]],

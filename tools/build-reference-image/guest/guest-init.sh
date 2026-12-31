@@ -34,10 +34,40 @@ printf '127.0.0.1\tlocalhost railsbox-vault-reference\n::1\tlocalhost\n' > /etc/
 #
 # Pas de journal sur cette partition : il ne serait jamais rejoué, puisque rien de ce qui est écrit
 # ici ne survit. Les options de durabilité de #209 s'appliquent au disque de DONNÉES, plus bas.
+#
+# Les deux disques sont désignés par leur RÔLE, pas par leur nom (#165). Le noyau nomme `sda` et
+# `sdb` dans l'ordre où leur détection asynchrone se termine : le disque système peut être `sdb`, et
+# l'initramfs a alors déjà monté la racine depuis `/dev/sdb1`. Le disque système est celui qui porte
+# la racine ; le disque de données est l'AUTRE. Aucun des deux n'est deviné par son nom.
+racine=""
+while read -r source point _reste; do
+  case "$point:$source" in
+    /:/dev/sd[a-z]1) racine=$source ;;
+  esac
+done < /proc/mounts
+disque_systeme=${racine%1}
+disque_systeme=${disque_systeme#/dev/}
+disque_donnees=""
+for bloc in /sys/block/sd*; do
+  nom=${bloc##*/}
+  if [ -d "$bloc" ] && [ "$nom" != "$disque_systeme" ]; then
+    disque_donnees=$nom
+  fi
+done
+if [ -z "$disque_systeme" ] || [ -z "$disque_donnees" ]; then
+  echo "[init] ECHEC : disques introuvables (systeme='$disque_systeme', donnees='$disque_donnees')"
+  exec sh
+fi
+if [ "$disque_systeme" != sda ]; then
+  echo "[init] noms des disques intervertis par le noyau : systeme=$disque_systeme, donnees=$disque_donnees"
+fi
+# Le canal des paramètres vérifie /app/var contre CE périphérique (tmpfs /run, neuf à chaque boot).
+echo "/dev/$disque_donnees" > /run/vault-peripherique-de-donnees
+
 if ! mountpoint -q /app; then
-  echo "[init] montage du paquet applicatif /dev/sda2 sur /app (ecritures ephemeres)"
-  mount -t ext4 -o rw /dev/sda2 /app || {
-    echo "[init] ECHEC : /dev/sda2 n'est pas un ext4 montable — aucun paquet applicatif"
+  echo "[init] montage du paquet applicatif /dev/${disque_systeme}2 sur /app (ecritures ephemeres)"
+  mount -t ext4 -o rw "/dev/${disque_systeme}2" /app || {
+    echo "[init] ECHEC : /dev/${disque_systeme}2 n'est pas un ext4 montable — aucun paquet applicatif"
     exec sh
   }
 fi
@@ -58,9 +88,9 @@ mountpoint -q /app/log || mount -t tmpfs tmpfs /app/log
 # lieu de continuer, si bien qu'une écriture qui réussit après un boot à froid
 # dit quelque chose de l'état du disque.
 if ! mountpoint -q /app/var; then
-  echo "[init] montage du disque de donnees /dev/sdb sur /app/var"
-  mount -t ext4 -o barrier=1,data=ordered,errors=remount-ro /dev/sdb /app/var || {
-    echo "[init] ECHEC : /dev/sdb n'est pas un ext4 montable — aucune donnee a servir"
+  echo "[init] montage du disque de donnees /dev/${disque_donnees} sur /app/var"
+  mount -t ext4 -o barrier=1,data=ordered,errors=remount-ro "/dev/${disque_donnees}" /app/var || {
+    echo "[init] ECHEC : /dev/${disque_donnees} n'est pas un ext4 montable — aucune donnee a servir"
     exec sh
   }
 fi
@@ -76,9 +106,9 @@ fi
 etat_disque=/run/vault-disque-de-donnees
 {
   echo "options=$(grep ' /app/var ' /proc/mounts | cut -d ' ' -f 4)"
-  echo "erreurs=$(cat /sys/fs/ext4/sdb/errors_count 2>/dev/null || echo inconnu)"
+  echo "erreurs=$(cat /sys/fs/ext4/${disque_donnees}/errors_count 2>/dev/null || echo inconnu)"
   echo "alertes=$(dmesg 2>/dev/null | grep -c -E 'EXT4-fs error|mounting unchecked' || true)"
-  echo "rejeu=$(dmesg 2>/dev/null | grep -c 'EXT4-fs (sdb): recovery complete' || true)"
+  echo "rejeu=$(dmesg 2>/dev/null | grep -c "EXT4-fs (${disque_donnees}): recovery complete" || true)"
 } > "$etat_disque"
 sed 's/^/[init] disque de donnees : /' "$etat_disque"
 dmesg 2>/dev/null | grep 'EXT4-fs' | sed 's/^/[init] noyau : /' || true
@@ -120,21 +150,42 @@ fi
 
 if [ "$postgresql_refuse" = oui ]; then
   echo "[init] application NON lancee : PostgreSQL n'a pas demarre avec des reglages durables"
-elif sh /opt/vault/schema-du-volume.sh; then
-  echo "[init] lancement de l'application"
-  # Un ARRÊT de l'application est dit dans son journal, que le pont relaie (#351) : la coquille cesse
-  # alors d'attendre, et rend la cause au lieu d'expirer cinq minutes plus tard.
-  ( code=0; sh /opt/vault/start-app.sh || code=$?
-    echo "[vault] application arretee (code $code)" ) >> /var/log/puma.log 2>&1 &
+elif tr ' ' '\n' < /proc/cmdline | grep -qx 'vault\.parametres=1'; then
+  # Le canal privé lancera migrations et Puma après la fusion sur /dev/sdb.
+  touch /run/vault-attend-parametres
 else
-  echo "[init] application NON lancee : le schema des donnees l'interdit"
+  if sh /opt/vault/schema-du-volume.sh; then
+    if [ "${VAULT_RELEVE_FUSEAUX:-0}" = 1 ]; then
+      export VAULT_DISQUE_SYSTEME="$disque_systeme"
+      # PID 1 n'a pas encore lancé le pont. Les lectures n'ajoutent aucun processus.
+      {
+        read -r instant _reste < /proc/uptime
+        printf '%s\n' "$instant"
+        read -r cpu < /proc/stat
+        printf '%s\n' "$cpu"
+        while read -r majeur mineur disque compteurs; do
+          if [ "$disque" = "$disque_systeme" ]; then
+            printf '%s\n' "$compteurs"
+            break
+          fi
+        done < /proc/diskstats
+      } > /run/vault-releve-lancement || true
+    fi
+    echo "[init] lancement de l'application"
+    ( code=0; sh /opt/vault/start-app.sh || code=$?
+      if [ ! -e /run/vault-redemarre-puma ]; then
+        echo "[vault] application arretee (code $code)"
+      fi ) >> /var/log/puma.log 2>&1 &
+  else
+    echo "[init] application NON lancee : le schema des donnees l'interdit"
+  fi
 fi
 
 echo "[init] pont serie actif sur ttyS0"
 # `raw` : en mode canonique le tty tronque les lignes au-delà de 4096
 # caractères, or une trame base64 est bien plus longue. `-echo` : sans lui,
 # chaque trame reçue est renvoyée en écho et corrompt le flux de réponse.
-stty -F /dev/ttyS0 raw -echo
+stty -F /dev/ttyS0 raw -echo -echonl -iexten cs8 -parenb
 
 # Pas d'`exec` : le pont est le processus 1, et un processus 1 qui se termine
 # provoque une panique du noyau. Le message de panique remplacerait alors le

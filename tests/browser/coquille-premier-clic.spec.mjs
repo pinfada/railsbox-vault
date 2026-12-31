@@ -6,6 +6,7 @@
 // est publié sur la ligne du cycle comme le geste de démarrage le publierait, et le cadre applicatif est
 // le vrai document d'une autre origine.
 
+import { demanderLeCode } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
@@ -24,6 +25,7 @@ async function jusquALAccueil(page, browserName) {
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
+  await demanderLeCode(page, DELAI);
   await bouton(page, "Afficher mon code de récupération").click({ timeout: DELAI });
   const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
   await bouton(page, "J'ai recopié mon code").click();
@@ -90,6 +92,7 @@ for (const variante of ["après un geste DANS le cadre", "juste après l'afficha
     if (variante.startsWith("après")) {
       await page.frameLocator("#document-applicatif").locator("body").click();
     }
+    await page.locator("#menu-du-coffre > summary").click();
     const recharge = page.waitForEvent("load", { timeout: 20_000 });
     await bouton(page, "Verrouiller mon coffre").click();
     await recharge;
@@ -106,18 +109,35 @@ test("#251 : un bouton fermé puis rouvert PENDANT qu'il est pressé ne perd pas
   test.setTimeout(240_000);
   await jusquALAccueil(page, browserName);
   await afficherLApplication(page, browserName);
+  await page.locator("#menu-du-coffre > summary").click();
   const cible = bouton(page, "Verrouiller mon coffre");
+  // `afficherLApplication` passe par `demarrage-en-cours` (qui ferme les gestes longs) puis
+  // `application-demarree` (qui les rouvre deux images plus tard, #251). `mouse.down()` ne
+  // vérifie pas l'état activé comme `.click()` : on attend que le bouton soit rouvert avant
+  // d'appuyer dessus.
+  await expect(cible).toBeEnabled();
   const boite = await cible.boundingBox();
   await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  // Un rendu au repos programme une mise à jour deux images plus tard.
+  // La faire tomber pendant la pression, quelle que soit la vitesse du runner.
+  const origine = Date.now();
+  await page.clock.install({ time: origine });
+  await page.clock.pauseAt(origine + 10_000);
+  await page.evaluate(() => {
+    document.getElementById("portabilite-etat").textContent = "portabilite:au-repos";
+  });
   await page.mouse.down();
   // Pendant la pression, un relevé publié fait RENDRE la page : un geste long s'annonce puis finit.
   await page.evaluate(() => {
     const ligne = document.getElementById("portabilite-etat");
     ligne.textContent = "portabilite:sauvegarde-en-cours";
   });
+  await page.clock.runFor(48);
+  expect(await cible.isEnabled(), "le bouton reste actif pendant la pression").toBe(true);
   await page.evaluate(() => {
     document.getElementById("portabilite-etat").textContent = "portabilite:au-repos";
   });
+  await page.clock.resume();
   const recharge = page.waitForEvent("load", { timeout: 20_000 });
   await page.mouse.up();
   await recharge;
@@ -133,6 +153,7 @@ test("#251 : « Verrouiller mon coffre » REÇU se voit en moins d'une seconde �
   test.setTimeout(240_000);
   await jusquALAccueil(page, browserName);
   await afficherLApplication(page, browserName);
+  await page.locator("#menu-du-coffre > summary").click();
   // Le relevé de l'épreuve : l'instant du clic, puis celui où le bouton se dit occupé ET où la ligne
   // d'état, lue par les lecteurs d'écran, dit le verrouillage. Gardé dans `sessionStorage`, car le
   // verrouillage RECHARGE la page.
@@ -205,7 +226,7 @@ test("#251, Chromium et WebKit : un geste long pressé pendant un rendu de la pa
     await expect(page.getByRole("alert")).toContainText("navigateur", { timeout: DELAI });
     return;
   }
-  await expect(ecran(page, "Recevoir votre code de récupération")).toBeVisible({ timeout: DELAI });
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
 });
 
 // LE CAS QUE LA MESURE A RÉVÉLÉ (#251, banc du 20/09/2026) : à l'instant où l'application s'affiche,
@@ -301,7 +322,8 @@ test("#251 : entre l'affichage de l'application et dix secondes plus tard, aucun
   }, GESTES);
   expect(subis, `la zone des gestes a subi un décalage : ${JSON.stringify(subis)}`).toEqual([]);
 
-  // Et le geste part au PREMIER clic, visé là où le bouton se trouve alors.
+  // Et le geste part au PREMIER clic, visé là où le bouton se trouve alors (dans le panneau, #370).
+  await page.locator("#menu-du-coffre > summary").click();
   const cible = bouton(page, "Verrouiller mon coffre");
   await cible.scrollIntoViewIfNeeded();
   const boite = await cible.boundingBox();
@@ -311,4 +333,38 @@ test("#251 : entre l'affichage de l'application et dix secondes plus tard, aucun
   await page.mouse.up();
   await recharge;
   await expect(ecran(page, "Rouvrir votre coffre")).toBeVisible({ timeout: DELAI });
+});
+
+test("#251 : ouvrir le menu avec le rappel visible ne décale pas « Verrouiller mon coffre »", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "rien ne s'y ouvre : pas d'OPFS synchrone");
+  test.skip(browserName === "firefox", "l'application ne s'y affiche pas (ADR 0040)");
+  test.setTimeout(120_000);
+  await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
+  await expect(ecran(page, "Créer votre coffre")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  await afficherLApplication(page, browserName);
+  const rappel = page.locator("#rappel-de-recuperation");
+  await expect(rappel).toBeVisible();
+  const cible = bouton(page, "Verrouiller mon coffre");
+  const { avant, apres } = await page.evaluate(async () => {
+    const menu = document.getElementById("menu-du-coffre");
+    const ver = document.getElementById("verrouiller-le-coffre");
+    const toggle = new Promise((r) => menu.addEventListener("toggle", r, { once: true }));
+    menu.querySelector("summary").click();
+    const avant = ver.getBoundingClientRect().y;
+    await toggle;
+    await new Promise((r) => requestAnimationFrame(r));
+    const apres = ver.getBoundingClientRect().y;
+    return { avant, apres };
+  });
+  expect(apres, "le toggle asynchrone du menu ne doit pas décaler le bouton").toBe(avant);
+  await expect(cible).toBeVisible();
+  await expect(rappel).toBeVisible();
+  expect(await rappel.evaluate((el) => el.parentElement?.id)).toBe("parcours");
 });

@@ -90,9 +90,9 @@ export const MUTATIONS = Object.freeze([
     nom: "du HTML de portail captif n'ouvre pas le repli",
     garde: "lireLeDescripteur — le JSON illisible",
     fichier: APPLICATIF,
-    avant: '  } catch {\n    return { present: false, motif: "descripteur illisible" };\n',
+    avant: '  if (corps === null) return { present: false, motif: "descripteur illisible" };\n',
     apres:
-      '  } catch {\n    if (repliHorsConnexion !== undefined) return repliHorsConnexion();\n    return { present: false, motif: "descripteur illisible" };\n',
+      '  if (corps === null) {\n    if (repliHorsConnexion !== undefined) return repliHorsConnexion();\n    return { present: false, motif: "descripteur illisible" };\n  }\n',
     epreuves: [T.hors],
   },
   // --- Une redirection est une réponse de l'origine (revue de #298, constat 1) ------------------
@@ -181,7 +181,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la forme du descripteur scellé est contrôlée même sous un sceau juste",
     garde: "ouvrirLeDescripteurScelle — formeDuDescripteur",
     fichier: SCELLE,
-    avant: "    !formeDuDescripteur(charge?.descripteur).valide ||\n",
+    avant:
+      "    !formeDuDescripteur(charge?.descripteur, { autoriserParametres: true }).valide ||\n",
     apres: "",
     epreuves: [T.scelle],
   },
@@ -189,7 +190,7 @@ export const MUTATIONS = Object.freeze([
     nom: "la forme du manifeste v86 scellé est contrôlée",
     garde: "ouvrirLeDescripteurScelle — formeDuManifesteV86",
     fichier: SCELLE,
-    avant: "    !formeDuManifesteV86(charge?.manifesteV86)\n",
+    avant: "    !formeDuManifesteV86(charge?.manifesteV86) ||\n",
     apres: "    false\n",
     epreuves: [T.scelle],
   },
@@ -258,6 +259,14 @@ export const MUTATIONS = Object.freeze([
     avant:
       "    if (octets === null || octets === undefined) return sansDescripteur(C.horsLigneSansCopie);\n",
     apres: "",
+    epreuves: [T.hors, T.demarrage],
+  },
+  {
+    nom: "une lecture qui lève n'est pas une copie absente (#511)",
+    garde: "repliHorsConnexion — lecture échouée",
+    fichier: HORS,
+    avant: "      return sansDescripteur(C.horsLigneLectureEchouee);\n",
+    apres: "      return sansDescripteur(C.horsLigneSansCopie);\n",
     epreuves: [T.hors, T.demarrage],
   },
   {
@@ -385,19 +394,28 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "un petit artefact reçu est confronté à l'empreinte épinglée",
-    garde: "verifierContreLEpingle — sha256",
-    fichier: ARTEFACTS,
-    avant: "  if (mesure !== pin.sha256) {\n",
+    garde: "verserLeMorceau — sha256",
+    fichier: DISQUE,
+    avant: "  if (obtenue !== morceau.sha256) {\n",
     apres: "  if (false) {\n",
     epreuves: [T.petits],
   },
   {
     nom: "un petit artefact reçu est confronté à la taille épinglée",
-    garde: "verifierContreLEpingle — octets",
-    fichier: ARTEFACTS,
-    avant: "  if (octets.byteLength !== pin.octets) {\n",
+    garde: "verserLeMorceau — octets",
+    fichier: DISQUE,
+    avant: "  if (recu !== morceau.octets) {\n",
     apres: "  if (false) {\n",
     epreuves: [T.petits],
+  },
+  {
+    nom: "un lot en erreur rend le verrou avant la fin des autres acquisitions",
+    garde: "acquerirParLot — ordre de libération du verrou",
+    fichier: DISQUE,
+    avant: "  const termines = await Promise.allSettled(enCours);\n",
+    apres:
+      "  const termines = await Promise.all(enCours.map(async (resultat) => ({ value: await resultat })));\n",
+    epreuves: [T.disque],
   },
   // --- La personne lit « Hors connexion, version du <date> » (revue de #298, constat 5) ----------
   {
@@ -564,9 +582,8 @@ export const MUTATIONS = Object.freeze([
     nom: "le descripteur rangé est remplacé, sans reste de l'ancien",
     garde: "ecrireLeDescripteurScelle — supprimer avant renommer",
     fichier: MAGASIN,
-    avant:
-      "  await primitives.supprimer(NOM_DU_DESCRIPTEUR_SCELLE);\n  // La suppression de l'ancien a pu durer",
-    apres: "  // La suppression de l'ancien a pu durer",
+    avant: "  await primitives.supprimer(nom);\n  await primitives.renommer(partiel, nom);",
+    apres: "  await primitives.renommer(partiel, nom);",
     epreuves: [T.opfs],
   },
   {
@@ -590,15 +607,16 @@ export const MUTATIONS = Object.freeze([
     garde: "ecrireLeDescripteurScelle — jeton avant le remplacement",
     fichier: MAGASIN,
     avant:
-      "  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.supprimer(NOM_DU_DESCRIPTEUR_SCELLE);\n",
-    apres: "  await primitives.supprimer(NOM_DU_DESCRIPTEUR_SCELLE);\n",
+      "  if (jeton.annule) {\n    await primitives.supprimer(partiel);\n    return false;\n  }\n  await primitives.supprimer(nom);\n",
+    apres: "  await primitives.supprimer(nom);\n",
     epreuves: [T.magasin, T.annulation],
   },
   {
     nom: "la purge ne retire pas le descripteur rangé",
     garde: "purger — NOM_DU_DESCRIPTEUR_SCELLE",
     fichier: MAGASIN,
-    avant: "  const gardees = new Set([...garder, NOM_DU_DESCRIPTEUR_SCELLE]);\n",
+    avant:
+      "  const gardees = new Set([...garder, NOM_DU_DESCRIPTEUR_SCELLE, NOM_DE_L_EPINGLAGE_SCELLE]);\n",
     apres: "  const gardees = new Set(garder);\n",
     epreuves: [T.magasin, T.opfs],
   },
@@ -615,16 +633,15 @@ export const MUTATIONS = Object.freeze([
     nom: "une lecture courte du descripteur rangé le rend vide",
     garde: "lireLeDescripteurScelle — la longueur lue",
     fichier: MAGASIN,
-    avant:
-      "  if ((await primitives.lire(NOM_DU_DESCRIPTEUR_SCELLE, 0, octets)) !== taille) {\n    return new Uint8Array(0);\n  }\n",
-    apres: "  await primitives.lire(NOM_DU_DESCRIPTEUR_SCELLE, 0, octets);\n",
+    avant: "  if ((await primitives.lire(nom, 0, octets)) !== taille) return new Uint8Array(0);\n",
+    apres: "  await primitives.lire(nom, 0, octets);\n",
     epreuves: [T.magasin, T.opfs],
   },
   {
     nom: "un descripteur rangé démesuré n'est pas chargé",
     garde: "lireLeDescripteurScelle — TAILLE_MAX_DU_DESCRIPTEUR_RANGE",
     fichier: MAGASIN,
-    avant: "  if (taille > TAILLE_MAX_DU_DESCRIPTEUR_RANGE) return new Uint8Array(0);\n",
+    avant: "  if (taille > tailleMax) return new Uint8Array(0);\n",
     apres: "",
     epreuves: [T.magasin],
   },

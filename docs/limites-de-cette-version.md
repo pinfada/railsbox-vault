@@ -22,11 +22,21 @@ n'ôte rien à l'ordre de grandeur.
 - **Non prouvé** : les navigateurs mobiles sont « expérimentaux » (`docs/compatibility.md`) ; aucun
   téléphone n'a été mesuré.
 
-## 2. Un premier démarrage long
+## 2. Un premier démarrage d'environ une minute
 
-- **Ce qui est dit** : environ deux minutes ; de 82 à 126 secondes mesurées, sur des machines de
-  test.
-- **Mesures** (`docs/quality-attributes.md`) :
+- **Ce qui est dit** : de 47 à 51 secondes à 50 Mbit/s, et environ 180 secondes à 10 Mbit/s, sur nos
+  tests.
+- **Mesures actuelles** (coquille publique `https://railsbox-vault-coquille.pages.dev` sur
+  `2c9aa0f9`, distribution signée `v1.1.0`, `198,5 Mio` transférés cache vide, Chromium headless en
+  bac à sable Cloudroom, 15/12/2026) :
+
+  | Mesure                                                          | Valeur                                  | Environnement                                              | Date       |
+  | --------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------- | ---------- |
+  | Premier démarrage à 50 Mbit/s, 3 essais cache vide              | 47,2 à 50,7 s (iframe 47,4 à 50,8 s)    | coquille publique Cloudflare Pages + GitHub Pages `v1.1.0` | 15/12/2026 |
+  | Premier démarrage à 10 Mbit/s, 1 essai cache vide               | 179,3 s (environ 180 s, iframe 179,5 s) | coquille publique Cloudflare Pages + GitHub Pages `v1.1.0` | 15/12/2026 |
+  | Premier démarrage sans limitation de débit, 3 essais cache vide | 46,3 à 47,1 s (réouverture 5,3 à 5,4 s) | coquille publique Cloudflare Pages + GitHub Pages `v1.1.0` | 15/12/2026 |
+
+- **Mesures historiques avant instantané distribué** (`docs/quality-attributes.md`) :
 
   | Mesure                                         | Valeur                   | Environnement                                                                                                                 | Date       |
   | ---------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -34,11 +44,10 @@ n'ôte rien à l'ordre de grandeur.
   | Boot à froid jusqu'à `/vault/health`, 4 essais | 90 à 119 s (p50 91 s)    | Windows 11, 28 threads logiques, 32 Gio, Node, disque en mémoire                                                              | 23/08/2026 |
   | Boot à froid, environnement de référence       | p50 124,1 s, p95 125,9 s | exécutant GitHub `ubuntu-latest`, 4 vCPU, 16 Gio, Node 22.23.2, harnais Node, dix essais après échauffement (run 33894145816) | 04/09/2026 |
 
-- **Non prouvé** : un portable modeste, un appareil occupé ou un téléphone. Le boot mesuré sous Node
-  utilise un disque en mémoire, pas OPFS : le temps réel dans le navigateur est « probablement plus
-  long » (`docs/quality-attributes.md`, § « Mesures initiales de la fixture »).
-- **Ce qui change après** : la réouverture après un verrouillage prend environ 1 s (instantané), pas
-  deux minutes.
+- **Non prouvé** : un portable modeste, un appareil occupé ou un téléphone. Les mesures prises en
+  bac à sable partagé restent indicatives et doivent être confirmées sur machine calme.
+- **Ce qui change après** : la réouverture depuis l'adresse nue reprend l'instantané privé en
+  environ 5 à 6 secondes (données vérifiées intactes).
 
 ## 3. Un gros téléchargement
 
@@ -73,16 +82,16 @@ n'ôte rien à l'ordre de grandeur.
   **fermé**, et « une démonstration réussie ne lève jamais seule un gate ». Le parcours le dit aussi
   à l'écran de création : « utilisez uniquement des données d'essai ».
 
-## 6. Une application non signée
+## 6. Signature de l'application et de la coquille
 
-- **Ce qui est dit** : l'application n'est pas signée ; aucune signature n'est prévue à ce jour
-  (#347).
-- **Fondement** : « Le paquet n'est pas signé par son auteur, et aucune issue ne porte cette
-  signature » (`SECURITY.md`, « Ce qui n'est PAS garanti », paquet applicatif). Ce texte disait la
-  signature « prévue plus tard (jalon 6) » : le jalon 6 (#26 à #28) porte les échanges entre
-  coffres, pas cette signature. #347 la porte ; sa conception attend une décision du mainteneur.
-  Aujourd'hui, la seule garantie est l'empreinte servie par l'origine de la coquille, que l'on croit
-  sur parole. L'inventaire publié n'est pas une signature (`docs/release-policy.md`).
+- **Ce qui est dit** :
+  - depuis un lien de distribution signée (`#ouvrir=github.com/<owner>/<repo>`), l'application est
+    signée par son dépôt et sa signature est vérifiée (Sigstore, ADR 0059, #347), mais la coquille
+    elle-même n'est pas encore signée ;
+  - sans lien de distribution signée, rien ne prouve que le code reçu vient bien de son auteur.
+- **Fondement** : la distribution officielle `v1.1.0` (`pinfada/railsbox-vault`) est publiée et
+  vérifiée hors ligne contre la racine Sigstore embarquée (#347, ADR 0059). La coquille servie par
+  l'hébergeur reste non signée (`docs/release-policy.md`, `SECURITY.md`).
 
 ## 7. Hors connexion, après un premier démarrage
 

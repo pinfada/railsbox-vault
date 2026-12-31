@@ -26,6 +26,7 @@
   --danger: #f4a097;
   --danger-sur-papier: #a8322a;
   --barre: 52px;
+  --lien-panneau: 44px;
   --crans: 0;
 }
 * {
@@ -219,6 +220,20 @@ details#parcours-aide {
 details#parcours-aide > summary {
   font-size: 14px;
   font-weight: 600;
+}
+#revocation-securite {
+  margin-top: 16px;
+  border-top: 1px solid var(--separateur);
+  padding-top: 12px;
+}
+#revocation-securite > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondaire);
+}
+#revocation-securite[open] > summary {
+  margin-bottom: 12px;
 }
 html[data-travail-pret="true"] #parcours {
   margin-top: 20px;
@@ -436,6 +451,26 @@ input[aria-invalid="true"] {
   min-height: 3.2em;
   margin: 0 0 16px;
 }
+#retirer-codes-decoupe,
+#retirer-codes-verdict {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--secondaire);
+}
+#retirer-codes-decoupe:empty,
+#retirer-codes-verdict:empty {
+  margin: 0;
+}
+#retrait-codes-confirmation {
+  margin-top: 16px;
+  padding: 16px;
+  border: 2px solid var(--danger);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 6%, var(--fond));
+}
+#retrait-codes-confirmation[hidden] {
+  display: none;
+}
 /* Un code faux se lit comme une faute de champ (#266 B2-2) : même bord que le refus. */
 #parcours-code-lu[data-faute] {
   border-left: 4px solid var(--danger);
@@ -448,15 +483,22 @@ input[aria-invalid="true"] {
   min-height: 7.5em;
   margin: 0 0 16px;
 }
+#refus-saisie-nouvelle-phrase:empty {
+  min-height: 0;
+  margin: 0;
+}
 .refus-du-champ > #parcours-refus {
   margin: 0;
 }
 #phrase-conseil,
-#phrase-conseil:empty {
+#phrase-conseil:empty,
+#nouvelle-phrase-conseil,
+#nouvelle-phrase-conseil:empty {
   min-height: 3.2em;
   margin: 0 0 8px;
 }
-#phrase-aide {
+#phrase-aide,
+#nouvelle-phrase-aide {
   margin: 0 0 16px;
   font-size: 14px;
   color: var(--secondaire);
@@ -474,7 +516,9 @@ input[aria-invalid="true"] {
   #parcours-code-lu,
   #parcours-code-lu:empty,
   #phrase-conseil,
-  #phrase-conseil:empty {
+  #phrase-conseil:empty,
+  #nouvelle-phrase-conseil,
+  #nouvelle-phrase-conseil:empty {
     min-height: 4.8em;
   }
 }
@@ -683,9 +727,9 @@ html[data-travail-pret="true"] .entete-du-coffre h1 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-html[data-travail-pret="true"] #gestes-de-la-barre,
 html[data-travail-pret="true"] #menu-du-coffre {
   flex-shrink: 0;
+  margin-left: auto;
 }
 html[data-travail-pret="true"] #parcours-rang {
   display: none;
@@ -728,19 +772,27 @@ html[data-travail-pret="true"] #menu-du-coffre {
   color: var(--inverse);
 }
 #menu-du-coffre > p {
-  position: absolute;
+  position: fixed;
+  top: var(--barre);
   right: 0;
-  top: 48px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: min(440px, 100%);
+  height: var(--lien-panneau);
   margin: 0;
-  padding: 8px 12px;
+  padding: 0 var(--espace);
   white-space: nowrap;
   background: var(--fond);
-  border: 1px solid var(--trait);
-  border-radius: 10px;
+  border-left: 1px solid var(--separateur);
+  border-bottom: 1px solid var(--separateur);
   font-size: 13px;
 }
 #menu-du-coffre a {
-  color: var(--texte);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--lien);
 }
 html[data-travail-pret="true"] [data-bloc="espace-de-travail"] {
   position: fixed;
@@ -787,12 +839,6 @@ html[data-travail-pret="true"] [data-application="attente"] #cycle-description {
 html[data-travail-pret="true"]:has([data-application="attente"])
   #parcours-progression:not([hidden]) {
   visibility: visible;
-  position: fixed;
-  top: calc(50% + 40px);
-  left: 50%;
-  z-index: 2;
-  width: min(420px, 80vw);
-  transform: translateX(-50%);
 }
 /* Menu FERMÉ : le panneau est caché (hors de l'ordre de tabulation), sauf ce qui doit rester à
    portée — les gestes de la barre, l'attente, les refus et le geste qui rouvre. */
@@ -802,8 +848,7 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
   visibility: hidden;
 }
 html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
-  :is(#parcours-attente, #parcours-refus):not(:empty),
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coquille:not([hidden]) {
+  :is(#parcours-attente, #parcours-refus):not(:empty) {
   visibility: visible;
   position: fixed;
   bottom: 16px;
@@ -815,15 +860,15 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coqu
   background: var(--fond);
   box-shadow: 0 24px 50px -20px var(--ombre);
 }
-html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) #rouvrir-la-coquille:not([hidden]) {
-  bottom: 96px;
-}
-/* Menu OUVERT : le panneau du coffre s'ouvre à droite, l'application se resserre à sa gauche. */
+/* Menu OUVERT : le panneau du coffre s'ouvre à droite, sous le bandeau du lien « Aller au panneau
+   du coffre » (#370), et l'application se resserre à sa gauche. */
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]) main {
+  position: fixed;
+  inset: calc(var(--barre) + var(--lien-panneau)) 0 0 auto;
+  z-index: 2;
   width: min(440px, 100%);
-  height: 100dvh;
-  margin: 0 0 0 auto;
-  padding-top: var(--barre);
+  margin: 0;
+  padding-top: 0;
   overflow: auto;
   border-left: 1px solid var(--separateur);
   background: var(--fond);
@@ -831,32 +876,10 @@ html[data-travail-pret="true"]:has(#menu-du-coffre[open]) main {
 html[data-travail-pret="true"]:has(#menu-du-coffre[open]) [data-bloc="espace-de-travail"] {
   right: min(440px, 100%);
 }
-/* Les gestes de la barre : placés là par le script, dans l'ordre visuel (titre, Sauvegarder,
-   Verrouiller, Continuer, Coffre) ; l'ordre du clavier est donc celui de l'écran. */
-#gestes-de-la-barre {
-  display: none;
-}
-html[data-travail-pret="true"] #gestes-de-la-barre {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-  margin-right: 8px;
-}
-#gestes-de-la-barre > button {
-  width: auto;
-  min-height: 44px;
-  margin: 0;
-  padding: 9px 14px;
-  border-radius: 10px;
-  font-size: 14px;
-  white-space: nowrap;
-  box-shadow: none;
-}
-#gestes-de-la-barre > [data-hors-etape],
+/* Les gestes du coffre : réunis en tête du panneau quand l'application tourne (#370). */
 #gestes-du-panneau > [data-hors-etape] {
   display: none;
 }
-/* Les gestes que la barre n'a pas la largeur de porter, en tête du panneau du coffre. */
 #gestes-du-panneau {
   display: flex;
   flex-direction: column;
@@ -866,16 +889,13 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
 #gestes-du-panneau:empty {
   display: none;
 }
-/* Sur un écran étroit, la barre se replie en un seul bouton « Coffre ». */
+/* Sur un écran étroit, la mention d'état se retire pour laisser place au titre et à « Coffre ». */
 @media (max-width: 1023px) {
   html[data-travail-pret="true"] .barre-etat {
     display: none;
   }
 }
 @media (max-width: 640px) {
-  html[data-travail-pret="true"] #parcours-titre {
-    max-width: calc(100% - 180px);
-  }
   /* Sur un écran étroit, le panneau du coffre COUVRE l'écran au lieu de rétrécir l'application :
      rétrécie de 440 px, elle tombait à une largeur nulle et la ligne de version se cassait lettre
      par lettre. L'application est seulement masquée, jamais retirée : son cadre garde son document. */
@@ -906,9 +926,9 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
     overflow: hidden;
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 520px);
-    /* 1 : l'en-tête. 2 : le haut de la plaque. 3 à 16 : un enfant de <main> par rangée, dans l'ordre
-       du document. 17 : le bas de la plaque. 18 : élastique. */
-    grid-template-rows: auto 64px repeat(14, auto) 28px 1fr;
+    /* 1 : l'en-tête. 2 : le haut de la plaque. 3 à 17 : un enfant de <main> par rangée, dans l'ordre
+       du document. 18 : le bas de la plaque. 19 : élastique. */
+    grid-template-rows: auto 64px repeat(15, auto) 28px 1fr;
     column-gap: 72px;
     align-content: start;
     border: 0;
@@ -953,7 +973,7 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
   html:not([data-travail-pret="true"]) main::before {
     content: "";
     grid-column: 2;
-    grid-row: 2 / 18;
+    grid-row: 2 / 19;
     /* Au-dessus du cadran, sous ce que la plaque porte (même rang, plus loin dans le document). */
     z-index: 1;
     margin-top: 36px;
@@ -1013,6 +1033,9 @@ html[data-travail-pret="true"] #gestes-de-la-barre {
   }
   html:not([data-travail-pret="true"]) main > :nth-child(16) {
     grid-row: 16;
+  }
+  html:not([data-travail-pret="true"]) main > :nth-child(17) {
+    grid-row: 17;
   }
   html:not([data-travail-pret="true"]) main > header {
     grid-column: 1 / -1;
@@ -1296,7 +1319,7 @@ html:not([data-travail-pret="true"])
     main:has(#promesse:not([hidden])):has([data-bloc="perdu"]:not([hidden]))
     > #promesse {
     grid-column: 1;
-    grid-row: 18;
+    grid-row: 19;
     align-self: end;
     margin: 40px 0 0;
     padding: 0;
@@ -1473,6 +1496,11 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     background: var(--texte);
   }
 }
+@media (forced-colors: active) and (prefers-reduced-motion: reduce) {
+  progress:indeterminate {
+    border: 4px solid CanvasText;
+  }
+}
 @media (forced-colors: active) {
   :root {
     --fond-page: Canvas;
@@ -1543,6 +1571,84 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     outline-color: Highlight;
   }
 }
+/* L'IDENTITÉ VÉRIFIÉE de l'éditeur à la création (#347, ADR 0059 §§ 2, 5) : plaque sombre à
+   contraste élevé (≥ 10:1), lisible sur la scène sombre comme sur la plaque claire. */
+#editeur-verifie {
+  margin: 0 0 20px;
+  padding: 16px 18px;
+  border: 2px solid #e7c67e;
+  border-radius: 12px;
+  background: #0e2a32;
+  color: #eef3f3;
+}
+#editeur-verifie-titre {
+  margin: 0 0 8px;
+  font: 700 16px/1.3 var(--titre);
+  color: #f0d494;
+}
+#editeur-verifie p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #eef3f3;
+}
+#editeur-verifie p:last-child {
+  margin-bottom: 0;
+}
+#editeur-verifie-epinglage,
+#editeur-verifie-origine {
+  color: #c8d9dc;
+}
+#proprietaire-indisponible {
+  margin: 18px 0 20px;
+  padding: 16px 18px;
+  border: 1px solid #5e8e99;
+  border-left: 3px solid #e7c67e;
+  border-radius: 12px;
+  background: #0e2a32;
+  color: #eef3f3;
+}
+#proprietaire-indisponible-titre {
+  margin: 0 0 8px;
+  font: 700 16px/1.3 var(--titre);
+  color: #f0d494;
+}
+#proprietaire-indisponible p,
+#proprietaire-indisponible li {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #eef3f3;
+}
+#proprietaire-indisponible ol {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+#proprietaire-indisponible li {
+  margin-bottom: 6px;
+}
+#proprietaire-indisponible .proprietaire-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+}
+#proprietaire-indisponible a {
+  color: #f4dda6;
+  font-weight: 600;
+}
+@media (forced-colors: active) {
+  #editeur-verifie,
+  #editeur-verifie-titre,
+  #editeur-verifie p,
+  #proprietaire-indisponible,
+  #proprietaire-indisponible-titre,
+  #proprietaire-indisponible p,
+  #proprietaire-indisponible li {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}
 @media print {
   :root {
     color-scheme: light;
@@ -1594,4 +1700,417 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
     outline: 0;
     box-shadow: none;
   }
+}
+
+#rappel-de-recuperation:not([hidden]) {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--fond);
+  border-inline-start: 3px solid var(--laiton);
+}
+
+#rappel-de-recuperation p {
+  margin: 0;
+}
+
+#rappel-de-recuperation button {
+  margin-top: 8px;
+}
+
+html[data-travail-pret="true"] [data-bloc="espace-de-travail"] > #rappel-de-recuperation {
+  order: -1;
+  align-self: stretch;
+  flex-shrink: 0;
+  margin: 0;
+  border-bottom: 1px solid var(--separateur);
+}
+
+/* Au démarrage (#445, #484) : le bandeau reste ancré en tête, et le titre, la barre de
+   progression et la carte d'attente se suivent dans une colonne flex. Le défilement éventuel
+   (très petite fenêtre ou zoom 200 %) vit sur `body` pour ne jamais décaler le panneau du menu
+   `main` à son ouverture, et `overflow: clip` empêche le cadran tournant d'agrandir la zone
+   défilable. */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  body {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: var(--barre);
+  background: radial-gradient(700px 700px at 50% 50%, #17414c 0%, #0b2229 55%, #071519 100%);
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  main
+  > :not(header, [data-bloc="espace-de-travail"], #cycle, #parcours) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])) [data-application="attente"] {
+  position: relative;
+  inset: auto;
+  order: 1;
+  width: 100%;
+  flex: 1 0 auto;
+  justify-content: flex-start;
+  align-items: center;
+  overflow: clip;
+  background: transparent;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]
+  #cycle-description {
+  margin: auto 16px;
+  padding: 4px 0;
+  font-size: clamp(20px, min(4.5vw, 5.5vh), 40px);
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #cycle {
+  order: 2;
+  flex: 0 0 auto;
+  width: min(420px, 80vw);
+  margin: 0 auto 6px;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #cycle
+  > :not([data-bloc="application"]) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours-progression:not([hidden]) {
+  position: static;
+  width: 100%;
+  transform: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours {
+  order: 3;
+  flex: 0 0 auto;
+  width: min(560px, calc(100% - 24px));
+  margin: 0 auto 6px;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours
+  > :not(
+    #parcours-titre,
+    #parcours-attente:not(:empty),
+    #parcours-refus:not(:empty),
+    :has(#rouvrir-la-coquille:not([hidden]))
+  ) {
+  display: none;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+  #parcours-attente:not(:empty) {
+  position: static;
+  width: 100%;
+  transform: none;
+}
+/* Un refus pendant un démarrage VIVANT (#502) : il se pose juste au-dessus de la barre de
+   progression et grandit vers le haut. Hors du flux, il ne déplace rien ; il peut couvrir le titre,
+   jamais la barre, ni la carte d'attente, ni le bandeau et son geste « Enregistrer mon code » : entre
+   les deux, un texte trop long défile dans son cadre. Sans ancrage CSS, une place fixe est laissée à
+   la progression. */
+#rappel-de-recuperation:not([hidden]) {
+  anchor-name: --bandeau;
+}
+html[data-travail-pret="true"]:has([data-application="attente"]) #parcours-progression {
+  anchor-name: --progression;
+}
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has(
+    [data-application="attente"]
+  ):has(#rouvrir-la-coquille[hidden])
+  #parcours-refus:not(:empty) {
+  position: absolute;
+  top: calc(var(--barre) + 4px);
+  top: calc(anchor(--bandeau bottom, var(--barre)) + 4px);
+  bottom: 190px;
+  bottom: max(anchor(--progression top) + 8px, 100% - 100dvh + 4px);
+  align-self: end;
+  max-height: calc(100vh - 250px);
+  max-height: -webkit-fill-available;
+  max-height: stretch;
+  overflow-y: auto;
+}
+/* Menu « Coffre » ouvert pendant le démarrage (#496) : la barre de progression reste visible en
+   tête du panneau, sans le traverser ni sortir quand le panneau défile. */
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) main {
+  display: flex;
+  flex-direction: column;
+  scroll-padding-top: 44px;
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"])
+  main
+  > * {
+  flex-shrink: 0;
+}
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="attente"]) #cycle {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 10px var(--espace);
+  background: var(--fond);
+  border-bottom: 1px solid var(--separateur);
+}
+@media (max-height: 450px) and (min-width: 560px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    p {
+    flex: 1 1 260px;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    > #rappel-de-recuperation:not([hidden])
+    button {
+    width: auto;
+    max-width: min(100%, 24ch);
+    flex: 0 1 auto;
+    margin-top: 0;
+  }
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]
+    #cycle-description {
+    max-width: 34ch;
+  }
+}
+/* Le cadran tient entier au-dessus de la barre (#518) : son diamètre ne dépasse jamais la hauteur
+   de la zone, et il y reste centré, autour de la phrase. */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]::before,
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]::after {
+  inset: 0;
+  width: auto;
+  height: min(720px, 92vmin, 100%);
+  aspect-ratio: 1;
+  margin: auto;
+}
+/* Avec le bandeau, la même règle dans la place qui reste SOUS lui (#534). */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::before,
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden]))::after {
+  top: anchor(--bandeau bottom);
+  height: min(720px, 92vmin, 100% - anchor-size(--bandeau height));
+}
+/* Cette place suffit à la phrase dès 840 px de haut, et dès 960 px sur une fenêtre de 660 px de large
+   ou plus, où la phrase grandit. En dessous, sous 340 px de large ou sans ancrage CSS, le décor
+   disparaît. */
+@media (height < 840px), (width < 340px), (width >= 660px) and (height < 960px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+@supports not (top: anchor(--bandeau bottom)) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:has(> #rappel-de-recuperation:not([hidden])) {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+/* Sous 664 px de haut, le cadran ne peut plus entourer la phrase partout : le décor disparaît. */
+@media (height < 664px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::before,
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::after {
+    display: none;
+  }
+}
+/* Fenêtre large et peu haute : la phrase traversait les graduations, elle se resserre. */
+@media (width >= 660px) and (664px <= height < 850px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))
+    #cycle-description {
+    max-width: 17ch;
+  }
+}
+/* Bandeau affiché, fenêtre basse ou étroite (#518) : le bandeau et la carte d'attente se resserrent,
+   pour que le message le plus long reste dans la fenêtre. Aucun texte n'est retiré ni coupé. Sous
+   340 px de haut, une fenêtre large ne change pas : #484 éprouve son défilement à 667 × 300. */
+@media (340px <= height <= 480px), (width <= 400px) and (height <= 640px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has(
+      [data-application="attente"] > #rappel-de-recuperation:not([hidden])
+    ) {
+    & #parcours-attente:not(:empty) {
+      padding: 8px 14px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    & #rappel-de-recuperation:not([hidden]) {
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    & #rappel-de-recuperation:not([hidden]) button {
+      min-height: 44px;
+      padding-block: 8px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+  }
+}
+@media (forced-colors: active) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
+    main {
+    background: Canvas;
+  }
+}
+
+/* Le même refus, menu « Coffre » OUVERT (#502) : il naît au bas du panneau, là où la personne vient
+   d'agir. Dans le flux, il naissait au-dessus de la partie visible. Il s'arrête sous la barre de
+   progression collée en tête, et le panneau défile assez pour que rien ne reste dessous. */
+html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has(#rouvrir-la-coquille[hidden]) {
+  & #parcours-refus:not(:empty) {
+    position: fixed;
+    right: 20px;
+    bottom: 8px;
+    z-index: 3;
+    width: calc(min(440px, 100%) - 36px);
+    /* 39 px de barre collée, 16 px de marges, et 40 px de panneau toujours libres. */
+    max-height: calc(100vh - var(--barre) - var(--lien-panneau) - 95px);
+    margin: 0;
+    overflow-y: auto;
+  }
+  & main:has(#parcours-refus:not(:empty)) {
+    padding-bottom: min(280px, 50vh);
+    scroll-padding-bottom: min(280px, 50vh);
+  }
+}
+/* APPLICATION DÉMARRÉE (#519) : le même refus se pose juste AU-DESSUS du bouton pressé, qui garde le
+   focus. Il ne couvre jamais ce bouton et s'arrête sous le bandeau du lien ; s'il y manque de place, il
+   passe SOUS le bouton. Sans bouton focalisé ou sans ancrage CSS, il reste au bas du panneau. */
+@supports (anchor-name: --geste) {
+  html[data-travail-pret="true"]:has(#menu-du-coffre[open]):has([data-application="demarree"]) {
+    /* L'ancrage d'un refus fixé exige un panneau qui n'est pas lui-même fixé. Même place à l'écran. */
+    & main {
+      position: relative;
+      /* Un décalage, et non une marge : elle allongerait la page et la ferait défiler sous la barre. */
+      inset: calc(var(--barre) + var(--lien-panneau)) auto auto;
+      height: calc(100vh - var(--barre) - var(--lien-panneau));
+      height: calc(100dvh - var(--barre) - var(--lien-panneau));
+      margin: 0 0 0 auto;
+    }
+    & main button:focus {
+      anchor-name: --geste;
+    }
+    &:has(main button:focus):has(#rouvrir-la-coquille[hidden]) #parcours-refus:not(:empty) {
+      position-anchor: --geste;
+      position-try-fallbacks: --sous-le-geste, --serre-au-dessus;
+      position-visibility: always;
+      top: auto;
+      bottom: calc(anchor(top, 0px) + 8px);
+      margin-top: calc(var(--barre) + var(--lien-panneau) + 4px);
+      /* S'il ne tient pas entier au-dessus, il passe dessous ; s'il ne tient nulle part, il défile. */
+      min-height: min-content;
+      max-height: -webkit-fill-available;
+      max-height: stretch;
+    }
+  }
+}
+@position-try --sous-le-geste {
+  top: calc(anchor(bottom) + 8px);
+  bottom: 8px;
+  margin-top: 0;
+  align-self: start;
+}
+@position-try --serre-au-dessus {
+  min-height: 0;
+}
+/* LE WORKER EST MORT (#502) : le refus et « Rouvrir le coffre » forment une seule couche opaque, fixée
+   en bas de la fenêtre sur tous les écrans. Elle ne déplace rien. Le bouton est le pied de la couche,
+   de hauteur connue ; le refus se pose dessus, borné par le haut de la fenêtre, et défile s'il le
+   faut. Le pied et le refus se touchent : ils ne peuvent ni se recouvrir ni sortir de l'écran. */
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) {
+  --pied: 76px;
+  scroll-padding-bottom: min(340px, 70vh);
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours {
+  z-index: 4;
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty),
+html[data-vue="parcours"] #parcours > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  visibility: visible;
+  position: fixed;
+  top: auto;
+  bottom: 12px;
+  left: 50%;
+  z-index: 4;
+  width: min(640px, calc(100% - 24px));
+  margin: 0;
+  transform: translateX(-50%);
+  border: 1px solid var(--danger);
+  background: var(--fond);
+}
+html[data-vue="parcours"] #parcours > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  height: var(--pied);
+  padding: 11px 16px;
+  border-radius: 10px;
+}
+html[data-vue="parcours"]
+  #parcours:has(> #parcours-refus:not(:empty))
+  > p:has(> #rouvrir-la-coquille:not([hidden])) {
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty) {
+  bottom: calc(12px + var(--pied));
+  max-height: calc(100vh - var(--pied) - 20px);
+  max-height: calc(100dvh - var(--pied) - 20px);
+  overflow-y: auto;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+html[data-vue="parcours"] #rouvrir-la-coquille:not([hidden]) {
+  height: 52px;
+  padding-block: 0;
+  border-color: var(--laiton);
+  background: var(--laiton);
+  color: var(--inverse);
+}
+html[data-vue="parcours"] #rouvrir-la-coquille:not([hidden]):hover {
+  background: var(--laiton-clair);
+}
+/* Ce que la couche recouvre reste atteignable en faisant défiler la page ou le panneau. */
+html[data-vue="parcours"]:not([data-travail-pret="true"]):has(#rouvrir-la-coquille:not([hidden]))
+  main,
+html[data-vue="parcours"]:has(#menu-du-coffre[open]):has(#rouvrir-la-coquille:not([hidden])) main {
+  padding-bottom: min(340px, 70vh);
+  scroll-padding-bottom: min(340px, 70vh);
+}
+/* Fenêtre basse ou étroite : le plus long refus tient sans défiler. */
+@media (max-height: 620px), (max-width: 400px) {
+  html[data-travail-pret="true"]:has([data-application="attente"]) #parcours-refus:not(:empty),
+  html[data-travail-pret="true"]:has(#menu-du-coffre[open]) #parcours-refus:not(:empty),
+  html[data-vue="parcours"]:has(#rouvrir-la-coquille:not([hidden])) #parcours-refus:not(:empty) {
+    padding: 8px 14px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+
+.valeur-parametre-applicatif {
+  display: block;
+  width: 100%;
+  -webkit-text-security: disc;
 }

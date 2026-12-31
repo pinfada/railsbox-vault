@@ -77,6 +77,17 @@ jobs:
       - name: Construction de l'image
         run: npm run image:build
 
+      # #212 : DEUX fabrications à la suite, même machine, même cache de couches, mêmes empreintes.
+      # Rien de plus n'est promis : voir `comparer-fabrications.mjs`. Les images de la première sont
+      # effacées, pour qu'aucune ne passe la comparaison sans avoir été refabriquée.
+      - name: Seconde fabrication, mêmes empreintes
+        run: |
+          cp tools/build-reference-image/manifest.json "$RUNNER_TEMP/premier-manifeste.json"
+          rm artifacts/reference-image/*.ext4* artifacts/reference-image/reference-rootfs-{vmlinuz,initrd}
+          npm run image:build
+          node tools/build-reference-image/comparer-fabrications.mjs \
+            "$RUNNER_TEMP/premier-manifeste.json" tools/build-reference-image/manifest.json
+
       - name: Manifeste produit
         run: cat tools/build-reference-image/manifest.json
 
@@ -107,3 +118,41 @@ jobs:
           path: artifacts/reference-image/
           if-no-files-found: error
           retention-days: 7
+
+      # E3 (#505) : le paquet de l'application de référence est sous SQLite, donc l'étape « Boot à
+      # froid » IGNORE les épreuves PostgreSQL du guest. Le paquet témoin remplace ici le paquet
+      # servi, APRÈS la publication du manifeste et des images de référence, qui restent les leurs.
+      # Le rootfs, qui porte PostgreSQL, est celui que ce job vient de construire.
+      - name: Paquet témoin PostgreSQL
+        run: |
+          npm run app:paquet -- --source apps/rails-new-postgresql --id rails-new-postgresql --version 1.0.0
+          npm run image:manifest
+
+      # Une épreuve ignorée est ici un échec, jamais un vert qui n'a rien mesuré : VAULT_VM_EXIGER
+      # refuse un paquet inadapté, et le compte TAP refuse un `skip` ou un `todo` individuel.
+      - name: PostgreSQL coupé pendant un checkpoint (E3)
+        timeout-minutes: 45
+        env:
+          VAULT_VM_EXIGER: "1"
+        run: |
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/e3.tap" \
+            tests/vm/postgresql-checkpoint.test.mjs
+          grep -qx '# skipped 0' "$RUNNER_TEMP/e3.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e3.tap" ||
+            { echo "::error::une épreuve E3 a été ignorée"; exit 1; }
+
+      # E1 et E2 exigent le même paquet témoin. Les machines virtuelles tournent à la suite
+      # pour éviter de partager les ressources avec le checkpoint E3.
+      - name: Configuration et coupure PostgreSQL dans le guest (E1 et E2)
+        timeout-minutes: 60
+        env:
+          VAULT_VM_EXIGER: "1"
+          VAULT_VM_VERBEUX: "1"
+        run: |
+          node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/e1-e2.tap" \
+            tests/vm/postgresql-configuration.test.mjs tests/vm/postgresql-coupure.test.mjs
+          grep -qx '# skipped 0' "$RUNNER_TEMP/e1-e2.tap" && grep -qx '# todo 0' "$RUNNER_TEMP/e1-e2.tap" ||
+            { echo "::error::une épreuve E1 ou E2 a été ignorée ou reste à faire"; exit 1; }

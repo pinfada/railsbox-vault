@@ -8,13 +8,14 @@
  * sur ce magasin : c'est le même code de production qui écrit et relit, sans OPFS.
  */
 
+import { daterCreationContinue } from "../../src/vm/opfs-creation-continue.mjs";
 import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
 import { installerSiNecessaire } from "../../src/coquille/application-de-reference.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
 import { creerEnveloppe } from "../../src/vm/enveloppe-de-cle.mjs";
 import { creerMoyenDeRecuperation } from "../../src/vm/moyen-de-recuperation.mjs";
-import { daterLaCreation, openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
+import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
 import { manifestSidecarName, voisinsDunVolume } from "../../src/vm/opfs-sync-access.mjs";
 import { toStorageError } from "../../src/vm/opfs-error-mapping.mjs";
 import { createOpfsArchiveSink } from "../../src/vm/opfs-archive-sink.mjs";
@@ -80,7 +81,7 @@ export async function installerLeDisque(banc, motif = MOTIF_DE_RAILS) {
       await backend.flush();
       return { ecrits: OCTETS_DU_DISQUE, empreinte: await backend.empreinteDuFichier() };
     },
-    dater: (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+    dater: (options) => daterCreationContinue(options),
     revoquer: async () => {},
     inscrire: (nom, manifeste) =>
       banc.ecrire(manifestSidecarName(nom), serializeManifest(manifeste)),

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import {
   ARTEFACTS_ATTENDUS,
@@ -11,6 +14,12 @@ import {
   construireManifeste,
   validerManifeste,
 } from "../../tools/build-reference-image/manifest-contract.mjs";
+import {
+  descripteurApplicatif,
+  ecrireManifeste,
+  optionsDuManifeste,
+} from "../../tools/build-reference-image/manifest.mjs";
+import { nomServi } from "../../tools/paquet/compression.mjs";
 
 const racineDepot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sources = JSON.parse(
@@ -74,6 +83,110 @@ const manifesteDEssai = () =>
     genereLe: "2026-08-23T12:00:00.000Z",
   });
 
+const PREFIXE_SIGNE = "/distributions/github.com/Un-Editeur/mon.app_1/";
+
+test("--prefixe choisit le préfixe du relais dans le descripteur v3", () => {
+  const normal = descripteurApplicatif(manifesteDEssai(), "3.0.0");
+  assert.equal(normal.prefixeDesArtefacts, "/artifacts/reference-image/");
+  const options = optionsDuManifeste(["--prefixe", PREFIXE_SIGNE]);
+  const signe = descripteurApplicatif(manifesteDEssai(), "3.0.0", options);
+  assert.deepEqual(signe, { ...normal, descripteurVersion: 3, prefixeDesArtefacts: PREFIXE_SIGNE });
+});
+
+test("--prefixe refuse tout chemin hors grammaire et toute option ambiguë", () => {
+  for (const prefixe of [
+    "https://github.com/alice/app/",
+    "//distributions/github.com/alice/app/",
+    "/artifacts/demo/",
+    "/distributions/example.com/alice/app/",
+    "/distributions/github.com/alice/app",
+    "/distributions/github.com/alice/../",
+    "/distributions/github.com/alice/%2e%2e/",
+    "/distributions/github.com/alice/a/b/",
+    "/distributions/github.com/-alice/app/",
+    "/distributions/github.com/alice-/app/",
+    "/distributions/github.com/alice/app?query/",
+    "/distributions/github.com/alice/app\n/",
+  ]) {
+    assert.throws(
+      () =>
+        descripteurApplicatif(
+          manifesteDEssai(),
+          "3.0.0",
+          optionsDuManifeste([`--prefixe=${prefixe}`]),
+        ),
+      /préfixe refusé/,
+      prefixe,
+    );
+  }
+  for (const option of ["--prefixe", "--latest", "--tag"]) {
+    for (const argv of [
+      [option],
+      [`${option}=`],
+      [option, "--autre"],
+      [option, "x", `${option}=y`],
+    ]) {
+      assert.throws(() => optionsDuManifeste(argv), new RegExp(option));
+    }
+  }
+});
+
+function fabricationDEssai(t) {
+  const dossierArtefacts = mkdtempSync(join(tmpdir(), "manifest-distribution-"));
+  t.after(() => rmSync(dossierArtefacts, { recursive: true, force: true }));
+  const octets = Buffer.alloc(4096, 1);
+  const sha256 = createHash("sha256").update(octets).digest("hex");
+  const images = ["reference-rootfs.ext4", paquet.image.name, paquet.graine.name];
+  for (const nom of [...ARTEFACTS_ATTENDUS, ...images])
+    writeFileSync(join(dossierArtefacts, nom), octets);
+  for (const nom of images)
+    writeFileSync(join(dossierArtefacts, nomServi(nom, sha256)), gzipSync(octets));
+  const avecCompression = (image) => ({ ...image, servi: { name: nomServi(image.name, sha256) } });
+  return {
+    dossierArtefacts,
+    chemin: join(dossierArtefacts, "manifest.json"),
+    cheminDescripteur: join(dossierArtefacts, "application.json"),
+    paquet: {
+      ...paquet,
+      image: avecCompression(paquet.image),
+      graine: avecCompression(paquet.graine),
+    },
+  };
+}
+
+test("--latest écrit uniquement le tag, dérivé de la version si --tag est omis", (t) => {
+  const fabrication = fabricationDEssai(t);
+  const latest = join(fabrication.dossierArtefacts, "site", "latest.json");
+  const tag = `v${paquet.application.version}`;
+  for (const choix of [[], ["--tag", tag]]) {
+    ecrireManifeste({
+      ...fabrication,
+      ...optionsDuManifeste(["--prefixe", PREFIXE_SIGNE, "--latest", latest, ...choix]),
+    });
+    const descripteur = JSON.parse(readFileSync(fabrication.cheminDescripteur, "utf8"));
+    assert.equal(descripteur.prefixeDesArtefacts, PREFIXE_SIGNE);
+    assert.equal(
+      readFileSync(latest, "utf8"),
+      `${JSON.stringify({ tag: `v${descripteur.application.version}` })}\n`,
+    );
+  }
+});
+
+test("un tag invalide ou divergent ne modifie aucun des trois fichiers", (t) => {
+  const fabrication = fabricationDEssai(t);
+  const latest = join(fabrication.dossierArtefacts, "latest.json");
+  const chemins = [fabrication.chemin, fabrication.cheminDescripteur, latest];
+  for (const chemin of chemins) writeFileSync(chemin, "avant");
+  for (const tag of ["v999.0.0", "v01.1.0", "1.1.0", "v1.1.0-rc.1"]) {
+    assert.throws(() => ecrireManifeste({ ...fabrication, latest, tag }), /application.version/);
+    for (const chemin of chemins) assert.equal(readFileSync(chemin, "utf8"), "avant");
+  }
+  assert.throws(
+    () => ecrireManifeste({ ...fabrication, latest: fabrication.cheminDescripteur }),
+    /chemin distinct/,
+  );
+});
+
 test("le manifeste construit décrit l'application, la chaîne et le boot", () => {
   const manifeste = manifesteDEssai();
 
@@ -131,7 +244,9 @@ test("le disque applicatif est un ext4 journalisé, monté avec barrières, et s
     join(racineDepot, "tools", "build-reference-image", "guest", "guest-init.sh"),
     "utf8",
   );
-  const montages = init.split("\n").filter((ligne) => /^\s*mount\b.*\/dev\/sdb/.test(ligne));
+  const montages = init
+    .split("\n")
+    .filter((ligne) => /^\s*mount\b.*"\/dev\/\$\{disque_donnees\}"/.test(ligne));
   assert.equal(montages.length, 1, "un seul montage du disque applicatif");
   assert.match(montages[0], /-t ext4\b/);
   assert.doesNotMatch(montages[0], /ext2|nobarrier|barrier=0|data=writeback|noload/);
@@ -148,11 +263,11 @@ test("l'état du disque de données est observable à chaque boot (revue #211, c
   );
   const lignes = init.split("\n");
   const rang = (motif) => lignes.findIndex((ligne) => motif.test(ligne));
-  const montage = lignes[rang(/^\s*mount\b.*\/dev\/sdb/)];
+  const montage = lignes[rang(/^\s*mount\b.*"\/dev\/\$\{disque_donnees\}"/)];
 
   assert.match(montage, /errors=remount-ro/);
   assert.ok(
-    rang(/^\s*dmesg -n 1\b/) > rang(/^\s*mount\b.*\/dev\/sdb/),
+    rang(/^\s*dmesg -n 1\b/) > rang(/^\s*mount\b.*"\/dev\/\$\{disque_donnees\}"/),
     "console muette APRÈS le montage",
   );
   assert.ok(rang(/^\s*dmesg -n 1\b/) < rang(/start-app\.sh/), "console muette AVANT l'application");
@@ -160,7 +275,7 @@ test("l'état du disque de données est observable à chaque boot (revue #211, c
     rang(/^\s*dmesg -n 1\b/) > rang(/errors_count/),
     "état relevé avant de faire taire la console",
   );
-  assert.match(init, /\/sys\/fs\/ext4\/sdb\/errors_count/);
+  assert.match(init, /\/sys\/fs\/ext4\/\$\{disque_donnees\}\/errors_count/);
   assert.match(init, /EXT4-fs error\|mounting unchecked/);
   // Le relevé porte sur le disque de DONNÉES (/dev/sdb, /app/var) : depuis T1 (#236), il n'y a plus
   // de « disque applicatif », et la série comme la page le nomment pour ce qu'il est.
@@ -236,7 +351,9 @@ test("une comparaison sans écart ne rend rien", () => {
 
 test("le guest monte le PAQUET sur /app et les DONNÉES sur /app/var (#236)", () => {
   // La séparation du code et des données se joue dans deux lignes de l'init, et elle est la raison
-  // d'être de la tranche : /dev/sda2 porte le code, éphémère ; /dev/sdb porte les données, durables.
+  // d'être de la tranche : la partition 2 du disque système porte le code, éphémère ; le disque de
+  // données porte les données, durables. Les deux sont désignés par leur RÔLE (#165) : le noyau peut
+  // nommer le disque système `sdb`, et un nom figé monterait alors l'autre disque.
   const init = readFileSync(
     join(racineDepot, "tools", "build-reference-image", "guest", "guest-init.sh"),
     "utf8",
@@ -244,18 +361,20 @@ test("le guest monte le PAQUET sur /app et les DONNÉES sur /app/var (#236)", ()
   const lignes = init.split("\n");
   const rang = (motif) => lignes.findIndex((ligne) => motif.test(ligne));
 
-  const paquet = lignes.filter((ligne) => /^\s*mount\b.*\/dev\/sda2/.test(ligne));
+  const MONTAGE_DU_PAQUET = /^\s*mount\b.*"\/dev\/\$\{disque_systeme\}2"/;
+  const MONTAGE_DES_DONNEES = /^\s*mount\b.*"\/dev\/\$\{disque_donnees\}"/;
+  const paquet = lignes.filter((ligne) => MONTAGE_DU_PAQUET.test(ligne));
   assert.equal(paquet.length, 1, "un seul montage du paquet applicatif");
   assert.match(paquet[0], /\/app\b/);
   assert.doesNotMatch(paquet[0], /\/app\/var/);
 
-  const donnees = lignes.filter((ligne) => /^\s*mount\b.*\/dev\/sdb/.test(ligne));
+  const donnees = lignes.filter((ligne) => MONTAGE_DES_DONNEES.test(ligne));
   assert.equal(donnees.length, 1, "un seul montage du disque de données");
   assert.match(donnees[0], /\/app\/var\b/);
   assert.match(donnees[0], /barrier=1,data=ordered,errors=remount-ro/);
 
   assert.ok(
-    rang(/^\s*mount\b.*\/dev\/sda2/) < rang(/^\s*mount\b.*\/dev\/sdb/),
+    rang(MONTAGE_DU_PAQUET) < rang(MONTAGE_DES_DONNEES),
     "le paquet est monté AVANT les données : /app/var n'existe pas sans lui",
   );
   // Les journaux sur tmpfs : la marge du paquet est réduite, et chaque bloc écrit entre dans le
@@ -264,6 +383,46 @@ test("le guest monte le PAQUET sur /app et les DONNÉES sur /app/var (#236)", ()
   // Le caractère ÉPHÉMÈRE des écritures hors de /app/var est dit DANS le script (exigence de
   // compatibilité du paquet, #210, SECURITY.md).
   assert.match(init, /ephemeres|éphémères/i);
+});
+
+test("aucun montage du guest ne dépend du NOM que le noyau donne aux disques (#165)", () => {
+  // Le noyau nomme `sda` et `sdb` dans l'ordre où leur détection asynchrone se termine. Un nom figé
+  // dans l'init, dans le canal des paramètres ou dans l'initramfs rend le boot aléatoire : c'est le
+  // `ALERT! /dev/sda1 does not exist` des nuits du 24 au 26/12/2026.
+  const guest = (nom) =>
+    readFileSync(join(racineDepot, "tools", "build-reference-image", "guest", nom), "utf8");
+  const sansCommentaires = (texte) =>
+    texte
+      .split("\n")
+      .filter((ligne) => !/^\s*#/.test(ligne))
+      .join("\n");
+
+  const init = sansCommentaires(guest("guest-init.sh"));
+  assert.doesNotMatch(init, /\/dev\/sd[a-z]\d?\b(?!\])/, "l'init ne nomme aucun disque en dur");
+  assert.doesNotMatch(init, /ext4\/sd[a-z]\b|EXT4-fs \(sd[a-z]\)/);
+  assert.match(init, /\/run\/vault-peripherique-de-donnees/);
+
+  assert.doesNotMatch(guest("canal-parametres.py"), /os\.stat\("\/dev\/sd[a-z]"\)/);
+
+  // L'initramfs corrige la racine quand le disque MAÎTRE du premier canal n'est pas `sda`, par le
+  // mécanisme d'initramfs-tools (`/conf/param.conf`), et l'image échoue à se construire s'il n'y
+  // est pas. Il lit le CÂBLAGE (adresse SCSI `:0:0:0`), jamais le contenu : un disque de données
+  // qui porterait une table de partitions ne doit pas devenir la racine. La décision elle-même est
+  // jouée par `guest-initramfs-racine.test.mjs`.
+  const racine = guest("initramfs-racine-par-cablage.sh");
+  assert.match(racine, /ROOT=\/dev\/\$\{systeme\}1" >> "\$\{PARAM_CONF\}"/);
+  assert.match(racine, /PARAM_CONF=\$\{VAULT_RACINE_PARAM_CONF:-\/conf\/param\.conf\}/);
+  assert.match(racine, /\/device\/scsi_device\/\*:0:0:0/);
+  assert.match(racine, /\[ "\$\{ROOT\}" = "\/dev\/sda1" \] \|\| exit 0/);
+  const recette = readFileSync(
+    join(racineDepot, "tools", "build-reference-image", "guest.Dockerfile"),
+    "utf8",
+  );
+  assert.match(
+    recette,
+    /COPY tools\/build-reference-image\/guest\/initramfs-racine-par-cablage\.sh \/etc\/initramfs-tools\/scripts\/local-top\/vault-racine/,
+  );
+  assert.match(recette, /lsinitramfs .*grep -qx 'scripts\/local-top\/vault-racine'/);
 });
 
 test("la ligne de commande du noyau désigne la PREMIÈRE PARTITION, pas le disque nu (#236)", () => {

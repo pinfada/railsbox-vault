@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
+import { CHROMIUM_COMPLET } from "./playwright.e2e.config.mjs";
 import {
   ORIGINE_APPLICATIVE_B_HOTE,
   ORIGINE_APPLICATIVE_B_PORT,
@@ -133,6 +134,9 @@ const DEVERROUILLAGE_COQUILLE = [
   // La RÉVOCATION D'URGENCE câblée sur la coquille réelle (#265, C2) : la confirmation en deux temps, le
   // pré-vol, la vue autoritaire, sur le vrai Worker de confiance.
   "**/coquille-revocation-page.spec.mjs",
+  // RETIRER LES AUTRES CODES DE RÉCUPÉRATION (#218, ADR 0061) : confirmation en deux temps, phrase
+  // conservée, lien `blob:` fermé et restauration sur deux origines réelles.
+  "**/coquille-retrait-des-codes.spec.mjs",
 ];
 
 /**
@@ -153,8 +157,11 @@ const CYCLE_DE_VIE = [
   "**/coquille-mise-a-jour.spec.mjs",
   // Un premier démarrage interrompu (#250) : reconnu, dit, et repris.
   "**/coquille-installation-interrompue.spec.mjs",
+  "**/coquille-installation-exclusive.spec.mjs",
   // Le premier clic dans la coquille après l’application (#251).
   "**/coquille-premier-clic.spec.mjs",
+  // Le catalogue `#ouvrir=<id>` sur l'origine du coffre (#368).
+  "**/coquille-catalogue-ouvrir.spec.mjs",
 ];
 
 /**
@@ -254,9 +261,10 @@ export default defineConfig({
     ? [
         ["html", { open: "never" }],
         ["github"],
+        ["./tools/strategie/mesures.mjs"],
         ["json", { outputFile: "playwright-report/rapport.json" }],
       ]
-    : "list",
+    : [["list"], ["./tools/strategie/mesures.mjs"]],
   use: {
     baseURL: `http://${SHELL_HOST}:${SHELL_PORT}`,
     trace: "retain-on-failure",
@@ -387,6 +395,11 @@ export default defineConfig({
       use: { browserName: nom },
       testMatch: SERVICE_APPLICATIF,
     })),
+    {
+      name: "chromium-complet",
+      use: CHROMIUM_COMPLET,
+      testMatch: ["**/coquille-service-applicatif.spec.mjs", "**/coquille-parcours.spec.mjs"],
+    },
     ...MOTEURS_CONNUS.map((nom) => ({
       name: `reserve-${nom}`,
       use: { browserName: nom },

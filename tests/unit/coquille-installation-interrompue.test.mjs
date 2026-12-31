@@ -6,6 +6,7 @@
 // déterministe ; seul le réseau est feint. Chaque état du volume y reçoit sa décision — installer,
 // reprendre, refuser — dans une table.
 
+import { daterCreationContinue } from "../../src/vm/opfs-creation-continue.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -30,7 +31,7 @@ import { CONDUITE_GENERIQUE, conduiteHumaine } from "../../src/coquille/conduite
 import { reponseDeDemarrageRefuse } from "../../src/coquille/mise-a-jour-applicative.mjs";
 import { marquerLAcquisitionDesArtefacts } from "../../src/vm/acquisition-des-artefacts.mjs";
 import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
-import { daterLaCreation, openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
+import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
 import {
   engagementSidecarName,
   generationJournalName,
@@ -127,7 +128,7 @@ function primitives(store, reponse) {
         openOpfsVolume({ ...options, identifiantVolume: ID, openHandle: store.openHandle }),
       verser: (backend, url, options) =>
         verserFluxDansVolume(backend, url, { ...options, recuperer: async () => reponse() }),
-      dater: (options) => daterLaCreation({ ...options, openHandle: store.openHandle }),
+      dater: (options) => daterCreationContinue(options),
       revoquer: async () => {},
       inscrire: async (nom) => {
         const handle = await store.openHandle(manifestSidecarName(nom));

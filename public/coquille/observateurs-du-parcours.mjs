@@ -12,7 +12,10 @@ import {
   conduiteDUnRefusSansCodeConnu,
   conduiteHumaine,
 } from "/src/coquille/conduites-du-parcours.mjs";
-import { conduiteDuDemarrageEchoue } from "/src/coquille/cause-du-demarrage.mjs";
+import {
+  conduiteApplicationEtrangere,
+  conduiteDuDemarrageEchoue,
+} from "/src/coquille/cause-du-demarrage.mjs";
 import {
   COFFRE,
   ECRANS_DE_L_APPLICATION,
@@ -46,7 +49,8 @@ const SONDE_DE_LA_PHASE_MS = 1_000;
  * @param {{ noeud: (id: string) => HTMLElement | null, etat: object,
  *           dire: (id: string, texte: string) => void, lireJson: (id: string) => object,
  *           pas: (evenement: string, valeur?: unknown) => void,
- *           allerA: (etape: number | null) => void, rendre: () => void }} page
+ *           allerA: (etape: number | null) => void, rendre: () => void,
+ *           noterLaPremiereReponse: () => void }} page
  */
 export function brancherLesObservateurs({
   noeud,
@@ -57,12 +61,21 @@ export function brancherLesObservateurs({
   allerA,
   rendre,
   revocation,
+  noterLaPremiereReponse,
 }) {
-  function refuser(code) {
+  function conduiteDuRefus(code, rapport) {
+    if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
+      const id = rapport?.dephasage?.coffre?.id ?? rapport?.application?.dephasage?.coffre?.id;
+      return conduiteApplicationEtrangere(id);
+    }
+    return conduiteHumaine(code);
+  }
+
+  function refuser(code, rapport = null) {
     // Le CODE seul, jamais la valeur refusée : la console aide qui cherche, elle ne garde rien (#266 m11).
     console.warn(`[RailsBox Vault] refus : ${code ?? "sans code"}`);
     dire("parcours-reussite", "");
-    dire("parcours-refus", conduiteHumaine(code));
+    dire("parcours-refus", conduiteDuRefus(code, rapport));
   }
 
   function refuserSansCode(texte) {
@@ -89,7 +102,9 @@ export function brancherLesObservateurs({
     if (depuis === "choisir") pas("coffre-cree");
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
-    allerA(etapeApres(depuis, "ouverture", etat.pointeur));
+    if (!etat.nouveauCodeDemande || eprouvee) {
+      allerA(etapeApres(depuis, "ouverture", etat.pointeur));
+    }
     dire("parcours-attente", "");
     reussir(
       eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert,
@@ -112,9 +127,10 @@ export function brancherLesObservateurs({
     // (#250). « Aucune application » n'est lu que d'une origine qui n'en sert aucune.
     if (DEMARRAGES_REFUSES.includes(ligne.evenement)) {
       dire("parcours-attente", "");
-      const application = lireJson("coquille-rapport").application;
+      const rapport = lireJson("coquille-rapport");
+      const application = rapport.application;
       const code = accueil.codeDuDemarrageRefuse(application, ligne.code ?? null);
-      refuser(code);
+      refuser(code, rapport);
       // Une application qui n'a pas répondu dit sa CAUSE, en clair, après la conduite (#351).
       if (code === CODES_REFUS_COQUILLE.applicationEnEchec) {
         dire("parcours-refus", conduiteDuDemarrageEchoue(application?.motif));
@@ -129,7 +145,7 @@ export function brancherLesObservateurs({
     }
     if (ligne.evenement.endsWith("-refuse") || ligne.evenement.endsWith("-refusee")) {
       dire("parcours-attente", "");
-      return refuser(ligne.code ?? CODES_REFUS_COQUILLE.gesteRompu);
+      return refuser(ligne.code ?? CODES_REFUS_COQUILLE.gesteRompu, lireJson("coquille-rapport"));
     }
   }
 
@@ -152,8 +168,9 @@ export function brancherLesObservateurs({
       const ecrite = lireJson("coquille-rapport").portabilite?.sauvegarde?.taille ?? null;
       reussir(accueil.texteDeSauvegardePrete(etat.etaitDemarree === true, ecrite));
       // Un refus qui TIENT reste affiché après la sauvegarde (Q7) : elle ne l'a pas levé.
-      const tient = accueil.refusQuiTient(lireJson("coquille-rapport"));
-      return tient === null ? undefined : dire("parcours-refus", conduiteHumaine(tient));
+      const rapport = lireJson("coquille-rapport");
+      const tient = accueil.refusQuiTient(rapport);
+      return tient === null ? undefined : dire("parcours-refus", conduiteDuRefus(tient, rapport));
     }
     if (ligne.evenement === "restauree") {
       pas("restauree");
@@ -170,6 +187,33 @@ export function brancherLesObservateurs({
           : MESSAGES.revoque(retires, acquit.versionEnveloppe ?? "?"),
       );
     }
+  }
+
+  function surLigneDeRetraitDesCodes() {
+    const ligne = lireLigneDEtat(noeud("retrait-codes-etat").textContent);
+    if (ligne === null || ligne.evenement === "au-repos" || ligne.evenement === "en-cours") return;
+    if (ligne.evenement === "refuse") return refuser(ligne.code);
+    if (ligne.evenement === "fait") {
+      const acquit = lireJson("coquille-rapport").portabilite?.retraitDesCodes ?? {};
+      const retires = acquit.nombreRetires ?? 0;
+      const version = acquit.versionEnveloppe ?? "?";
+      return reussir(
+        retires === 0
+          ? MESSAGES.codesRetiresSansRien(version)
+          : MESSAGES.codesRetires(retires, version),
+      );
+    }
+  }
+
+  function surLigneDAjoutDeMoyen() {
+    const ligne = lireLigneDEtat(noeud("ajout-moyen-etat")?.textContent);
+    if (ligne === null || ligne.evenement !== "ajoute") return;
+    const [moyen, version] = String(ligne.detail ?? "").split(":");
+    reussir(
+      moyen === "webauthn-prf"
+        ? MESSAGES.passkeyAjoutee(version ?? "?")
+        : MESSAGES.phraseAjoutee(version ?? "?"),
+    );
   }
 
   function surRefusDeDeverrouillage() {
@@ -207,8 +251,9 @@ export function brancherLesObservateurs({
   }
 
   function surRapport() {
-    if (!ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
     const rapport = lireJson("coquille-rapport");
+    if (rapport.relais?.premiereReussite === true) noterLaPremiereReponse();
+    if (!ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
     const nouveaux = refusDeRelaisAAnnoncer({
       comptes: rapport.refusDeRequete ?? {},
       reference: etat.referenceDesRefus,
@@ -325,7 +370,9 @@ export function brancherLesObservateurs({
   observer("feuille-code", surFeuille);
   observer("cycle-etat", surLigneDuCycle);
   observer("portabilite-etat", surLigneDePortabilite);
+  observer("ajout-moyen-etat", surLigneDAjoutDeMoyen);
   observer("portabilite-refus", surRefusDePortabiliteSansCode);
+  observer("retrait-codes-etat", surLigneDeRetraitDesCodes);
   observer("coquille-etat", surEtatDeLaCoquille);
   observer("coquille-rapport", surRapport);
 }

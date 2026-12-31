@@ -302,3 +302,41 @@ test("[R-8] dernier recours : retrait ET `hidden` en échec, nœud attaché — 
   assert.equal(p.affichage.masquer(), false);
   assert.equal(p.conteneur.isConnected, false, "détaché en dernier recours");
 });
+
+test("[#317] remplacerLeContenu préserve l'état ouvert du repli #revocation-securite et rend le focus après Annuler", () => {
+  const p = page();
+  const vueAvecRepli = (ouvert, avecAnnuler) => {
+    const fragment = p.doc.createDocumentFragment();
+    const details = p.doc.createElement("details");
+    details.id = "revocation-securite";
+    if (ouvert) details.setAttribute("open", "");
+    const revoquer = p.doc.createElement("button");
+    revoquer.id = "revoquer-en-urgence";
+    revoquer.setAttribute("data-focus-retour", "");
+    details.append(revoquer);
+    if (avecAnnuler) {
+      const annuler = p.doc.createElement("button");
+      annuler.id = "revocation-annuler";
+      details.append(annuler);
+    }
+    fragment.append(details);
+    return fragment;
+  };
+  p.affichage.effets.remplacerLeContenu(vueAvecRepli(false, false));
+  p.affichage.effets.demasquer();
+  p.affichage.effets.estamper(1, { empreinte: "e1" });
+  assert.equal(p.conteneur.querySelector("#revocation-securite").hasAttribute("open"), false);
+
+  p.affichage.effets.remplacerLeContenu(vueAvecRepli(true, true));
+  p.affichage.effets.estamper(2, { empreinte: "e2" });
+  p.conteneur.querySelector("#revocation-annuler").focus();
+
+  p.affichage.effets.remplacerLeContenu(vueAvecRepli(false, false));
+  p.affichage.effets.estamper(3, { empreinte: "e3" });
+  assert.equal(
+    p.conteneur.querySelector("#revocation-securite").hasAttribute("open"),
+    true,
+    "le repli déjà ouvert reste ouvert après Annuler",
+  );
+  assert.equal(p.doc.activeElement.id, "revoquer-en-urgence");
+});

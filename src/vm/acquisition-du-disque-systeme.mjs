@@ -4,10 +4,10 @@
 // monté par `root=/dev/sda`. Le paquet applicatif en devient la seconde partition, et ce module est
 // l'endroit — le seul — où les octets venus du réseau deviennent ce disque.
 //
-// ## Un seul tampon, rempli aux décalages
+// ## Un préfixe en RAM, et un paquet vérifié à la demande (#238)
 //
-// Les tailles sont connues du descripteur : le tampon est donc alloué UNE fois, à la taille du plan,
-// et chaque morceau est écrit directement à son décalage. Télécharger dans un tampon intermédiaire
+// Les tailles sont connues du descripteur : le tampon est alloué jusqu’au paquet différé, ou à la
+// taille du plan pour le repli RAM. Le rootfs est écrit directement à son décalage. Un intermédiaire
 // puis recopier ferait cohabiter deux fois le rootfs — 770 Mio transitoires — sous un budget de
 // 1,2 Gio (#67), et pour rien.
 //
@@ -27,6 +27,7 @@ import {
 } from "./disque-compose.mjs";
 import { ouvrirLeFluxDArtefact } from "./flux-d-artefact.mjs";
 import { createSha256Stream } from "./sha256-stream.mjs";
+import { PHASES_DU_BOOT, poserLaPhase } from "./phase-du-boot.mjs";
 
 /**
  * TÉLÉCHARGE un morceau directement dans le tampon, à son décalage, en le hachant au passage.
@@ -38,22 +39,29 @@ import { createSha256Stream } from "./sha256-stream.mjs";
  *           compression?: string, transfertOctets?: number },
  *           nom: string, recuperer: typeof fetch }} parametres
  */
-async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
+export async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
   const { lecteur, clore } = await ouvrirLeFluxDArtefact(morceau, { nom, recuperer });
   const empreinte = createSha256Stream();
   let recu = 0;
-  for (;;) {
-    const { value, done } = await lecteur.read();
-    if (done) break;
-    if (value.byteLength === 0) continue;
-    if (recu + value.byteLength > morceau.octets) {
-      throw new Error(
-        `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
-      );
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      if (value.byteLength === 0) continue;
+      if (recu + value.byteLength > morceau.octets) {
+        throw new Error(
+          `Artefact ${nom} refusé : plus de ${morceau.octets} octets reçus — le descripteur annonce ${morceau.octets} octets.`,
+        );
+      }
+      empreinte.update(value);
+      tampon.set(value, debut + recu);
+      recu += value.byteLength;
     }
-    empreinte.update(value);
-    tampon.set(value, debut + recu);
-    recu += value.byteLength;
+  } catch (erreur) {
+    void lecteur.cancel().catch(() => {});
+    throw erreur;
+  } finally {
+    lecteur.releaseLock();
   }
   if (recu !== morceau.octets) {
     throw new Error(
@@ -70,6 +78,42 @@ async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
 }
 
 /**
+ * Lance les flux d'un lot (cinq petits artefacts ou deux partitions). Les admissions restent
+ * ordonnées pour le quota du magasin. Une empreinte répétée attend sa première acquisition.
+ */
+export async function acquerirParLot(morceaux, recuperer, acquerir) {
+  const controleur = new AbortController();
+  const recupererDansLeLot = (url, options) =>
+    recuperer(url, { ...options, signal: controleur.signal });
+  const enCours = [];
+  const parEmpreinte = new Map();
+  for (const morceau of morceaux) {
+    const precedent = enCours.at(-1);
+    const memeEmpreinte = parEmpreinte.get(morceau.sha256);
+    const resultat = (async () => {
+      if (memeEmpreinte !== undefined) await memeEmpreinte;
+      controleur.signal.throwIfAborted();
+      return acquerir(morceau, {
+        recuperer: recupererDansLeLot,
+        avantAdmission: async () => {
+          await precedent;
+          controleur.signal.throwIfAborted();
+        },
+      });
+    })().catch((erreur) => {
+      controleur.abort(erreur);
+      throw erreur;
+    });
+    enCours.push(resultat);
+    parEmpreinte.set(morceau.sha256, resultat);
+  }
+  // Le verrou du magasin reste tenu jusqu'à la fin des acquisitions, même en cas de refus.
+  const termines = await Promise.allSettled(enCours);
+  controleur.signal.throwIfAborted();
+  return termines.map(({ value }) => value);
+}
+
+/**
  * SERT un morceau depuis le MAGASIN s'il y est et vérifié (#247), sinon le télécharge puis l'y range.
  *
  * Le magasin est un cache : une admission refusée ou en échec n'interrompt jamais l'acquisition,
@@ -77,8 +121,10 @@ async function verserLeMorceau({ tampon, debut, morceau, nom, recuperer }) {
  *
  * Un `servir` en échec ou abandonné à l'échéance a pu copier des tranches dans la plage : le
  * téléchargement la réécrit ENTIÈRE, et le magasin ne la touche plus (jeton annulé, #247).
+ *
+ * Exporté pour le téléchargement anticipé (#348), qui range chaque morceau dans un tampon à sa taille.
  */
-async function servirOuTelecharger({
+export async function servirOuTelecharger({
   tampon,
   debut,
   morceau,
@@ -86,6 +132,7 @@ async function servirOuTelecharger({
   recuperer,
   magasin,
   horsConnexion = false,
+  avantAdmission,
 }) {
   const vue = tampon.subarray(debut, debut + morceau.octets);
   if (magasin && (await magasin.servir(morceau, vue).catch(() => false))) {
@@ -96,8 +143,11 @@ async function servirOuTelecharger({
   if (horsConnexion) {
     throw artefactAbsentHorsConnexion(`le ${nom}`, "manque à la réserve");
   }
+  // Le morceau vient du RÉSEAU : la phase le dit, et seulement dans ce cas (#348).
+  poserLaPhase(PHASES_DU_BOOT.telechargement);
   const transfere = await verserLeMorceau({ tampon, debut, morceau, nom, recuperer });
   if (!magasin) return { transfere, magasin: "absent" };
+  await avantAdmission?.();
   try {
     await magasin.admettre({ sha256: morceau.sha256, octets: vue, racine: morceau.racine });
     return { transfere, magasin: "admis" };
@@ -127,11 +177,68 @@ function planSousBudget({ rootfs, paquet }) {
   return plan;
 }
 
+// Avant d'allouer le rootfs : un paquet absent est téléchargé et admis, puis son tampon
+// temporaire est libéré. Si OPFS manque ou refuse l'admission, le repli garde les octets vérifiés.
+async function preparerPaquet({ paquet, magasin, recuperer, horsConnexion }) {
+  if (!paquet.racine || !magasin?.ouvrirLecture) return null;
+  const ouvrir = () => magasin.ouvrirLecture(paquet).catch(() => null);
+  const lecture = await ouvrir();
+  if (lecture) return { lecture, mesures: { transfere: 0, magasin: "servi" } };
+  const memoire = new Uint8Array(paquet.octets);
+  const mesures = await servirOuTelecharger({
+    tampon: memoire,
+    debut: 0,
+    morceau: paquet,
+    nom: "paquet",
+    magasin,
+    recuperer,
+    horsConnexion,
+  });
+  const apresAdmission = await ouvrir();
+  return apresAdmission ? { lecture: apresAdmission, mesures } : { memoire, mesures };
+}
+
+async function remplirDisque({
+  tampon,
+  plan,
+  rootfs,
+  paquet,
+  preparation,
+  recuperer,
+  magasin,
+  horsConnexion,
+}) {
+  const morceaux = [
+    { ...rootfs, nom: "rootfs" },
+    { ...paquet, nom: "paquet" },
+  ];
+  const acquerir = (morceau, options) =>
+    servirOuTelecharger({
+      tampon,
+      magasin,
+      recuperer,
+      horsConnexion,
+      debut: plan[morceau.nom].debut,
+      morceau,
+      nom: morceau.nom,
+      ...options,
+    });
+  if (preparation) {
+    const parRootfs = await acquerir(morceaux[0]);
+    if (preparation.memoire) tampon.set(preparation.memoire, plan.paquet.debut);
+    return [parRootfs, preparation.mesures];
+  }
+  // Le repli direct conserve les flux disjoints de main et leur ordre d'admission.
+  return horsConnexion
+    ? [await acquerir(morceaux[0]), await acquerir(morceaux[1])]
+    : acquerirParLot(morceaux, recuperer, acquerir);
+}
+
 /**
- * ACQUIERT le disque système entier : rootfs et paquet rangés, table de partitions écrite.
+ * ACQUIERT le disque système : préfixe RAM et paquet différé ou RAM, table de partitions écrite.
  *
- * Rend le tampon, le plan, et des VUES sur chaque morceau — des vues, jamais des copies : elles
- * servent à hacher l'image (`empreinteDeLImage`) sans doubler un seul octet.
+ * Rend le tampon, le plan, et les vues RAM ou le lecteur authentifié du paquet.
+ * L’identité d’image reste celle du descripteur ; chaque tranche différée est vérifiée à sa lecture.
  *
  * @param {{ rootfs: { url: string, octets: number, sha256: string },
  *           paquet: { url: string, octets: number, sha256: string },
@@ -149,42 +256,63 @@ export async function acquerirLeDisqueSysteme({
 }) {
   const debut = Date.now();
   const plan = planSousBudget({ rootfs, paquet });
-  const tampon = new Uint8Array(plan.octets);
+  const preparation = await preparerPaquet({ paquet, magasin, recuperer, horsConnexion });
+  const tampon = new Uint8Array(preparation?.lecture ? plan.paquet.debut : plan.octets);
 
-  // En SÉRIE, et non en parallèle : deux flux concurrents doublent la mémoire des morceaux en vol
-  // sans rien accélérer sur une origine unique, et le rootfs pèse à lui seul 385 Mio.
-  const commun = { tampon, recuperer, magasin, horsConnexion };
-  const parRootfs = await servirOuTelecharger({
-    ...commun,
-    debut: plan.rootfs.debut,
-    morceau: rootfs,
-    nom: "rootfs",
-  });
-  const parPaquet = await servirOuTelecharger({
-    ...commun,
-    debut: plan.paquet.debut,
-    morceau: paquet,
-    nom: "paquet",
+  const [parRootfs, parPaquet] = await remplirDisque({
+    tampon,
+    plan,
+    rootfs,
+    paquet,
+    preparation,
+    recuperer,
+    magasin,
+    horsConnexion,
   });
   const transfereOctets = parRootfs.transfere + parPaquet.transfere;
 
-  // La table vient EN DERNIER : écrite d'abord, elle décrirait un disque dont les partitions ne
-  // sont pas encore là, et un refus en cours d'acquisition laisserait un disque à demi vrai.
   ecrireTableDePartitions(plan, tampon);
 
+  return resultatDuDisque({
+    tampon,
+    plan,
+    rootfs,
+    paquet,
+    preparation,
+    parRootfs,
+    parPaquet,
+    transfereOctets,
+    debut,
+  });
+}
+
+function resultatDuDisque({
+  tampon,
+  plan,
+  rootfs,
+  paquet,
+  preparation,
+  parRootfs,
+  parPaquet,
+  transfereOctets,
+  debut,
+}) {
   return {
     tampon,
     plan,
     vues: {
       rootfs: tampon.subarray(plan.rootfs.debut, plan.rootfs.debut + rootfs.octets),
-      paquet: tampon.subarray(plan.paquet.debut, plan.paquet.debut + paquet.octets),
+      paquet:
+        preparation?.lecture ??
+        tampon.subarray(plan.paquet.debut, plan.paquet.debut + paquet.octets),
     },
-    // Confrontées au descripteur par le téléchargement OU par le magasin : l'empreinte d'image les
-    // reprend sans rehacher 522 Mio (#247).
+    // Rootfs vérifié intégralement ; paquet vérifié en RAM ou lié à sa liste authentifiée.
+    // En différé, l’intégrité des octets est exigée à chaque chargement de tranche (#238).
     empreintesVerifiees: { rootfs: rootfs.sha256, paquet: paquet.sha256 },
     mesures: {
       transfereOctets,
-      disqueOctets: tampon.byteLength,
+      disqueOctets: plan.octets,
+      paquetDiffere: Boolean(preparation?.lecture),
       acquisitionMs: Date.now() - debut,
       magasin: { rootfs: parRootfs.magasin, paquet: parPaquet.magasin },
     },

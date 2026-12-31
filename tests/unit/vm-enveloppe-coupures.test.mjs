@@ -6,11 +6,13 @@ import {
   isEnveloppeError,
 } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
 import {
+  TYPES_KEK,
   ajouterEmplacement,
   creerEnveloppe,
   inventorierEnveloppe,
   ouvrirEnveloppe,
   remplacerEmplacement,
+  revoquerCodesSauf,
   revoquerEmplacement,
   revoquerToutSauf,
 } from "../../src/vm/enveloppe-de-cle.mjs";
@@ -297,6 +299,67 @@ test("RÉVOQUER TOUT SAUF : à chaque rang, la clé conservée ouvre ; les autre
     produites >= 4,
     `seulement ${produites} coupure(s) produites sur la révocation d'urgence`,
   );
+});
+
+test("RETRAIT DES CODES (#218) : à chaque rang, phrase + passkey + code gardé ouvrent toujours, et jamais un sous-ensemble", async () => {
+  const depart = supportDouble();
+  await creerEnveloppe({
+    support: depart,
+    identifiantVolume: VOLUME,
+    dek: DEK,
+    kek: KEK_A,
+    typeKek: TYPES_KEK.phrase,
+  });
+  await ajouterEmplacement({
+    support: depart,
+    identifiantVolume: VOLUME,
+    kek: KEK_A,
+    kekNouvelle: KEK_B,
+    typeKek: TYPES_KEK["webauthn-prf"],
+  });
+  await ajouterEmplacement({
+    support: depart,
+    identifiantVolume: VOLUME,
+    kek: KEK_A,
+    kekNouvelle: KEK_C,
+    typeKek: TYPES_KEK.recuperation,
+  });
+  await ajouterEmplacement({
+    support: depart,
+    identifiantVolume: VOLUME,
+    kek: KEK_A,
+    kekNouvelle: KEK_D,
+    typeKek: TYPES_KEK.recuperation,
+  });
+  const initial = depart.contenu;
+
+  // Vérification explicite du compte de gestes (4 : publier, barrière, zéros, barrière).
+  const entier = supportDouble({ octets: initial });
+  await revoquerCodesSauf({ support: entier, identifiantVolume: VOLUME, kek: KEK_D });
+  assert.equal(entier.gestes, 4);
+
+  const produites = await balayer({
+    initial,
+    operation: (support) => revoquerCodesSauf({ support, identifiantVolume: VOLUME, kek: KEK_D }),
+    juger: async ({ octets, rang, sinistre }) => {
+      const phrase = await etatSous(octets, KEK_A);
+      const passkey = await etatSous(octets, KEK_B);
+      const retire = await etatSous(octets, KEK_C);
+      const garde = await etatSous(octets, KEK_D);
+      assert.ok(phrase.ouvre, `${sinistre}@${rang} : phrase perdue (${phrase.code})`);
+      assert.ok(passkey.ouvre, `${sinistre}@${rang} : passkey perdue (${passkey.code})`);
+      assert.ok(garde.ouvre, `${sinistre}@${rang} : code gardé perdu (${garde.code})`);
+      assert.equal(
+        garde.version,
+        retire.ouvre ? 4 : 5,
+        `${sinistre}@${rang} : la version ne dit pas le même état que le code retiré`,
+      );
+      if (!retire.ouvre) {
+        assert.equal(retire.code, ENVELOPPE_ERROR_CODES.cleRefusee);
+      }
+    },
+  });
+  assert.ok(produites >= 4, `seulement ${produites} coupure(s) produites sur le retrait des codes`);
 });
 
 test("EFFACEMENT : une coupure PENDANT l'effacement de la page libérée n'empêche jamais l'ouverture par la clé conservée", async () => {

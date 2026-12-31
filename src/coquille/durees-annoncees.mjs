@@ -4,8 +4,8 @@
 // pour que chaque nombre dit à une personne ait UNE source, relue avec ses mesures. Pur, comme le reste
 // du répertoire : ni DOM, ni stockage, ni horloge.
 
-/** L'estimation annoncée d'un premier démarrage : « environ deux minutes ». */
-export const ESTIMATION_DU_DEMARRAGE_EN_SECONDES = 120;
+/** L'estimation annoncée d'un premier démarrage : « environ une minute ». */
+export const ESTIMATION_DU_DEMARRAGE_EN_SECONDES = 60;
 
 /** L'estimation d'un démarrage SUIVANT : « moins de trente secondes » (#266 B2-6). */
 export const ESTIMATION_D_UN_DEMARRAGE_SUIVANT_EN_SECONDES = 30;

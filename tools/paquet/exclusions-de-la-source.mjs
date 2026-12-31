@@ -63,6 +63,14 @@ export const MOTIFS_EXCLUS = Object.freeze([
 const EXCLUS = new Set(MOTIFS_EXCLUS);
 
 /**
+ * Modèles d'environnement (`.env.example`, `.env.production.example`, `.env.sample`, `.env.template`) :
+ * documentation de développement inutile à l'exécution. Les exclure du paquet élimine le faux
+ * positif sans exposer le moindre octet au paquet public. Les vrais `.env*` (`.env`, `.env.production`,
+ * `.env.local`, `.env.example.local`, `.env.example.bak`…) ne sont PAS exclus et restent refusés.
+ */
+const MODELE_ENV_EXCLU = /^\.env(?:\.[a-z0-9_-]+)*\.(example|sample|template)$/i;
+
+/**
  * Vrai si ce chemin relatif ne doit pas entrer dans le paquet.
  *
  * Les séparateurs sont normalisés : la source peut être lue sous Windows, et `log\\production.log`
@@ -72,7 +80,7 @@ const EXCLUS = new Set(MOTIFS_EXCLUS);
  */
 export function cheminExclu(chemin) {
   const segments = String(chemin).replaceAll("\\", "/").split("/");
-  return segments.some((segment) => EXCLUS.has(segment));
+  return segments.some((segment) => EXCLUS.has(segment) || MODELE_ENV_EXCLU.test(segment));
 }
 
 /**

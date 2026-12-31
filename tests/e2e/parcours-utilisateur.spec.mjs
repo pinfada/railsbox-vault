@@ -23,16 +23,18 @@
 // Sur le chemin, les TROIS échecs les plus probables, chacun à l'endroit où une personne le
 // rencontre, et chacun rend la conduite écrite pour elle :
 //
-//  1. un code MAL RECOPIÉ à l'épreuve de la feuille (étape 3) — la somme de contrôle le voit ;
+//  1. un code MAL RECOPIÉ à l'épreuve de la feuille, après la première action Rails — la somme de contrôle le voit ;
 //  2. une MAUVAISE PHRASE à la réouverture (étape 5) ;
 //  3. une archive ALTÉRÉE à la restauration (étape 7).
 //
-// ## L'usage, et non plus seulement la visite (#239)
+// ## L'usage, et non plus seulement la visite (#239, #504)
 //
-// La feuille s'éprouve à l'étape 3 en VERROUILLANT puis en rouvrant par son code ; l'étape 5 se rouvre
-// par la PHRASE ; après l'étape 6, « Revenir à mon application » la redémarre et la note est relue ;
-// après « Parcours terminé », sur l'origine restaurée, on revient à l'application, qui démarre à froid
-// et relit la même note. Les durées de ces deux retours sont publiées avec les autres.
+// Après la première action Rails (note et pièce jointe), la feuille s'éprouve en VERROUILLANT puis
+// en rouvrant par son code ; l'étape 5 se rouvre par la PHRASE ; après l'étape 6, « Revenir à mon
+// application » la redémarre et la note est relue ; après « Parcours terminé », sur l'origine
+// restaurée, on revient à l'application, qui démarre à froid, attend que la note soit visible,
+// l'ouvre par un seul `click()` Playwright (sous `temoin-du-clic.mjs`), puis vérifie l'empreinte de
+// sa pièce jointe. Les durées de ces deux retours sont publiées avec les autres.
 //
 // ## Ce qu'il ne prouve pas
 //
@@ -42,11 +44,13 @@
 //  - que le texte est COMPRIS : c'est la relecture par une personne non technique
 //    (`docs/parcours/relecture-p2.md`), un gate humain.
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
+import { avecTemoinDuClic } from "./temoin-du-clic.mjs";
 import { E2E_ORIGIN_COQUILLE, E2E_ORIGIN_COQUILLE_B } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { exigerAucuneAlerteAvecTexte } from "../support/alertes.mjs";
@@ -61,6 +65,11 @@ const DOSSIER_RAPPORTS = join(RACINE, "reports", "e2e");
 const PHRASE = "une phrase de parcours utilisateur assez longue pour la calibration";
 const MAUVAISE_PHRASE = "une phrase qui ressemble mais qui n'est pas la bonne du tout";
 const LIBELLE = "note écrite pendant le parcours utilisateur";
+const NOM_PIECE = "piece-parcours.bin";
+const PIECE = Buffer.from(
+  Array.from({ length: 64 * 1024 }, (_, indice) => (indice * 31 + 7) % 251),
+);
+const PIECE_SHA256 = createHash("sha256").update(PIECE).digest("hex");
 
 /** Le délai du SCÉNARIO : un blocage échoue en quinze minutes au plus (constat 14). */
 const DELAI_DU_SCENARIO_MS = 900_000;
@@ -138,6 +147,45 @@ async function relireLaNote(page) {
   });
 }
 
+/**
+ * Après que la note restaurée est visible dans la liste, clique une seule fois sur son lien avec le
+ * `click()` ordinaire de Playwright (qui attend la stabilité de l'élément et peut le faire
+ * défiler), sans attente de composition ajoutée, sans second clic ni `force` (#504). Cela ne couvre
+ * pas un clic donné avant la fin d'un mouvement de la page.
+ *
+ * `avecTemoinDuClic` enveloppe uniquement le clic et l'arrivée du détail de la note : après la
+ * navigation, le document qui portait les écouteurs a disparu. L'empreinte de la pièce est ensuite
+ * relue et vérifiée hors du témoin, en distinguant pièce absente et pièce altérée.
+ */
+async function ouvrirLaNoteEtVerifierLaPiece(page, noter) {
+  const servie = pageServie(page);
+  await avecTemoinDuClic(
+    page,
+    async () => {
+      await servie.getByRole("link", { name: LIBELLE, exact: true }).click();
+      await expect(servie.getByRole("heading", { name: LIBELLE, exact: true })).toBeVisible({
+        timeout: BUDGET_PREMIERE_PAGE_MS,
+      });
+    },
+    (constat) => noter("9-detail-note-absent", constat),
+  );
+  const piece = servie.getByText(NOM_PIECE, { exact: true });
+  await expect(piece, "la pièce jointe de la note restaurée est absente du détail").toBeVisible();
+  const etatPiece = await piece.getAttribute("data-piece-etat");
+  const empreinteLue = await piece.getAttribute("data-piece-sha256");
+  noter("9-piece-relue", { empreinteLue, etatPiece });
+  expect(
+    empreinteLue,
+    etatPiece === "fichier-introuvable"
+      ? "la pièce jointe de la note restaurée est absente du disque (fichier-introuvable)"
+      : "la pièce jointe de la note restaurée est absente (aucune empreinte calculée par Rails)",
+  ).not.toBeNull();
+  expect(
+    empreinteLue,
+    `la pièce jointe de la note restaurée est altérée (empreinte attendue ${PIECE_SHA256}, lue ${empreinteLue})`,
+  ).toBe(PIECE_SHA256);
+}
+
 async function ouvrirLaCoquille(contexte, origine, erreurs) {
   const page = await contexte.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
@@ -169,7 +217,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
   // --- 1. Créer ------------------------------------------------------------------------------------
   await chrono("1-creer", async () => {
     await attendreLEcran(a, "Créer votre coffre");
-    await expect(a.getByText("Étape 1 sur 9")).toBeVisible();
+    await expect(a.getByText(/^Étape \d+ sur 9$/)).toHaveCount(0);
     await bouton(a, "Commencer").click();
   });
 
@@ -179,45 +227,11 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(a.getByText(/Durée : Après votre clic/)).toBeVisible();
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Créer mon coffre").click();
-    await attendreLEcran(a, "Recevoir votre code de récupération", BUDGET_DEVERROUILLAGE_MS);
-  });
-
-  // --- 3. Recevoir le code et ÉPROUVER la feuille — avec l'échec « code mal recopié » --------------
-  await chrono("3-code", async () => {
-    await expect(a.getByText(/QU'UNE SEULE FOIS/)).toBeVisible();
-    await bouton(a, "Afficher mon code de récupération").click();
-    await attendreLEcran(a, "Recopier votre code de récupération");
-    code = ((await a.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
-    expect(code).toMatch(FORME_DU_CODE);
-    const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
-    version = /: (\d+)\./.exec(consigne ?? "")?.[1] ?? "";
-    expect(version).toMatch(/^\d+$/);
-    await bouton(a, "J'ai recopié mon code").click();
-    await attendreLEcran(a, "Vérifier votre code de récupération");
-    await expect(a.getByText(/verrouillez votre coffre/)).toBeVisible();
-
-    // La feuille s'éprouve en S'EN SERVANT : verrouiller recharge la page, et le code part avec elle.
-    await verrouillerEtRecharger(a);
-    const champ = a.getByLabel("Code de récupération", { exact: true });
-    await expect(champ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
-    await a.waitForLoadState("load");
-    await aucunCodeEnClair(a, "après le verrouillage de l'étape 3");
-
-    // ÉCHEC 1 : un symbole mal recopié. La somme de contrôle le voit, et rien ne part.
-    const symboles = code.replaceAll("-", "").split("");
-    symboles[5] = symboles[5] === "7" ? "8" : "7";
-    await champ.fill(symboles.join(""));
-    await expect(a.getByText(/faute de recopie/).first()).toBeVisible();
-    await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
-    await expect(ecran(a, "Vérifier votre code de récupération")).toBeVisible();
-    noter("echec-code-mal-recopie-conduit");
-
-    // Entrée valide le champ, comme le bouton (constat 12).
-    await champ.fill(code);
-    await champ.press("Enter");
     await attendreLEcran(a, "Travailler dans l'application", BUDGET_DEVERROUILLAGE_MS);
-    await expect(a.getByText(/Votre feuille est juste/)).toBeVisible();
-    await aucunCodeEnClair(a, "après l'ouverture par le code");
+    await expect(a.locator("#rappel-de-recuperation")).toContainText(
+      "votre phrase est le seul moyen d'ouvrir le coffre",
+    );
+    await expect(bouton(a, "Enregistrer mon code de récupération")).toBeHidden();
   });
 
   // --- 4. Travailler -------------------------------------------------------------------------------
@@ -254,10 +268,62 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await servie
       .getByLabel("Libellé", { exact: true })
       .fill(LIBELLE, { timeout: BUDGET_PREMIERE_PAGE_MS });
+    await servie.getByLabel("Pièce jointe", { exact: true }).setInputFiles({
+      name: NOM_PIECE,
+      mimeType: "application/octet-stream",
+      buffer: PIECE,
+    });
     await servie.getByRole("button", { name: "Enregistrer" }).click();
     await expect(servie.getByRole("heading", { name: LIBELLE })).toBeVisible({ timeout: 120_000 });
-    await bouton(a, "Continuer : Verrouiller et rouvrir").click();
+    await expect(servie.getByText(NOM_PIECE, { exact: true })).toHaveAttribute(
+      "data-piece-sha256",
+      PIECE_SHA256,
+    );
+    await expect(bouton(a, "Enregistrer mon code de récupération")).toBeVisible();
   });
+
+  // --- Enregistrer et éprouver la feuille après la première action Rails ------------------------
+  await chrono("code-apres-premiere-action", async () => {
+    await bouton(a, "Enregistrer mon code de récupération").click();
+    await attendreLEcran(a, "Recevoir votre code de récupération");
+    await expect(a.getByText(/QU'UNE SEULE FOIS/)).toBeVisible();
+    await bouton(a, "Afficher mon code de récupération").click();
+    await attendreLEcran(a, "Recopier votre code de récupération");
+    code = ((await a.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
+    expect(code).toMatch(FORME_DU_CODE);
+    const consigne = await a.getByText(/Numéro de feuille à noter à côté du code/).textContent();
+    version = /: (\d+)\./.exec(consigne ?? "")?.[1] ?? "";
+    expect(version).toMatch(/^\d+$/);
+    await bouton(a, "J'ai recopié mon code").click();
+    await attendreLEcran(a, "Vérifier votre code de récupération");
+    await expect(a.getByText(/verrouillez votre coffre/)).toBeVisible();
+
+    // La feuille s'éprouve en S'EN SERVANT : verrouiller recharge la page, et le code part avec elle.
+    await verrouillerEtRecharger(a);
+    const champ = a.getByLabel("Code de récupération", { exact: true });
+    await expect(champ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+    await a.waitForLoadState("load");
+    await aucunCodeEnClair(a, "après le verrouillage qui éprouve la feuille");
+
+    // ÉCHEC 1 : un symbole mal recopié. La somme de contrôle le voit, et rien ne part.
+    const symboles = code.replaceAll("-", "").split("");
+    symboles[5] = symboles[5] === "7" ? "8" : "7";
+    await champ.fill(symboles.join(""));
+    await expect(a.getByText(/faute de recopie/).first()).toBeVisible();
+    await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
+    await expect(ecran(a, "Vérifier votre code de récupération")).toBeVisible();
+    noter("echec-code-mal-recopie-conduit");
+
+    // Entrée valide le champ, comme le bouton (constat 12).
+    await champ.fill(code);
+    await champ.press("Enter");
+    await attendreLEcran(a, "Travailler dans l'application", BUDGET_DEVERROUILLAGE_MS);
+    await expect(a.getByText(/Votre feuille est juste/)).toBeVisible();
+    await aucunCodeEnClair(a, "après l'ouverture par le code");
+    await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
+  });
+
+  await bouton(a, "Continuer : Verrouiller et rouvrir").click();
 
   // --- 5. Verrouiller et rouvrir — avec l'échec « mauvaise phrase » --------------------------------
   await chrono("5-verrouiller-rouvrir", async () => {
@@ -274,7 +340,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(ecran(a, "Rouvrir votre coffre")).toBeVisible();
     noter("echec-mauvaise-phrase-conduit");
 
-    // La bonne phrase rouvre : la feuille éprouvée à l'étape 3 ne se redemande pas (#239).
+    // La bonne phrase rouvre : la feuille déjà éprouvée ne se redemande pas (#239).
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Ouvrir mon coffre").click();
     await attendreLEcran(a, "Sauvegarder votre coffre", BUDGET_DEVERROUILLAGE_MS);
@@ -302,8 +368,47 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await bouton(a, "Revenir à mon application").click();
     await attendreLEcran(a, "Travailler dans l'application");
     await relireLaNote(a);
-    await bouton(a, "Continuer : Restaurer sur un autre appareil").click();
-    await attendreLEcran(a, "Restaurer sur un autre appareil");
+    await a.locator("#menu-du-coffre > summary").click();
+    const continuer = bouton(a, "Continuer : Restaurer sur un autre appareil");
+    await continuer.click();
+    try {
+      await attendreLEcran(a, "Restaurer sur un autre appareil");
+    } catch (erreur) {
+      // #457 : le clic a abouti pour Playwright, mais le panneau peut encore afficher le travail.
+      // Lire sans attendre et sans publier le contenu du coffre ni le texte d'un éventuel refus.
+      const etat = await Promise.all([
+        a.locator("#menu-du-coffre[open]").isVisible(),
+        ecran(a, "Travailler dans l'application").isVisible(),
+        continuer.isVisible(),
+        // Le gestionnaire de clic efface ce message. Sa présence est un indice sur
+        // la réception du geste, pas une mesure de l’état du moteur.
+        a
+          .getByRole("status")
+          .filter({ hasText: "L'application est démarrée." })
+          .first()
+          .isVisible(),
+        alerte(a).filter({ hasText: /\S/ }).first().isVisible(),
+      ]).catch(() => null);
+      if (etat) {
+        const [
+          menuOuvert,
+          travailVisible,
+          continuerVisible,
+          messageDemarrageVisible,
+          alerteVisible,
+        ] = etat;
+        noter("6-retour-restauration-absente", {
+          menuOuvert,
+          travailVisible,
+          continuerVisible,
+          messageDemarrageVisible,
+          alerteVisible,
+        });
+      } else {
+        noter("6-retour-restauration-absente", { etatIllisible: true });
+      }
+      throw erreur;
+    }
   });
 
   // --- Sur A : les étapes 8 et 9, et la sortie SANS révoquer (décision du 19/09/2026) -------------
@@ -356,6 +461,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await bouton(b, "Restaurer ma sauvegarde sur cet appareil").click();
     await expect(alerte(b)).toContainText("abîmée ou modifiée", { timeout: BUDGET_PORTABILITE_MS });
     await expect(ecran(b, "Restaurer une sauvegarde")).toBeVisible();
+    await expect(bouton(b, "Enregistrer mon code de récupération")).toBeHidden();
     noter("echec-archive-alteree-conduit");
 
     await b.getByLabel("Fichier de sauvegarde", { exact: true }).setInputFiles(archive);
@@ -378,7 +484,8 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
 
   // --- 9. Révoquer en urgence ----------------------------------------------------------------------
   await chrono("9-revoquer", async () => {
-    await expect(b.getByText(/sauvegardes déjà faites restent ouvrables/)).toBeVisible();
+    const etape = b.getByRole("region", { name: "Révoquer en urgence" });
+    await expect(etape.getByText(/sauvegardes déjà faites restent ouvrables/)).toBeVisible();
     await bouton(b, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
     // Deux temps (#265) : la confirmation dit l'irréversible, puis « Oui » envoie.
     await expect(b.getByText(/Révoquer est irréversible/)).toBeVisible();
@@ -393,7 +500,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     ).toBeVisible();
   });
 
-  // --- Après « Parcours terminé » : l'application, sur l'origine RESTAURÉE, à froid (#239) ----------
+  // --- Après « Parcours terminé » : l'application, sur l'origine RESTAURÉE, à froid (#239, #504) ---
   await chrono("9-retour-application", async () => {
     await bouton(b, "Revenir à mon application").click();
     await attendreLEcran(b, "Votre application");
@@ -401,12 +508,25 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(bouton(b, "Verrouiller mon coffre")).toBeVisible();
     await expect(bouton(b, "Sauvegarder mon coffre")).toBeVisible();
     await relireLaNote(b);
+    await chrono("9-ouvrir-note-et-piece", async () => {
+      await ouvrirLaNoteEtVerifierLaPiece(b, noter);
+    });
   });
 
   // « Où suis-je ? » résume les neuf étapes. L'application de B tourne : le panneau du coffre, où il vit,
   // est `visibility: hidden` menu fermé (ADR 0043, Conséquences) — on ouvre le menu « Coffre » d'abord (#302).
   await b.locator("#menu-du-coffre > summary").click();
-  await b.getByText("Où suis-je ?").click();
+  // L'ouverture du menu rétrécit le cadre inter-origine (`right: 440px`) et fait défiler le panneau :
+  // deux trames de composition assurent que le hit-test OOPIF de Chromium est à jour avant le clic.
+  const ouSuisJe = b.getByText("Où suis-je ?");
+  await ouSuisJe.scrollIntoViewIfNeeded();
+  await b.evaluate(
+    () =>
+      new Promise((resoudre) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resoudre())),
+      ),
+  );
+  await ouSuisJe.click();
   await expect(b.getByRole("listitem")).toHaveCount(9);
   expect(erreurs, "aucune erreur de page").toEqual([]);
 

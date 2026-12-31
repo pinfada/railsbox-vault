@@ -29,6 +29,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
+import { attendreComposition, cliquerDansRails } from "./clic-rails.mjs";
 import { E2E_ORIGIN_COQUILLE, E2E_ORIGIN_COQUILLE_B } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { MESSAGES } from "../../src/coquille/textes-du-parcours.mjs";
@@ -216,10 +217,11 @@ async function relireLaNote(page, identifiant) {
   await expect(servie.locator("body")).toHaveAttribute("data-application-de-reference", "rendue", {
     timeout: BUDGET_PREMIERE_PAGE_MS,
   });
-  await expect(servie.locator(`[data-note="${identifiant}"]`)).toHaveText(LIBELLE, {
+  const lien = servie.locator(`[data-note="${identifiant}"]`);
+  await expect(lien).toHaveText(LIBELLE, {
     timeout: 120_000,
   });
-  await servie.locator(`[data-note="${identifiant}"]`).click();
+  await cliquerDansRails(page, lien, "GET", `/notes/${identifiant}`, { navigation: true });
   await expect(servie.locator("#piece-note")).toHaveAttribute("data-piece-sha256", PIECE_SHA256, {
     timeout: 120_000,
   });
@@ -278,9 +280,12 @@ test("un coffre 1.0.0 se met à jour en 1.1.0 sans rien perdre ; « Plus tard »
   await servie
     .locator("#piece")
     .setInputFiles({ name: "piece.bin", mimeType: "application/octet-stream", buffer: PIECE });
-  await servie.locator("#enregistrer").click();
+  const [detail] = await cliquerDansRails(page, servie.locator("#enregistrer"), "POST", "/notes", {
+    navigation: true,
+  });
   await expect(servie.locator("#libelle-note")).toHaveText(LIBELLE, { timeout: 120_000 });
   const identifiant = (await servie.locator("#identifiant-note").textContent()).trim();
+  expect(new URL(detail.url()).pathname).toBe(`/notes/${identifiant}`);
   noter("note-ecrite-sous-100", { identifiant });
   await page.close();
 
@@ -351,6 +356,7 @@ test("un coffre 1.0.0 se met à jour en 1.1.0 sans rien perdre ; « Plus tard »
     path: join(DOSSIER_RAPPORTS, "mise-a-jour-reussie.png"),
     fullPage: true,
   });
+  await attendreComposition(page);
   const sous110 = await relireLaNote(page, identifiant);
   expect(sous110).toEqual({ colonne: 1, commentaire: "(aucun commentaire)" });
   noter("mise-a-jour-faite", mesures);

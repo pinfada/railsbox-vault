@@ -228,6 +228,16 @@ lisible dans la queue de la page — ne serait pas une révocation.
 
 ## Décision 5 — Le déverrouillage est une COUCHE au-dessus de l'ouvreur unique
 
+> **Note du 30 décembre 2026 (#313).** Les ouvreurs génériques de `ouverture-par-enveloppe.mjs` ont
+> été retirés : seuls des tests les appelaient. Le Worker de produit
+> `public/runtime-worker-deverrouillage.mjs` ouvre l'enveloppe et efface la clé après usage ;
+> `src/coquille/revalidation-sous-le-handle.mjs` revalide sous le handle. Le volume applicatif passe
+> par `openVolumeForWrite`, qui vérifie son manifeste. Les épreuves du Worker, de la revalidation et
+> de l'ouvreur sont respectivement `coquille-worker-deverrouillage.test.mjs`,
+> `coquille-revalidation-sous-le-handle.test.mjs` et `vm-opfs-volume-open.test.mjs`. Le tableau de
+> mutation ci-dessous décrit la campagne historique, dont les gardes des ouvreurs retirés ont été
+> remplacées par des mutations du Worker servi.
+
 `src/vm/ouverture-par-enveloppe.mjs` lit le manifeste, en retient l'identifiant de volume, ouvre
 l'enveloppe sous cet identifiant, puis appelle `openVolumeForWrite` INCHANGÉ avec la clé développée.
 **Aucune ligne de `opfs-volume-ouverture.mjs` ni de `opfs-volume-open.mjs` n'est modifiée par #21.**
@@ -552,3 +562,11 @@ donc coûté aucun emplacement.
 
 Voir l'[ADR 0036](0036-page-d-enveloppe-v2-et-budgets-exhaustifs.md) et le § 6.11 de la
 spécification.
+
+### Note datée — 2026-12-04 (#218, ADR 0061)
+
+Septième opération d'enveloppe ajoutée dans `src/vm/enveloppe-de-cle.mjs` : `revoquerCodesSauf`,
+sœur de `revoquerToutSauf` (une version, une barrière, page libérée effacée à zéros). Elle conserve
+tous les emplacements non-type-4 et l'unique code de récupération que la KEK présentée ouvre. Aucun
+changement de format ni du plafond de huit emplacements. Voir
+l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).

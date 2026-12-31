@@ -80,15 +80,34 @@ export function repliHorsConnexion({
   signaler = (message) => globalThis.console?.warn(message),
 }) {
   return async () => {
-    const octets = await magasin?.lireLeDescripteurScelle().catch(() => null);
+    let octets;
+    try {
+      octets = await magasin?.lireLeDescripteurScelle();
+    } catch (erreur) {
+      // Lever n'est pas manquer : le magasin rend `null` pour un fichier absent (#511). Au journal, le
+      // nom d'une `DOMException` seul, qui vient du navigateur ; rien n'est lu sur une autre valeur.
+      try {
+        const nom = erreur instanceof DOMException ? erreur.name : "erreur";
+        signaler(`${C.horsLigneLectureEchouee} : ${nom}.`);
+      } catch {
+        // Le journal ne décide pas du refus.
+      }
+      return sansDescripteur(C.horsLigneLectureEchouee);
+    }
     if (octets === null || octets === undefined) return sansDescripteur(C.horsLigneSansCopie);
     const cle = await cleDeScellement(cleDeVolume);
     try {
-      const { descripteur, manifesteV86, rangeLe } = await ouvrirLeDescripteurScelle({
+      const { descripteur, manifesteV86, rangeLe, distribution } = await ouvrirLeDescripteurScelle({
         octets,
         cle,
       });
-      return { present: true, descripteur, horsConnexion: { rangeLe, manifesteV86 } };
+      // La distribution signée rangée avec lui (#347) : de quoi le REVÉRIFIER, sans réseau.
+      return {
+        present: true,
+        descripteur,
+        horsConnexion: { rangeLe, manifesteV86 },
+        ...(distribution === undefined ? {} : { distribution }),
+      };
     } catch (erreur) {
       if (!(erreur instanceof DescripteurRangeRefuse)) throw erreur;
       // Le journal dit POURQUOI (format, sceau, contenu) ; la personne lit une conduite, pas un détail.
@@ -103,8 +122,12 @@ export function repliHorsConnexion({
  *
  * Ne lève jamais : le magasin est un cache, et un rangement manqué coûte seulement le hors ligne.
  *
+ * `distribution` (#347) : les octets signés et le bundle, rangés avec le descripteur quand le coffre a un
+ * éditeur épinglé — de quoi le revérifier hors connexion.
+ *
  * @param {{ magasin: object | null, cleDeVolume: () => Promise<Uint8Array>, descripteur: object,
  *           manifesteV86: object, complet: boolean, maintenant?: () => number,
+ *           distribution?: { octets: Uint8Array, bundle: object } | null,
  *           signaler?: (message: string) => void }} entrees
  * @returns {Promise<"range" | "oublie" | "absent" | "echec">}
  */
@@ -114,6 +137,7 @@ export async function rangerLeDescripteur({
   descripteur,
   manifesteV86,
   complet,
+  distribution = null,
   maintenant = Date.now,
   signaler = (message) => globalThis.console?.warn(message),
 }) {
@@ -128,6 +152,7 @@ export async function rangerLeDescripteur({
       manifesteV86,
       rangeLe: maintenant(),
       cle: await cleDeScellement(cleDeVolume),
+      ...(distribution === null ? {} : { distribution }),
     });
     return (await magasin.ecrireLeDescripteurScelle(octets)) ? "range" : "echec";
   } catch (erreur) {
@@ -144,22 +169,30 @@ export async function rangerLeDescripteur({
  * LIT le descripteur pour un démarrage ou un constat : l'origine d'abord, et seulement si elle est
  * INJOIGNABLE (`TypeError` de `fetch`) le descripteur rangé, vérifié sous la clé du coffre.
  *
- * @param {{ cleDeVolume: () => Promise<Uint8Array>, recuperer?: typeof fetch, magasin?: object | null }} entrees
+ * `distribution` (#347) : le coffre a un éditeur épinglé, la lecture rend aussi les octets exacts et le
+ * bundle (`lireLeDescripteur`).
+ *
+ * @param {{ cleDeVolume: () => Promise<Uint8Array>, recuperer?: typeof fetch, magasin?: object | null,
+ *           fragment?: string, distribution?: boolean }} entrees
  */
 export function lireLeDescripteurDuDemarrage({
   cleDeVolume,
   recuperer = globalThis.fetch,
   magasin = ouvrirLeMagasinOpfs(),
+  fragment = "",
+  distribution = false,
 }) {
   return lireLeDescripteur({
     recuperer,
     repliHorsConnexion: repliHorsConnexion({ magasin, cleDeVolume }),
+    fragment,
+    ...(distribution ? { distribution } : {}),
   });
 }
 
 /**
  * Le code du refus que le repli hors connexion impose AVANT toute décision de déphasage, ou `null` :
- *  - l'origine est injoignable et le rangé manque ou n'est pas accepté (`lu.code`) ;
+ *  - l'origine est injoignable et le rangé manque, n'a pas pu être lu ou n'est pas accepté (`lu.code`) ;
  *  - l'origine est injoignable et le coffre n'a pas de volume : installer demande la graine, que le
  *    magasin ne garde pas, et la garde « pas antérieur à la version migrée » n'a rien à comparer.
  *

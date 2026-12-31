@@ -64,17 +64,17 @@ reviennent pas à l'écran « Rouvrir votre coffre ».
 
 - **Chrome ou Edge seulement.** Utilisez Chrome ou Edge récents, sur ordinateur. Dans Firefox,
   l'application ne démarre pas. Safari n'est pas pris en charge.
-- **Un premier démarrage long.** Le premier démarrage dure environ deux minutes : de 82 à 126
-  secondes mesurées, sur des machines de test. Sur un portable modeste ou un téléphone, ce n'est pas
-  mesuré.
+- **Un premier démarrage d'environ une minute.** Le premier démarrage dure de 47 à 51 secondes à 50
+  Mbit/s, et environ 180 secondes à 10 Mbit/s, sur nos tests. Sur un portable modeste ou un
+  téléphone, ce n'est pas mesuré.
 - **Un gros téléchargement.** Le premier démarrage télécharge environ 200 Mo. Évitez une connexion
   limitée en volume.
 - **Beaucoup de mémoire.** L'application réserve 512 Mo pour elle seule. Le navigateur a dépassé 1,5
   Go au plus fort du démarrage, au-delà de la cible de 1,2 Go. Fermez vos autres onglets.
 - **Données non sensibles seulement.** N'y mettez aucune donnée réelle ni sensible. Cette version
   sert à essayer, pas à garder des secrets.
-- **Une application non signée.** L'application n'est pas signée : rien ne prouve que le code reçu
-  est bien celui que l'auteur a publié. Aucune signature n'est prévue à ce jour (#347).
+- **Une application non signée.** Sans lien de distribution signée, rien ne prouve que le code reçu
+  vient bien de son auteur. Ouvrez l'application depuis son lien signé lorsqu'il existe.
 - **Hors connexion, après un premier démarrage.** Le premier démarrage a besoin d'Internet. Ensuite,
   l'application redémarre sans connexion, mais elle ne peut pas savoir si une nouvelle version
   existe.
@@ -101,16 +101,36 @@ Lien affiché sous la liste :
 
 Boutons et champs : « Réessayer ».
 
+### Écran : Cette application n'est pas disponible
+
+> L'application demandée n'est pas disponible à cette adresse. Aucun coffre n'a été créé et aucune
+> autre application n'est proposée à sa place.
+>
+> Ce que vous avez à faire : Vérifiez le lien auprès de l'éditeur, ou fermez cet onglet.
+
 ### Écran : Créer votre coffre
 
 > Votre coffre garde une application et ses données sur cet appareil, dans ce navigateur, protégées
-> par votre secret. Cette version est expérimentale : utilisez uniquement des données d'essai. La
-> protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.
+> par votre secret. Pour ouvrir une application précise, utilisez le lien « Ouvrir dans un coffre »
+> fourni par son éditeur. Cette version est expérimentale : utilisez uniquement des données d'essai.
+> La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.
 >
-> Ce que vous avez à faire : Cliquez sur « Commencer ». Si vous avez déjà une sauvegarde d'un
-> coffre, choisissez plutôt « J'ai déjà une sauvegarde ».
+> Ce que vous avez à faire : Cliquez sur « Commencer » pour créer un coffre, ou sur « J'ai déjà une
+> sauvegarde » si vous avez un fichier de sauvegarde.
 
 Boutons et champs : « Commencer », « J'ai déjà une sauvegarde ».
+
+Lorsque le coffre est créé depuis un lien de distribution signée (« Éditeur vérifié ») :
+
+> Éditeur : github.com/owner/repo (dépôt n° N).
+>
+> Version : vX.Y.Z — publiée par .github/workflows/ouvrir-dans-un-coffre.yml.
+>
+> Ce coffre n'acceptera que les versions publiées par ce dépôt. Vérifiez que c'est bien celui de
+> l'application que vous voulez.
+>
+> La coquille de ce coffre vient de https://origine-du-coffre. Ce coffre fait confiance à cette
+> origine pour son code ; il ne lui fait plus confiance pour les versions de l'application.
 
 Messages qui peuvent s'afficher sur cet écran :
 
@@ -184,7 +204,288 @@ Messages qui peuvent s'afficher sur cet écran :
 
    _Votre réponse :_
 
-## Étape 3 sur 9 — Recevoir et confirmer votre code de récupération
+## Étape 3 sur 9 — Ouvrir votre coffre
+
+Une fois votre coffre ouvert, vous pouvez démarrer l'application à l'étape 4.
+
+**Questions**
+
+1. Quel moyen vous permet de rouvrir le coffre dès maintenant ?
+
+   _Votre réponse :_
+
+2. Savez-vous comment passer à l'application une fois le coffre ouvert ?
+
+   _Votre réponse :_
+
+3. À quel moment le coffre vous propose-t-il d'enregistrer un code de récupération ?
+
+   _Votre réponse :_
+
+## Étape 4 sur 9 — Travailler dans l'application
+
+### Écran : Travailler dans l'application
+
+> L'application s'exécute entièrement dans votre navigateur. Ce que vous y écrivez est enregistré
+> dans votre coffre, sur cet appareil.
+>
+> Ce que vous avez à faire : Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche,
+> puis utilisez-la. Quand vous avez fini, passez à l'étape suivante.
+>
+> Durée : Le premier démarrage installe l'application : comptez environ une minute sur une connexion
+> rapide, jusqu'à trois minutes sur une ligne lente. Les démarrages suivants prennent quelques
+> secondes. Pendant ce temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès
+> le premier clic, et la progression s'affiche à sa place.
+
+Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
+installation a été interrompue), « Sauvegarder d'abord », « Mettre à jour l'application » et « Plus
+tard » (seulement quand une nouvelle version de l'application est proposée), « Reprendre la mise à
+jour » à la place de « Mettre à jour l'application » (seulement quand une mise à jour a été
+commencée et n'est pas terminée), la version de l'application, en une ligne discrète, l'application
+elle-même, une fois démarrée, « Continuer : » suivi du titre de l'étape suivante.
+
+Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
+(un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
+le démarrage, la progression est seule à parler, et rien ne bouge plus sous votre main.
+L'application s'affiche ensuite près du haut de la page. Au-dessus d'elle, un repli « Détails du
+relais applicatif » contient des informations techniques, qu'il n'est pas utile d'ouvrir.
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
+  Démarrer l'application ».
+- Votre application démarre sur cet appareil. Rien n'est envoyé sur Internet.
+- Démarrage en cours depuis NaN minutes, sur environ deux minutes. Le démarrage avance : le coffre a
+  répondu N fois. (la phrase dit en plus l'étape en cours : « Étape en cours : préparation de
+  l'application. », « Étape en cours : téléchargement de l'application. » ou « Étape en cours :
+  démarrage de l'application. Cela prend du temps, car un ordinateur complet démarre dans votre
+  navigateur. »)
+- Le démarrage avance : le coffre a répondu N fois.
+- Le démarrage commence : le coffre n'a pas encore répondu.
+- L'application est démarrée.
+- Hors connexion, version du 7 novembre 2026.
+- L'application est affichée.
+- Reprise de l'installation en cours… Ne fermez pas l'onglet.
+- Une nouvelle version de l'application est disponible : B. Votre coffre utilise la version A. La
+  mise à jour transforme vos données pour la nouvelle version, au démarrage, dans votre navigateur :
+  comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Rien ne se fait sans vous :
+  avant de mettre à jour, faites une sauvegarde — si quelque chose se passait mal, elle rouvrira
+  votre coffre tel qu'il est aujourd'hui. — ou, sans migration — Une nouvelle version de
+  l'application est disponible : B. Votre coffre utilise la version A. La mise à jour ne change pas
+  vos données ; seul le code de l'application change : comptez environ trois à quatre minutes. Rien
+  ne se fait sans vous : avant de mettre à jour, faites une sauvegarde — si quelque chose se passait
+  mal, elle rouvrira votre coffre tel qu'il est aujourd'hui.
+- « Plus tard » garde votre version actuelle : « Démarrer l'application » l'ouvre (comptez jusqu'à
+  environ trois minutes), et la mise à jour vous sera proposée à la prochaine ouverture.
+- Cette adresse ne sert plus votre version actuelle : pour démarrer l'application ici, il faut la
+  mettre à jour. Vos données restent intactes tant que vous ne le faites pas.
+- Mise à jour en cours : comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Si la
+  page se fermait, vos données seraient retrouvées telles qu'avant ou telles qu'après la mise à
+  jour, jamais entre les deux.
+- L'application est à jour : version N.
+- Une mise à jour de votre application a été commencée et n'est pas terminée. Vos données sont
+  intactes. Pour retrouver votre application, reprenez la mise à jour.
+- Vous pouvez d'abord faire une sauvegarde : elle contiendra vos données telles qu'elles sont, mise
+  à jour inachevée comprise, et se rouvrira avec la version V de l'application ou une plus récente.
+  La reprise prend environ trois à quatre minutes ; ne fermez pas l'onglet.
+- Mettre à jour l'application
+- Reprendre la mise à jour
+- Mise à jour en cours depuis N seconde(s), sur environ trois à quatre minutes. Étape en cours :
+  démarrage de l'application. Cela prend du temps, car un ordinateur complet démarre dans votre
+  navigateur.
+- Démarrage de votre version actuelle depuis N seconde(s) ; comptez jusqu'à environ trois minutes.
+  Étape en cours : démarrage de l'application. Cela prend du temps, car un ordinateur complet
+  démarre dans votre navigateur.
+- Étape en cours : téléchargement de l'application.
+- Étape en cours : préparation de l'application.
+- Étape en cours : démarrage de l'application. Cela prend du temps, car un ordinateur complet
+  démarre dans votre navigateur.
+- Étape en cours : mise à jour de vos données — surtout, ne fermez pas l'onglet.
+- Version de l'application : V.
+- L'application ne peut pas démarrer à cette adresse : lisez le message affiché sur cette page.
+  Votre coffre reste intact, et vous pouvez le sauvegarder ou le verrouiller.
+- Cliquez sur « Reprendre la mise à jour », puis attendez que l'application s'affiche.
+- Durée : La mise à jour prend environ trois à quatre minutes : l'application est téléchargée,
+  démarrée, puis vos données sont mises à jour ; la progression dit l'étape en cours. Garder votre
+  version actuelle avec « Plus tard » peut prendre jusqu'à environ trois minutes : l'application
+  (environ 200 Mo) est téléchargée de nouveau, puis elle redémarre entièrement.
+- Durée : La reprise de la mise à jour prend environ trois à quatre minutes : l'application est
+  téléchargée, démarrée, puis la mise à jour de vos données se termine ; la progression dit l'étape
+  en cours.
+- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
+  Reprendre la mise à jour ».
+- L'application ne peut pas démarrer à cette adresse : le message affiché sur cette page dit
+  pourquoi, et ce que vous pouvez faire.
+- Cliquez sur « Reprendre l'installation », puis attendez que l'application s'affiche. Votre coffre
+  reste intact, et vous pouvez aussi le verrouiller.
+- L'application n'est pas encore installée : elle s'affichera ici quand vous aurez cliqué sur «
+  Reprendre l'installation ».
+
+### Écran : Votre application
+
+> La visite est finie. L'application s'exécute entièrement dans votre navigateur. Ce que vous y
+> écrivez est enregistré dans votre coffre, sur cet appareil. Vos gestes de tous les jours sont sur
+> cet écran : verrouiller le coffre quand vous avez fini, le sauvegarder de temps en temps, et
+> révoquer les autres moyens de l'ouvrir si l'un d'eux a pu être vu. Ce que la révocation retirerait
+> est écrit au-dessus du bouton : cela dépend du moyen avec lequel vous avez ouvert ce coffre.
+>
+> Ce que vous avez à faire : Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche,
+> puis utilisez-la. Quand vous avez fini, cliquez sur « Verrouiller mon coffre ».
+>
+> Durée : Le démarrage prend en général moins de trente secondes. Si l'application doit être
+> installée de nouveau, comptez environ une minute. Le bouton s'efface dès le premier clic, et la
+> progression s'affiche à sa place.
+
+Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
+installation a été interrompue), « Sauvegarder d'abord », « Mettre à jour l'application » et « Plus
+tard » (seulement quand une nouvelle version de l'application est proposée), « Reprendre la mise à
+jour » à la place de « Mettre à jour l'application » (seulement quand une mise à jour a été
+commencée et n'est pas terminée), « Verrouiller mon coffre », la version de l'application, en une
+ligne discrète, l'application elle-même, une fois démarrée, « Sauvegarder mon coffre », «
+Enregistrer la sauvegarde » (lien), « Code de récupération que vous gardez » (champ), « Retirer les
+autres codes de récupération » (visible dès deux feuilles), « Nouvelle phrase » (champ), « Choisir
+une nouvelle phrase », « Ajouter une passkey », « Révoquer tous les autres moyens d'ouvrir ce coffre
+».
+
+Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
+(un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
+le démarrage, la progression est seule à parler, et rien ne bouge plus sous votre main.
+L'application s'affiche ensuite près du haut de la page. Au-dessus d'elle, un repli « Détails du
+relais applicatif » contient des informations techniques, qu'il n'est pas utile d'ouvrir.
+
+Messages qui peuvent s'afficher sur cet écran :
+
+- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
+  Démarrer l'application ».
+- Démarrage en cours depuis NaN minutes, sur environ deux minutes. Le démarrage avance : le coffre a
+  répondu N fois. (la phrase dit en plus l'étape en cours : « Étape en cours : préparation de
+  l'application. », « Étape en cours : téléchargement de l'application. » ou « Étape en cours :
+  démarrage de l'application. Cela prend du temps, car un ordinateur complet démarre dans votre
+  navigateur. »)
+- L'application est démarrée.
+- Hors connexion, version du 7 novembre 2026.
+- Une nouvelle version de l'application est disponible : B. Votre coffre utilise la version A. La
+  mise à jour transforme vos données pour la nouvelle version, au démarrage, dans votre navigateur :
+  comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Rien ne se fait sans vous :
+  avant de mettre à jour, faites une sauvegarde — si quelque chose se passait mal, elle rouvrira
+  votre coffre tel qu'il est aujourd'hui. — ou, sans migration — Une nouvelle version de
+  l'application est disponible : B. Votre coffre utilise la version A. La mise à jour ne change pas
+  vos données ; seul le code de l'application change : comptez environ trois à quatre minutes. Rien
+  ne se fait sans vous : avant de mettre à jour, faites une sauvegarde — si quelque chose se passait
+  mal, elle rouvrira votre coffre tel qu'il est aujourd'hui.
+- « Plus tard » garde votre version actuelle : « Démarrer l'application » l'ouvre (comptez jusqu'à
+  environ trois minutes), et la mise à jour vous sera proposée à la prochaine ouverture.
+- Cette adresse ne sert plus votre version actuelle : pour démarrer l'application ici, il faut la
+  mettre à jour. Vos données restent intactes tant que vous ne le faites pas.
+- Mise à jour en cours : comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Si la
+  page se fermait, vos données seraient retrouvées telles qu'avant ou telles qu'après la mise à
+  jour, jamais entre les deux.
+- L'application est à jour : version N.
+- Une mise à jour de votre application a été commencée et n'est pas terminée. Vos données sont
+  intactes. Pour retrouver votre application, reprenez la mise à jour.
+- Vous pouvez d'abord faire une sauvegarde : elle contiendra vos données telles qu'elles sont, mise
+  à jour inachevée comprise, et se rouvrira avec la version V de l'application ou une plus récente.
+  La reprise prend environ trois à quatre minutes ; ne fermez pas l'onglet.
+- Mettre à jour l'application
+- Reprendre la mise à jour
+- Mise à jour en cours depuis N seconde(s), sur environ trois à quatre minutes. Étape en cours :
+  démarrage de l'application. Cela prend du temps, car un ordinateur complet démarre dans votre
+  navigateur.
+- Démarrage de votre version actuelle depuis N seconde(s) ; comptez jusqu'à environ trois minutes.
+  Étape en cours : démarrage de l'application. Cela prend du temps, car un ordinateur complet
+  démarre dans votre navigateur.
+- Étape en cours : téléchargement de l'application.
+- Étape en cours : préparation de l'application.
+- Étape en cours : démarrage de l'application. Cela prend du temps, car un ordinateur complet
+  démarre dans votre navigateur.
+- Étape en cours : mise à jour de vos données — surtout, ne fermez pas l'onglet.
+- Version de l'application : V.
+- L'application ne peut pas démarrer à cette adresse : lisez le message affiché sur cette page.
+  Votre coffre reste intact, et vous pouvez le sauvegarder ou le verrouiller.
+- Cliquez sur « Reprendre la mise à jour », puis attendez que l'application s'affiche.
+- Durée : La mise à jour prend environ trois à quatre minutes : l'application est téléchargée,
+  démarrée, puis vos données sont mises à jour ; la progression dit l'étape en cours. Garder votre
+  version actuelle avec « Plus tard » peut prendre jusqu'à environ trois minutes : l'application
+  (environ 200 Mo) est téléchargée de nouveau, puis elle redémarre entièrement.
+- Durée : La reprise de la mise à jour prend environ trois à quatre minutes : l'application est
+  téléchargée, démarrée, puis la mise à jour de vos données se termine ; la progression dit l'étape
+  en cours.
+- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
+  Reprendre la mise à jour ».
+- L'application ne peut pas démarrer à cette adresse : le message affiché sur cette page dit
+  pourquoi, et ce que vous pouvez faire.
+- Cliquez sur « Reprendre l'installation », puis attendez que l'application s'affiche. Votre coffre
+  reste intact, et vous pouvez aussi le verrouiller.
+- L'application n'est pas encore installée : elle s'affichera ici quand vous aurez cliqué sur «
+  Reprendre l'installation ».
+- Verrouillage en cours… Ne fermez pas l'onglet.
+- Sauvegarde en cours… Ne fermez pas l'onglet.
+- Votre sauvegarde fera environ 512 Mo. Prévoyez un support qui peut la recevoir (une clé USB ou un
+  dossier synchronisé, plutôt qu'une pièce jointe de courriel).
+- Sauvegarde prête. Votre navigateur l'enregistre, en général dans votre dossier Téléchargements,
+  sous un nom qui commence par « coffre- » suivi de la date ; si rien ne s'est enregistré, cliquez
+  sur « Enregistrer la sauvegarde ».
+- Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
+  par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
+  sauvegarde ».
+- Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.
+- N autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes.
+  Nouveau numéro de feuille à noter sur la feuille que vous gardez : V.
+- Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre
+  feuille : V.
+- Vous pouvez ajouter une passkey (empreinte, visage, code de l'appareil ou clé de sécurité) pour
+  ouvrir ce coffre au quotidien.
+- Nouvelle phrase enregistrée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à
+  noter sur votre feuille : N.
+- Passkey ajoutée : votre coffre s'ouvrira aussi avec elle. Nouveau numéro de feuille à noter sur
+  votre feuille : N.
+- N moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V. — ou, pour un seul
+  moyen — 1 moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V.
+
+### Écran : Travailler dans l'application
+
+> Dans cette version de RailsBox Vault, l'application ne démarre pas dans Firefox : elle y
+> fonctionne environ six fois plus lentement, et son démarrage n'a jamais abouti. Pour travailler
+> dans l'application, utilisez Chrome ou Edge récents.
+>
+> Ce que vous avez à faire : Ouvrez RailsBox Vault dans Chrome ou Edge récents et créez-y votre
+> coffre. Le coffre créé dans ce navigateur-ci est encore vide : vous pouvez l'abandonner en
+> effaçant les données de ce site dans les réglages du navigateur.
+
+**Questions**
+
+1. L'attente de deux minutes est-elle annoncée assez clairement pour que vous patientiez ?
+
+   _Votre réponse :_
+
+2. La progression affichée pendant le démarrage vous rassure-t-elle ?
+
+   _Votre réponse :_
+
+3. Comprenez-vous que ce que vous écrivez reste sur cet appareil ?
+
+   _Votre réponse :_
+
+## Enregistrer et vérifier le code de récupération
+
+Après la première utilisation de l'application, le coffre propose d'enregistrer le code.
+
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, votre phrase est le
+> seul moyen d'ouvrir le coffre sur lequel vous pouvez compter.
+>
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre passkey
+> pour rouvrir le coffre.
+>
+> Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre phrase et
+> votre passkey pour rouvrir le coffre.
+>
+> Enregistrez et vérifiez votre code de récupération.
+>
+> Enregistrer mon code de récupération
+>
+> Vérifier mon code de récupération
+>
+> Choisir un autre moyen d'ouvrir mon coffre
 
 ### Écran : Recevoir votre code de récupération
 
@@ -197,7 +498,8 @@ Messages qui peuvent s'afficher sur cet écran :
 
 Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Afficher mon
 code de récupération », « Revenir : j'ai toujours ma feuille » (seulement quand la personne a dit ne
-plus l'avoir), « Révoquer tous les autres moyens d'ouvrir ce coffre ».
+plus l'avoir), « Révoquer tous les autres moyens d'ouvrir ce coffre », « Revenir à mon application
+».
 
 Messages qui peuvent s'afficher sur cet écran :
 
@@ -292,7 +594,8 @@ Messages qui peuvent s'afficher sur cet écran :
 > Durée : Le verrouillage prend quelques secondes.
 
 Boutons et champs : le compte des codes de récupération que ce coffre porte déjà, « Je n'ai plus
-cette feuille — afficher un nouveau code », « Verrouiller mon coffre ».
+cette feuille — afficher un nouveau code », « Verrouiller mon coffre », « Revenir à mon application
+».
 
 Messages qui peuvent s'afficher sur cet écran :
 
@@ -308,234 +611,12 @@ Messages qui peuvent s'afficher sur cet écran :
 
    _Votre réponse :_
 
-2. Savez-vous ce qu'il faut recopier (le code ET le numéro de feuille) et où ranger la feuille ?
+2. Savez-vous ce qu'il faut recopier (le code et le numéro de feuille) et où ranger la feuille ?
 
    _Votre réponse :_
 
-3. Comprenez-vous qu'il faut ensuite verrouiller le coffre puis le rouvrir avec le code de votre
-   feuille — et que, si vous vous êtes trompé en recopiant, votre phrase le rouvre et une nouvelle
-   feuille peut être demandée ?
-
-   _Votre réponse :_
-
-## Étape 4 sur 9 — Travailler dans l'application
-
-### Écran : Travailler dans l'application
-
-> L'application s'exécute entièrement dans votre navigateur. Ce que vous y écrivez est enregistré
-> dans votre coffre, sur cet appareil.
->
-> Ce que vous avez à faire : Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche,
-> puis utilisez-la. Quand vous avez fini, passez à l'étape suivante.
->
-> Durée : Le premier démarrage installe l'application : comptez environ deux minutes, parfois
-> davantage sur un appareil lent ou occupé. Les démarrages suivants sont plus courts. Pendant ce
-> temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès le premier clic, et
-> la progression s'affiche à sa place.
-
-Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
-installation a été interrompue), « Sauvegarder d'abord », « Mettre à jour l'application » et « Plus
-tard » (seulement quand une nouvelle version de l'application est proposée), « Reprendre la mise à
-jour » à la place de « Mettre à jour l'application » (seulement quand une mise à jour a été
-commencée et n'est pas terminée), la version de l'application, en une ligne discrète, l'application
-elle-même, une fois démarrée, « Continuer : » suivi du titre de l'étape suivante.
-
-Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
-(un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
-le démarrage, la progression est seule à parler, et rien ne bouge plus sous votre main.
-L'application s'affiche ensuite près du haut de la page. Au-dessus d'elle, un repli « Détails du
-relais applicatif » contient des informations techniques, qu'il n'est pas utile d'ouvrir.
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
-  Démarrer l'application ».
-- Votre application démarre sur cet appareil. Rien n'est envoyé sur Internet.
-- Démarrage en cours depuis NaN minutes, sur environ deux minutes. Le démarrage avance : le coffre a
-  répondu N fois. (la phrase dit en plus l'étape en cours : « Étape en cours : préparation de
-  l'application. » ou « Étape en cours : démarrage de l'application. »)
-- Le démarrage avance : le coffre a répondu N fois.
-- Le démarrage commence : le coffre n'a pas encore répondu.
-- L'application est démarrée.
-- Hors connexion, version du 7 novembre 2026.
-- L'application est affichée.
-- Reprise de l'installation en cours… Ne fermez pas l'onglet.
-- Une nouvelle version de l'application est disponible : B. Votre coffre utilise la version A. La
-  mise à jour transforme vos données pour la nouvelle version, au démarrage, dans votre navigateur :
-  comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Rien ne se fait sans vous :
-  avant de mettre à jour, faites une sauvegarde — si quelque chose se passait mal, elle rouvrira
-  votre coffre tel qu'il est aujourd'hui. — ou, sans migration — Une nouvelle version de
-  l'application est disponible : B. Votre coffre utilise la version A. La mise à jour ne change pas
-  vos données ; seul le code de l'application change : comptez environ trois à quatre minutes. Rien
-  ne se fait sans vous : avant de mettre à jour, faites une sauvegarde — si quelque chose se passait
-  mal, elle rouvrira votre coffre tel qu'il est aujourd'hui.
-- « Plus tard » garde votre version actuelle : « Démarrer l'application » l'ouvre (comptez jusqu'à
-  environ trois minutes), et la mise à jour vous sera proposée à la prochaine ouverture.
-- Cette adresse ne sert plus votre version actuelle : pour démarrer l'application ici, il faut la
-  mettre à jour. Vos données restent intactes tant que vous ne le faites pas.
-- Mise à jour en cours : comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Si la
-  page se fermait, vos données seraient retrouvées telles qu'avant ou telles qu'après la mise à
-  jour, jamais entre les deux.
-- L'application est à jour : version N.
-- Une mise à jour de votre application a été commencée et n'est pas terminée. Vos données sont
-  intactes. Pour retrouver votre application, reprenez la mise à jour.
-- Vous pouvez d'abord faire une sauvegarde : elle contiendra vos données telles qu'elles sont, mise
-  à jour inachevée comprise, et se rouvrira avec la version V de l'application ou une plus récente.
-  La reprise prend environ trois à quatre minutes ; ne fermez pas l'onglet.
-- Mettre à jour l'application
-- Reprendre la mise à jour
-- Mise à jour en cours depuis N seconde(s), sur environ trois à quatre minutes. Étape en cours :
-  démarrage de l'application.
-- Démarrage de votre version actuelle depuis N seconde(s) ; comptez jusqu'à environ trois minutes.
-  Étape en cours : démarrage de l'application.
-- Étape en cours : téléchargement de l'application.
-- Étape en cours : préparation de l'application.
-- Étape en cours : démarrage de l'application.
-- Étape en cours : mise à jour de vos données — surtout, ne fermez pas l'onglet.
-- Version de l'application : V.
-- L'application ne peut pas démarrer à cette adresse : lisez le message affiché sur cette page.
-  Votre coffre reste intact, et vous pouvez le sauvegarder ou le verrouiller.
-- Cliquez sur « Reprendre la mise à jour », puis attendez que l'application s'affiche.
-- Durée : La mise à jour prend environ trois à quatre minutes : l'application est téléchargée,
-  démarrée, puis vos données sont mises à jour ; la progression dit l'étape en cours. Garder votre
-  version actuelle avec « Plus tard » peut prendre jusqu'à environ trois minutes : l'application
-  (environ 200 Mo) est téléchargée de nouveau, puis elle redémarre entièrement.
-- Durée : La reprise de la mise à jour prend environ trois à quatre minutes : l'application est
-  téléchargée, démarrée, puis la mise à jour de vos données se termine ; la progression dit l'étape
-  en cours.
-- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
-  Reprendre la mise à jour ».
-- L'application ne peut pas démarrer à cette adresse : le message affiché sur cette page dit
-  pourquoi, et ce que vous pouvez faire.
-- Cliquez sur « Reprendre l'installation », puis attendez que l'application s'affiche. Votre coffre
-  reste intact, et vous pouvez aussi le verrouiller.
-- L'application n'est pas encore installée : elle s'affichera ici quand vous aurez cliqué sur «
-  Reprendre l'installation ».
-
-### Écran : Votre application
-
-> La visite est finie. L'application s'exécute entièrement dans votre navigateur. Ce que vous y
-> écrivez est enregistré dans votre coffre, sur cet appareil. Vos gestes de tous les jours sont sur
-> cet écran : verrouiller le coffre quand vous avez fini, le sauvegarder de temps en temps, et
-> révoquer les autres moyens de l'ouvrir si l'un d'eux a pu être vu. Ce que la révocation retirerait
-> est écrit au-dessus du bouton : cela dépend du moyen avec lequel vous avez ouvert ce coffre.
->
-> Ce que vous avez à faire : Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche,
-> puis utilisez-la. Quand vous avez fini, cliquez sur « Verrouiller mon coffre ».
->
-> Durée : Le démarrage prend en général moins de trente secondes. Si l'application doit être
-> installée de nouveau, comptez environ deux minutes. Le bouton s'efface dès le premier clic, et la
-> progression s'affiche à sa place.
-
-Boutons et champs : « Démarrer l'application », « Reprendre l'installation » (seulement si une
-installation a été interrompue), « Sauvegarder d'abord », « Mettre à jour l'application » et « Plus
-tard » (seulement quand une nouvelle version de l'application est proposée), « Reprendre la mise à
-jour » à la place de « Mettre à jour l'application » (seulement quand une mise à jour a été
-commencée et n'est pas terminée), « Verrouiller mon coffre », la version de l'application, en une
-ligne discrète, l'application elle-même, une fois démarrée, « Sauvegarder mon coffre », «
-Enregistrer la sauvegarde » (lien), « Révoquer tous les autres moyens d'ouvrir ce coffre ».
-
-Dès que le démarrage commence, les explications ci-dessus se replient sous « Aide pour cette étape »
-(un clic ou la touche Entrée les rouvre) et le bouton « Démarrer l'application » s'efface : pendant
-le démarrage, la progression est seule à parler, et rien ne bouge plus sous votre main.
-L'application s'affiche ensuite près du haut de la page. Au-dessus d'elle, un repli « Détails du
-relais applicatif » contient des informations techniques, qu'il n'est pas utile d'ouvrir.
-
-Messages qui peuvent s'afficher sur cet écran :
-
-- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
-  Démarrer l'application ».
-- Démarrage en cours depuis NaN minutes, sur environ deux minutes. Le démarrage avance : le coffre a
-  répondu N fois. (la phrase dit en plus l'étape en cours : « Étape en cours : préparation de
-  l'application. » ou « Étape en cours : démarrage de l'application. »)
-- L'application est démarrée.
-- Hors connexion, version du 7 novembre 2026.
-- Une nouvelle version de l'application est disponible : B. Votre coffre utilise la version A. La
-  mise à jour transforme vos données pour la nouvelle version, au démarrage, dans votre navigateur :
-  comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Rien ne se fait sans vous :
-  avant de mettre à jour, faites une sauvegarde — si quelque chose se passait mal, elle rouvrira
-  votre coffre tel qu'il est aujourd'hui. — ou, sans migration — Une nouvelle version de
-  l'application est disponible : B. Votre coffre utilise la version A. La mise à jour ne change pas
-  vos données ; seul le code de l'application change : comptez environ trois à quatre minutes. Rien
-  ne se fait sans vous : avant de mettre à jour, faites une sauvegarde — si quelque chose se passait
-  mal, elle rouvrira votre coffre tel qu'il est aujourd'hui.
-- « Plus tard » garde votre version actuelle : « Démarrer l'application » l'ouvre (comptez jusqu'à
-  environ trois minutes), et la mise à jour vous sera proposée à la prochaine ouverture.
-- Cette adresse ne sert plus votre version actuelle : pour démarrer l'application ici, il faut la
-  mettre à jour. Vos données restent intactes tant que vous ne le faites pas.
-- Mise à jour en cours : comptez environ trois à quatre minutes, et ne fermez pas l'onglet. Si la
-  page se fermait, vos données seraient retrouvées telles qu'avant ou telles qu'après la mise à
-  jour, jamais entre les deux.
-- L'application est à jour : version N.
-- Une mise à jour de votre application a été commencée et n'est pas terminée. Vos données sont
-  intactes. Pour retrouver votre application, reprenez la mise à jour.
-- Vous pouvez d'abord faire une sauvegarde : elle contiendra vos données telles qu'elles sont, mise
-  à jour inachevée comprise, et se rouvrira avec la version V de l'application ou une plus récente.
-  La reprise prend environ trois à quatre minutes ; ne fermez pas l'onglet.
-- Mettre à jour l'application
-- Reprendre la mise à jour
-- Mise à jour en cours depuis N seconde(s), sur environ trois à quatre minutes. Étape en cours :
-  démarrage de l'application.
-- Démarrage de votre version actuelle depuis N seconde(s) ; comptez jusqu'à environ trois minutes.
-  Étape en cours : démarrage de l'application.
-- Étape en cours : téléchargement de l'application.
-- Étape en cours : préparation de l'application.
-- Étape en cours : démarrage de l'application.
-- Étape en cours : mise à jour de vos données — surtout, ne fermez pas l'onglet.
-- Version de l'application : V.
-- L'application ne peut pas démarrer à cette adresse : lisez le message affiché sur cette page.
-  Votre coffre reste intact, et vous pouvez le sauvegarder ou le verrouiller.
-- Cliquez sur « Reprendre la mise à jour », puis attendez que l'application s'affiche.
-- Durée : La mise à jour prend environ trois à quatre minutes : l'application est téléchargée,
-  démarrée, puis vos données sont mises à jour ; la progression dit l'étape en cours. Garder votre
-  version actuelle avec « Plus tard » peut prendre jusqu'à environ trois minutes : l'application
-  (environ 200 Mo) est téléchargée de nouveau, puis elle redémarre entièrement.
-- Durée : La reprise de la mise à jour prend environ trois à quatre minutes : l'application est
-  téléchargée, démarrée, puis la mise à jour de vos données se termine ; la progression dit l'étape
-  en cours.
-- L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur «
-  Reprendre la mise à jour ».
-- L'application ne peut pas démarrer à cette adresse : le message affiché sur cette page dit
-  pourquoi, et ce que vous pouvez faire.
-- Cliquez sur « Reprendre l'installation », puis attendez que l'application s'affiche. Votre coffre
-  reste intact, et vous pouvez aussi le verrouiller.
-- L'application n'est pas encore installée : elle s'affichera ici quand vous aurez cliqué sur «
-  Reprendre l'installation ».
-- Verrouillage en cours… Ne fermez pas l'onglet.
-- Sauvegarde en cours… Ne fermez pas l'onglet.
-- Votre sauvegarde fera environ 512 Mo. Prévoyez un support qui peut la recevoir (une clé USB ou un
-  dossier synchronisé, plutôt qu'une pièce jointe de courriel).
-- Sauvegarde prête. Votre navigateur l'enregistre, en général dans votre dossier Téléchargements,
-  sous un nom qui commence par « coffre- » suivi de la date ; si rien ne s'est enregistré, cliquez
-  sur « Enregistrer la sauvegarde ».
-- Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
-  par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
-  sauvegarde ».
-- Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.
-- N moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V. — ou, pour un seul
-  moyen — 1 moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : V.
-
-### Écran : Travailler dans l'application
-
-> Dans cette version de RailsBox Vault, l'application ne démarre pas dans Firefox : elle y
-> fonctionne environ six fois plus lentement, et son démarrage n'a jamais abouti. Pour travailler
-> dans l'application, utilisez Chrome ou Edge récents.
->
-> Ce que vous avez à faire : Ouvrez RailsBox Vault dans Chrome ou Edge récents et créez-y votre
-> coffre. Le coffre créé dans ce navigateur-ci est encore vide : vous pouvez l'abandonner en
-> effaçant les données de ce site dans les réglages du navigateur.
-
-**Questions**
-
-1. L'attente de deux minutes est-elle annoncée assez clairement pour que vous patientiez ?
-
-   _Votre réponse :_
-
-2. La progression affichée pendant le démarrage vous rassure-t-elle ?
-
-   _Votre réponse :_
-
-3. Comprenez-vous que ce que vous écrivez reste sur cet appareil ?
+3. Si votre code a été mal recopié, savez-vous comment rouvrir le coffre et demander une nouvelle
+   feuille ?
 
    _Votre réponse :_
 
@@ -708,6 +789,15 @@ Boutons et champs : « Verrouiller mon coffre », « Revenir à mon application 
 Messages qui peuvent s'afficher sur cet écran :
 
 - Verrouillage en cours… Ne fermez pas l'onglet.
+
+### Écran : Récupérer votre coffre avec le code
+
+> Pour vous entraîner à récupérer votre coffre, il vous faut un code de récupération.
+>
+> Ce que vous avez à faire : Enregistrez et vérifiez votre code. Le coffre vous le propose après la
+> première utilisation de votre application.
+
+Boutons et champs : « Revenir à mon application ».
 
 ### Écran : Récupérer votre coffre avec le code
 
@@ -1020,18 +1110,31 @@ _Ce message n'affirme rien du coffre._
   rien, créez-en une nouvelle ensuite. Vos sauvegardes déjà faites ne changent pas : elles restent
   ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas cliqué sur « Oui,
   révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre phrase secrète.
+  - Sera retiré : 2 feuilles de récupération.
 - Ouvert par la passkey : Révoquer est irréversible : ce qui est retiré ne pourra pas être rendu.
   Seul le moyen avec lequel vous venez d'ouvrir ce coffre — votre passkey — continuera de l'ouvrir.
   Votre phrase et vos codes de récupération ne fonctionneront plus : votre feuille de récupération
   ne servira plus à rien, créez-en une nouvelle ensuite. Vos sauvegardes déjà faites ne changent pas
   : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas
   cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre passkey.
+  - Sera retiré : votre phrase secrète, 1 feuille de récupération.
 - Ouvert par le code : Révoquer est irréversible : ce qui est retiré ne pourra pas être rendu. Seul
   le moyen avec lequel vous venez d'ouvrir ce coffre — le code de votre feuille — continuera de
-  l'ouvrir. Votre phrase ne fonctionnera plus sur ce coffre : seul le code de votre feuille
-  l'ouvrira. Vos sauvegardes déjà faites ne changent pas : elles restent ouvrables par les anciens
-  moyens. Rien n'est retiré tant que vous n'avez pas cliqué sur « Oui, révoquer les autres moyens »
-  ; « Annuler » ne change rien.
+  l'ouvrir. Votre phrase et vos autres codes de récupération ne fonctionneront plus sur ce coffre :
+  seul le code avec lequel vous venez de l'ouvrir l'ouvrira. Vos sauvegardes déjà faites ne changent
+  pas : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous n'avez pas
+  cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : la feuille avec laquelle vous venez d'ouvrir.
+  - Sera retiré : votre phrase secrète, 1 autre feuille de récupération.
+- Ouvert par la phrase seule : Révoquer est irréversible : ce qui est retiré ne pourra pas être
+  rendu. Seul le moyen avec lequel vous venez d'ouvrir ce coffre — votre phrase — continuera de
+  l'ouvrir. Aucun autre moyen n'ouvre ce coffre : rien ne sera retiré. Vos sauvegardes déjà faites
+  ne changent pas : elles restent ouvrables par les anciens moyens. Rien n'est retiré tant que vous
+  n'avez pas cliqué sur « Oui, révoquer les autres moyens » ; « Annuler » ne change rien.
+  - Sera conservé : votre phrase secrète.
+  - Sera retiré : aucun autre moyen.
 
 ## Messages quand quelque chose ne va pas
 
@@ -1067,6 +1170,9 @@ faire.
   rouvert. Ce qui a été enregistré avant reste enregistré. Cliquez sur « Rouvrir le coffre ».
 - L'opération n'a pas abouti, sans cause identifiée. Rechargez la page puis réessayez. Si cela se
   reproduit, notez le détail technique ci-dessous et demandez de l'aide.
+- Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de
+  l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis
+  rouvrez-le. Si cela se reproduit, reconnectez-vous.
 - L'installation de votre application n'a pas pu se terminer. Rien n'est perdu : votre coffre ne
   contient encore aucune donnée de l'application. Cliquez sur « Reprendre l'installation ». Si cela
   recommence, cette adresse ne sert pas correctement l'application : vous pouvez alors verrouiller
@@ -1168,6 +1274,12 @@ faire.
   ouverture demande une connexion. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
 - Cette adresse ne répond pas, et il manque à cet appareil un fichier nécessaire au démarrage : la
   réserve a été vidée en partie. Rien n'a été perdu. Reconnectez-vous, puis rouvrez le coffre.
+- Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. Elle
+  n'est pas installée. Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous
+  pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
+- Cette version de RailsBox Vault est trop ancienne pour vérifier la nouvelle version de
+  l'application. Elle n'est pas installée. Rien n'a été perdu. Mettez à jour RailsBox Vault, puis
+  recommencez. Vous pouvez aussi en faire une sauvegarde : elle se fait sans démarrer l'application.
 - Une opération longue est déjà en cours (démarrage, sauvegarde ou restauration). Attendez qu'elle
   se termine, puis recommencez.
 - Cette adresse n'a pas pu fournir l'application (téléchargement refusé, interrompu ou altéré). Vos
@@ -1222,9 +1334,9 @@ faire.
 - Il n'y a pas de coffre sur cet appareil. Si vous en avez créé un ailleurs, restaurez sa sauvegarde
   ici.
 - Ce coffre a déjà huit moyens de l'ouvrir, le maximum : aucun nouveau code n'a été ajouté. Rien n'a
-  été perdu. Pour faire de la place, cliquez sur « Révoquer tous les autres moyens d'ouvrir ce
-  coffre » (c'est le geste de l'étape 9) : tous les autres codes seront retirés, et seul le moyen
-  avec lequel vous venez d'ouvrir le coffre restera. Vous pourrez ensuite afficher un nouveau code.
+  été perdu. Pour faire de la place sans toucher votre phrase ni votre passkey, utilisez « Retirer
+  les autres codes de récupération » à l'accueil (en saisissant la feuille que vous gardez), ou la
+  révocation d'urgence si une feuille a pu être vue. Vous pourrez ensuite afficher un nouveau code.
 - Ce coffre a été fermé par une version plus récente de RailsBox Vault. Mettez l'application à jour,
   puis réessayez. Rien n'a été perdu.
 - Les réglages enregistrés pour ouvrir ce coffre ne sont pas acceptables : ce coffre a peut-être été
@@ -1277,6 +1389,9 @@ faire.
 - L'application n'a pas été lancée : elle aurait dû transformer vos données alors que vous ne l'avez
   pas demandé. Rien n'a été perdu. Si « Mettre à jour l'application » vous est proposé, utilisez-le
   ; sinon, signalez le problème à qui publie cette application.
+- Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée.
+  Rien n'a été perdu. Votre version actuelle continue de fonctionner. Vous pouvez aussi en faire une
+  sauvegarde : elle se fait sans démarrer l'application.
 - Votre coffre contient déjà un disque d'application dont l'état ne peut pas être vérifié ici. Rien
   n'a été effacé ni modifié. N'effacez rien : verrouillez votre coffre, puis demandez de l'aide.
 - La page demandée à l'application est trop volumineuse pour être affichée ici.

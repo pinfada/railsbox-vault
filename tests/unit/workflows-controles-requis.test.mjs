@@ -30,7 +30,7 @@ test("le job des courses entre onglets existe, joue la configuration dédiée et
   assert.ok(bloc, "Le job `courses` doit exister.");
   assert.match(bloc, /^ {4}name: Courses entre onglets \(Chromium, Firefox, WebKit\)$/mu);
   assert.match(bloc, /run: npm run test:course-onglets$/mu);
-  assert.match(bloc, /npx playwright install --with-deps chromium firefox webkit/u);
+  assert.match(bloc, /bash tools\/installer-playwright\.sh chromium firefox webkit/u);
   // Exigé par son résultat : aucune condition ne peut le faire sauter sans faire échouer le gate.
   assert.doesNotMatch(bloc, /^ {4}if:/mu);
 });

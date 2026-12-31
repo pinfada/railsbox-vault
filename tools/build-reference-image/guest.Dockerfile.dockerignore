@@ -4,6 +4,7 @@
 *
 !apps/reference/
 !tools/build-reference-image/guest/
+!src/vm/noms-reserves-parametres.json
 
 apps/reference/tmp/
 apps/reference/log/

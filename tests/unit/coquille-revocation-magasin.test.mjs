@@ -277,6 +277,66 @@ for (const [nom, envoyer, evenement, codeAttendu] of ECHECS_DE_L_ENVOI) {
   });
 }
 
+test("[#319] refus avant effet (`VAULT_COQUILLE_GESTE_EN_COURS`) → SL [relire] puis P, jamais I", async () => {
+  let tentative = 0;
+  const f = fabriquer({
+    envoyer: () => {
+      tentative += 1;
+      if (tentative === 1) {
+        return Promise.reject(
+          Object.assign(new Error("geste long en cours"), {
+            code: CODES_REFUS_COQUILLE.gesteEnCours,
+          }),
+        );
+      }
+      return Promise.resolve(SUCCES);
+    },
+  });
+  await amener(f, "C");
+  const sequenceAvant = f.magasin.etat().sequence;
+  f.magasin.appliquer({ type: "oui" });
+  await tourner();
+  assert.equal(f.magasin.etat().phase, "SL", "le refus avant effet doit relire au lieu du doute");
+  assert.equal(f.magasin.etat().lecture, sequenceAvant + 1, "une lecture neuve doit être allouée");
+  assert.equal(f.consignes.length, 0, "aucun échec terminal ne doit être consigné");
+  assert.equal(f.magasin.projection().affirmations.peutEtreRevoque, false);
+  assert.equal(f.magasin.projection().affirmations.aucunGesteDansCetteSeance, true);
+
+  await lire(f, f.magasin.etat().lecture);
+  assert.equal(f.magasin.etat().phase, "P", "après relecture, le coffre revient au repos");
+  assert.equal(
+    f.magasin.accepte("demander-la-revocation"),
+    true,
+    "la révocation reste disponible après un refus avant effet",
+  );
+
+  // Une seconde tentative aboutit normalement jusqu'à K.
+  assert.equal(f.magasin.appliquer({ type: "demander-la-revocation" }).accepte, true);
+  assert.equal(f.magasin.appliquer({ type: "oui" }).accepte, true);
+  await tourner();
+  assert.equal(f.magasin.etat().phase, "RL");
+  await lire(f, f.magasin.etat().lecture);
+  assert.equal(f.magasin.etat().phase, "K");
+});
+
+test("[#319] si la relecture après refus avant effet échoue, l'état ferme en SE (pas en I ni RE)", async () => {
+  const f = fabriquer({
+    envoyer: () =>
+      Promise.reject(
+        Object.assign(new Error("geste long"), { code: CODES_REFUS_COQUILLE.gesteEnCours }),
+      ),
+  });
+  await amener(f, "C");
+  f.magasin.appliquer({ type: "oui" });
+  await tourner();
+  assert.equal(f.magasin.etat().phase, "SL");
+  f.lectures.get(f.magasin.etat().lecture).rejeter(new Error("panne"));
+  await tourner();
+  assert.equal(f.magasin.etat().phase, "SE");
+  assert.equal(f.magasin.projection().affirmations.peutEtreRevoque, false);
+  assert.equal(f.magasin.projection().affirmations.revoque, false);
+});
+
 test("[E3b] échec de lecture depuis FL, SL, RL : FE, SE, RE ; portes nulles ; cause conservée", async () => {
   const fl = fabriquer();
   await amener(fl, "FL");

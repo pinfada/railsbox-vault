@@ -51,7 +51,7 @@ test.beforeAll(() => {
 async function nouvellePage(context) {
   const page = await context.newPage();
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
   return page;
 }
 

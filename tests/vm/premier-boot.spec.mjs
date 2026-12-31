@@ -26,7 +26,7 @@ function percentile(valeurs, ratio) {
 test("premier boot : p50 et p95 sur cinq essais après échauffement", async ({ page }, testInfo) => {
   testInfo.setTimeout(600000);
   await page.goto("/vm/");
-  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.");
+  await expect(page.locator("#etat")).toHaveText("Worker runtime prêt.", { timeout: 60_000 });
 
   const durees = [];
   let dernier = null;

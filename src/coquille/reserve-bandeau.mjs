@@ -35,11 +35,14 @@ export function monterLeBandeau({ document, surRetrait }) {
   return {
     /** @param {{ id: string, texte: string }} nouvelEtat */
     afficher(nouvelEtat) {
-      etat.textContent = nouvelEtat.texte;
+      const nominal = nouvelEtat.id === "version-verifiee";
+      etat.textContent = nominal ? "" : nouvelEtat.texte;
+      etat.hidden = nominal;
       etat.dataset.etat = nouvelEtat.id;
     },
     afficherLaPreparation() {
       etat.textContent = TEXTE_PREPARATION;
+      etat.hidden = false;
       etat.dataset.etat = "preparation";
     },
     /** Le refus du portail, en langage humain ; la cause reste au relevé, jamais à l'écran. */

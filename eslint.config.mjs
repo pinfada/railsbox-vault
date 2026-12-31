@@ -100,6 +100,8 @@ export default [
       // Artefacts tiers récupérés par `npm run vm:fetch` : ils sont vérifiés par empreinte, pas
       // relus par notre linter. Les modifier reviendrait à casser cette vérification.
       "vendor/v86/artefacts/**",
+      // Module tiers produit par `tools/vendre-sigstore/construire.mjs` (#347) : épinglé par empreinte.
+      "vendor/sigstore/**",
       // Sorties de construction, jamais commitées (`.gitignore`) : image de référence (#5) et,
       // depuis #45, arborescences publiées par `node tools/publier.mjs`. Ce sont des COPIES des
       // modules déjà analysés à leur place d'origine ; les relire ici les jugerait hors de leur

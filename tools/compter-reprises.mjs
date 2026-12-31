@@ -19,6 +19,7 @@ import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ANNOTATION_RECUPERATION_FIREFOX } from "../tests/support/navigation-firefox.mjs";
+import { ANNOTATION_RECUPERATION_WEBKIT } from "../tests/support/navigation-webkit.mjs";
 
 /** Un essai de plus que l'unique essai attendu : voilà ce qu'est une reprise. */
 const ESSAIS_SANS_REPRISE = 1;
@@ -51,6 +52,11 @@ function recueillir(noeud, recueil, suite) {
           recuperations: resultats.flatMap((resultat) =>
             (resultat.annotations ?? [])
               .filter((annotation) => annotation.type === ANNOTATION_RECUPERATION_FIREFOX)
+              .map((annotation) => annotation.description ?? "sans description"),
+          ),
+          recuperationsWebkit: resultats.flatMap((resultat) =>
+            (resultat.annotations ?? [])
+              .filter((annotation) => annotation.type === ANNOTATION_RECUPERATION_WEBKIT)
               .map((annotation) => annotation.description ?? "sans description"),
           ),
         });
@@ -107,6 +113,9 @@ export function releverReprises(epreuves) {
     recuperations: epreuves.flatMap((epreuve) =>
       (epreuve.recuperations ?? []).map((description) => ({ ...epreuve, description })),
     ),
+    recuperationsWebkit: epreuves.flatMap((epreuve) =>
+      (epreuve.recuperationsWebkit ?? []).map((description) => ({ ...epreuve, description })),
+    ),
     essaisSupplementaires: reprises.reduce(
       (total, epreuve) => total + epreuve.essais - ESSAIS_SANS_REPRISE,
       0,
@@ -159,16 +168,35 @@ export function enMarkdown(releve) {
 
   if (releve.recuperations.length === 0) {
     lignes.push("Aucune navigation Firefox récupérée.", "");
+  } else {
+    lignes.push(
+      `**${releve.recuperations.length} navigation(s) Firefox récupérée(s).** ` +
+        "Le document était complet, mais `page.goto` ne répondait plus ; aucune épreuve n'a été rejouée.",
+      "",
+      "| Suite | Épreuve | Projet | Diagnostic |",
+      "| --- | --- | --- | --- |",
+    );
+    for (const recuperation of releve.recuperations) {
+      lignes.push(
+        `| ${recuperation.suite} | \`${recuperation.fichier}:${recuperation.ligne}\` — ${recuperation.titre} | ${recuperation.projet} | ${recuperation.description} |`,
+      );
+    }
+    lignes.push("");
+  }
+
+  lignes.push("### Navigations WebKit récupérées", "");
+  if (releve.recuperationsWebkit.length === 0) {
+    lignes.push("Aucune navigation WebKit récupérée.", "");
     return lignes.join("\n");
   }
   lignes.push(
-    `**${releve.recuperations.length} navigation(s) Firefox récupérée(s).** ` +
-      "Le document était complet, mais `page.goto` ne répondait plus ; aucune épreuve n'a été rejouée.",
+    `**${releve.recuperationsWebkit.length} navigation(s) WebKit récupérée(s).** ` +
+      "Signature #217 constatée sur serveur local sain ; aucune épreuve n'a été rejouée.",
     "",
     "| Suite | Épreuve | Projet | Diagnostic |",
     "| --- | --- | --- | --- |",
   );
-  for (const recuperation of releve.recuperations) {
+  for (const recuperation of releve.recuperationsWebkit) {
     lignes.push(
       `| ${recuperation.suite} | \`${recuperation.fichier}:${recuperation.ligne}\` — ${recuperation.titre} | ${recuperation.projet} | ${recuperation.description} |`,
     );

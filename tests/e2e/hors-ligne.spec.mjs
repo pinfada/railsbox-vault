@@ -132,18 +132,57 @@ const lireLeRange = (page) =>
     }
   });
 
-/** ALTÈRE un octet du descripteur rangé — ce que ferait quelqu'un qui écrit dans l'OPFS sans la clé. */
-const alterer = (page) =>
-  page.evaluate(async () => {
-    const racine = await navigator.storage.getDirectory();
-    const dossier = await racine.getDirectoryHandle("vault-artefacts");
-    const poignee = await dossier.getFileHandle("descripteur.scelle");
-    const octets = new Uint8Array(await (await poignee.getFile()).arrayBuffer());
-    octets[Math.floor(octets.byteLength / 2)] ^= 0x01;
-    const flux = await poignee.createWritable();
-    await flux.write(octets);
-    await flux.close();
-  });
+/** Altère un octet dès que Chromium accorde l'accès exclusif au fichier. */
+async function alterer(page, chronologie) {
+  let cible;
+  let refus = 0;
+  await expect
+    .poll(
+      async () => {
+        const tentative = await page.evaluateHandle(async () => {
+          const racine = await navigator.storage.getDirectory();
+          const dossier = await racine.getDirectoryHandle("vault-artefacts");
+          const poignee = await dossier.getFileHandle("descripteur.scelle");
+          try {
+            const flux = await poignee.createWritable({ mode: "exclusive" });
+            return { poignee, flux };
+          } catch (erreur) {
+            if (erreur.name === "NoModificationAllowedError") return null;
+            throw erreur;
+          }
+        });
+        if (await tentative.evaluate((valeur) => valeur !== null)) {
+          cible = tentative;
+          return true;
+        }
+        await tentative.dispose();
+        refus += 1;
+        return false;
+      },
+      { message: "le descripteur scellé est libéré pour l'altération", timeout: 30_000 },
+    )
+    .toBe(true)
+    .finally(() => {
+      if (refus > 0) chronologie.etape("acces-exclusif-refuse-avant-alteration", { refus });
+    });
+
+  // Le flux qui a constaté la libération porte l'unique écriture.
+  try {
+    await cible.evaluate(async ({ poignee, flux }) => {
+      try {
+        const octets = new Uint8Array(await (await poignee.getFile()).arrayBuffer());
+        octets[Math.floor(octets.byteLength / 2)] ^= 0x01;
+        await flux.write(octets);
+        await flux.close();
+      } catch (erreur) {
+        await flux.abort().catch(() => {});
+        throw erreur;
+      }
+    });
+  } finally {
+    await cible.dispose();
+  }
+}
 
 /** Un démarrage qui doit être REFUSÉ, sans boot, avec ce code. */
 async function exigerLeRefusAuDemarrage(page, code) {
@@ -289,7 +328,12 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
   // --- (c) CONTRE-ÉPREUVE : descripteur rangé ALTÉRÉ, origine arrêtée : refus typé, pas de boot ---------
   await verrouiller(page);
   await ouvrirParLaPhrase(page);
-  await alterer(page);
+  // « Ouvert » déclenche encore le constat de déphasage. Celui-ci doit avoir lu le
+  // descripteur sain avant que l'épreuve ne le modifie.
+  await expect
+    .poll(async () => (await releve(page)).dephasage?.issue, { timeout: BUDGET_REFUS_MS })
+    .toBe("ouvrir");
+  await alterer(page, chronologie);
   const altere = await lireLeRange(page);
   await exigerLeRefusAuDemarrage(page, "VAULT_COQUILLE_HORS_LIGNE_DESCRIPTEUR_REFUSE");
   noter("descripteur-altere-refuse");
@@ -325,6 +369,78 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
     noter(`origine-${nom}-sans-repli`);
   }
   expect(erreurs, "aucune erreur de page").toEqual([]);
+  await page.close();
+});
+
+test("l'altération attend que le Worker libère le descripteur scellé", async ({
+  context,
+  chronologie,
+}) => {
+  const page = await context.newPage();
+  await page.route(`${E2E_ORIGIN_PUBLIEE}/temoin-opfs`, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Témoin OPFS</title>" }),
+  );
+  await page.goto(`${E2E_ORIGIN_PUBLIEE}/temoin-opfs`);
+  await page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle("vault-artefacts", { create: true });
+    const fichier = await dossier.getFileHandle("descripteur.scelle", { create: true });
+    const flux = await fichier.createWritable();
+    await flux.write(new Uint8Array([0, 0, 0]));
+    await flux.close();
+
+    const script = URL.createObjectURL(
+      new Blob(
+        [
+          `
+          const racine = await navigator.storage.getDirectory();
+          const dossier = await racine.getDirectoryHandle("vault-artefacts");
+          const fichier = await dossier.getFileHandle("descripteur.scelle");
+          const poignee = await fichier.createSyncAccessHandle();
+          poignee.read(new Uint8Array(3));
+          self.onmessage = () => {
+            poignee.close();
+            self.postMessage("libere");
+          };
+          self.postMessage("tenu");
+        `,
+        ],
+        { type: "text/javascript" },
+      ),
+    );
+    const worker = new Worker(script, { type: "module" });
+    const reponse = () =>
+      new Promise((resoudre, rejeter) => {
+        worker.onmessage = ({ data }) => resoudre(data);
+        worker.onerror = ({ message }) => rejeter(new Error(message));
+      });
+    if ((await reponse()) !== "tenu") throw new Error("Le Worker ne tient pas le descripteur.");
+    URL.revokeObjectURL(script);
+
+    // Le vrai refus de Chromium commande la fermeture. Le Worker tient donc le fichier
+    // jusqu'à la première tentative d'ouverture du flux, même sur une machine lente.
+    const creer = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      try {
+        return await creer.call(this, options);
+      } catch (erreur) {
+        if (this.name === "descripteur.scelle" && erreur.name === "NoModificationAllowedError") {
+          window.refusDuTemoin = erreur.name;
+          const fermeture = reponse();
+          worker.postMessage("fermer");
+          if ((await fermeture) !== "libere")
+            throw new Error("Le Worker n'a pas libéré le fichier.", { cause: erreur });
+          FileSystemFileHandle.prototype.createWritable = creer;
+          worker.terminate();
+        }
+        throw erreur;
+      }
+    };
+  });
+
+  await alterer(page, chronologie);
+  expect(await page.evaluate(() => window.refusDuTemoin)).toBe("NoModificationAllowedError");
+  expect(await lireLeRange(page)).toEqual([0, 1, 0]);
   await page.close();
 });
 
@@ -564,9 +680,8 @@ const CAS = [
       ),
   },
   {
-    nom: "version-perimee",
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "plancher",
+    nom: "plancher-en-attente",
+    annonceSeulement: true,
     prepare: async (contexte, page) => {
       imposee = script(scriptPublie().replace('"plancher":0', '"plancher":99'));
       await page.evaluate(async () =>
@@ -585,9 +700,8 @@ const CAS = [
     },
   },
   {
-    nom: "retrait",
-    code: "VAULT_COQUILLE_RESERVE_PERIMEE",
-    cause: "retrait",
+    nom: "retrait-en-attente",
+    annonceSeulement: true,
     prepare: async (contexte, page) => {
       imposee = script(fabriquerLeScriptDeRetrait());
       await page.evaluate(async () =>
@@ -632,9 +746,10 @@ const CAS = [
 ];
 
 for (const cas of CAS) {
-  test(`REFUS typé « ${cas.nom} » : ${cas.code} (${cas.cause}), aucun Worker, aucune clé, zéro requête de boot`, async ({
-    browserName,
-  }, testInfo) => {
+  const titre = cas.annonceSeulement
+    ? `Annonce « ${cas.nom} » : un nouvel onglet reste utilisable avec le contrôleur actif`
+    : `REFUS typé « ${cas.nom} » : ${cas.code} (${cas.cause}), aucun Worker, aucune clé, zéro requête de boot`;
+  test(titre, async ({ browserName }, testInfo) => {
     void browserName;
     exigerLesPrealables(raison, "hors-ligne.spec.mjs");
     test.setTimeout(180_000);
@@ -659,6 +774,19 @@ for (const cas of CAS) {
         page = await visiter(contexte);
         expect(await page.locator("html").getAttribute("data-coquille")).toBe("prete");
         await cas.prepare(contexte, page);
+        if (cas.annonceSeulement) {
+          // Tant que la première page reste ouverte, le Worker en attente ne peut pas révoquer.
+          const neuve = await visiter(contexte);
+          await expect(neuve.locator("html")).toHaveAttribute("data-coquille", "prete");
+          await expect
+            .poll(async () => (await releve(neuve)).reserve.fraicheur)
+            .toBe("revocation-connue");
+          const etat = await releve(neuve);
+          expect(etat.reserve.refus).toBeNull();
+          expect(etat.reserve.revocation).toBeNull();
+          expect(etat.canalPrivilegie).toBe("etabli");
+          return;
+        }
         if (cas.memePage) {
           await expect
             .poll(async () => (await releve(page)).reserve.refus?.cause ?? null, {

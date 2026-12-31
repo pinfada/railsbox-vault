@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import test, { after, before } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { analyserHeaders, enTetesPour } from "../../tools/publier-en-tetes.mjs";
 import {
@@ -71,6 +71,10 @@ test("PUBLIÉ : tout fichier de l'arbre est listé, exclu ou en passage nommé �
     "/runtime-worker.mjs",
     CHEMIN_DU_MODULE_DE_PAGE,
     "/vendor/argon2/argon2.wasm",
+    // La distribution signée se vérifie HORS CONNEXION (#347, ADR 0059 § 9) : le module vendu et la
+    // racine de confiance sont dans la liste épinglée, ou la coquille publiée ne vérifierait rien.
+    "/vendor/sigstore/verificateur-sigstore.mjs",
+    "/vendor/sigstore/trusted_root.json",
   ]) {
     assert.ok(classes.reserve.includes(attendu), attendu);
   }
@@ -98,6 +102,22 @@ test("PUBLIÉ : le module de page est GÉNÉRÉ (séquence 42), et la liste l'é
     readFileSync(join(arbre, "sw-coquille.mjs"), "utf8").match(/const CONFIG = (\{.*\});/)[1],
   );
   assert.equal(config.liste[CHEMIN_DU_MODULE_DE_PAGE].sha256, sha(Buffer.from(module)));
+});
+
+test("PUBLIÉ : le module épinglé porte les mêmes origines que la CSP", async () => {
+  const { RESERVE_PUBLIEE } = await import(
+    pathToFileURL(join(arbre, CHEMIN_DU_MODULE_DE_PAGE)).href
+  );
+  assert.deepEqual(RESERVE_PUBLIEE.origines, {
+    origineCoquille: "http://127.0.0.1:4193",
+    origineApplication: "http://localhost:4194",
+  });
+  const regles = analyserHeaders(readFileSync(join(arbre, "_headers"), "utf8"));
+  const csp = enTetesPour(regles, "/index.html")["Content-Security-Policy"];
+  assert.equal(
+    csp.split("; ").find((directive) => directive.startsWith("frame-src ")),
+    `frame-src 'self' ${RESERVE_PUBLIEE.origines.origineApplication}`,
+  );
 });
 
 test("PUBLIÉ : le profil de chaque entrée est EXACTEMENT ce que `_headers` rend pour ce chemin (garde 15, source de vérité unique)", () => {

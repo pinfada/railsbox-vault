@@ -17,9 +17,11 @@ import {
   REPONSES_PRIVILEGIEES,
   enveloppePrivilegiee,
 } from "/src/coquille/contrat-de-messages.mjs";
+import { creerSaisieParametres } from "./saisie-parametres.mjs";
 import { chargeUtileDEtat } from "/src/coquille/etat-de-la-coquille.mjs";
 import { CAUSES_DE_MORT } from "/src/coquille/mort-du-worker.mjs";
 import { DELAI_WORKER_MORT_MS } from "/src/coquille/moyens-de-deverrouillage.mjs";
+import { fragmentAEffacer } from "/src/coquille/lien-distribution.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { DELAI_RELAIS_COQUILLE_MS } from "/src/coquille/relais-http.mjs";
 
@@ -65,6 +67,9 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     name: "vault-coquille-confiance",
   });
   const privilegie = new MessageChannel();
+  const envoyerParametres = (reponse) =>
+    privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresSaisis, reponse));
+  const saisieParametres = creerSaisieParametres({ document, envoyer: envoyerParametres });
   /**
    * Le CANAL DE RELAIS (#192, ADR 0038), établi dans la MÊME poignée de main que le canal
    * privilégié et jamais confondu avec lui.
@@ -107,7 +112,20 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   privilegie.port1.start();
   relais.port1.addEventListener("message", (event) => surMessageDeRelais(event.data));
   relais.port1.start();
-  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal), [privilegie.port2, relais.port2]);
+  // Le fragment de la page (`location.hash`, #368 et #347) est transmis une fois au Worker : c'est
+  // lui qui le parse, jamais la page, et il n'est jamais déplacé en query string. Un lien de
+  // distribution signée est ensuite effacé de l'URL (ADR 0059 § 6) pour ne pas rester dans
+  // l'historique ni dans un signet ; le catalogue `#ouvrir=<id>` (#368) reste intact.
+  const fragmentInitial = location.hash;
+  worker.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.canal, { fragment: fragmentInitial }), [
+    privilegie.port2,
+    relais.port2,
+  ]);
+  if (fragmentAEffacer(fragmentInitial) && typeof history?.replaceState === "function") {
+    const urlSansFragment = new URL(location.href);
+    urlSansFragment.hash = "";
+    history.replaceState(history.state, "", urlSansFragment);
+  }
 
   /**
    * RELÈVE un battement : son rang, le retard de sa lecture, et les rangs manqués.
@@ -149,6 +167,16 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
   function surMessagePrivilegie(donnee) {
     const decode = decoderMessage(donnee);
     if (!decode.ok) return;
+    if (decode.type === TYPES_PRIVILEGIES.parametresDemandes) {
+      if (!saisieParametres.demander(decode.message)) {
+        envoyerParametres({ id: decode.message.id, annule: true });
+      }
+      return;
+    }
+    if (decode.type === TYPES_PRIVILEGIES.parametresFermes) {
+      saisieParametres.fermer(decode.message.id);
+      return;
+    }
     if (decode.type === TYPES_PRIVILEGIES.etatReponse) {
       rapport.etat = decode.message.etat;
       rapport.barrieres = decode.message.barrieres;
@@ -345,7 +373,10 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     demanderLEtatPrivilegie,
     relayerRequete,
     rapportDEtat,
-    terminerLeWorker: () => worker.terminate(),
+    terminerLeWorker() {
+      saisieParametres.fermer();
+      worker.terminate();
+    },
     /**
      * Rejette toute demande en vol avec l'erreur que `fabriquerLeRefus` construit — sur les DEUX
      * canaux. Le relais y est inclus depuis #192 : une mort du Worker qui laisserait une requête

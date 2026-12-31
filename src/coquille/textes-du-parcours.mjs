@@ -1,12 +1,6 @@
 // Les TEXTES du parcours guidé (#193, ADR 0040) : tout ce que la page montre à une personne.
 //
-// Ils ont quitté `parcours.mjs` pour deux raisons. Le cliquet de taille (`taille-des-fichiers.test.mjs`,
-// plafond de 800 lignes) : les écrans, les messages et les libellés en pesaient la moitié. Et la
-// relecture (revue de la PR #213, constat 7) : la page et `tools/relecture-parcours.mjs` lisent
-// désormais les MÊMES constantes, si bien que la page de relecture ne peut plus dériver de ce qui est
-// servi. `parcours.mjs` les réexporte ; il garde l'ordre, et ce module ne décide rien.
-//
-// Pur, comme le reste du répertoire : ni DOM, ni stockage, ni horloge.
+// La page et l'outil de relecture lisent ces textes. Les écrans sont de simples données.
 
 import { ecran } from "./fabrique-d-ecran.mjs";
 import { ECRANS_DE_LA_REVOCATION } from "./ecrans-de-la-revocation.mjs";
@@ -23,7 +17,6 @@ import {
   dureeEnClair,
 } from "./durees-annoncees.mjs";
 
-// Les durées annoncées vivent dans `durees-annoncees.mjs` ; ce module les réexporte, comme avant.
 export {
   ATTENTE_DE_LA_MISE_A_JOUR,
   ATTENTE_DE_LA_REPRISE,
@@ -37,7 +30,7 @@ export {
 export const ETAPES = Object.freeze([
   Object.freeze({ rang: 1, titre: "Créer votre coffre" }),
   Object.freeze({ rang: 2, titre: "Choisir comment l'ouvrir" }),
-  Object.freeze({ rang: 3, titre: "Recevoir et confirmer votre code de récupération" }),
+  Object.freeze({ rang: 3, titre: "Ouvrir votre coffre" }),
   Object.freeze({ rang: 4, titre: "Travailler dans l'application" }),
   Object.freeze({ rang: 5, titre: "Verrouiller et rouvrir" }),
   Object.freeze({ rang: 6, titre: "Sauvegarder votre coffre" }),
@@ -46,11 +39,7 @@ export const ETAPES = Object.freeze([
   Object.freeze({ rang: 9, titre: "Révoquer en urgence" }),
 ]);
 
-/**
- * Ce que les blocs portent de VISIBLE : leurs boutons et leurs champs, tels que `public/index.html`
- * les nomme (ou que la page les renomme). La page de relecture les liste ; une épreuve relit qu'ils
- * sont bien ceux du document.
- */
+/** Libellés des gestes et des champs, repris par la page de relecture. */
 export const LIBELLES_DES_BLOCS = Object.freeze({
   reessayer: ["« Réessayer »"],
   commencer: ["« Commencer »", "« J'ai déjà une sauvegarde »"],
@@ -84,6 +73,12 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
     "« Fichier de sauvegarde » (champ)",
     "« Restaurer ma sauvegarde sur cet appareil »",
   ],
+  "retirer-codes": [
+    "« Code de récupération que vous gardez » (champ)",
+    "« Retirer les autres codes de récupération » (visible dès deux feuilles)",
+  ],
+  "ajouter-phrase": ["« Nouvelle phrase » (champ)", "« Choisir une nouvelle phrase »"],
+  "ajouter-passkey": ["« Ajouter une passkey »"],
   // Les blocs de la VUE (#265) : leur texte est écrit dans le conteneur d'affichage, à partir de l'état.
   impose: [
     "ce que l'état du coffre impose : lecture, modification, révocation en cours ou à vérifier",
@@ -99,37 +94,26 @@ export const LIBELLES_DES_BLOCS = Object.freeze({
 });
 
 const ENVIRON_DEUX_MINUTES =
-  "Le premier démarrage installe l'application : comptez environ deux minutes, parfois davantage " +
-  "sur un appareil lent ou occupé. Les démarrages suivants sont plus courts. Pendant ce temps, " +
-  "l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface dès le premier clic, et la " +
-  "progression s'affiche à sa place.";
+  "Le premier démarrage installe l'application : comptez environ une minute sur une connexion " +
+  "rapide, jusqu'à trois minutes sur une ligne lente. Les démarrages suivants prennent quelques " +
+  "secondes. Pendant ce temps, l'onglet peut sembler figé : ne le fermez pas. Le bouton s'efface " +
+  "dès le premier clic, et la progression s'affiche à sa place.";
 
-/**
- * Après la visite, l'application a déjà été installée à l'étape 4 : le délai d'installation n'est
- * plus celui qu'on annonce d'abord (#266 Q4, #242 point 4). Un démarrage suivant dure moins de 30 s.
- */
+/** Après la visite, l'application est installée : une réouverture dure quelques secondes. */
 const DEMARRAGE_SUIVANT =
   "Le démarrage prend en général moins de trente secondes. Si l'application doit être installée " +
-  "de nouveau, comptez environ deux minutes. Le bouton s'efface dès le premier clic, et la " +
+  "de nouveau, comptez environ une minute. Le bouton s'efface dès le premier clic, et la " +
   "progression s'affiche à sa place.";
 
 const QUELQUES_SECONDES_DE_VERROUILLAGE = "Le verrouillage prend quelques secondes.";
 
-/**
- * La limite de Firefox, dite AVANT toute attente (revue de la PR #213, constat 9 ; ADR 0038) : sous
- * ce moteur, la machine qui porte l'application tourne environ six fois plus lentement, et son
- * démarrage n'a jamais abouti.
- */
+/** La limite de Firefox, dite avant toute attente (ADR 0038). */
 export const LIMITE_DE_FIREFOX =
   "Dans cette version de RailsBox Vault, l'application ne démarre pas dans Firefox : elle y " +
   "fonctionne environ six fois plus lentement, et son démarrage n'a jamais abouti. Pour travailler " +
   "dans l'application, utilisez Chrome ou Edge récents.";
 
-/**
- * Ce qu'une personne fait d'une feuille perdue sur un coffre OUVERT (#214) : elle en demande une
- * nouvelle. L'ancien code n'est pas remplacé — il reste valable jusqu'à une révocation —, et c'est
- * pourquoi l'écran nomme les DEUX sorties : « je ne l'ai plus » et « quelqu'un l'a vue ».
- */
+/** Feuille perdue sur un coffre ouvert (#214). */
 const SI_LA_FEUILLE_EST_PERDUE =
   "Si vous n'avez plus cette feuille, cliquez sur « Je n'ai plus cette feuille — afficher un " +
   "nouveau code » : un nouveau code sera affiché, une seule fois, et vous le recopierez sur une " +
@@ -180,7 +164,7 @@ const CE_QUE_LA_REVOCATION_RETIRE =
   "vous avez ouvert ce coffre.";
 
 /**
- * L'étape 3 éprouve la feuille en S'EN SERVANT (#239) : verrouiller, puis rouvrir par le code. Le
+ * Le parcours éprouve la feuille en S'EN SERVANT (#239) : verrouiller, puis rouvrir par le code. Le
  * coffre est encore vide, et la phrase le rouvre si la recopie était fausse.
  */
 const EPROUVER_LA_FEUILLE =
@@ -219,8 +203,7 @@ export const ECRANS = Object.freeze({
     attendu: "Suivez les indications du message.",
     blocs: [],
   }),
-  // Le stockage ne répond pas pour l'instant (#231) : l'inventaire est INCONNU. Ni création ni moyen
-  // d'ouverture ne sont proposés, et « Réessayer » relance la sonde puis l'inventaire, sans recharger.
+  // Le stockage ne répond pas (#231) : ni création ni ouverture ; « Réessayer » relance la sonde.
   inaccessible: ecran(1, {
     titre: "Le stockage du navigateur ne répond pas pour l'instant",
     ceQuiVaSePasser:
@@ -230,15 +213,24 @@ export const ECRANS = Object.freeze({
     attendu: "Cliquez sur « Réessayer ».",
     blocs: ["reessayer"],
   }),
+  "application-indisponible": ecran(1, {
+    titre: "Cette application n'est pas disponible",
+    ceQuiVaSePasser:
+      "L'application demandée n'est pas disponible à cette adresse. Aucun coffre n'a été créé et " +
+      "aucune autre application n'est proposée à sa place.",
+    attendu: "Vérifiez le lien auprès de l'éditeur, ou fermez cet onglet.",
+    blocs: [],
+  }),
   creer: ecran(1, {
     titre: "Créer votre coffre",
     ceQuiVaSePasser:
       "Votre coffre garde une application et ses données sur cet appareil, dans ce navigateur, " +
-      "protégées par votre secret. Cette version est expérimentale : utilisez uniquement des données " +
-      "d'essai. La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.",
+      "protégées par votre secret. Pour ouvrir une application précise, utilisez le lien « Ouvrir " +
+      "dans un coffre » fourni par son éditeur. Cette version est expérimentale : utilisez uniquement " +
+      "des données d'essai. La protection dépend aussi du navigateur et de la version de RailsBox Vault que vous utilisez.",
     attendu:
-      "Cliquez sur « Commencer ». Si vous avez déjà une sauvegarde d'un coffre, choisissez plutôt « " +
-      "J'ai déjà une sauvegarde ».",
+      "Cliquez sur « Commencer » pour créer un coffre, ou sur « J'ai déjà une sauvegarde » si vous " +
+      "avez un fichier de sauvegarde.",
     blocs: ["commencer"],
   }),
   choisir: ecran(2, {
@@ -250,16 +242,16 @@ export const ECRANS = Object.freeze({
     attendu: "Tapez votre phrase, puis cliquez sur « Créer mon coffre ».",
     blocs: ["phrase", "passkey"],
   }),
-  "code-annonce": ecran(3, {
+  "code-annonce": ecran(null, {
     titre: "Recevoir votre code de récupération",
     ceQuiVaSePasser:
       "Si vous oubliez votre phrase, seul un code de récupération pourra rouvrir votre coffre. Sans " +
       "lui, une phrase oubliée est un coffre perdu, et personne ne peut vous aider. Ce code ne " +
       "s'affichera QU'UNE SEULE FOIS : préparez une feuille de papier et un stylo avant de cliquer.",
     attendu: "Quand vous êtes prêt à écrire, cliquez sur « Afficher mon code de récupération ».",
-    blocs: ["vue-codes", "feuille-annonce", "feuille-revenir", "revocation"],
+    blocs: ["vue-codes", "feuille-annonce", "feuille-revenir", "revocation", "retour"],
   }),
-  "code-feuille": ecran(3, {
+  "code-feuille": ecran(null, {
     titre: "Recopier votre code de récupération",
     ceQuiVaSePasser:
       "Voici votre code. Il ne sera plus jamais affiché, et rien sur cet appareil n'en garde de copie. " +
@@ -269,7 +261,7 @@ export const ECRANS = Object.freeze({
       "Recopiez le code et le numéro de feuille, puis cliquez sur « J'ai recopié mon code ».",
     blocs: ["feuille"],
   }),
-  "code-a-verrouiller": ecran(3, {
+  "code-a-verrouiller": ecran(null, {
     titre: "Vérifier votre code de récupération",
     ceQuiVaSePasser: EPROUVER_LA_FEUILLE,
     attendu:
@@ -278,7 +270,7 @@ export const ECRANS = Object.freeze({
     attente: QUELQUES_SECONDES_DE_VERROUILLAGE,
     blocs: ["revoir", "verrouiller"],
   }),
-  "code-verifier": ecran(3, {
+  "code-verifier": ecran(null, {
     titre: "Vérifier votre code de récupération",
     ceQuiVaSePasser: UN_CODE_A_DEJA_ETE_RENDU,
     attendu:
@@ -287,7 +279,7 @@ export const ECRANS = Object.freeze({
     casRares: SI_LE_CODE_EST_PERDU,
     blocs: ["code", "nouveau-code"],
   }),
-  "code-a-verifier": ecran(3, {
+  "code-a-verifier": ecran(null, {
     titre: "Vérifier votre code de récupération",
     ceQuiVaSePasser: UN_CODE_A_DEJA_ETE_RENDU,
     attendu:
@@ -296,7 +288,7 @@ export const ECRANS = Object.freeze({
     // Les cas rares se replient sous « Je n'ai plus ma feuille », comme à l'écran voisin (#266 M3).
     casRares: SI_LA_FEUILLE_EST_PERDUE,
     attente: QUELQUES_SECONDES_DE_VERROUILLAGE,
-    blocs: ["vue-codes", "nouveau-code", "verrouiller"],
+    blocs: ["vue-codes", "nouveau-code", "verrouiller", "retour"],
   }),
   travailler: ecran(4, {
     titre: "Travailler dans l'application",
@@ -320,7 +312,16 @@ export const ECRANS = Object.freeze({
       "Cliquez sur « Démarrer l'application », attendez qu'elle s'affiche, puis utilisez-la. Quand " +
       "vous avez fini, cliquez sur « Verrouiller mon coffre ».",
     attente: DEMARRAGE_SUIVANT,
-    blocs: ["application", "verrouiller", "espace-de-travail", "sauvegarde", "revocation"],
+    blocs: [
+      "application",
+      "verrouiller",
+      "espace-de-travail",
+      "sauvegarde",
+      "retirer-codes",
+      "ajouter-phrase",
+      "ajouter-passkey",
+      "revocation",
+    ],
   }),
   "travailler-sans-application": ecran(4, {
     titre: "Travailler dans l'application",
@@ -399,6 +400,14 @@ export const ECRANS = Object.freeze({
     attente: QUELQUES_SECONDES_DE_VERROUILLAGE,
     blocs: ["verrouiller", "retour"],
   }),
+  "recuperer-sans-code": ecran(8, {
+    titre: "Récupérer votre coffre avec le code",
+    ceQuiVaSePasser:
+      "Pour vous entraîner à récupérer votre coffre, il vous faut un code de récupération.",
+    attendu:
+      "Enregistrez et vérifiez votre code. Le coffre vous le propose après la première utilisation de votre application.",
+    blocs: ["retour"],
+  }),
   recuperer: ecran(8, {
     titre: "Récupérer votre coffre avec le code",
     ceQuiVaSePasser:
@@ -427,20 +436,23 @@ export const ECRANS = Object.freeze({
   ...ECRANS_DE_LA_REVOCATION,
 });
 
-/**
- * Les libellés que la MISE EN FORME ajoute à la page (#194 ; revue de la PR #216, constat 6). Le repli
- * de l'aide est créé par le branchement quand Rails est prêt, et nommé d'ici ; la page de relecture le
- * lit au même endroit. Le lien d'évitement et le repli du relais sont écrits dans leurs documents, et
- * `tools/relecture-parcours.mjs` les y relit.
- */
+export const TEXTES_DE_RECUPERATION = Object.freeze({
+  phraseSeule:
+    "Tant que vous n'avez pas enregistré et vérifié votre code de récupération, votre phrase est le seul moyen d'ouvrir le coffre sur lequel vous pouvez compter.",
+  passkeySeule:
+    "Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre passkey pour rouvrir le coffre.",
+  phraseEtPasskey:
+    "Tant que vous n'avez pas enregistré et vérifié votre code de récupération, gardez votre phrase et votre passkey pour rouvrir le coffre.",
+  rappelDuCode: "Enregistrez et vérifiez votre code de récupération.",
+  enregistrerLeCode: "Enregistrer mon code de récupération",
+  verifierLeCode: "Vérifier mon code de récupération",
+  ouvrirAutrement: "Choisir un autre moyen d'ouvrir mon coffre",
+});
+
 export const LIBELLES_DE_LA_PAGE = Object.freeze({
   aideDeLEtape: "Aide pour cette étape",
 });
 
-/**
- * La PROMESSE, dite à l'entrée (ADR 0043) : une phrase, puis trois garanties et ce qui les fonde.
- * Aucun mot technique : la personne doit comprendre en quelques secondes ce qu'elle va utiliser.
- */
 export const PROMESSE = Object.freeze({
   phrase:
     "Votre application, chez vous : elle s'ouvre comme un site, mais tourne entièrement sur cet " +
@@ -510,6 +522,15 @@ export const MESSAGES = Object.freeze({
     "sécurité). Toutes ne savent pas protéger un coffre : si la vôtre ne le sait pas, RailsBox " +
     "Vault vous le dira, et vous pourrez utiliser une phrase.",
   passkeyALOuverture: "Ce coffre s'ouvre aussi avec votre passkey.",
+  passkeyALAjout:
+    "Vous pouvez ajouter une passkey (empreinte, visage, code de l'appareil ou clé de sécurité) " +
+    "pour ouvrir ce coffre au quotidien.",
+  phraseAjoutee: (version) =>
+    "Nouvelle phrase enregistrée : votre coffre s'ouvrira aussi avec elle. " +
+    `Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
+  passkeyAjoutee: (version) =>
+    "Passkey ajoutée : votre coffre s'ouvrira aussi avec elle. " +
+    `Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   consigneDeLaFeuille: (version) =>
     `Numéro de feuille à noter à côté du code : ${version}. Recopiez les 7 groupes de 4 symboles ` +
     `exactement. Ce code ne sera plus jamais affiché.`,
@@ -582,6 +603,10 @@ export const MESSAGES = Object.freeze({
     `${nombre} moyen(s) retiré(s). Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   revoqueSansRien:
     "Aucun autre moyen n'ouvrait ce coffre : rien n'a été retiré, et votre feuille reste juste.",
+  codesRetires: (nombre, version) =>
+    `${nombre} autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes. Nouveau numéro de feuille à noter sur la feuille que vous gardez : ${version}.`,
+  codesRetiresSansRien: (version) =>
+    `Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre feuille : ${version}.`,
   codeMasque: "(code masqué)",
   // --- La mise à jour de l'application (#236 T2, ADR 0042) : un bloc de l'accueil -------------
   miseAJourProposee: (versionDuCoffre, versionServie, migration) =>
@@ -636,11 +661,14 @@ export const MESSAGES = Object.freeze({
   plusTardEnCoursDepuis: (secondes, phase) =>
     `Démarrage de votre version actuelle depuis ${secondes} seconde(s) ; comptez ` +
     `${DUREE_DE_PLUS_TARD}. ${phase}`,
+  // Dit seulement quand des octets viennent RÉELLEMENT du réseau (#348) : servie par le magasin
+  // d'artefacts (ADR 0044), l'image déjà vérifiée passe de la préparation au démarrage (#242 point 4).
   phaseTelechargement: "Étape en cours : téléchargement de l'application.",
-  // Un démarrage ORDINAIRE ne dit pas « téléchargement » : le magasin d'artefacts peut servir l'image
-  // déjà vérifiée (ADR 0044), et la phase du coffre n'en dit pas plus (#242 point 4).
   phasePreparation: "Étape en cours : préparation de l'application.",
-  phaseDemarrage: "Étape en cours : démarrage de l'application.",
+  // Pourquoi c'est long, en une phrase, pour qui n'est pas du métier (#348).
+  phaseDemarrage:
+    "Étape en cours : démarrage de l'application. Cela prend du temps, car un ordinateur complet " +
+    "démarre dans votre navigateur.",
   phaseDonnees: "Étape en cours : mise à jour de vos données — surtout, ne fermez pas l'onglet.",
   // Une seule source : `textes-de-la-revocation.mjs` (D4, C2-5′).
   avertissementDeRevocation,

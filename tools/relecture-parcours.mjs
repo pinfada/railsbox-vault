@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import prettier from "prettier";
 
 import { annonceDAttente } from "../src/coquille/attente-annoncee.mjs";
+import { textesEditeurVerifie } from "../src/coquille/creation-epinglage.mjs";
 import { CONSEIL_DE_REOUVERTURE } from "../src/coquille/interface-de-deverrouillage.mjs";
 import { dureeDeLaPhrase } from "../src/coquille/durees-annoncees.mjs";
 import { LIMITES } from "../src/coquille/limites-de-cette-version.mjs";
@@ -35,8 +36,10 @@ import {
   REFUS_SANS_CODE,
 } from "../src/coquille/conduites-du-parcours.mjs";
 import {
+  LIBELLES_CONFIRMATION,
   TEXTES_PAR_CLE,
   confirmationDeRevocation,
+  detailDeRevocation,
 } from "../src/coquille/textes-de-la-revocation.mjs";
 import { CLES_DE_TEXTE } from "../src/coquille/cles-de-la-revocation.mjs";
 import {
@@ -48,6 +51,7 @@ import {
   MESSAGES,
   PROMESSE,
   STATUTS,
+  TEXTES_DE_RECUPERATION,
   texteDAttenteDeLaPhrase,
 } from "../src/coquille/textes-du-parcours.mjs";
 
@@ -145,6 +149,11 @@ export const MESSAGES_PAR_ECRAN = Object.freeze({
     "sauvegardePrete",
     "sauvegardeEnregistree",
     "redemarrerApresSauvegarde",
+    "codesRetires",
+    "codesRetiresSansRien",
+    "passkeyALAjout",
+    "phraseAjoutee",
+    "passkeyAjoutee",
     "revoque",
   ],
   verrouiller: ["verrouillageEnCours"],
@@ -191,9 +200,9 @@ export const QUESTIONS = Object.freeze({
     "La phrase sur les passkeys est-elle claire, ou vaudrait-il mieux ne pas en parler ?",
   ],
   3: [
-    "Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?",
-    "Savez-vous ce qu'il faut recopier (le code ET le numéro de feuille) et où ranger la feuille ?",
-    "Comprenez-vous qu'il faut ensuite verrouiller le coffre puis le rouvrir avec le code de votre feuille — et que, si vous vous êtes trompé en recopiant, votre phrase le rouvre et une nouvelle feuille peut être demandée ?",
+    "Quel moyen vous permet de rouvrir le coffre dès maintenant ?",
+    "Savez-vous comment passer à l'application une fois le coffre ouvert ?",
+    "À quel moment le coffre vous propose-t-il d'enregistrer un code de récupération ?",
   ],
   4: [
     "L'attente de deux minutes est-elle annoncée assez clairement pour que vous patientiez ?",
@@ -289,10 +298,12 @@ function texteDuMessage(nom) {
   if (nom.startsWith("dureeDe")) return MESSAGES.duree(message);
   if (typeof message !== "function") return message;
   if (nom === "demarrageEnCours") {
-    return `${message(N, MESSAGES.signesDeVie(N))} (la phrase dit en plus l'étape en cours : « ${MESSAGES.phasePreparation} » ou « ${MESSAGES.phaseDemarrage} »)`;
+    return `${message(N, MESSAGES.signesDeVie(N))} (la phrase dit en plus l'étape en cours : « ${MESSAGES.phasePreparation} », « ${MESSAGES.phaseTelechargement} » ou « ${MESSAGES.phaseDemarrage} »)`;
   }
   // Le pluriel, puis le SINGULIER : un seul moyen retiré se lit autrement (#246).
   if (nom === "revoque") return `${message(N, "V")} — ou, pour un seul moyen — ${message(1, "V")}`;
+  if (nom === "codesRetires") return message(N, "V");
+  if (nom === "codesRetiresSansRien") return message("V");
   if (nom === "miseAJourEnCoursDepuis" || nom === "plusTardEnCoursDepuis") {
     return message(N, MESSAGES.phaseDemarrage);
   }
@@ -364,6 +375,21 @@ function sectionDEcran(id, libelles) {
     morceaux.push("", "Sous le champ « Votre phrase », selon ce qui est tapé :", "");
     morceaux.push(...textesSousLeChamp(id).map((texte) => `- ${texte}`));
   }
+  if (id === "creer") {
+    const editeur = textesEditeurVerifie({
+      depot: "owner/repo",
+      idDepot: "N",
+      tag: "vX.Y.Z",
+      workflow: ".github/workflows/ouvrir-dans-un-coffre.yml",
+      origine: "https://origine-du-coffre",
+    });
+    morceaux.push(
+      "",
+      `Lorsque le coffre est créé depuis un lien de distribution signée (« ${editeur.titre} ») :`,
+      "",
+      citation([editeur.identite, editeur.publication, editeur.epinglage, editeur.origineCoquille]),
+    );
+  }
   if (id === "travailler" || id === "accueil") {
     morceaux.push(
       "",
@@ -382,16 +408,37 @@ function sectionDEcran(id, libelles) {
   return morceaux.join("\n");
 }
 
-function sectionDEtape({ rang, titre }, libelles) {
-  const ecrans = Object.keys(ECRANS).filter((id) => ECRANS[id].etape === rang);
-  const questions = QUESTIONS[rang].map(
-    (question, index) => `${index + 1}. ${question}\n\n   _Votre réponse :_`,
-  );
+function lignesDeQuestions(questions) {
+  return questions.map((question, index) => `${index + 1}. ${question}\n\n   _Votre réponse :_`);
+}
+
+function sectionDuCode(libelles) {
+  const ecrans = Object.keys(ECRANS).filter((id) => id.startsWith("code-"));
   return [
-    `## ${MESSAGES.rang(rang)} — ${titre}`,
+    "## Enregistrer et vérifier le code de récupération",
+    "Après la première utilisation de l'application, le coffre propose d'enregistrer le code.",
+    citation(Object.values(TEXTES_DE_RECUPERATION)),
     ...ecrans.map((id) => sectionDEcran(id, libelles)),
     "**Questions**",
-    ...questions,
+    ...lignesDeQuestions([
+      "Avant de cliquer, avez-vous compris que le code ne s'affichera qu'une fois ?",
+      "Savez-vous ce qu'il faut recopier (le code et le numéro de feuille) et où ranger la feuille ?",
+      "Si votre code a été mal recopié, savez-vous comment rouvrir le coffre et demander une nouvelle feuille ?",
+    ]),
+  ].join("\n\n");
+}
+
+function sectionDEtape({ rang, titre }, libelles) {
+  const ecrans = Object.keys(ECRANS).filter((id) => ECRANS[id].etape === rang);
+  return [
+    `## ${MESSAGES.rang(rang)} — ${titre}`,
+    ...(rang === 3
+      ? ["Une fois votre coffre ouvert, vous pouvez démarrer l'application à l'étape 4."]
+      : []),
+    ...ecrans.map((id) => sectionDEcran(id, libelles)),
+    "**Questions**",
+    ...lignesDeQuestions(QUESTIONS[rang]),
+    ...(rang === 4 ? [sectionDuCode(libelles)] : []),
   ].join("\n\n");
 }
 
@@ -437,6 +484,24 @@ function sectionDeLEntree() {
  * l'écrit selon l'état du coffre, puis la confirmation pour chacun des trois moyens d'ouverture. C'est la
  * section que la relectrice lit pour juger si la page dit vrai : chaque texte annonce ce qu'il AFFIRME.
  */
+function exemplesDeConfirmation() {
+  return [
+    ["la phrase", "phrase", ["phrase", "recuperation"], 2],
+    ["la passkey", "webauthn-prf", ["webauthn-prf", "phrase", "recuperation"], 1],
+    ["le code", "recuperation", ["recuperation", "phrase"], 2],
+    ["la phrase seule", "phrase", ["phrase"], 0],
+  ].map(([ouverture, moyen, presents, codes]) => {
+    const options = { codes };
+    const { conserve, retires } = detailDeRevocation(moyen, presents, options);
+    const liste = retires.length ? retires.join(", ") + "." : LIBELLES_CONFIRMATION.aucunRetrait;
+    return [
+      `- Ouvert par ${ouverture} : ${confirmationDeRevocation(moyen, presents, options)}`,
+      `  - ${LIBELLES_CONFIRMATION.conserve} ${conserve}.`,
+      `  - ${LIBELLES_CONFIRMATION.retires} ${liste}`,
+    ].join("\n");
+  });
+}
+
 function sectionDeLaRevocation(libelles) {
   const AFFIRME = {
     aucune: "n'affirme rien du coffre",
@@ -450,14 +515,6 @@ function sectionDeLaRevocation(libelles) {
     const entete = titre === null ? "" : `**${titre}**\n\n`;
     return `### Message « ${cle} »\n\n_Ce message ${AFFIRME[CLES_DE_TEXTE[cle].affirme]}._\n\n${citation([`${entete}${corps}`.trim()])}`;
   });
-  const moyens = [
-    ["phrase", ["phrase", "recuperation"]],
-    ["webauthn-prf", ["webauthn-prf", "phrase", "recuperation"]],
-    ["recuperation", ["recuperation", "phrase"]],
-  ].map(
-    ([moyen, presents]) =>
-      `- Ouvert par ${moyen === "phrase" ? "la phrase" : moyen === "recuperation" ? "le code" : "la passkey"} : ${confirmationDeRevocation(moyen, presents)}`,
-  );
   return [
     "## Ce que la page dit de la révocation d'urgence",
     "La révocation retire des moyens d'ouvrir le coffre : elle ne se défait pas. La page la demande en " +
@@ -467,7 +524,7 @@ function sectionDeLaRevocation(libelles) {
     sectionDEcran("etat-du-coffre", libelles),
     ...textes,
     "### La confirmation, selon le moyen avec lequel le coffre a été ouvert",
-    moyens.join("\n"),
+    exemplesDeConfirmation().join("\n"),
   ].join("\n\n");
 }
 

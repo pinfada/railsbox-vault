@@ -1,5 +1,121 @@
 # Stratégie de test
 
+## Boucle de validation
+
+Les deux contrôles protégés, **Qualité et tests** et **Campagnes de mutation**, continuent de
+s’exécuter sur chaque PR et sur `main`. Les niveaux ci-dessous rendent le premier résultat plus tôt.
+Un passage ciblé ne permet jamais de déduire qu'un autre scénario a réussi.
+
+| Niveau | Quand                                                                       | Commande ou job                                              | Objectif de retour |
+| ------ | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ |
+| T0     | Pendant l’écriture                                                          | `npm run test:watch` ou `npm run test:t0`                    | 30 s               |
+| T1     | Avant publication                                                           | `npm run test:t1` rejoue T0 et les scénarios ciblés Chromium | 3 min              |
+| T2     | Ouverture, réouverture et mise à jour de la PR                              | Tests ciblés sur Linux, premier échec remonté immédiatement  | 10 min             |
+| T3     | Risque élevé avant fusion, impact inconnu, demande explicite et chaque nuit | Sept lots de Reprise MVP                                     | 30 à 50 min        |
+
+Ces durées sont des cibles à mesurer. Elles ne remplacent aucun délai de sûreté. Le parcours court,
+séparé du budget T1, démarre deux fois une vraie VM. Le premier démarrage et la fabrication d'une
+image absente du cache peuvent à eux seuls dépasser le budget de retour.
+
+### Si l’installation de Playwright échoue sur GitHub (#449)
+
+Sur les exécutants Ubuntu, les quatre workflows qui installent des navigateurs passent par
+`tools/installer-playwright.sh`. Le script conserve les moteurs de chaque job et installe aussi
+leurs dépendances système. Chaque tentative partage 150 s entre les deux phases. Le délai
+d’`install-deps` s’exécute sous `sudo` pour pouvoir arrêter APT. Celui d’`install` et les
+navigateurs restent sous le compte des tests. GNU timeout envoie TERM au groupe de processus puis,
+si nécessaire, KILL après 10 s. Après un échec système, le script laisse 3 s au nettoyage puis tente
+de terminer la configuration des paquets interrompus avec `dpkg --configure -a` (15 s et 5 s de
+grâce). Quand seuls les navigateurs échouent, la seconde tentative réutilise les dépendances
+installées. Deux échecs produisent une annotation d’erreur portant le nom de la phase et le dernier
+code de sortie. L’étape entière est bornée à 6 min, sans changement du plafond du job.
+
+Lire les lignes `Get:` et `Fetched` d’APT avant celles de téléchargement des moteurs. Sur
+[la PR #438](https://github.com/pinfada/railsbox-vault/actions/runs/50117270822/job/154529727400),
+les paquets système ont pris 14 min 51 s. Les tests ont commencé puis ont atteint la limite du job.
+Sur
+[la PR #448](https://github.com/pinfada/railsbox-vault/actions/runs/52090229395/job/161067045651),
+APT téléchargeait encore les paquets à l’annulation. Un échec d’installation ne qualifie aucun
+scénario. Après correction de l’incident, relancer les jobs concernés sur le même commit.
+
+### Choisir et reproduire
+
+Après `npm ci`, installer les moteurs concernés avec
+`npx playwright install chromium firefox webkit`. Lancer `npm run test:plan` depuis la racine. Le
+plan compare l’arbre de travail au point de divergence avec `origin/main`. Il inclut l’index, les
+fichiers non suivis non ignorés et les deux noms d’un renommage. Pour une autre base, employer
+`npm run test:plan -- --base=HEAD~2`. Pour isoler une piste en local, passer des chemins relatifs
+explicites, par exemple `npm run test:t1 -- tests/browser/coquille-deverrouillage.spec.mjs`. Les
+chemins explicites remplacent le diff pour cette commande uniquement. La CI recalcule le diff avec
+la base de la PR. Le détail est dans `reports/strategie/plan.json`.
+
+`npm run test:watch` rejoue T0 à la sauvegarde et regroupe les modifications arrivées pendant une
+exécution. Arrêter avec Ctrl+C. `npm run test:t2` reproduit le volet navigateur sur les moteurs
+définis par chaque projet. Sur Linux sans écran, employer
+`xvfb-run --auto-servernum npm run test:t2`. Pour l'apparence, T1 cible le fichier modifié ou
+l'écran d'entrée et le parcours clair. T2 étend la vérification aux étapes du parcours et aux autres
+moteurs prévus. La suite intégrale continue dans `check:parcours`. Les suites d'apparence et de
+concurrence gardent leurs propres configurations. Ne pas lancer deux campagnes navigateur identiques
+dans le même répertoire.
+
+| Surface modifiée                         | Première vérification                 | Complément                                       |
+| ---------------------------------------- | ------------------------------------- | ------------------------------------------------ |
+| Déverrouillage, passkey                  | Dérivation, inventaire et réouverture | Refus attendus selon le moteur                   |
+| Réserve et Service Worker                | Lecture, retrait et refus             | Réserve complète dans les contrôles protégés     |
+| Verrouillage et relais                   | Cycle de vie du cadre                 | Fermeture sur Chromium complet                   |
+| CSS et parcours                          | Parcours et apparence                 | Contrôles d’accessibilité de la suite habituelle |
+| OPFS, volume, archive, runtime, paquet   | Tests de domaine et navigation        | MVP court puis qualification                     |
+| Chemin inconnu, diff vide ou suppression | Contrôles de stratégie et du cadre    | Qualification complète immédiate                 |
+
+Les règles cumulatives sont dans `tools/strategie/plan.mjs`. Un fichier de test unitaire ou
+navigateur modifié est sélectionné directement. Les correspondances de noms ne sont pas un graphe de
+dépendances. Ajouter une règle et une preuve unitaire pour chaque nouveau domaine. Les workflows
+d’image et d’intégration VM conservent leurs propres déclencheurs.
+
+### Premier cycle et qualification
+
+Pour `npm run test:court`, préparer `npm run vm:fetch` et `npm run image:build` ou reprendre
+l'image, son descripteur et le manifeste correspondant d'un même run. Le projet `mvp-court` échoue
+si des préalables manquent. Il écrit une note et une pièce, attend le POST puis l’acquittement,
+verrouille immédiatement, retire les instantanés et compare le libellé et l’empreinte au redémarrage
+à froid. Les contrôles du disque restent actifs. Rapports dans `reports/e2e/mvp-court.json` et
+`reports/e2e/chronologie-mvp-court.json`. Le projet Chromium de T3 conserve neuf cycles avec trois
+essais à chacun des délais de 0, 5 et 30 secondes.
+
+Les jobs court et complet peuvent démarrer en parallèle après préparation de l'image. Le job image
+emploie l’empreinte Git de la recette de publication, la plateforme, l’architecture et la version
+Node, sans restauration par préfixe. Un cache obtenu doit présenter exactement les mêmes fichiers et
+empreintes, y compris le manifeste, et passer les validations du publieur. Une incohérence arrête le
+job. Supprimer l’entrée CI concernée ou changer sa version après diagnostic. Chaque nuit reconstruit
+l’image et crée l’entrée de cache de la branche principale si la clé est absente. Une clé existante
+reste immuable. Le déclenchement manuel peut réutiliser une image vérifiée. Le cache de test n’est
+pas utilisé pour publier.
+
+### Lire un échec et son historique
+
+Dans Actions, ouvrir le job en cours dès la première annotation. Les lancements ciblés s'arrêtent au
+premier échec. Les lots de qualification poursuivent la collecte des preuves. Les contrôles de clic
+distinguent le chargement, la composition du cadre et la réponse applicative. En durabilité, la
+requête est exigée. Dans la mise à jour, l'interception du descripteur peut masquer le POST suivi de
+sa redirection. On attend alors la navigation du cadre Rails vers la note puis on compare son URL à
+l'identifiant rendu. Ne jamais rejouer une écriture pour obtenir un succès.
+
+`npm run test:bilan` produit `reports/strategie/bilan.html`, `bilan.md` et `bilan.json`. Ouvrir le
+HTML hors ligne et importer les fichiers `bilan.json` des autres machines pour les comparer. Dans
+Actions, consulter le résumé et l’artefact `bilan-*` du job, conservé 30 jours. L’historique
+glissant garde 30 passages par identifiant Playwright et environnement, dans le périmètre de cache
+de la branche et du lot. Le cache peut être évincé. La médiane et le p95 utilisent le rang
+supérieur. Les tests ignorés sont exclus. Une alternance rouge/vert au même SHA dans le même
+environnement est signalée. Une copie de travail modifiée n’est pas considérée comme une révision
+comparable. Comparer les lignes local et GitHub à machine, moteur et version de Node connus. Le
+temps d’attente d’un runner et la fabrication de l’image ne sont pas inclus dans les temps de
+scénario.
+
+Les fichiers navigateur ciblés dont le dernier résultat connu est rouge passent en premier. Les
+autres scénarios sélectionnés restent au programme si ce premier groupe réussit. Consigner la cause
+établie ou l’hypothèse, le ticket et la dernière correction dans `tools/strategie/incidents.json`.
+Ce registre contextualise le scénario, sans attribuer automatiquement deux échecs à la même cause.
+
 ## Suites disponibles
 
 La couverture native est exécutée dans un job CI séparé sur Node 22 et 24. `npm test` conserve les
@@ -507,7 +623,7 @@ cinquième :
 | Suite                                                | Moteurs                                                                     | Ce qu'elle mesure                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tests/unit/coquille-parcours.test.mjs`              | Node                                                                        | les ÉCRANS et la PROGRESSION : quel écran pour quel état publié, quelle progression et quel moteur ; `etapeAdmise` qui ramène une étape demandée au-delà de l'étape atteinte, jamais en arrière ; aucun écran de 4 à 9 sans `feuilleEprouvee`, le constat du Worker (#239) — un `parcours.json` falsifié ne choisit que le premier formulaire ; une ouverture de ROUTINE mène à l'étape 4, l'exercice de l'étape 5 à 6, celui de l'étape 8 à 9 ; « Continuer » mène à la prochaine étape non jouée ; « Revenir à mon application » depuis les étapes 5 à 9 et « Parcours terminé » ; l'accueil d'après la visite ; le format 1 de `parcours.json` relu sans preuve ; un code rendu et non éprouvé mène à « Vérifier votre code », et « je n'ai plus cette feuille » ramène à l'annonce, où un SECOND code se crée (#214) ; le COMPTE des feuilles ; la progression écrite ne porte que ses champs ; le masquage de tout code en clair ; les gestes en cours ; les refus du relais annoncés seulement après un démarrage abouti ; Firefox |
-| `tests/unit/coquille-ouverture-par-le-code.test.mjs` | Node                                                                        | OUVRIR PAR UN CODE quand le coffre en porte PLUSIEURS (#214), sur les modules réels et le magasin en mémoire : deux codes ouvrent **dans les deux ordres** ; sept codes, le septième ouvre, et la place sur huit est prise ; un code étranger bien formé est refusé après avoir essayé CHAQUE emplacement ; le coût d'une ouverture ne dépend pas du RANG de la feuille (appels à `SubtleCrypto.decrypt` comptés) ; une ancre trop haute refuse par `VAULT_ENVELOPPE_REJEU`, non par clé refusée ; revue de la PR #219 : le coût d'un `REJEU` ne dépend pas du rang (sept codes, rangs 1 et 7), un type 4 aux paramètres illisibles ne masque pas le code valable posé après lui, un code mal recopié coûte une lecture et zéro déchiffrement. Ce qu'elle ne mesure pas : l'OPFS, le port privilégié, le temps d'HORLOGE d'un refus, et l'API générique `ouvrirVolumeParDerivateur` : son refus des emplacements ambigus (#220), avant dérivation et sans écriture, est éprouvé séparément dans `vm-derivation-branchement.test.mjs`     |
+| `tests/unit/coquille-ouverture-par-le-code.test.mjs` | Node                                                                        | OUVRIR PAR UN CODE quand le coffre en porte PLUSIEURS (#214), sur les modules réels et le magasin en mémoire : deux codes ouvrent **dans les deux ordres** ; sept codes, le septième ouvre, et la place sur huit est prise ; un code étranger bien formé est refusé après avoir essayé CHAQUE emplacement ; le coût d'une ouverture ne dépend pas du RANG de la feuille (appels à `SubtleCrypto.decrypt` comptés) ; une ancre trop haute refuse par `VAULT_ENVELOPPE_REJEU`, non par clé refusée ; revue de la PR #219 : le coût d'un `REJEU` ne dépend pas du rang (sept codes, rangs 1 et 7), un type 4 aux paramètres illisibles ne masque pas le code valable posé après lui, un code mal recopié coûte une lecture et zéro déchiffrement. Ce qu'elle ne mesure pas : l'OPFS, le port privilégié, le temps d'HORLOGE d'un refus. Les ouvreurs génériques et leur refus des emplacements ambigus ont été retirés (#313)                                                                                                               |
 | `tests/unit/coquille-parcours-conduites.test.mjs`    | Node                                                                        | le CLIQUET DES CONDUITES, PAR CONSTRUCTION : chaque code des sept familles exportées (coquille, stockage, enveloppe, dérivation, archive, import, et la politique de phrase depuis #240) est sur le chemin avec sa conduite et son classement, ou écarté par un motif « inatteignable depuis le parcours parce que … » ; les refus sans code traduits ; tout texte montré (écrans, messages, conduites) sans vocabulaire interne, et le filtre mord sur « secteur » et « génération »                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `tests/unit/coquille-parcours-relecture.test.mjs`    | Node                                                                        | la PAGE DE RELECTURE est à jour (`node tools/relecture-parcours.mjs` ne change rien) et reproduit chaque texte servi, y compris ceux écrits sous le champ de la phrase (règle des 12 caractères, #242) ; la limite de Firefox est écrite de la même phrase dans l'ADR 0040, le README, `docs/compatibility.md` et ce document                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `tests/unit/coquille-preuve-de-la-feuille.test.mjs`  | Node                                                                        | la PREUVE DE LA FEUILLE (#239) : l'enregistrement du secteur 1 (marque, format 1, huit identifiants au plus) ; un secteur vierge, une marque étrangère, un format à venir, un compte hors borne se lisent « aucune feuille » ; sur un VRAI volume `coquille` scellé, un secteur jamais écrit rend 512 zéros authentifiés, et l'inscription survit à la fermeture ; sur une vraie enveloppe, le neuvième emplacement est refusé par `VAULT_ENVELOPPE_PLEINE` sans rien écrire ; dans la source du Worker, la preuve est constatée APRÈS l'ouverture du volume et AVANT sa barrière, et seul un code l'inscrit                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1162,7 +1278,7 @@ la clé de volume ENVELOPPÉE sous une ou plusieurs clés de déverrouillage.
 | unitaire     | `tests/unit/vm-enveloppe-vecteurs.test.mjs`           | **vecteurs figés reproduits** par le chemin de production       | `npm run check`    |
 | unitaire     | `tests/unit/vm-enveloppe-operations.test.mjs`         | cinq opérations, onze refus, identité à l'octet du volume       | `npm run check`    |
 | unitaire     | `tests/unit/vm-enveloppe-coupures.test.mjs`           | coupure à **chaque rang**, sous **quatre** sinistres            | `npm run check`    |
-| unitaire     | `tests/unit/vm-enveloppe-ouverture.test.mjs`          | la couche au-dessus de l'ouvreur unique, archive sans clé       | `npm run check`    |
+| unitaire     | `tests/unit/vm-enveloppe-ouverture.test.mjs`          | préparation de l'enveloppe, archive sans clé                    | `npm run check`    |
 | unitaire     | `tests/unit/vm-enveloppe-revocation-urgence.test.mjs` | la sixième opération, et **zéro octet résiduel** sur les 16 384 | `npm run check`    |
 | unitaire     | `tests/unit/vm-revocation-urgence-mutation.test.mjs`  | la campagne de mutation de #148 : huit gardes, huit tuées       | `npm run check`    |
 | navigateur   | `tests/browser/enveloppe-frontiere.spec.mjs`          | OPFS réel, trois moteurs, aucune clé au port                    | `npm run check`    |
@@ -1246,7 +1362,7 @@ qu'il en reste, et ce que le produit fait quand la plate-forme ne peut pas**.
 | unitaire   | `tests/unit/vm-derivation-modele.test.mjs`           | info HKDF par **modèle de référence** + vecteurs figés, KEK non extractible                                                                                                                                                                                                                                                                                                                                                                               | `npm run check` |
 | unitaire   | `tests/unit/vm-derivation-phrase.test.mjs`           | vecteurs RFC 9106 par l'artefact VENDU, empreinte, plancher, NFC                                                                                                                                                                                                                                                                                                                                                                                          | `npm run check` |
 | unitaire   | `tests/unit/vm-derivation-webauthn-prf.test.mjs`     | les quatre conduites, `signCount` non lu, absence de repli                                                                                                                                                                                                                                                                                                                                                                                                | `npm run check` |
-| unitaire   | `tests/unit/vm-derivation-branchement.test.mjs`      | la couche d'ouverture sous dérivateur, type inconnu, harnais intact                                                                                                                                                                                                                                                                                                                                                                                       | `npm run check` |
+| unitaire   | `tests/unit/vm-derivation-branchement.test.mjs`      | catalogue, identifiant d'emplacement déjà pris, clé de déverrouillage invalide                                                                                                                                                                                                                                                                                                                                                                            | `npm run check` |
 | unitaire   | `tests/unit/vm-derivation-recuperation.test.mjs`     | le code de récupération : forme, somme de contrôle, `SEC-RECOVERY-001`                                                                                                                                                                                                                                                                                                                                                                                    | `npm run check` |
 | unitaire   | `tests/unit/coquille-ouverture-par-le-code.test.mjs` | N feuilles ouvrent le coffre, sans que le coût désigne laquelle (#214)                                                                                                                                                                                                                                                                                                                                                                                    | `npm run check` |
 | unitaire   | `tests/unit/vm-enveloppe-type-inconnu.test.mjs`      | un type de clé inconnu se lit, s'inventorie et se révoque ; il ne s'écrit pas                                                                                                                                                                                                                                                                                                                                                                             | `npm run check` |
@@ -1442,14 +1558,14 @@ La tranche 3 de #23 — `src/vm/enveloppe-de-recuperation.mjs`, `src/vm/archive-
 version 2 de `src/vm/volume-export.mjs` et le huitième geste de `src/vm/volume-import.mjs` — est
 prouvée sur **six** niveaux, et aucun ne remplace les autres.
 
-| Niveau            | Fichier                                                 | Ce qu'il établit                                                                                                         |
-| ----------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| unitaire — format | `tests/unit/vm-archive-recuperation.test.mjs`           | la disposition v2 (12 + H + N + R), la page embarquée de type 4 SEUL, les refus avant écriture, la v1 encore lue         |
-| unitaire — cycle  | `tests/unit/vm-restauration-recuperation.test.mjs`      | export → restauration → **ouverture PAR LE CODE** → lecture du clair ; l'ordre sous coupure ; le consentement nommé      |
-| unitaire — ancre  | `tests/unit/vm-enveloppe-ancre-version.test.mjs`        | une page antérieure refusée sous la feuille, **et l'aveu à la ligne suivante** ; la feuille traversant les deux ouvreurs |
-| vecteurs          | `tests/unit/vm-archive-vecteurs.test.mjs`               | le chemin de production reproduit `tests/vectors/archive-v3.json` OCTET POUR OCTET, ENGAGEMENT compris                   |
-| mutation          | `tests/unit/vm-archive-mutation.test.mjs` (**≈ 25 s**)  | vingt et une gardes retirées une à une du texte source, vingt et un mutants tués                                         |
-| Bout en bout      | `tests/e2e/archive-recuperation-inter-origine.spec.mjs` | **deux origines réelles**, volume chiffré, boot Rails sur le volume restauré ouvert par le code                          |
+| Niveau            | Fichier                                                 | Ce qu'il établit                                                                                                    |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| unitaire — format | `tests/unit/vm-archive-recuperation.test.mjs`           | la disposition v2 (12 + H + N + R), la page embarquée de type 4 SEUL, les refus avant écriture, la v1 encore lue    |
+| unitaire — cycle  | `tests/unit/vm-restauration-recuperation.test.mjs`      | export → restauration → **ouverture PAR LE CODE** → lecture du clair ; l'ordre sous coupure ; le consentement nommé |
+| unitaire — ancre  | `tests/unit/vm-enveloppe-ancre-version.test.mjs`        | une page antérieure refusée sous la feuille, **et l'aveu à la ligne suivante** ; transmission par le Worker du banc |
+| vecteurs          | `tests/unit/vm-archive-vecteurs.test.mjs`               | le chemin de production reproduit `tests/vectors/archive-v3.json` OCTET POUR OCTET, ENGAGEMENT compris              |
+| mutation          | `tests/unit/vm-archive-mutation.test.mjs` (**≈ 25 s**)  | gardes retirées une à une, notamment transmission de la feuille par le Worker servi                                 |
+| Bout en bout      | `tests/e2e/archive-recuperation-inter-origine.spec.mjs` | **deux origines réelles**, volume chiffré, boot Rails sur le volume restauré ouvert par le code                     |
 
 ### L'archive est AUTHENTIFIÉE, et aucun volume légitime n'est sans racine (#181, ADR 0034)
 
@@ -1696,8 +1812,8 @@ sur onze modules ; table dans l'ADR 0035. Huit de ces mutants viennent des deux 
 : la borne du lecteur de journal v1, l'ouverture de la source chiffrée, le motif de son
 autorisation, la réservation du témoin dans le compteur publié, le report du compte versé, le
 recoupement du domaine avec l'info, les bornes des champs d'une racine, et la sonde d'un secteur
-avant l'en-tête v4. La campagne de #181 (`muter-gardes-archive-recuperation.mjs`, 30/30 avec #220)
-reste verte.
+avant l'en-tête v4. La campagne de #181 (`muter-gardes-archive-recuperation.mjs`) avait tué 30
+mutants avec #220 ; le mutant #220 a été retiré avec l’ouvreur générique (#313).
 
 **Les DURÉES de la migration v3 → v4, mesurées.** `tools/mesurer-migration-v4.mjs`, sous Node et sur
 support en mémoire : **98,8 s pour 512 Mio**, soit **1,89 fois** le scellement initial du même
@@ -2160,6 +2276,29 @@ protocole verts pour quatre d'entre eux. La scission ne change ni les épreuves 
 elle sépare la preuve de durabilité (Chromium) du fait de compatibilité (le guest démarre sur les
 trois moteurs).
 
+**Le chargement du Worker est constaté, pas supposé (#243).** Le banc de `public/vm/` n'annonce «
+Worker runtime prêt. » qu'après une réponse du Worker à une sonde
+(`public/vm/chargement-du-worker.mjs`). Avant, il l'annonçait dès `new Worker(...)`. Les traces des
+nocturnes des 17, 22 et 26/12/2026 montrent la même chose sur la première épreuve de la suite : 0,3
+à 0,5 s après son lancement, Chromium annule des requêtes du graphe de modules du Worker
+(`net::ERR_NETWORK_CHANGED`) ; le Worker ne charge pas et son événement `error` ne porte aucun
+message. Reçu avant la demande du scénario, cet événement était perdu et l'épreuve attendait 300 s ;
+reçu après, il était publié comme une « mort du Worker ». Un chargement manqué sans message, ou un
+Worker muet après 20 s, est maintenant rejoué, trois tentatives au plus. Chaque rejeu est écrit par
+`console.warn` dans la page, donc dans la trace de toute épreuve du banc ; seul le relevé
+`boot-trois-moteurs-<moteur>.json` le porte en clair (`chargementDuWorker`, tentatives et motifs),
+et seulement quand le scénario a rendu son rapport. L'épreuve n'exige pas une tentative unique — ce
+serait remettre dans la suite un fait du moteur étranger au boot du guest. Mesuré sur Chromium le
+27/12/2026 : une requête annulée, un 404, une erreur de syntaxe et un export absent donnent tous un
+`error` sans message ; les trois derniers sont donc rejoués pour rien, manquent trois fois, et
+l'échec final les cite parmi ses causes. Seule une exception à l'évaluation porte un message : elle
+n'est pas rejouée. Non mesuré sur Firefox ni WebKit. `tests/vm/chargement-du-worker.spec.mjs`
+provoque ces cas avec `page.route`, sans artefact v86 ; `tests/unit/chargement-du-worker.test.mjs`
+couvre le module sous Node. Les attentes de « Worker runtime prêt. » ont un délai explicite de 60 s
+: le chargement n'est plus absorbé par le délai de l'épreuve. Limite : seul le banc de `/vm/` est
+branché sur ce module ; les autres bancs de `public/vm/` créent encore leur Worker sans constater
+son chargement.
+
 Un moteur qui ne démarrerait plus fait désormais **rougir la suite**. C'est le changement de nature
 apporté par #74 : jusque-là, un moteur qui ne faisait pas battre le runtime était un fait consigné
 dans un ADR ; c'est maintenant une épreuve.
@@ -2381,19 +2520,16 @@ PR récente, quatre exécutions annulées par `cancel-in-progress` ont consommé
 le passage complet — une recette de cinquante minutes payée plusieurs fois pour des états
 intermédiaires que personne ne fusionne.
 
-**Le déclencheur retenu** ne change rien de ce qui la rend nécessaire, seulement QUAND elle tourne :
+**Déclenchement actuel.** À chaque ouverture, réouverture et mise à jour de PR, le job de sélection
+lit le diff. Un brouillon à risque connu joue le parcours court et les tests ciblés. Le passage en
+revue ou un nouveau commit sur une PR prête à risque lance les sept lots. Une suppression ou un
+impact inconnu impose ces lots dès le brouillon. Le label `recette` permet de les demander
+indépendamment des chemins. Un autre label ne doit ni lancer ni annuler la qualification en cours.
+Les contrôles protégés restent indépendants de ce choix.
 
-- `pull_request` avec `types: [ready_for_review, labeled]` — la PR passe « prête pour revue », ou le
-  superviseur y pose l'étiquette `recette` une fois qu'elle est stabilisée (`if` du job compare
-  nommément `github.event.label.name`, pour qu'une étiquette de tri sans rapport ne déclenche rien)
-  ; `paths` reste inchangé, donc seule une PR qui touche réellement le runtime, l'OPFS ou l'E2E peut
-  la déclencher ;
-- le nocturne (`schedule`, `41 4 * * *`) et `workflow_dispatch` sont inchangés ;
-- `concurrency` (`cancel-in-progress: true` sur `reprise-${{ github.ref }}`) reste : une nouvelle
-  pose du label ou un nouveau nocturne annule toujours un passage en cours de la même branche.
-
-Les pushes intermédiaires d'une PR ne satisfont donc plus que la CI rapide (`Vérifications`,
-`npm run check`) ; la recette complète attend la stabilisation.
+La nuit et sur déclenchement manuel, la qualification est toujours complète. Les exécutions
+obsolètes sont annulées pour la même référence. Voir
+[la boucle de validation](#boucle-de-validation).
 
 **Quand elle est EXIGÉE avant fusion** (recommandation du mainteneur, #200, reprise telle quelle) :
 `Reprise MVP` reste un contrôle **non bloquant** de la protection de branche — elle ne l'a jamais
@@ -2405,9 +2541,7 @@ déclencheur** avant de fusionner une PR qui touche réellement :
 - les **migrations** de format de volume ;
 - les scénarios **E2E** eux-mêmes (`tests/e2e/**`, `playwright.e2e.config.mjs`, `tools/serve.mjs`).
 
-C'est exactement l'ensemble que `paths` couvre déjà : une PR qui le déclenche est une PR qui doit le
-voir vert avant fusion. Une PR qui ne touche AUCUN de ces chemins ne déclenche pas la recette et n'a
-pas à en exiger une : `npm run check` suffit, comme avant #200.
+Le plan étend cette obligation aux changements non classés et aux suppressions.
 
 **Un ou deux ouvriers, puis deux LOTS** : ce que la mesure a tranché, en détail (durée, mémoire,
 disque, par scénario), vit dans [`quality-attributes.md`](quality-attributes.md), § « Reprise MVP :
@@ -2636,7 +2770,15 @@ son épreuve.
    même version fait d'abord `sleep "$ROOTDELAY"` sans condition, si bien que `rootdelay=120`
    ajoutait 120 s à CHAQUE boot et a fait tomber `tests/vm/migration-coupee.test.mjs` 2 fois sur 2
    (PR #263, 3 octobre 2026). Allonger l'attente sans dormir demande un script `local-top` dans
-   l'initrd, donc une refabrication de l'image ;
+   l'initrd, donc une refabrication de l'image . **Cause établie le 27/12/2026** : ce n'est pas un
+   délai. Le noyau nomme `sda` et `sdb` dans l'ordre où la détection asynchrone de chaque disque se
+   termine ; sur une machine ralentie, le disque système reçoit `sdb` et le disque de données, qui
+   n'a pas de table de partitions, reçoit `sda`. `/dev/sda1` n'existera donc JAMAIS, quelle que soit
+   l'attente — c'est pourquoi les 120 s de l'essai du 16/12 n'ont rien changé. Relevé noyau bavard
+   (`ignore_loglevel`) du rejeu local de `portabilite-coquille` : `sd 0:0:0:0: [sdb] 1118208` puis
+   `sdb: sdb1 sdb2`, puis `ALERT! /dev/sda1 does not exist`. Depuis, les disques sont désignés par
+   leur RÔLE (ADR 0041, note du 27/12/2026) : cette signature ne doit plus se produire, et si elle
+   revient, la série porte `[initramfs] racine : aucun disque maitre avec une partition 1` ;
 3. `espace-pendant-e2e.jsonl` — mémoire disponible et espace disque de l'exécutant, échantillonnés
    toutes les cinq secondes, à recouper avec les horodatages de la chronologie ;
 4. `<scénario>.json` — le relevé complet, quand le scénario est allé jusqu'au bout.

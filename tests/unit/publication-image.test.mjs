@@ -11,7 +11,15 @@ import { join } from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { liaisonPresente } from "../../src/vm/instantane-distribue/liaison.mjs";
+import {
+  preparerDistribution,
+  verifierDistribution,
+} from "../../tools/publier-distribution-signee.mjs";
 import * as image from "../../tools/publier-image.mjs";
+import { CONTRAT_INVENTAIRE, empreinteDeRacine, relever } from "../../tools/publier-inventaire.mjs";
+import { reprendreImage } from "../../tools/reemployer-image-publiee.mjs";
+import { lireManifesteV86 } from "../../tools/v86-paths.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
 const sha = (octets) => createHash("sha256").update(octets).digest("hex");
@@ -23,7 +31,7 @@ const MORCEAUX = ["rootfs", "paquet", "graine", "precedent"];
  * morceau gzip par un AUTRE contenu de même taille décompressée (et `transfertOctets` suit le fichier réel) :
  * seule l'empreinte décompressée peut le voir.
  */
-async function racineDEpreuve({ corrompre = null, alterer = null } = {}) {
+async function racineDEpreuve({ corrompre = null, alterer = null, avecInstantane = false } = {}) {
   const racine = await mkdtemp(join(tmpdir(), "image-"));
   const descripteur = descripteurDEpreuve();
   descripteur.prefixeDesArtefacts = "/artifacts/reference-image/";
@@ -68,6 +76,17 @@ async function racineDEpreuve({ corrompre = null, alterer = null } = {}) {
       role === corrompre ? Buffer.from(`boot ${role}`.replace(/.$/, "X")) : contenu,
     );
   }
+  if (avecInstantane) {
+    descripteur.instantane = {
+      etat: await morceau("etat", "instantane.v86.gz"),
+      delta: await morceau("delta", "instantane-delta.bin.gz"),
+      liaison: liaisonPresente({
+        descripteur,
+        cmdline: descripteur.boot.cmdline,
+        manifesteV86: lireManifesteV86(),
+      }),
+    };
+  }
   await writeFile(join(dossier, "intrus.ext4"), "image brute que le descripteur ne nomme pas");
   await writeFile(join(racine, "artifacts", "application.json"), JSON.stringify(descripteur));
   return racine;
@@ -104,6 +123,72 @@ test("copierLImage copie le descripteur et ce qu'il nomme à l'adresse annoncée
     !presents.some((chemin) => chemin.includes("intrus")),
     "un fichier non nommé n'est pas publié",
   );
+});
+
+test("GitHub Pages reçoit les artefacts vérifiés et les métadonnées côte à côte", async (t) => {
+  const { racine, destination } = await copier(t);
+  const source = join(racine, "artifacts");
+  const site = join(destination, "site");
+  const depot = "Un-Editeur/rails-demo";
+  const tag = "v1.1.0";
+  const contexte = { source, site, depot, tag };
+  await assert.rejects(preparerDistribution({ ...contexte, tag: "v1.2.0" }), /application.version/);
+  await preparerDistribution(contexte);
+
+  const original = JSON.parse(await readFile(join(source, "application.json"), "utf8"));
+  const dossier = join(site, "artifacts");
+  assert.deepEqual(JSON.parse(await readFile(join(dossier, "application.json"), "utf8")), {
+    ...original,
+    prefixeDesArtefacts: `/distributions/github.com/${depot}/`,
+  });
+  assert.equal(await readFile(join(dossier, "latest.json"), "utf8"), '{"tag":"v1.1.0"}\n');
+  const noms = image.fichiersDeLImage(original).map(({ nom }) => nom);
+  assert.deepEqual(
+    (await readdir(dossier)).sort(),
+    ["application.json", "latest.json", ...noms].sort(),
+  );
+  for (const nom of noms) {
+    assert.deepEqual(
+      await readFile(join(dossier, nom)),
+      await readFile(join(source, "reference-image", nom)),
+    );
+  }
+  await assert.rejects(verifierDistribution(contexte), /application\.json\.sigstore\.json/);
+  await writeFile(join(dossier, "application.json.sigstore.json"), "{}");
+  await assert.rejects(verifierDistribution(contexte), /Vérification Sigstore refusée/);
+});
+
+test("une image altérée bloque la préparation avant l'écriture du descripteur à signer", async (t) => {
+  const { racine, destination } = await copier(t, { alterer: "rootfs" });
+  const site = join(destination, "site");
+  await assert.rejects(
+    preparerDistribution({
+      source: join(racine, "artifacts"),
+      site,
+      depot: "alice/demo",
+      tag: "v1.1.0",
+    }),
+    /empreinte décompressée/,
+  );
+  await assert.rejects(readFile(join(site, "artifacts", "application.json")), { code: "ENOENT" });
+});
+
+test("l'état et le delta de l'instantané font partie de l'image publiée (#349)", async (t) => {
+  const { destination, racine, copie } = await copier(t, { avecInstantane: true });
+  const { chemins } = await copie();
+  for (const nom of ["instantane.v86.gz", "instantane-delta.bin.gz"]) {
+    const chemin = `artifacts/reference-image/${nom}`;
+    assert.ok(chemins.includes(chemin), chemin);
+    assert.deepEqual(
+      await readFile(join(destination, chemin)),
+      await readFile(join(racine, chemin)),
+    );
+  }
+});
+
+test("une empreinte d'instantané incorrecte bloque la publication (#349)", async (t) => {
+  const { copie } = await copier(t, { avecInstantane: true, alterer: "delta" });
+  await assert.rejects(copie(), /instantane-delta\.bin\.gz.*empreinte décompressée/s);
 });
 
 test("un artefact nommé et absent du disque est un refus « source absente », pas un arbre amputé", async (t) => {
@@ -194,4 +279,27 @@ test("même nom et même empreinte mais taille servie différente : contradictoi
   descripteur.paquet.transfertOctets = 10;
   descripteur.precedent = { paquet: { ...descripteur.paquet, transfertOctets: 11 } };
   assert.throws(() => image.fichiersDeLImage(descripteur), /contradictoires/);
+});
+
+test("la reprise garde les octets servis, instantané compris, et refuse un gzip réencodé", async (t) => {
+  const { racine, destination } = await copier(t, { avecInstantane: true });
+  const fichiers = await relever(racine);
+  const horsBande = {
+    contrat: CONTRAT_INVENTAIRE,
+    fichiers,
+    empreinteDeRacine: empreinteDeRacine(fichiers),
+  };
+  await writeFile(join(racine, "inventaire.json"), JSON.stringify(horsBande));
+  await reprendreImage(racine, horsBande, destination);
+  assert.deepEqual(
+    await relever(destination),
+    fichiers.filter(({ chemin }) => !chemin.endsWith("/intrus.ext4")),
+  );
+
+  // Change l’horodatage gzip, sans changer l’ext4 décompressé ni la taille transférée.
+  const rootfs = join(racine, "artifacts/reference-image/rootfs.ext4.gz");
+  const servi = await readFile(rootfs);
+  servi[4] ^= 1;
+  await writeFile(rootfs, servi);
+  await assert.rejects(reprendreImage(racine, horsBande, destination), /octets.*non conformes/i);
 });

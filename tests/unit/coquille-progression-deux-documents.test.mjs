@@ -15,6 +15,7 @@ import {
   ecrireProgression,
   etapeAdmise,
   lireProgression,
+  rappelDuCodeEstDu,
 } from "../../src/coquille/parcours.mjs";
 
 /** Le document X (ancien) et le document Y (neuf, après remise à zéro) : tous les champs diffèrent. */
@@ -39,21 +40,6 @@ const Y = Object.freeze({
 
 const relue = (document) => lireProgression(JSON.stringify(document));
 
-/** Les écrans de TRAVAIL : ceux que seul le constat du Worker ouvre (#239). */
-const ECRANS_DE_TRAVAIL = Object.freeze([
-  "travailler",
-  "travailler-sans-application",
-  "accueil",
-  "verrouiller",
-  "sauvegarder",
-  "restaurer-ailleurs",
-  "recuperer-preparer",
-  "revoquer",
-  "termine",
-  "termine-sans-revoquer",
-  "termine-sans-attestation",
-]);
-
 test("[C2-17 1] relu, le fichier de X rend ses valeurs, SAUF `code`, remis à l'état initial (VULN-04)", () => {
   const lue = relue(X);
   assert.equal(lue.etapeAtteinte, 9);
@@ -75,7 +61,7 @@ test("[C2-17 2] sur un coffre verrouillé dont la feuille n'est pas constatée :
   }
 });
 
-test("[C2-17 3] `?etape=9` avec une étape atteinte périmée et la feuille NON constatée : l'écran est celui de l'étape 3", () => {
+test("[C2-17 3] une progression périmée ne masque pas la vérification demandée", () => {
   const progression = relue(X);
   const pointeur = etapeAdmise(9, progression);
   assert.equal(pointeur, 9, "l'URL est admise par le fichier périmé");
@@ -85,10 +71,10 @@ test("[C2-17 3] `?etape=9` avec une étape atteinte périmée et la feuille NON 
     moyens: ["phrase", "recuperation"],
     nombreDeCodes: 1,
     feuilleEprouvee: false,
+    codeDemande: true,
     progression,
   });
   assert.equal(ecran, "code-a-verifier");
-  assert.ok(!ECRANS_DE_TRAVAIL.includes(ecran));
 });
 
 test("[C2-17 4] `revocationFaite` périmé : l'étape 9 offre `revoquer`, et la fin n'est offerte que par l'ÉTAT — jamais « termine »", () => {
@@ -124,7 +110,7 @@ test("[C2-17 5] le cas inverse (ancien faux sur nouveau vrai) coûte des détour
   assert.equal(etapeAdmise(9, progression), 3, "l'URL est ramenée à l'étape atteinte");
 });
 
-test("[C2-17 6] AUCUN champ de la progression n'ouvre un écran de travail sans le constat du Worker", () => {
+test("[C2-17 6] AUCUN champ de la progression ne masque le rappel ni ne valide la feuille", () => {
   const booleens = [false, true];
   let essais = 0;
   for (const etapeAtteinte of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
@@ -148,12 +134,14 @@ test("[C2-17 6] AUCUN champ de la progression n'ouvre un écran de travail sans 
                   moyens: ["phrase", "recuperation"],
                   nombreDeCodes,
                   feuilleEprouvee: false,
+                  codeDemande: true,
                   progression,
                 });
                 essais += 1;
-                assert.ok(
-                  !ECRANS_DE_TRAVAIL.includes(ecran),
-                  `constat absent, mais ${ecran} (étape ${etapeAtteinte}, pointeur ${pointeur})`,
+                assert.equal(ecran, nombreDeCodes === 0 ? "code-annonce" : "code-a-verifier");
+                assert.equal(
+                  rappelDuCodeEstDu({ premiereReponse: true, feuilleEprouvee: false, progression }),
+                  true,
                 );
               }
             }

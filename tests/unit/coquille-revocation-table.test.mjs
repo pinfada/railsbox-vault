@@ -41,6 +41,7 @@ const LIGNES_ATTENDUES = Object.freeze([
   ["e20", "modification-terminee", null],
   ["e21", "indice-change", null],
   ["e22", "masquage-impossible", null],
+  ["e23", "refus-avant-effet", null],
 ]);
 
 const METIER = new Set([
@@ -89,7 +90,7 @@ function lireUneCellule(texte) {
 
 const table = lireLaTable();
 
-test("la table de l'ADR 0049 est COMPLÈTE : 16 colonnes, 24 lignes attendues, 384 cellules lisibles", () => {
+test("la table de l'ADR 0049 est COMPLÈTE : 16 colonnes, 25 lignes attendues, 400 cellules lisibles", () => {
   assert.deepEqual(
     table.entete,
     LISTE_DES_PHASES,
@@ -98,7 +99,7 @@ test("la table de l'ADR 0049 est COMPLÈTE : 16 colonnes, 24 lignes attendues, 3
   assert.deepEqual(
     table.corps.map(({ id, type, classe }) => [id, type, classe]),
     LIGNES_ATTENDUES,
-    "les lignes de la table ne sont pas les vingt-quatre attendues, dans l'ordre",
+    "les lignes de la table ne sont pas les vingt-cinq attendues, dans l'ordre",
   );
   let cellules = 0;
   for (const ligne of table.corps) {
@@ -112,7 +113,7 @@ test("la table de l'ADR 0049 est COMPLÈTE : 16 colonnes, 24 lignes attendues, 3
       cellules += 1;
     }
   }
-  assert.equal(cellules, 384);
+  assert.equal(cellules, 400);
 });
 
 test("une cellule « — » n'existe que pour une lecture COURANTE sans lecture en vol (26 cellules)", () => {

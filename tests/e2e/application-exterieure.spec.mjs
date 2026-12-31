@@ -48,6 +48,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
+import { armerReleveFuseaux, publierReleveFuseaux } from "./releve-fuseaux.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
@@ -123,25 +125,6 @@ async function demarrer(page) {
   return application;
 }
 
-/** Le cadre imbriqué où vit ce que Rails rend. */
-function pageServie(page) {
-  return page.frameLocator("#document-applicatif").frameLocator("#application-servie");
-}
-
-/**
- * Fait naviguer le cadre servi vers un chemin de l'application, comme un lien le ferait. La
- * navigation part APRÈS le retour de l'évaluation : partie pendant, elle détruit le contexte que
- * Playwright attend encore (« Execution context was destroyed »).
- */
-async function allerA(page, chemin) {
-  await pageServie(page)
-    .locator("body")
-    .evaluate((corps, vers) => {
-      const fenetre = corps.ownerDocument.defaultView;
-      fenetre.setTimeout(() => fenetre.location.assign(vers), 0);
-    }, chemin);
-}
-
 /** RETIRE les instantanés de l'OPFS : la reprise suivante est un boot à FROID, par construction. */
 async function ecarterLesInstantanes(page) {
   return page.evaluate(async (suffixe) => {
@@ -181,7 +164,9 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
 
   // --- 1. Le coffre, l'installation, le démarrage --------------------------------------------------
   const erreurs = [];
+  const desarmerReleve = await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   let page = await ouvrirLeCoffre(context, erreurs);
+  const clic = performance.now();
   const premier = await demarrer(page);
   expect(premier.bootMs, "Rails a booté").toBeGreaterThan(0);
 
@@ -192,6 +177,10 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
     timeout: BUDGET_GESTE_MS,
   });
+
+  const totalMs = Math.round(performance.now() - clic);
+  await desarmerReleve();
+  await publierReleveFuseaux(page, premier, "vierge", totalMs);
 
   // --- 2 bis. Les GRAINES et les ASSETS : `db/seeds.rb` a été joué, le CSS Tailwind est compilé ------
   // La convention Rails pour une base neuve est `db:prepare` : création, schéma, puis `db/seeds.rb`.
@@ -248,6 +237,10 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   const second = await demarrer(page);
   expect(second.installation.installee, "le disque applicatif n'est pas réinstallé").toBe(false);
   expect(second.instantaneUtilise, "la reprise est un boot à FROID").toBe(false);
+  // Rails n’a pas de route racine dans cette fixture : sa page 404 dit « doesn't exist ».
+  await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
+    timeout: BUDGET_GESTE_MS,
+  });
   await allerA(page, "/notes");
   await expect(
     pageServie(page).locator("body"),

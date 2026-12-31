@@ -21,25 +21,11 @@
 // la feuille a-t-elle déjà été éprouvée, la visite est-elle finie. JAMAIS le code :
 // `ecrireProgression` ne recopie que ces champs, un par un.
 //
-// L'URL (`?etape=N`) seule ne suffisait pas. Elle se réécrit à la main : `?etape=4` sautait la
-// confirmation. Et un rechargement à l'étape 3 perdait le fait « un code a été rendu » : le parcours
-// en faisait créer un SECOND, que le geste ne sait pas ouvrir (#214). Désormais l'URL ne fait que
-// DEMANDER une étape, et `etapeAdmise` la ramène à l'étape atteinte. `localStorage` a été écarté : il
-// est synchrone, lisible par tout script de l'origine sans API de fichier, et la coquille s'interdit
-// d'y écrire (`coquille-deverrouillage.test.mjs`).
-//
-// ## Ce que l'ordre protège, et ce qu'il ne protège pas (#239)
-//
-// Il protège la personne contre sa propre perte : on n'avance pas au-delà de l'étape 3 tant que sa
-// feuille n'est pas ÉPROUVÉE — tant que le Worker de confiance n'a pas constaté que son code OUVRE ce
-// coffre (`preuve-de-la-feuille.mjs`, relevé `feuilleEprouvee`). Le fichier ne prouve rien : il est
-// réinscriptible (VULN-04, amendement du 17/09/2026), et son indice ne choisit que le PREMIER
-// formulaire d'un coffre verrouillé. L'ordre ne protège pas contre quelqu'un qui tient le
-// navigateur : les gardes de sécurité restent dans les gestes du Worker de confiance.
-//
-// Il ne retient personne vers l'arrière : une ouverture de routine mène à l'application (étape 4),
-// et chaque écran des étapes 5 à 9 offre d'y revenir. La VISITE (neuf étapes, une fois, vers
-// l'avant) n'est pas l'USAGE (ouvrir, travailler, verrouiller, chaque jour).
+// L'URL demande une étape. `etapeAdmise` la borne à l'étape mémorisée dans l'OPFS.
+
+// Le code est proposé après la première réponse réussie de Rails. La preuve demeure dans le Worker
+// de confiance : `parcours.json` est réinscriptible (VULN-04) et ne choisit que le premier formulaire
+// d'un coffre verrouillé. Une ouverture de routine mène à l'application.
 
 import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
 import { GROUPES } from "./saisie-du-code.mjs";
@@ -109,6 +95,9 @@ export const BLOCS = Object.freeze([
   "espace-de-travail",
   "sauvegarde",
   "restauration",
+  "retirer-codes",
+  "ajouter-phrase",
+  "ajouter-passkey",
   // Les blocs de la VUE (#265) : écrits dans le conteneur d'affichage, dans l'ordre où la vue les écrit.
   "impose",
   "fin",
@@ -247,12 +236,12 @@ export function progressionApres(progression, evenement, valeur = null) {
   }
   // Un coffre NEUF n'hérite de rien : ni d'une feuille éprouvée, ni d'un code d'un coffre abandonné.
   if (evenement === "coffre-cree")
-    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 3 });
+    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 4 });
   if (evenement === "code-rendu") {
     return figerProgression({ ...progression, code: { rendu: true, version: valeur } });
   }
   // Ce que le Worker a CONSTATÉ, recopié comme indice : vrai, la feuille a ouvert ce coffre ; faux,
-  // aucune feuille présente ne l'a fait (retirée, ou jamais éprouvée). Éprouvée, elle ouvre l'étape 4.
+  // aucune feuille présente ne l'a fait (retirée, ou jamais éprouvée).
   if (evenement === "feuille") {
     const feuilleEprouvee = valeur === true;
     return figerProgression({
@@ -315,19 +304,7 @@ export function etapeDeLURL(texte) {
 
 /**
  * L'ÉCRAN à montrer. C'est la seule fonction qui choisit, et elle ne choisit que parmi `ECRANS`.
- *
- * `nombreDeCodes` est le COMPTE des feuilles que le coffre porte (#214). Sans lui, la ligne des
- * moyens dit seulement qu'il en existe une : c'est le repli, et il suffit à tout ce qui précède
- * l'étape 3.
- *
- * `feuilleEprouvee` est ce que le Worker de confiance a CONSTATÉ du coffre ouvert (#239) : un code
- * encore présent dans l'enveloppe l'a ouvert sur cet appareil. C'est la SEULE garde des écrans 4 à 9 ;
- * l'indice de `parcours.json` n'y entre pas.
- *
- * @param {{ pointeur: number | null, coffre: string, moyens?: string[], nombreDeCodes?: number,
- *           feuilleEprouvee?: boolean, progression?: object, sousEtatDuCode?: string,
- *           fin?: string | null, sansRevoquer?: boolean, phrasePerdue?: boolean,
- *           nouveauCodeDemande?: boolean, refus?: string | null, moteur?: string }} observation
+ * `feuilleEprouvee` est le constat du Worker de confiance (#239) ; l'indice `parcours.json` ne le remplace pas.
  * @returns {string} une clé de `ECRANS`
  */
 export function ecranCourant({
@@ -342,17 +319,27 @@ export function ecranCourant({
   sansRevoquer = false,
   phrasePerdue = false,
   nouveauCodeDemande = false,
+  codeDemande = false,
+  ouvrirAutrement = false,
+  premiereReponse = false,
   refus = null,
+  distributionCreation = null,
   moteur = "chromium",
 }) {
-  // Une restauration COUPÉE se répare par le même geste (ADR 0039, décision 4) : l'écran qui la
-  // montre est celui de la restauration, et non un refus sans issue.
+  // Une restauration coupée se répare par le même geste (ADR 0039, décision 4).
   if (coffre === COFFRE.refuse)
     return refus === CODE_RESTAURATION_INTERROMPUE ? "restaurer" : "refuse";
   if (coffre === COFFRE.inaccessible) return "inaccessible";
-  if (coffre === COFFRE.absent) return ecranSansCoffre(pointeur);
+  if (coffre === COFFRE.absent) return ecranSansCoffre(pointeur, distributionCreation);
   if (coffre === COFFRE.verrouille)
-    return ecranVerrouille(pointeur, moyens, progression, nouveauCodeDemande, phrasePerdue);
+    return ecranVerrouille(
+      pointeur,
+      moyens,
+      progression,
+      nouveauCodeDemande || ouvrirAutrement,
+      phrasePerdue,
+      premiereReponse,
+    );
   if (coffre === COFFRE.ouvert) {
     return ecranOuvert({
       pointeur,
@@ -360,35 +347,40 @@ export function ecranCourant({
       feuilleEprouvee,
       progression,
       sousEtatDuCode,
-      // La fin offerte par l'ÉTAT (S3) ; l'indice persisté (#223) n'en choisit jamais d'autre (D4).
       fin,
       sansRevoquer,
       nouveauCodeDemande,
+      codeDemande,
       moteur,
     });
   }
   return "chargement";
 }
 
-function ecranSansCoffre(pointeur) {
+function ecranSansCoffre(pointeur, distributionCreation) {
+  if (distributionCreation?.ok === false) return "application-indisponible";
   if (pointeur === 7) return "restaurer";
   if (pointeur === 2) return "choisir";
   return "creer";
 }
 
-function ecranVerrouille(pointeur, moyens, progression, nouveauCodeDemande, phrasePerdue) {
+function ecranVerrouille(
+  pointeur,
+  moyens,
+  progression,
+  ouvrirAutrement,
+  phrasePerdue,
+  premiereReponse,
+) {
   const ouvrableSansCode = moyens.includes("phrase") || moyens.includes("webauthn-prf");
   if (!ouvrableSansCode) return "recuperer";
   // « J'ai oublié ma phrase » montre le formulaire du code SANS déplacer la visite (QA de #244) : ce
   // n'est pas l'étape 8, c'est une ouverture de routine par un autre moyen.
-  if (pointeur === 8 || phrasePerdue) return "recuperer";
-  // Le PREMIER formulaire d'un coffre verrouillé, choisi par l'indice (#239). Aucune feuille n'a
-  // encore été éprouvée ici : c'est le code qui rouvre, et son ouverture inscrit la preuve. Sinon, la
-  // phrase et la passkey. Un indice falsifié coûte au pire un détour d'un écran : ouvert par la
-  // phrase, un coffre sans preuve retombe sur la vérification. « Je n'ai plus cette feuille » mène à
-  // la phrase : un coffre VERROUILLÉ n'affiche aucun code (#214), et la demande ne survit pas à un
-  // rechargement.
-  if (moyens.includes("recuperation") && !progression.feuilleEprouvee && !nouveauCodeDemande) {
+  if (moyens.includes("recuperation") && (pointeur === 8 || phrasePerdue)) return "recuperer";
+  // L'indice choisit le premier formulaire des coffres anciens. L'étape 3 reste la destination
+  // historique d'un verrouillage demandé pour éprouver la feuille.
+  const verification = pointeur === 3 || (!premiereReponse && !progression.feuilleEprouvee);
+  if (moyens.includes("recuperation") && !ouvrirAutrement && verification) {
     return "code-verifier";
   }
   return "rouvrir";
@@ -403,6 +395,7 @@ function ecranOuvert({
   fin,
   sansRevoquer,
   nouveauCodeDemande,
+  codeDemande,
   moteur,
 }) {
   // La feuille est DANS cette page : on la recopie, puis on verrouille pour l'éprouver.
@@ -410,17 +403,15 @@ function ecranOuvert({
   if (sousEtatDuCode === SOUS_ETATS_DU_CODE.recopie && !feuilleEprouvee) {
     return "code-a-verrouiller";
   }
-  // Aucun moyen de récupération, ou « Je n'ai plus cette feuille » : le code se crée à l'annonce.
-  // L'annonce ne s'atteint pas autrement — c'est elle qui AJOUTE un emplacement, sur huit (#239).
-  // Une feuille qui vient d'OUVRIR ce coffre vaut preuve : la demande tombe (contre-recette de #244).
-  if (nombreDeCodes === 0 || (nouveauCodeDemande && !feuilleEprouvee)) return "code-annonce";
-  // Un code a été rendu, et aucune feuille n'a encore ouvert ce coffre : on l'éprouve.
-  if (!feuilleEprouvee) return "code-a-verifier";
+  if (!feuilleEprouvee) {
+    if (nouveauCodeDemande || (codeDemande && nombreDeCodes === 0)) return "code-annonce";
+    if (codeDemande) return "code-a-verifier";
+  }
   const parEtape = {
     5: "verrouiller",
     6: "sauvegarder",
     7: "restaurer-ailleurs",
-    8: "recuperer-preparer",
+    8: nombreDeCodes > 0 ? "recuperer-preparer" : "recuperer-sans-code",
     // L'étape 9 est FACULTATIVE (décision du 19/09/2026) : une visite ne détruit pas le moyen
     // d'ouverture quotidien de la personne.
     9: fin ?? (sansRevoquer ? "termine-sans-revoquer" : "revoquer"),
@@ -432,15 +423,23 @@ function ecranOuvert({
   return choisi;
 }
 
+/** La preuve du Worker est la seule chose qui acquitte le rappel après le premier service. */
+export function rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee }) {
+  return premiereReponse === true && feuilleEprouvee !== true;
+}
+
 /** Les écrans qui montrent l'APPLICATION : l'étape 4 de la visite, et l'accueil d'après la visite. */
 export const ECRANS_DE_L_APPLICATION = Object.freeze(["travailler", "accueil"]);
 
-/** Les écrans d'où « Revenir à mon application » ramène à l'étape 4 : ceux des étapes 5 à 9. */
+/** Les écrans où « Revenir à mon application » ramène à l’étape 4. */
 export const ECRANS_AVEC_RETOUR = Object.freeze([
+  "code-annonce",
+  "code-a-verifier",
   "verrouiller",
   "sauvegarder",
   "restaurer-ailleurs",
   "recuperer-preparer",
+  "recuperer-sans-code",
   "revoquer",
   "etat-du-coffre",
   "termine",
@@ -454,7 +453,7 @@ export const ECRANS_AVEC_RETOUR = Object.freeze([
  *
  * Une ouverture de ROUTINE mène à l'application : l'étape 4. Seules trois ouvertures sont des
  * EXERCICES de la visite, et avancent : celle de l'étape 5 (verrouiller puis rouvrir), celle de
- * l'étape 8 (récupérer par le code) et, depuis l'étape 3, celle qui éprouve la feuille — qui mène à 4
+ * l'étape 8 (récupérer par le code) et celle qui éprouve la feuille — qui mène à 4
  * elle aussi. « Continuer » depuis l'application mène à la prochaine étape NON jouée.
  *
  * @param {string} ecranId
@@ -468,7 +467,7 @@ export function etapeApres(ecranId, evenement, pointeur, etapeAtteinte = 4) {
   const transitions = {
     "creer:commencer": 2,
     "creer:j-ai-une-sauvegarde": 7,
-    "choisir:ouverture": 3,
+    "choisir:ouverture": 4,
     "code-verifier:ouverture": pointeur === 5 ? 6 : 4,
     "travailler:continuer": prochaineEtapeNonJouee(etapeAtteinte),
     "rouvrir:ouverture": pointeur === 5 ? 6 : 4,
@@ -533,9 +532,11 @@ export function ouSuisJe(ecranId, origine = ORIGINES_DU_COFFRE.creation, progres
  * @param {{ visiteTerminee?: boolean }} progression
  * @returns {number | null}
  */
+const SANS_RANG = new Set(["accueil", "creer", "choisir", "application-indisponible"]);
+
 export function rangAffiche(ecranId, pointeur, progression) {
   const rang = ECRANS[ecranId]?.etape ?? null;
-  if (rang === null || progression.visiteTerminee === true || ecranId === "accueil") return null;
+  if (rang === null || progression.visiteTerminee === true || SANS_RANG.has(ecranId)) return null;
   if ((ecranId === "rouvrir" || ecranId === "recuperer") && pointeur !== rang) return null;
   return rang;
 }
@@ -584,8 +585,11 @@ export const GESTES_LONGS = Object.freeze([
   "mettre-a-jour-l-application",
   "plus-tard",
   "verrouiller-le-coffre",
+  "parcours-enregistrer-code",
   "sauvegarder-le-coffre",
   "restaurer-le-coffre",
+  "ajouter-phrase",
+  "ajouter-passkey",
   // « Révoquer… » n'y est plus (#265) : ses boutons sont écrits par la VUE, que la page ne ferme pas à la
   // main — fermer c'est dériver `aria-disabled` de la table (C2-2), jamais poser `disabled`.
 ]);
@@ -656,9 +660,13 @@ export function annonceDeLaSaisie({ symbolesLus, envoyable, code }) {
  */
 const SYMBOLES_DE_LA_FEUILLE = GROUPES * 4;
 
-/** Ce que la page dit des deux phases d'un démarrage ORDINAIRE ; « données » ne s'y produit pas. */
+/**
+ * Ce que la page dit des trois phases d'un démarrage ORDINAIRE ; « données » ne s'y produit pas. Le
+ * téléchargement n'est dit que lorsque des octets viennent réellement du réseau (#348).
+ */
 const PHASES_D_UN_DEMARRAGE = Object.freeze({
-  telechargement: MESSAGES.phasePreparation,
+  preparation: MESSAGES.phasePreparation,
+  telechargement: MESSAGES.phaseTelechargement,
   demarrage: MESSAGES.phaseDemarrage,
 });
 

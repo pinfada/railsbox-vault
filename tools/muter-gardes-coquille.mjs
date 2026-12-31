@@ -78,6 +78,9 @@ const SONDE_DU_STOCKAGE = "src/vm/sonde-du-stockage.mjs";
 const CAPACITE = "src/coquille/capacite-du-stockage.mjs";
 const CAPACITE_DU_WORKER = "public/capacite-du-worker.mjs";
 const EPREUVE_CAPACITE = "tests/unit/coquille-capacite-du-stockage.test.mjs";
+const RETRAIT_DES_CODES = "src/coquille/retrait-des-codes.mjs";
+const RETRAIT_DES_CODES_PAGE = "src/coquille/retrait-des-codes-page.mjs";
+const EPREUVE_RETRAIT_DES_CODES = "tests/unit/coquille-retrait-des-codes.test.mjs";
 const EPREUVE_SONDE = "tests/unit/vm-sonde-du-stockage.test.mjs";
 const RACINE_OPFS = "public/spike/origin/racine-opfs.mjs";
 const TEMOINS_OPFS = "tests/support/temoins-opfs.mjs";
@@ -92,6 +95,8 @@ const PORTABILITE_DU_WORKER = "public/portabilite-du-worker.mjs";
 const EPREUVE_SOUS_LE_HANDLE = "tests/unit/vm-ouverture-sous-le-handle.test.mjs";
 const LIMITES_DE_LA_VERSION = "src/coquille/limites-de-cette-version.mjs";
 const EPREUVE_LIMITES = "tests/unit/coquille-limites-affichage.test.mjs";
+const AJOUT_DE_MOYEN = "src/coquille/ajout-de-moyen.mjs";
+const EPREUVE_AJOUT_DE_MOYEN = "tests/unit/coquille-ajout-de-moyen.test.mjs";
 
 /**
  * Les gardes de #161, et la façon exacte de les retirer.
@@ -937,8 +942,8 @@ export const MUTATIONS = Object.freeze([
     nom: "la révocation d'urgence retire une copie de sauvegarde résiduelle",
     garde: "revoquer — le retrait du résidu avant l'acquittement (revue #208, constat 4)",
     fichier: "public/portabilite-du-worker.mjs",
-    avant: "  if (copieDeSauvegardeRetiree) await prim.retirer(FICHIER_DE_SAUVEGARDE);\n",
-    apres: "",
+    avant: "  const copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);\n",
+    apres: "  const copieDeSauvegardeRetiree = false;\n",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
@@ -1016,12 +1021,12 @@ export const MUTATIONS = Object.freeze([
   },
   // --- Le PARCOURS GUIDÉ (#193, ADR 0040) : ses gardes d'ORDRE et sa table des conduites ----------
   {
-    nom: "un coffre ouvert sans moyen de récupération ramène toujours à la création du code",
-    garde: "ecranOuvert — le premier moyen de récupération se crée à l'étape 3",
+    nom: "la création du code est facultative au premier accès à Rails",
+    garde: "ecranOuvert — l'annonce du premier code exige une demande",
     fichier: PARCOURS,
     avant:
-      '  if (nombreDeCodes === 0 || (nouveauCodeDemande && !feuilleEprouvee)) return "code-annonce";\n',
-    apres: '  if (nouveauCodeDemande && !feuilleEprouvee) return "code-annonce";\n',
+      '    if (nouveauCodeDemande || (codeDemande && nombreDeCodes === 0)) return "code-annonce";\n',
+    apres: '    if (nouveauCodeDemande || nombreDeCodes === 0) return "code-annonce";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   // #214 : l'ouverture par le code ESSAIE chaque emplacement de type 4, et la coquille les COMPTE.
@@ -1115,36 +1120,36 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "aucune étape de 4 à 9 tant que la feuille n'est pas ÉPROUVÉE par le Worker (#239)",
-    garde: "ecranOuvert — le constat `feuilleEprouvee`, et non l'existence d'un moyen",
+    nom: "aucun rappel de récupération avant le premier service réussi de Rails",
+    garde: "rappelDuCodeEstDu — la première réponse réussie",
     fichier: PARCOURS,
-    avant: '  if (!feuilleEprouvee) return "code-a-verifier";\n',
-    apres: "",
+    avant: "  return premiereReponse === true && feuilleEprouvee !== true;\n",
+    apres: "  return feuilleEprouvee !== true;\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "l'indice de parcours.json ne remplace pas le constat du Worker (#239, VULN-04)",
-    garde: "ecranOuvert — la garde lit le relevé, jamais la progression",
+    nom: "l'indice de parcours.json ne remplace pas le constat du Worker (#347, VULN-04)",
+    garde: "ecranOuvert — seule la preuve du Worker acquitte la demande de vérification",
     fichier: PARCOURS,
-    avant: '  if (!feuilleEprouvee) return "code-a-verifier";\n',
-    apres: '  if (!feuilleEprouvee && !progression.feuilleEprouvee) return "code-a-verifier";\n',
+    avant: '    if (codeDemande) return "code-a-verifier";\n',
+    apres: '    if (codeDemande && !progression.feuilleEprouvee) return "code-a-verifier";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   {
-    nom: "un coffre verrouillé sans feuille éprouvée se rouvre par le code, une fois",
-    garde: "ecranVerrouille — « Vérifier votre code », jamais un second code (constat 1, #239)",
+    nom: "l'épreuve de la feuille survit au verrouillage, même avec un indice falsifié",
+    garde: "ecranVerrouille — une demande explicite de vérification",
     fichier: PARCOURS,
     avant:
-      '  if (moyens.includes("recuperation") && !progression.feuilleEprouvee && !nouveauCodeDemande) {\n    return "code-verifier";\n  }\n',
-    apres: "",
+      "  const verification = pointeur === 3 || (!premiereReponse && !progression.feuilleEprouvee);\n",
+    apres: "  const verification = !premiereReponse && !progression.feuilleEprouvee;\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
     nom: "un coffre neuf n'hérite d'aucune confirmation",
     garde: "progressionApres — la remise à zéro du code à la création du coffre (constat 1)",
     fichier: PARCOURS,
-    avant: "    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 3 });\n",
-    apres: "    return figerProgression({ ...progression, etapeAtteinte: 3 });\n",
+    avant: "    return figerProgression({ ...PROGRESSION_INITIALE, etapeAtteinte: 4 });\n",
+    apres: "    return figerProgression({ ...progression, etapeAtteinte: 4 });\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
@@ -1231,8 +1236,9 @@ export const MUTATIONS = Object.freeze([
     nom: "« J'ai oublié ma phrase » montre le code sans déplacer la visite (QA de #244)",
     garde: "ecranVerrouille — la phrase perdue, hors de l'étape 8",
     fichier: PARCOURS,
-    avant: '  if (pointeur === 8 || phrasePerdue) return "recuperer";\n',
-    apres: '  if (pointeur === 8) return "recuperer";\n',
+    avant:
+      '  if (moyens.includes("recuperation") && (pointeur === 8 || phrasePerdue)) return "recuperer";\n',
+    apres: '  if (moyens.includes("recuperation") && pointeur === 8) return "recuperer";\n',
     epreuves: [EPREUVE_PARCOURS],
   },
   {
@@ -1264,9 +1270,8 @@ export const MUTATIONS = Object.freeze([
     nom: "une feuille qui vient d'ouvrir abandonne la demande de nouveau code (contre-recette de #244)",
     garde: "ecranOuvert — `nouveauCodeDemande` sans preuve seulement",
     fichier: PARCOURS,
-    avant:
-      '  if (nombreDeCodes === 0 || (nouveauCodeDemande && !feuilleEprouvee)) return "code-annonce";\n',
-    apres: '  if (nombreDeCodes === 0 || nouveauCodeDemande) return "code-annonce";\n',
+    avant: "  if (!feuilleEprouvee) {\n",
+    apres: "  if (!feuilleEprouvee || nouveauCodeDemande) {\n",
     epreuves: [EPREUVE_PARCOURS],
   },
   {
@@ -2056,18 +2061,30 @@ export const MUTATIONS = Object.freeze([
       "  } catch (refus) {\n" +
       "    throw abandonHandle(saisi.handle, name, refus);\n" +
       "  }\n" +
-      "  if (!saisi.naissance) return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
+      "  if (!saisi.naissance || saisi.formatVersion === FORMAT_VOLUME_V5) {\n" +
+      "    return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
+      "  }\n" +
+      "  try {\n" +
+      "    await refuserNaissanceV4SousTemoinV5(name, openHandle);\n" +
+      "  } catch (refus) {\n" +
+      "    throw abandonHandle(saisi.handle, name, refus);\n" +
+      "  }\n" +
       "  poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n",
     apres:
       "  } catch (refus) {\n" +
       "    throw abandonHandle(saisi.handle, name, refus);\n" +
       "  }\n" +
-      "  if (!saisi.naissance) {\n" +
+      "  if (!saisi.naissance || saisi.formatVersion === FORMAT_VOLUME_V5) {\n" +
       "    await sousLeHandle?.();\n" +
       "    return { ...saisi, voisinsRetires: Object.freeze([]) };\n" +
       "  }\n" +
-      "  poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n" +
-      "  await sousLeHandle?.();\n",
+      "  try {\n" +
+      "    await refuserNaissanceV4SousTemoinV5(name, openHandle);\n" +
+      "    poserEnTeteOuRendre(saisi.handle, name, saisi.disposition, saisi.identifiantVolume);\n" +
+      "    await sousLeHandle?.();\n" +
+      "  } catch (refus) {\n" +
+      "    throw abandonHandle(saisi.handle, name, refus);\n" +
+      "  }\n",
     epreuves: [EPREUVE_SOUS_LE_HANDLE],
   },
   {
@@ -2173,6 +2190,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_WORKER_DEVERROUILLAGE],
   },
   {
+    nom: "le déverrouillage REFUSE l'emplacement avant toute ouverture (#486)",
+    garde: "deverrouiller — le refus de `refusDOuverture` sur le premier constat",
+    fichier: DEVERROUILLAGE,
+    avant: "  const refusDuCoffre = refusDOuverture(etatConstate);\n",
+    apres: "  const refusDuCoffre = null;\n",
+    epreuves: [EPREUVE_WORKER_DEVERROUILLAGE],
+  },
+  {
     nom: "la création REFAIT le constat de l'emplacement sous le verrou (#311, PR #314 constat 1)",
     garde: "creerLeCoffre — `constaterLaPortabilite()` et le refus de `refusDOuverture`",
     fichier: DEVERROUILLAGE,
@@ -2226,6 +2251,119 @@ export const MUTATIONS = Object.freeze([
     avant: "  return ECRANS_DES_LIMITES.includes(ecranId);\n",
     apres: "  return true;\n",
     epreuves: [EPREUVE_LIMITES],
+  },
+  // --- #218 (ADR 0061) : retrait des autres codes de récupération ---
+  {
+    nom: "#218 [HIGH-1] : une séance ouverte par un code ne peut pas retirer son propre emplacement",
+    garde: "exigerCompatibiliteDeSession — refus si un autre code est présenté",
+    fichier: RETRAIT_DES_CODES,
+    avant: "  exigerCompatibiliteDeSession(interne, ouverte.identifiantEmplacement);",
+    apres: "  /* garde retirée */",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : la preuve du code gardé est inscrite au secteur 1 après le retrait",
+    garde: "inscrirePreuveApresRetrait — appel à `inscrireLaPreuve`",
+    fichier: RETRAIT_DES_CODES,
+    avant:
+      "    const suite = await inscrireLaPreuve(interne.backend, interne.eprouves ?? [], identifiantGarde);",
+    apres: "    const suite = interne.eprouves ?? [];",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : la copie résiduelle coquille-sauvegarde est retirée après le retrait",
+    garde: "retirerCopieApresRetrait — appel à `retirerCopieResiduelle`",
+    fichier: RETRAIT_DES_CODES,
+    avant: "    copieDeSauvegardeRetiree = await retirerCopieResiduelle(prim);",
+    apres: "    copieDeSauvegardeRetiree = false;",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : moyenRetenu est oublié après le retrait des autres codes",
+    garde: "executerRetraitDesCodes — `contexte.oublierLeMoyenRetenu()`",
+    fichier: RETRAIT_DES_CODES,
+    avant:
+      "  // À partir d'ici, la nouvelle version est DURABLE sur le support : aucune suite ne doit la cacher.\n" +
+      "  contexte.oublierLeMoyenRetenu();",
+    apres:
+      "  // À partir d'ici, la nouvelle version est DURABLE sur le support : aucune suite ne doit la cacher.",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 [MEDIUM-1] : le lien blob: de sauvegarde de la page est fermé après retrait",
+    garde: "appliquerSucces — appel à `liaison.retirerLeLien()`",
+    fichier: RETRAIT_DES_CODES_PAGE,
+    avant: "  liaison.retirerLeLien();",
+    apres: "  /* lien laissé ouvert */",
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  {
+    nom: "#218 : le clic sur « Retirer les autres codes » ouvre la confirmation sans envoyer",
+    garde: "monterLeRetraitDesCodes — confirmation en deux temps",
+    fichier: RETRAIT_DES_CODES_PAGE,
+    avant: '  boutonDemander.addEventListener("click", () => ouvrirLaConfirmation());',
+    apres: '  boutonDemander.addEventListener("click", () => void executer());',
+    epreuves: [EPREUVE_RETRAIT_DES_CODES],
+  },
+  // Redonner une phrase ou une passkey après révocation (#245) : six gardes de sécurité et d'usage.
+  {
+    nom: "ajouterMoyen refuse un moyen qui n'est pas dérivé par la page (récupération exclue, #245)",
+    garde: "exigerRequeteDAjout — refus de tout type hors phrase/passkey",
+    fichier: AJOUT_DE_MOYEN,
+    avant: '  if (moyen === null || moyen.derivePar !== "page") {',
+    apres: "  if (moyen === null) {",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterMoyen contrôle le plancher RFC 9106 des paramètres de phrase avant d'écrire (#245)",
+    garde: "exigerRequeteDAjout — appel à parametresDePhrase",
+    fichier: AJOUT_DE_MOYEN,
+    avant: "  if (moyen.typeKek === TYPES_KEK.phrase) parametresDePhrase(valeurs);\n",
+    apres: "",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterMoyen refuse un doublon d'un moyen quotidien déjà présent (#245)",
+    garde: "exigerMoyenAbsent — refus avant écriture",
+    fichier: AJOUT_DE_MOYEN,
+    avant: "  if (dejaLa) {",
+    apres: "  if (false && dejaLa) {",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "ajouterUnMoyen exige un coffre ouvert et sa KEK de session (#245)",
+    garde: "ajouterUnMoyen — garde volumeVerrouille",
+    fichier: DEVERROUILLAGE,
+    avant:
+      "export async function ajouterUnMoyen(message, correlation) {\n" +
+      "  exigerUnVolumeAtteignable();\n" +
+      "  if (interne.etat !== ETATS_DU_VOLUME.ouvert || interne.kek === null) {\n" +
+      "    return repondreCode(CODES_REFUS_COQUILLE.volumeVerrouille, correlation);\n" +
+      "  }\n",
+    apres:
+      "export async function ajouterUnMoyen(message, correlation) {\n" +
+      "  exigerUnVolumeAtteignable();\n",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "la nouvelle phrase obéit à la même politique de création (#245, #225, #240)",
+    garde: "ajouterLaPhrase — refus d'une phrase trop faible avant dérivation",
+    fichier: AJOUT_DE_MOYEN,
+    avant:
+      "  const verdict = relireNouvellePhrase(contexte);\n" +
+      "  if (!verdict.admise) {\n" +
+      "    return dire(noeuds.refus, conduiteDeRefus(CODE_PHRASE_FAIBLE, verdict.message));\n" +
+      "  }\n",
+    apres: "  relireNouvellePhrase(contexte);\n",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
+  },
+  {
+    nom: "le champ de nouvelle phrase est vidé AVANT la dérivation (#245, ADR 0029 limite 1)",
+    garde: "ajouterLaPhrase — vidage immédiat du champ",
+    fichier: AJOUT_DE_MOYEN,
+    avant: '  noeuds.phrase.value = "";\n',
+    apres: "",
+    epreuves: [EPREUVE_AJOUT_DE_MOYEN],
   },
 ]);
 

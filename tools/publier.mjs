@@ -50,6 +50,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { originesPublieesValides } from "../src/coquille/origines-de-la-coquille.mjs";
 import { ARBRES, EXCLUSIONS } from "./publier-arborescences.mjs";
 import {
   FICHIER_HEADERS,
@@ -74,6 +75,7 @@ import {
   identiteDuCommit,
   materialiser,
   verifierEpinglageArgon2,
+  verifierEpinglageSigstore,
   verifierEpinglageV86,
 } from "./publier-sources.mjs";
 import { produireLaReserve } from "./publier-reserve.mjs";
@@ -370,12 +372,16 @@ async function construireArbre(arbre, options) {
     "utf8",
   );
   // La RÉSERVE du Service Worker de la coquille (#299, ADR 0048) : elle se calcule sur l'arbre déjà
-  // construit, `_headers` compris, et ajoute `/sw-coquille.mjs` et le module de séquence de la page.
+  // construit, `_headers` compris, et ajoute `/sw-coquille.mjs` et le module publié de la page.
   if (arbre.nom === "coquille") {
     options.reserve = await produireLaReserve({
       destination,
       sequence: options.sequence,
       plancher: options.plancher,
+      origines: {
+        origineCoquille: options.origineCoquille,
+        origineApplication: options.origineApplication,
+      },
     });
   }
   // L'image est copiée APRÈS la réserve : elle n'y entre pas (le magasin OPFS la range, ADR 0044) et la
@@ -416,6 +422,7 @@ export function epinglagesAttendus(arbre) {
   return {
     v86: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/v86")),
     argon2: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/argon2")),
+    sigstore: arbre.sources.some(({ depuis }) => depuis.startsWith("vendor/sigstore")),
   };
 }
 
@@ -438,6 +445,9 @@ export async function fusionnerEpinglages(racine, empreinte, attendus) {
   const verdicts = [];
   if (attendus.v86) verdicts.push(["v86", await verifierEpinglageV86(racine, empreinte)]);
   if (attendus.argon2) verdicts.push(["argon2", await verifierEpinglageArgon2(racine, empreinte)]);
+  if (attendus.sigstore) {
+    verdicts.push(["sigstore", await verifierEpinglageSigstore(racine, empreinte)]);
+  }
   const manquants = verdicts.filter(([, verdict]) => !verdict.verifie);
   const ecarts = verdicts.flatMap(([nom, verdict]) =>
     verdict.ecarts.map((ecart) => ({ ...ecart, epinglage: nom })),
@@ -633,7 +643,9 @@ async function verifier(racine, { tolererIncomplet, profil = null }) {
   const epinglage = await fusionnerEpinglages(
     racine,
     empreinte,
-    decide === undefined ? { v86: false, argon2: false } : epinglagesAttendus(decide),
+    decide === undefined
+      ? { v86: false, argon2: false, sigstore: false }
+      : epinglagesAttendus(decide),
   );
   if (epinglage.rupture) {
     process.stderr.write(`ÉPINGLAGE ROMPU :\n${decrireRuptures([{ inventaire, epinglage }])}\n`);
@@ -701,7 +713,11 @@ async function principal(argv) {
     "origine-application",
     ORIGINE_APPLICATION_PAR_DEFAUT,
   );
-  const banc = estUnBanc({ origineCoquille, origineApplication });
+  const origines = { origineCoquille, origineApplication };
+  if (!originesPublieesValides(origines)) {
+    throw new Error("La publication exige deux origines HTTP(S) canoniques et distinctes.");
+  }
+  const banc = estUnBanc(origines);
   const retenue = sequence ?? sequenceDepuisLHistorique(reference ?? "HEAD", banc);
   return construire({
     sequence: retenue,
@@ -709,8 +725,7 @@ async function principal(argv) {
     sortie,
     reference,
     commit: identiteDuCommit(REPOSITORY_ROOT, reference ?? "HEAD"),
-    origineCoquille,
-    origineApplication,
+    ...origines,
     banc,
     tolererIncomplet,
     avecImage: argv.includes("--avec-image"),

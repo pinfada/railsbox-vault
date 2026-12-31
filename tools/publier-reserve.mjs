@@ -156,12 +156,13 @@ function exigerLesPrefixes(prefixes) {
   }
 }
 
-/** Le module que la page et le Worker de confiance importent pour connaître leur séquence de publication. */
-export function moduleDePage(sequence) {
+/** Le module épinglé porte la séquence de publication et le couple d'origines déclaré. */
+export function moduleDePage(sequence, origines = null) {
+  const couple = origines === null ? "" : `, origines: Object.freeze(${JSON.stringify(origines)})`;
   return (
     "// Généré par `tools/publier-reserve.mjs` à la publication (#299, ADR 0048) : NE PAS ÉDITER.\n" +
     "// Le dépôt vivant porte un stub `null` : sans ce module, la coquille n'enregistre aucun Service Worker.\n" +
-    `export const RESERVE_PUBLIEE = Object.freeze({ sequence: ${sequence} });\n`
+    `export const RESERVE_PUBLIEE = Object.freeze({ sequence: ${sequence}${couple} });\n`
   );
 }
 
@@ -178,6 +179,7 @@ function injecter(config) {
  * @param {Map<string, Uint8Array>} o.fichiers l'arbre publié : chemin (avec `/`) → octets
  * @param {(chemin: string) => Record<string, string>} o.entetesDe les en-têtes servis pour ce chemin
  * @param {number} o.sequence numéro de publication (monotone)
+ * @param {{ origineCoquille: string, origineApplication: string } | null} [o.origines] origines déclarées
  * @param {number} [o.plancher] séquence minimale : toute version plus ancienne est révoquée
  * @param {string[]} [o.prefixesAnciens] anciens préfixes de cache à supprimer par nom (migration, § 11)
  */
@@ -185,6 +187,7 @@ export function fabriquerLaReserve({
   fichiers,
   entetesDe,
   sequence,
+  origines = null,
   plancher = 0,
   prefixesAnciens = [],
 }) {
@@ -238,7 +241,7 @@ export function fabriquerLaReserve({
     identite,
     config,
     script: injecter(config),
-    moduleDePage: moduleDePage(sequence),
+    moduleDePage: moduleDePage(sequence, origines),
     classes,
   };
 }
@@ -273,11 +276,13 @@ function lister(dossier) {
  * Produit la réserve d'un arbre `coquille` DÉJÀ construit (sources copiées et `_headers` écrit) : écrit
  * `/sw-coquille.mjs` à sa racine et le module de page généré. Appelé par `tools/publier.mjs`.
  *
- * @param {{ destination: string, sequence: number, plancher?: number, prefixesAnciens?: string[] }} o
+ * @param {{ destination: string, sequence: number, origines?: { origineCoquille: string, origineApplication: string },
+ *           plancher?: number, prefixesAnciens?: string[] }} o
  */
 export async function produireLaReserve({
   destination,
   sequence,
+  origines,
   plancher = 0,
   prefixesAnciens = [],
 }) {
@@ -286,12 +291,13 @@ export async function produireLaReserve({
     fichiers.set("/" + relative(destination, complet).split(sep).join("/"), readFileSync(complet));
   }
   // Le module de page fait partie de la liste, tel qu'il sera publié : il est généré AVANT de la calculer.
-  fichiers.set(CHEMIN_DU_MODULE_DE_PAGE, Buffer.from(moduleDePage(sequence)));
+  fichiers.set(CHEMIN_DU_MODULE_DE_PAGE, Buffer.from(moduleDePage(sequence, origines)));
   const regles = analyserHeaders(await readFile(join(destination, "_headers"), "utf8"));
   const reserve = fabriquerLaReserve({
     fichiers,
     entetesDe: (chemin) => enTetesPour(regles, chemin),
     sequence,
+    origines,
     plancher,
     prefixesAnciens,
   });

@@ -12,18 +12,18 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { LIMITES } from "../../src/coquille/limites-de-cette-version.mjs";
+import { LIMITES, limitesPourLaCreation } from "../../src/coquille/limites-de-cette-version.mjs";
 
 const lire = (chemin) => readFile(new URL(`../../${chemin}`, import.meta.url), "utf8");
 
 /** Les sept limites que le mainteneur demande de dire, et le mot sans lequel elle ne le dirait pas. */
 const ATTENDUES = Object.freeze({
   chromium: /Chrome ou Edge/,
-  "premier-demarrage": /de 82 à 126 secondes/,
+  "premier-demarrage": /de 47 à 51 secondes/,
   telechargement: /200 Mo/,
   memoire: /512 Mo[\s\S]*1,5 Go[\s\S]*1,2 Go/,
   donnees: /aucune donnée (réelle|sensible)/i,
-  paquet: /pas signée/,
+  paquet: /lien de distribution signée/,
   "hors-connexion": /premier démarrage[\s\S]*Internet/,
 });
 
@@ -86,12 +86,29 @@ test("chaque chiffre dit à la personne est retrouvable, avec sa source, dans la
   }
 });
 
-test("#347 · aucun texte montré ne promet une signature : ni « jalon 6 », ni « prévue plus tard »", () => {
+test("#347 · la mention de signature dépend de ce qui est ouvert (signée vs non signée)", () => {
   for (const { cle, titre, texte } of LIMITES.limites) {
-    assert.doesNotMatch(`${titre} ${texte}`, /jalon|prévue plus tard/i, `${cle} : promesse`);
+    assert.doesNotMatch(
+      `${titre} ${texte}`,
+      /jalon|prévue plus tard|Aucune signature n'est prévue/i,
+      `${cle} : texte périmé`,
+    );
   }
-  const paquet = LIMITES.limites.find(({ cle }) => cle === "paquet");
-  assert.match(paquet.texte, /Aucune signature n'est prévue à ce jour \(#347\)/);
+  const sansLien = limitesPourLaCreation(null).find(({ cle }) => cle === "paquet");
+  assert.match(sansLien.titre, /non signée/);
+  const signee = limitesPourLaCreation({
+    ok: true,
+    depot: "pinfada/railsbox-vault",
+    tag: "v1.1.0",
+  }).find(({ cle }) => cle === "paquet");
+  assert.match(signee.titre, /Application signée/);
+  assert.match(signee.texte, /pinfada\/railsbox-vault/);
+  assert.match(signee.texte, /v1\.1\.0/);
+  assert.match(signee.texte, /coquille.*pas encore signée/);
+  assert.doesNotMatch(
+    `${signee.titre} ${signee.texte}`,
+    /\b(OPFS|Worker|ADR|v86|SHA|WebAssembly|COOP|CSP|hôte|gzip|Mio|Gio)\b/,
+  );
 });
 
 test("le lien de détail désigne un fichier qui existe dans le dépôt", async () => {

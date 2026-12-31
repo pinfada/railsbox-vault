@@ -228,3 +228,107 @@ La fabrication examinait le NOM des fichiers et rien d'autre. Trois manques sont
 
 Le refus rapporte toutes les anomalies d'un coup (`tools/paquet/rapport-de-refus.mjs`). La référence
 passe sans changement : aucune anomalie, et la même liste de fichiers retenus.
+
+## Note du 04/12/2026 — catalogue sur l'origine du coffre (`#ouvrir=<id>`, #368)
+
+La coquille peut désormais ouvrir une application nommée dans un catalogue servi par **sa propre
+origine**, via le fragment `#ouvrir=<id>` :
+
+- `adresseDuDescripteur(hash)` (`src/coquille/descripteur-applicatif.mjs`) rend
+  `/artifacts/<id>/application.json` lorsque `<id>` satisfait la règle de `PREFIXE_SERVI`
+  (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, sans `..`), et `/artifacts/application.json` dans tous les
+  autres cas (sans fragment, autre fragment, URL complète, autre origine ou remontée) ;
+- `formeDuDescripteur` exige alors `prefixeDesArtefacts === "/artifacts/<id>/"` (en ligne comme sur
+  le repli hors connexion de l'ADR 0046) ;
+- un coffre déjà habité par une application `A` ouvert par `#ouvrir=B` reste refusé par
+  `VAULT_COQUILLE_APPLICATION_ETRANGERE` sans rien installer, migrer ni écrire, avec une conduite
+  indiquant `#ouvrir=A` ;
+- la page transmet `location.hash` au Worker de confiance sur le canal privilégié ; le fragment
+  survit aux rechargements et n'est jamais déplacé dans une query string. La CSP
+  (`connect-src 'self'`) reste inchangée.
+
+## Note du 07/12/2026 — Lecture différée et delta du paquet (#238)
+
+Le contrat du § 2 reste inchangé : la partition 2 de HDA accepte les écritures invitées
+**éphémères**. L'immuabilité porte sur l'artefact OPFS, jamais écrit par le lecteur. Aucun
+changement de guest-init, de paquet ou de volume chiffré n'est nécessaire.
+
+Avec une racine de tranches épinglée et un magasin disponible, HDA ne retient en RAM que son préfixe
+(MBR, alignement, rootfs). La partition 2 est lue depuis OPFS, par tranches de 8 Mio vérifiées avant
+remise au guest (ADR 0044). Une admission initiale peut encore employer un tampon complet
+temporaire, libéré avant l'allocation du rootfs ; sans racine ou en cas de refus d'admission, le
+repli conserve le paquet intégral vérifié en RAM. Si l'admission est refusée, le tampon temporaire
+du paquet cohabite avec le HDA complet jusqu'à la copie, ce qui peut ajouter au pic transitoire la
+taille entière du paquet par rapport à main.
+
+Les écritures du paquet sont des pages COW de 4 Kio, hydratées depuis la source vérifiée pour une
+écriture partielle. Elles ne modifient jamais l'artefact. Leur plafond est **32 Mio par session** :
+un dépassement arrête la VM sans acquitter l'écriture ; aucune page modifiée n'est évincée.
+`mesuresDuPaquet` expose la taille du cache, du delta et l'usage de la lecture différée dans le
+compte rendu du boot. Les tampons de lecture et les pages préparées pour une écriture sont
+transitoires et distincts de ce plafond de delta conservé.
+
+Les instantanés gardent le format `[taille HDA, 4096, pages modifiées]`, pages du paquet comprises.
+Leur identité d'image est inchangée. Après l'arrêt de v86, la capture attend **toutes les E/S HDA et
+leurs callbacks IDE** ; une E/S en cours ou en échec interdit la sérialisation. Un ancien delta
+valide est accepté sous le même plafond ; un delta mal formé ou trop grand est refusé avant
+mutation. Si le delta du paquet d'un instantané local dépasse le plafond, le runtime retire cet
+instantané et démarre à froid sur le volume validé, selon l'ADR 0024.
+
+## Note du 27/12/2026 — les disques sont désignés par leur rôle, pas par leur nom (#165)
+
+`root=/dev/sda1`, `/dev/sda2` et `/dev/sdb` supposaient que le noyau nomme toujours `sda` le disque
+système (`hda`) et `sdb` le disque de données (`hdb`). C'est faux : sous Linux 6.1, la détection de
+chaque disque est asynchrone, et les noms sont attribués dans l'ordre où elle SE TERMINE. Sur un
+hôte ralenti — un exécutant de CI, un navigateur chargé —, le disque système reçoit `sdb`. Le noyau
+cherchait alors la partition 1 du disque de données, qui n'en a pas, et finissait dans `(initramfs)`
+: c'est le rouge de « Reprise MVP » des nuits du 24 au 26/12/2026, et la panne intermittente ouverte
+depuis le 6 septembre.
+
+Ce qui change, dans l'image seulement :
+
+- **l'initramfs** porte un script `local-top` (`guest/initramfs-racine-par-cablage.sh`) qui cherche
+  le disque câblé en MAÎTRE du premier canal — `hda` de v86, adresse SCSI `<hôte>:0:0:0` — et, s'il
+  ne s'appelle pas `sda`, corrige la racine par `/conf/param.conf`, le mécanisme d'initramfs-tools.
+  La recette échoue si l'initramfs fabriqué ne le contient pas ;
+- **`guest-init.sh`** lit le disque système dans `/proc/mounts` (celui qui porte la racine), prend
+  l'AUTRE pour disque de données, et dépose ce dernier dans `/run/vault-peripherique-de-donnees` ;
+- **`canal-parametres.py`** vérifie `/app/var` contre ce périphérique désigné, et non plus contre
+  `/dev/sdb`.
+
+Ce qui ne change PAS : `boot.cmdline` reste `root=/dev/sda1`. Le descripteur l'exige mot pour mot
+(`RACINE_EXIGEE`), les lecteurs déjà distribués aussi, et les descripteurs signés la portent ;
+désigner la racine par `PARTUUID=` ou `LABEL=` aurait rompu ces trois contrats pour le même effet.
+`/dev/sda1` y dit désormais « la partition 1 du disque système », que l'initramfs résout.
+
+La recette pose aussi `RESUME=none` : sans lui, `update-initramfs` grave dans l'initramfs la
+partition d'échange de la machine qui construit, et le guest l'attend 30 s à chaque boot.
+
+**Le câblage, et non le contenu.** Une première écriture cherchait « le seul disque qui porte une
+table de partitions ». La relecture l'a écartée : le contenu du disque de données appartient à la
+personne, et à quiconque lui fait restaurer une sauvegarde. Les 1024 premiers octets d'un ext4 sont
+libres ; un MBR à deux partitions s'y écrit sans abîmer le système de fichiers, et le disque de
+données se serait fait passer pour le disque système — sa partition 1 montée en racine, son
+`guest-init.sh` exécuté en PID 1, hors du rootfs dont le manifeste porte l'empreinte. Le câblage est
+posé par l'hôte ; rien dans le guest ne le déplace. La même exposition existait AVANT ce correctif
+chaque fois que le noyau nommait `sda` le disque de données : elle est fermée du même geste.
+
+Preuve jouée le 27/12/2026, sur l'image reconstruite :
+
+- la DÉCISION, dans les deux ordres de nommage et devant un disque de données qui porte deux
+  partitions, est jouée par `tests/unit/guest-initramfs-racine.test.mjs` : le script tourne tel quel
+  sur une arborescence factice de `/sys/block` (6 sur 6 sous Linux ; ignoré sous Windows, qui refuse
+  les deux-points d'une adresse SCSI dans un nom de fichier) ;
+- `tests/vm/racine-par-cablage.test.mjs` boote l'image réelle : le script est dans l'initramfs, il y
+  tourne, il trouve le disque maître dans le `/sys` du noyau 6.1, l'init monte chaque disque selon
+  ce rôle, `/vault/health` répond et l'invariant durable est conforme. L'épreuve accepte l'ordre de
+  nommage que le boot a reçu et exige que les deux relais disent la même chose ;
+- seize boots de l'image réelle, huit à la fois, noyau bavard (`ignore_loglevel`) : le noyau a
+  interverti les noms de lui-même dans treize d'entre eux (`sd 0:0:0:0: [sdb]`), et les seize
+  atteignent le pont série — treize par `racine /dev/sdb1`, trois par `/dev/sda1` ;
+- « Reprise MVP » jouée sur la branche avec la première écriture (run 52090545199) : les lots 1 et
+  3, rouges sur `main` la nuit du 26/12 en `VAULT_COQUILLE_APPLICATION_EN_ECHEC`, sont verts.
+
+Limite : l'inversion des noms ne se commande pas depuis l'hôte — brancher les disques à l'envers
+changerait le câblage, que le script lit. Sur l'image réelle, elle n'est donc éprouvée que les fois
+où le noyau la produit de lui-même.

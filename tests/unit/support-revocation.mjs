@@ -91,6 +91,7 @@ export function evenementDeLaLigne(type, etat, classe = null, variante = 0) {
     "indice-change": { valeur: !etat.indice },
     "masquage-impossible": { action: variante === 1 ? "envoi" : "modification" },
     "refus-type": { code: "VAULT_TEST" },
+    "refus-avant-effet": { code: "VAULT_COQUILLE_GESTE_EN_COURS" },
   };
   return { type, ...(charges[type] ?? {}) };
 }
@@ -105,6 +106,7 @@ export function tousLesEvenements(etat) {
     "annuler",
     "reponse-de-succes",
     "refus-type",
+    "refus-avant-effet",
     "worker-mort",
     "worker-rompu",
     "reponse-malformee",

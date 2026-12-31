@@ -227,3 +227,43 @@ test("[#266 Q3] l'avertissement ne nomme que les moyens RÉELLEMENT présents : 
   assert.match(texte, /Votre phrase/);
   assert.doesNotMatch(texte, /passkey/);
 });
+
+function rendreEnRepli(phase, options = {}, extra = {}) {
+  const doc = documentFactice();
+  const fragment = construireLaVue(doc, projeter(etat(phase, extra)), options);
+  const hote = doc.createElement("div");
+  doc.body.append(hote);
+  hote.append(fragment);
+  return { doc, hote };
+}
+
+test("[#317] avec enRepli: true en phase P, la révocation vit dans un repli <details id='revocation-securite'> fermé par défaut nommé « Sécurité »", () => {
+  const { hote } = rendreEnRepli("P", { enRepli: true });
+  const blocRevocation = hote.querySelector('[data-bloc="revocation"]');
+  const repli = blocRevocation.querySelector("#revocation-securite");
+  assert.notEqual(repli, null, "le repli vit dans le bloc révocation");
+  assert.equal(repli.tagName, "DETAILS");
+  assert.equal(repli.hasAttribute("open"), false, "fermé par défaut sur l'accueil");
+  assert.equal(repli.getAttribute("aria-label"), "Sécurité");
+  assert.equal(repli.querySelector("summary").textContent, "Sécurité");
+  assert.equal(repli.contains(hote.querySelector("#parcours-avertissement-revocation")), true);
+  assert.equal(repli.contains(hote.querySelector("#revoquer-en-urgence")), true);
+  const ordre = boutons(hote);
+  assert.ok(ordre.indexOf("revoquer-en-urgence") > ordre.indexOf("parcours-sans-revoquer"));
+});
+
+test("[#317] avec enRepli: true en phase C, le repli est ouvert et porte la confirmation en deux temps", () => {
+  const { hote } = rendreEnRepli("C", { enRepli: true });
+  const repli = hote.querySelector("#revocation-securite");
+  assert.notEqual(repli, null);
+  assert.equal(repli.hasAttribute("open"), true, "ouvert pendant la confirmation");
+  assert.equal(repli.contains(hote.querySelector("#revocation-confirmation")), true);
+});
+
+test("[#317] sans enRepli (étape 9), aucun repli <details id='revocation-securite'> n'est écrit", () => {
+  for (const phase of ["P", "C"]) {
+    const { hote } = rendre(phase);
+    assert.equal(hote.querySelector("#revocation-securite"), null, phase);
+    assert.notEqual(hote.querySelector("#revoquer-en-urgence"), null, phase);
+  }
+});

@@ -251,12 +251,14 @@ export function decisionDeRestauration(etat) {
   return { code: CODES_REFUS_COQUILLE.emplacementOccupe, reparer: false };
 }
 
-/** Les trois gestes de cette tranche. Aucun n'est admis ailleurs que sur le canal privilégié. */
+/** Les gestes qui mutent ou exportent le coffre : aucun n'est admis ailleurs que sur le canal privilégié. */
 export const GESTES_DE_PORTABILITE = Object.freeze(
   new Set([
     TYPES_PRIVILEGIES.sauvegarder,
     TYPES_PRIVILEGIES.restaurer,
     TYPES_PRIVILEGIES.revoquerEnUrgence,
+    TYPES_PRIVILEGIES.retirerAutresCodes,
+    TYPES_PRIVILEGIES.ajouterMoyen,
   ]),
 );
 

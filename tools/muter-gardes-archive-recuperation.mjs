@@ -53,7 +53,6 @@ const RECUPERATION = "src/vm/enveloppe-de-recuperation.mjs";
 const SECTION = "src/vm/archive-recuperation.mjs";
 const EXPORT = "src/vm/volume-export.mjs";
 const IMPORT = "src/vm/volume-import.mjs";
-const OUVERTURE = "src/vm/ouverture-par-enveloppe.mjs";
 const ENGAGEMENT = "src/vm/archive-engagement.mjs";
 const DOMAINE = "src/vm/derivation/cle-de-domaine.mjs";
 const OUVREUR = "src/vm/opfs-volume-ouverture.mjs";
@@ -64,13 +63,18 @@ const MIGRATION = "src/vm/volume-migration.mjs";
 
 const ARCHIVE = "tests/unit/vm-archive-recuperation.test.mjs";
 const RESTAURATION = "tests/unit/vm-restauration-recuperation.test.mjs";
-const ANCRE = "tests/unit/vm-enveloppe-ancre-version.test.mjs";
 const VECTEURS = "tests/unit/vm-archive-vecteurs.test.mjs";
 const IMPORT_EPREUVE = "tests/unit/vm-volume-import.test.mjs";
 const MELANGE = "tests/unit/vm-archive-melange-etats.test.mjs";
 const GENERATION = "tests/unit/vm-generation-store.test.mjs";
-const COQUILLE = "tests/unit/coquille-application.test.mjs";
+const DATATION = "tests/unit/vm-dater-la-creation.test.mjs";
 const MIGRATION_RACINE = "tests/unit/vm-migration-racine-initiale.test.mjs";
+const V5 = "tests/unit/vm-generation-v5.test.mjs";
+const CARTE_V5 = "src/vm/generation-v5-format.mjs";
+const PUBLICATION_V5 = "src/vm/generation-v5-publication.mjs";
+const GENERATION_V5 = "src/vm/generation-v5.mjs";
+const REGION_V5 = "src/vm/generation-v5-region.mjs";
+const ARCHIVE_V5 = "src/vm/archive-volume-v5.mjs";
 
 /**
  * Les gardes de #149, et la façon exacte de les retirer.
@@ -80,6 +84,107 @@ const MIGRATION_RACINE = "tests/unit/vm-migration-racine-initiale.test.mjs";
  * hasard.
  */
 export const MUTATIONS = Object.freeze([
+  {
+    nom: "v5 refuse une carte scellée sous une autre séquence",
+    garde: "ScellementV5 — la séquence des données associées",
+    fichier: CARTE_V5,
+    avant: "ecrireEntier(liaisons, AAD.length + 24, sequence);",
+    apres: "ecrireEntier(liaisons, AAD.length + 24, 0);",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse une carte tronquée",
+    garde: "PublicationV5 — la longueur des emplacements de racine",
+    fichier: PUBLICATION_V5,
+    avant: "this.#journal.taille() < this.debutCharge || this.#temoin.taille() !== temoinV5Octets",
+    apres: "this.#temoin.taille() !== temoinV5Octets",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse le recul contre le témoin courant",
+    garde: "PublicationV5 — la confrontation de la racine au témoin",
+    fichier: PUBLICATION_V5,
+    avant: "if (!egalesEnTempsConstant(await empreinte(scelle), this.#empreinte)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse un fichier de données tronqué",
+    garde: "dispositionExistante — la géométrie comparée",
+    fichier: OUVREUR,
+    avant: "if (observed !== disposition.tailleSupport) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse un secteur écrit remis à blanc",
+    garde: "RegionV5 — le bit vérifié gouverne le blanc",
+    fichier: REGION_V5,
+    avant: "if (!present(carte, index)) return new Uint8Array(SECTOR_SIZE);",
+    apres: "return new Uint8Array(SECTOR_SIZE);",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 confronte les sceaux au point de contrôle",
+    garde: "GenerationV5 — l'empreinte de région calculée à l'ouverture",
+    fichier: GENERATION_V5,
+    avant:
+      "if (!egalesEnTempsConstant(this.#region.empreinte(carte, this.#precedents), empreinteRegion)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse le rejeu partiel d'une carte et de son témoin qui laisse un sceau récent",
+    garde: "GenerationV5 — les blancs hors journal ont des sceaux vierges",
+    fichier: GENERATION_V5,
+    avant: "    this.#region.exigerSceauxAbsents(carte, this.#derniers);",
+    apres: "",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 refuse une charge journalisée modifiée",
+    garde: "GenerationV5 — l'empreinte du journal calculée à l'ouverture",
+    fichier: GENERATION_V5,
+    avant: "if (!egalesEnTempsConstant(this.#empreinteJournal(charge), empreinteJournal)) {",
+    apres: "if (false) {",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 rend durable la transition et le secteur avant de publier la racine",
+    garde: "GenerationV5 — la première barrière avant la racine",
+    fichier: GENERATION_V5,
+    avant: "        await this.#journal.barriere();",
+    apres: "",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 conserve le journal jusqu'à la publication du point de contrôle",
+    garde: "GenerationV5 — publication puis troncature",
+    fichier: GENERATION_V5,
+    avant:
+      "    await this.#publier({ carte, empreinteRegion, generation: this.generationValidee, charge: 0 });\n" +
+      "    this.#retirerCharge();",
+    apres:
+      "    this.#retirerCharge();\n" +
+      "    await this.#publier({ carte, empreinteRegion, generation: this.generationValidee, charge: 0 });",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 confronte les secteurs authentiques à l'engagement de l'archive",
+    garde: "verserArchive — le refus d'une empreinte de région divergente",
+    fichier: ARCHIVE_V5,
+    avant: '    throw refuserArchive("Les sceaux ne correspondent pas à la carte engagée.");\n',
+    apres: "",
+    epreuves: [V5],
+  },
+  {
+    nom: "v5 date la racine récupérée avant de publier le point de contrôle",
+    garde: "GenerationV5 — le rattrapage du témoin avant le rangement",
+    fichier: GENERATION_V5,
+    avant: "    if (temoinEnRetard) await this.#publication.dater();\n",
+    apres: "",
+    epreuves: [V5],
+  },
   {
     nom: "la construction FILTRE aux seuls emplacements de type 4",
     garde: "construireEnveloppeDeRecuperation — le filtre sur `typeKek`",
@@ -218,39 +323,21 @@ export const MUTATIONS = Object.freeze([
     epreuves: [RESTAURATION],
   },
   {
-    nom: "`versionMinimale` traverse l'ouvreur de production sans se perdre",
-    garde: "ouvrirVolumeParKek — la feuille passée à `ouvrirEnveloppe`",
-    fichier: OUVERTURE,
-    avant:
-      "  const ouverte = await ouvrirEnveloppe({\n" +
-      "    support: support ?? supportEnveloppeOpfs(name),\n" +
-      "    identifiantVolume,\n" +
-      "    kek,\n" +
-      "    versionMinimale,\n" +
-      "  });",
-    apres:
-      "  const ouverte = await ouvrirEnveloppe({\n" +
-      "    support: support ?? supportEnveloppeOpfs(name),\n" +
-      "    identifiantVolume,\n" +
-      "    kek,\n" +
-      "  });",
-    epreuves: [ANCRE],
+    nom: "le Worker transmet la feuille à l'ouverture par phrase",
+    garde: "ouvrirSousLaPage — versionMinimale passée à ouvrirEnveloppe",
+    fichier: "public/runtime-worker-deverrouillage.mjs",
+    avant: "    kek,\n    versionMinimale,\n  });\n  return { ...ouverte, kek };",
+    apres: "    kek,\n    versionMinimale: null,\n  });\n  return { ...ouverte, kek };",
+    epreuves: ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   },
+
   {
-    nom: "`ouvrirVolumeParDerivateur` transmet la feuille à `ouvrirVolumeParKek`",
-    garde: "ouvrirVolumeParDerivateur — la feuille passée d'un ouvreur à l'autre",
-    fichier: OUVERTURE,
-    avant: "    size,\n    expectations,\n    versionMinimale,\n    support: supportEmploye,",
-    apres: "    size,\n    expectations,\n    support: supportEmploye,",
-    epreuves: [ANCRE],
-  },
-  {
-    nom: "plusieurs codes exigent un choix explicite avant dérivation (#220)",
-    garde: "emplacementADeriver — refus du choix ambigu",
-    fichier: OUVERTURE,
-    avant: "if (identifiant === undefined && homologues.length > 1)",
-    apres: "if (identifiant === undefined && homologues.length > 8)",
-    epreuves: ["tests/unit/vm-derivation-branchement.test.mjs"],
+    nom: "le Worker transmet la feuille à l'ouverture par code",
+    garde: "ouvrirSousLeCode — versionMinimale passée à ouvrirParLeCode",
+    fichier: "public/runtime-worker-deverrouillage.mjs",
+    avant: "    derivateur: CATALOGUE.pour(moyen.typeKek),\n    versionMinimale,",
+    apres: "    derivateur: CATALOGUE.pour(moyen.typeKek),\n    versionMinimale: null,",
+    epreuves: ["tests/unit/coquille-worker-deverrouillage.test.mjs"],
   },
 
   // --- Les gardes de #181 : l'ENGAGEMENT, le chemin d'OUVERTURE, et la CRÉATION ----------------
@@ -325,7 +412,7 @@ export const MUTATIONS = Object.freeze([
     fichier: RACINE,
     avant: "  if (empreinte !== empreinteVersee) {",
     apres: "  if (false) {",
-    epreuves: [COQUILLE],
+    epreuves: [DATATION],
   },
   {
     nom: "un journal SANS racine n'est pas une création à dater : c'est une restauration",

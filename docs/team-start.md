@@ -22,7 +22,8 @@ rapport.
 
 ## 2. Choisir une tâche
 
-La file de travail est l'issue #31. Une tâche peut être prise seulement si elle :
+La file de travail est l'issue #446, épinglée ; la feuille de route reste l'issue #31. La manière de
+prendre un ticket est dans `AGENTS.md`. Une tâche peut être prise seulement si elle :
 
 - porte `status:ready` et aucun `status:blocked` ;
 - satisfait la Definition of Ready de `CONTRIBUTING.md` ;

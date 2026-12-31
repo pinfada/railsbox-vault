@@ -1,0 +1,106 @@
+{
+  "descripteurVersion": 3,
+  "application": {
+    "id": "railsbox-vault-reference",
+    "version": "1.1.0",
+    "schema": "20260919000002"
+  },
+  "runtime": {
+    "version": "0.1.0"
+  },
+  "rootfs": {
+    "nom": "reference-rootfs-94994404.ext4.gz",
+    "octets": 476053504,
+    "sha256": "94994404f3174da2748d1b800ab127ce4a77793b0e8f1b6217d9dc6651669e77",
+    "racine": "d3dbf921d7c88001229c07dd29ae01c0896efd86ed9063f28a2eb82a4c2cb424",
+    "compression": "gzip",
+    "transfertOctets": 120791583
+  },
+  "paquet": {
+    "nom": "railsbox-vault-reference-1.1.0-4b54541c.ext4.gz",
+    "octets": 95420416,
+    "sha256": "4b54541c57108e23dc65fb01b165c1aeeb737a517cc26e56ce0f54f281794fae",
+    "racine": "29c217d00110f2029049b5edc5fd9117427813783ed92152b4e5d3e6670f48e2",
+    "compression": "gzip",
+    "transfertOctets": 23579813
+  },
+  "graine": {
+    "nom": "railsbox-vault-reference-1.1.0-graine-ac2606ba.ext4.gz",
+    "octets": 536870912,
+    "sha256": "ac2606bad652388883ef03c59a264e47b4ed9f09b9880e887df545fa0f6f1aa4",
+    "compression": "gzip",
+    "transfertOctets": 531107,
+    "disqueOctets": 536870912
+  },
+  "boot": {
+    "cmdline": "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh net.ifnames=0 quiet loglevel=4",
+    "memoireOctets": 536870912,
+    "kernel": "reference-rootfs-vmlinuz",
+    "initrd": "reference-rootfs-initrd",
+    "bios": "seabios.bin",
+    "vgaBios": "vgabios.bin",
+    "empreintes": {
+      "kernel": {
+        "sha256": "353db8d46f74e9a3b5ad7b2ebb2faab18352f1eae0f118d454f1b57933e62e6a",
+        "octets": 5740480
+      },
+      "initrd": {
+        "sha256": "f8854fc113e630e051557edaff90fb316fbf564d62eb3ecb503133108f6096c4",
+        "octets": 5813972
+      },
+      "bios": {
+        "sha256": "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98",
+        "octets": 131072
+      },
+      "vgaBios": {
+        "sha256": "a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880",
+        "octets": 36352
+      }
+    }
+  },
+  "prefixeDesArtefacts": "/distributions/github.com/pinfada/railsbox-vault/",
+  "precedent": {
+    "application": {
+      "id": "railsbox-vault-reference",
+      "version": "1.0.0",
+      "schema": "20260101000002"
+    },
+    "paquet": {
+      "nom": "railsbox-vault-reference-1.0.0-2dfa3f33.ext4.gz",
+      "octets": 95420416,
+      "sha256": "2dfa3f33e9d6700b16d11d2ac6c4931b683d6cbed8dd0663ba52e22c346c2997",
+      "racine": "5cf904e8d15cbd121c8eb34a524e0be2f9e5d81c3fdc19b0b7900058003c8c67",
+      "compression": "gzip",
+      "transfertOctets": 23315683
+    }
+  },
+  "instantane": {
+    "etat": {
+      "nom": "railsbox-vault-reference-1.1.0-instantane-98524ea4.v86.gz",
+      "octets": 140490884,
+      "sha256": "98524ea4abbb351151d5b2af11230c895b2dc1e22f9642afb67fa162a1002a42",
+      "compression": "gzip",
+      "transfertOctets": 48289576
+    },
+    "delta": {
+      "nom": "railsbox-vault-reference-1.1.0-instantane-delta-e72add4c.bin.gz",
+      "octets": 147628,
+      "sha256": "e72add4c8dc7bac39819922652124c7a8b34bb970ff66e4addf51ddfaaff9aae",
+      "compression": "gzip",
+      "transfertOctets": 3095
+    },
+    "liaison": {
+      "rootfs": "94994404f3174da2748d1b800ab127ce4a77793b0e8f1b6217d9dc6651669e77",
+      "paquet": "4b54541c57108e23dc65fb01b165c1aeeb737a517cc26e56ce0f54f281794fae",
+      "graine": "ac2606bad652388883ef03c59a264e47b4ed9f09b9880e887df545fa0f6f1aa4",
+      "libv86": "408b0969f943dfd4d0350f6196404fc99fe676e853c36dc09a1959a0f9f751c2",
+      "wasm": "8a969d64cf8f64b8183fdcc3a2ccdb31ae5ae6db7c9fba49949106f574640a7b",
+      "kernel": "353db8d46f74e9a3b5ad7b2ebb2faab18352f1eae0f118d454f1b57933e62e6a",
+      "initrd": "f8854fc113e630e051557edaff90fb316fbf564d62eb3ecb503133108f6096c4",
+      "bios": "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98",
+      "vgaBios": "a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880",
+      "memoireOctets": 536870912,
+      "cmdline": "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh net.ifnames=0 quiet loglevel=4"
+    }
+  }
+}

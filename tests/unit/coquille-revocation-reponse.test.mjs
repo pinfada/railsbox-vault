@@ -135,6 +135,10 @@ test("[R8.6] les échecs : mort, rompu, refus typé, erreur sans code — jamais
     echec(Object.assign(new Error("x"), { code: CODES_REFUS_COQUILLE.gesteRompu })),
     "worker-rompu",
   );
+  assert.equal(
+    echec(Object.assign(new Error("x"), { code: CODES_REFUS_COQUILLE.gesteEnCours })),
+    "refus-avant-effet",
+  );
   assert.equal(echec(Object.assign(new Error("x"), { code: "VAULT_AUTRE" })), "refus-type");
   assert.equal(echec(new Error("sans code")), "erreur-sans-code");
   for (const erreur of [
@@ -480,6 +484,10 @@ test("[L8] `delai-depasse` n'est JAMAIS produit par la classification : le canal
     { ok: true, valeur: {} },
     { ok: false, erreur: Object.assign(new Error("x"), { code: CODES_REFUS_COQUILLE.workerMort }) },
     { ok: false, erreur: Object.assign(new Error("x"), { code: CODES_REFUS_COQUILLE.gesteRompu }) },
+    {
+      ok: false,
+      erreur: Object.assign(new Error("x"), { code: CODES_REFUS_COQUILLE.gesteEnCours }),
+    },
     { ok: false, erreur: Object.assign(new Error("x"), { code: "VAULT_AUTRE" }) },
     { ok: false, erreur: new Error("x") },
     null,
@@ -488,6 +496,7 @@ test("[L8] `delai-depasse` n'est JAMAIS produit par la classification : le canal
   }
   assert.deepEqual([...sorties].sort(), [
     "erreur-sans-code",
+    "refus-avant-effet",
     "refus-type",
     "reponse-de-succes",
     "reponse-malformee",

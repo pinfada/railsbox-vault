@@ -66,7 +66,7 @@ async function lireLEmulateur() {
  */
 export async function lireLaDistribution(cheminDuDescripteur) {
   const descripteur = JSON.parse(readFileSync(cheminDuDescripteur, "utf8"));
-  const forme = formeDuDescripteur(descripteur);
+  const forme = formeDuDescripteur(descripteur, { autoriserParametres: true });
   if (!forme.valide) throw new Error(`descripteur refusé : ${forme.motif}`);
   const dossier = join(RACINE, descripteur.prefixeDesArtefacts.replace(/^\//, ""));
   const recuperer = recupererDans(dossier);

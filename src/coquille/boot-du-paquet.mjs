@@ -33,7 +33,9 @@ export async function booterLePaquet({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion = null,
+  distributionSignee = null,
   installee = false,
+  obtenirValeurs,
 }) {
   // Importé ICI : il POSE la boucle d'ordonnancement de v86 (ADR 0013), que le Worker ne porte pas.
   const { bootEtVerifier } = await import("../vm/boot-de-reference.mjs");
@@ -55,7 +57,9 @@ export async function booterLePaquet({
     cleDeVolume,
     reprendreParInstantane,
     horsConnexion,
+    distributionSignee,
     runtime,
+    obtenirValeurs,
   });
   const booter = (distribue) =>
     bootEtVerifier({ ...options, instantaneDistribue: distribue ? distribution : null });
@@ -67,7 +71,7 @@ export async function booterLePaquet({
 }
 
 /** Les options de `bootEtVerifier` pour ce paquet : les mêmes pour la reprise distribuée et son repli. */
-function optionsDuBoot({
+export function optionsDuBoot({
   nom,
   manifeste,
   ouvrirLeVolumeDuGuest,
@@ -76,8 +80,15 @@ function optionsDuBoot({
   cleDeVolume,
   reprendreParInstantane,
   horsConnexion,
+  distributionSignee,
   runtime,
+  magasin,
+  obtenirValeurs,
 }) {
+  const parametres =
+    descripteur.descripteurVersion === 4
+      ? { declarations: descripteur.parametres, obtenirValeurs }
+      : null;
   return {
     phase: "coquille",
     volume: nom,
@@ -88,9 +99,11 @@ function optionsDuBoot({
     // Aucune ATTENTE d'invariant : la coquille publie le VERDICT de Rails, `tests/e2e/` l'asserte.
     expected: {},
     bootTimeoutMs: prepare.delaiMs,
-    reprendreParInstantane,
+    parametres,
+    // Les paramètres sont rechargés depuis le volume à chaque ouverture v4.
+    reprendreParInstantane: parametres === null && reprendreParInstantane,
     // ARME la capture, à la FERMETURE seulement (ADR 0024, décision 6).
-    capturerInstantane: true,
+    capturerInstantane: parametres === null,
     garderLaSessionOuverte: true,
     ouvrirLeVolumeDuGuest,
     avantLeBoot: avantLeBootDuPaquet({
@@ -101,6 +114,8 @@ function optionsDuBoot({
         cleDeVolume,
         descripteur,
         runtime,
+        distributionSignee,
+        ...(magasin === undefined ? {} : { magasin }),
       }),
     }),
   };

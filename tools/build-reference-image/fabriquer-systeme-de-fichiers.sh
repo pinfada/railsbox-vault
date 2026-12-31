@@ -13,6 +13,13 @@
 # l'arbre : ils ne peuvent pas être extraits d'une image ext4 par l'hôte.
 set -euo pipefail
 
+# shellcheck source=figer-le-disque.sh
+. /usr/local/lib/vault/figer-le-disque.sh
+
+# Identifiants FIXES du rootfs, un disque livré (#212).
+UUID_ROOTFS=1e40098a-01d2-4278-8894-1341c38172f8
+HACHAGE_ROOTFS=c0c7e163-d542-43b7-9fb1-4d1a98eecdd6
+
 NOM="${1:?nom de sortie attendu}"
 TYPE="${2:?type de systeme de fichiers attendu (ext2|ext4)}"
 SOUS_ARBRE="${3:-.}"
@@ -50,13 +57,20 @@ fi
 
 # Noyau et initrd : extraits AVANT la fabrication, sinon ils ne sont plus
 # atteignables que depuis le guest.
+BOOT_EXTRAIT=0
 for motif in "$ARBRE"/boot/vmlinuz-* "$ARBRE"/boot/initrd.img-*; do
   [ -e "$motif" ] || continue
   case "$(basename "$motif")" in
     vmlinuz-*) cp "$motif" "/sortie/$NOM-vmlinuz" ;;
     initrd.img-*) cp "$motif" "/sortie/$NOM-initrd" ;;
   esac
+  BOOT_EXTRAIT=1
 done
+
+# v86 reçoit le noyau et l'initrd séparément : le guest ne lit jamais /boot.
+if [ "$BOOT_EXTRAIT" = 1 ]; then
+  rm -rf "$ARBRE/boot"
+fi
 
 if [ -z "$TAILLE_MIB" ]; then
   UTILISE_MIB="$(du -sm "$ARBRE" | cut -f1)"
@@ -70,10 +84,22 @@ rm -f "/sortie/$NOM.$TYPE"
 # barrières que nulle requête n'a demandées et fausse la mesure du prix d'un commit
 # (#209). Le journal lui-même est le défaut de `mke2fs -t ext4` (has_journal).
 OPTIONS_EXT=()
+ETENDUES="hash_seed=$HACHAGE_ROOTFS"
 if [ "$TYPE" = "ext4" ]; then
-  OPTIONS_EXT=(-O has_journal -E lazy_itable_init=0,lazy_journal_init=0)
+  OPTIONS_EXT=(-O has_journal)
+  ETENDUES="lazy_itable_init=0,lazy_journal_init=0,$ETENDUES"
 fi
-mke2fs -q -t "$TYPE" -b "$BLOC" "${OPTIONS_EXT[@]}" -d "$ARBRE" "/sortie/$NOM.$TYPE" "${TAILLE_MIB}M"
+
+# `docker create` ajoute ces entrées au moment de l'export : leur `mtime` est celui de l'instant.
+for ajout in .dockerenv dev etc etc/hostname etc/hosts etc/mtab etc/resolv.conf; do
+  if [ -e "$ARBRE/$ajout" ] || [ -L "$ARBRE/$ajout" ]; then
+    touch -h -m -d "@$DATE_FIGEE" "$ARBRE/$ajout"
+  fi
+done
+
+E2FSPROGS_FAKE_TIME="$DATE_FIGEE" mke2fs -q -t "$TYPE" -b "$BLOC" -U "$UUID_ROOTFS" \
+  "${OPTIONS_EXT[@]}" -E "$ETENDUES" -d "$ARBRE" "/sortie/$NOM.$TYPE" "${TAILLE_MIB}M"
+figer_les_dates "/sortie/$NOM.$TYPE"
 
 # Une image que e2fsck refuse n'est pas une image : le guest ne la monterait pas
 # et l'échec n'apparaîtrait qu'au boot, sans diagnostic exploitable.

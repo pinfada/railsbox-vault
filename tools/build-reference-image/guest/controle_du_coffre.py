@@ -27,6 +27,7 @@
 # `sonde` releve l'alea et des condensats de cles, pour les epreuves d'unicite. Rien
 # de secret ne sort : un condensat tronque, jamais une cle.
 import base64
+import gc
 import hashlib
 import json
 import os
@@ -48,6 +49,21 @@ DELAI_RUBY_S = 60
 
 _verrou = threading.Lock()
 _retenues = False
+_reensemence = False
+_parametres_commences = False
+ATTENTE_PARAMETRES = "/run/vault-attend-parametres"
+FICHIER_PARAMETRES = "/app/var/.vault-parametres.json"
+
+
+def commencer_parametres():
+    """Autorise le boot à froid prévu ou la reprise retenue et réensemencée."""
+    global _parametres_commences
+    with _verrou:
+        if _parametres_commences or not (
+            os.path.exists(ATTENTE_PARAMETRES) or (_retenues and _reensemence)
+        ):
+            raise ValueError("paramètres interdits")
+        _parametres_commences = True
 
 
 def requetes_retenues():
@@ -144,6 +160,7 @@ def appeler_ruby(op, secret=""):
 
 
 def ctl_secret(_args):
+    global _reensemence
     effacer_le_secret()
     nouveau = subprocess.run(["sh", SCRIPT_SECRET, "/app/var"], capture_output=True,
                              text=True, check=True).stdout.strip()
@@ -152,6 +169,8 @@ def ctl_secret(_args):
     ruby = appeler_ruby("recle", nouveau)
     if ruby.get("skb") != condensat(nouveau):
         raise RuntimeError("rails n'a pas repris le secret")
+    with _verrou:
+        _reensemence = True
     return {"secret": condensat(nouveau), "ruby": ruby}
 
 
@@ -160,11 +179,56 @@ def ctl_sonde(_args):
             "ruby": appeler_ruby("sonde")}
 
 
+def _purger_memoire_pour_capture():
+    """Libère le cache puis remplace les anciennes pages libres par des zéros."""
+    try:
+        with open("/proc/sys/vm/drop_caches", "w") as fichier:
+            fichier.write("3\n")
+    except OSError:
+        pass
+
+    avail_kib = 0
+    try:
+        with open("/proc/meminfo") as fichier:
+            for ligne in fichier:
+                if ligne.startswith("MemAvailable:"):
+                    avail_kib = int(ligne.split()[1])
+                    break
+    except OSError:
+        pass
+    # Réserve de 48 Mio pour le noyau, Puma et le pont pendant la capture.
+    a_purger_mio = max(0, (avail_kib - 48 * 1024) // 1024)
+    blocs = []
+    bloc = None
+    mib = 0
+    try:
+        for _ in range(a_purger_mio):
+            bloc = bytearray(1024 * 1024)
+            blocs.append(bloc)
+            for off in range(0, len(bloc), 4096):
+                bloc[off] = 0
+            mib += 1
+    except MemoryError:
+        pass
+    finally:
+        bloc = None
+        blocs.clear()
+        gc.collect()
+    return mib
+
+
 def ctl_preparer_capture(_args):
-    _poser_barriere(True)
+    global _retenues, _reensemence
+    with _verrou:
+        if (_parametres_commences or os.path.lexists(FICHIER_PARAMETRES)
+                or os.path.exists(ATTENTE_PARAMETRES)):
+            raise ValueError("capture publique interdite")
+        _retenues = True
+        _reensemence = False
     efface = effacer_le_secret()
     os.sync()
-    return {"retenues": True, "secretEfface": efface}
+    mib = _purger_memoire_pour_capture()
+    return {"retenues": True, "secretEfface": efface, "memoirePurgeeMio": mib}
 
 
 def ctl_liberer(_args):

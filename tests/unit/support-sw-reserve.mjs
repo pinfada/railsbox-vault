@@ -105,6 +105,10 @@ function fabriquerLesCaches(operations) {
   return {
     magasins,
     api: {
+      async match(requete, { cacheName }) {
+        if (!magasins.has(cacheName)) return undefined;
+        return fabriquerCache(cacheName).match(requete);
+      },
       async open(nom) {
         operations.push(["open", nom]);
         if (!magasins.has(nom)) magasins.set(nom, new Map());
@@ -158,7 +162,10 @@ export function instancier(
         redirect: init.redirect ?? requete.redirect,
       });
       if (reseau.coupe === true) throw new TypeError("Failed to fetch");
-      const regle = reseau[url.pathname];
+      const chemin = url.pathname;
+      const regle = Object.hasOwn(reseau, chemin)
+        ? reseau[chemin]
+        : reseau[chemin === "/" ? "/index.html" : chemin];
       if (regle instanceof Error) throw regle;
       if (regle === undefined) return new Response("absent", { status: 404 });
       const entetes = new Headers(regle.entetes ?? {});

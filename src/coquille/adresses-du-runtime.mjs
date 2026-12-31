@@ -39,6 +39,11 @@ export async function adressesDuRuntime(
     // Le manifeste v86 et les empreintes du boot : le boot épingle ses artefacts contre eux, et le
     // descripteur scellé range ce manifeste pour que le démarrage hors connexion n'ait rien à relire.
     manifesteV86: manifeste,
+    ...(descripteur.instantane
+      ? {
+          instantane: { ...descripteur.instantane, prefixe },
+        }
+      : {}),
     empreintes: descripteur.boot.empreintes ?? null,
     ...(horsConnexion === null ? {} : { horsConnexion: true }),
     lib: exigerAdresse(adresses, "libv86.mjs"),

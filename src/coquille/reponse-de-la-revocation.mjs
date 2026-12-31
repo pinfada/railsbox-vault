@@ -89,6 +89,8 @@ function classerLErreur(erreur) {
   const code = codeDeLErreur(erreur);
   if (code === CODES_REFUS_COQUILLE.workerMort) return "worker-mort";
   if (code === CODES_REFUS_COQUILLE.gesteRompu) return "worker-rompu";
+  // Refus à l'arrivée pendant un geste long (`refusPendantUnGesteLong`) : aucun effet sur l'enveloppe (#319).
+  if (code === CODES_REFUS_COQUILLE.gesteEnCours) return "refus-avant-effet";
   return code === null ? "erreur-sans-code" : "refus-type";
 }
 
@@ -97,8 +99,8 @@ function classerLErreur(erreur) {
  * `delai-depasse` n'est pas produit : le canal rend `workerMort` pour le silence (L8).
  *
  * @param {{ ok: boolean, valeur?: unknown, erreur?: unknown }} resultat
- * @returns {"reponse-de-succes" | "refus-type" | "worker-mort" | "worker-rompu"
- *           | "reponse-malformee" | "erreur-sans-code"}
+ * @returns {"reponse-de-succes" | "refus-type" | "refus-avant-effet" | "worker-mort"
+ *           | "worker-rompu" | "reponse-malformee" | "erreur-sans-code"}
  */
 export function evenementDeLaReponse(resultat) {
   try {

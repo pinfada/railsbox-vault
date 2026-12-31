@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RailsBox Vault · Fiabilité</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6f7;
+      color: #152c32;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1480px;
+      margin: auto;
+      padding: 3vw;
+    }
+    h1 {
+      font-size: clamp(24px, 3vw, 38px);
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    header {
+      border-left: 5px solid #007564;
+      padding-left: 18px;
+      margin: 12px 0 30px;
+    }
+    p {
+      margin: 0.5em 0;
+      color: #43595e;
+    }
+    .controls {
+      display: flex;
+      gap: 14px;
+      align-items: end;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    input,
+    select {
+      display: block;
+      font: inherit;
+      padding: 9px;
+      background: white;
+      border: 1px solid #98aeb4;
+      border-radius: 6px;
+      max-width: 100%;
+    }
+    label {
+      font-weight: 600;
+      max-width: 100%;
+    }
+    #zone {
+      overflow: auto;
+      max-height: 65vh;
+      border: 1px solid #c8d6da;
+      border-radius: 9px;
+      background: white;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 12px;
+      min-width: 85px;
+      vertical-align: top;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #15393f;
+      color: white;
+      white-space: nowrap;
+    }
+    tr {
+      border-bottom: 1px solid #dfe7ea;
+    }
+    td:first-child {
+      min-width: 285px;
+    }
+    td:last-child {
+      min-width: 200px;
+    }
+    small {
+      display: block;
+      color: #54646b;
+      overflow-wrap: anywhere;
+    }
+    .bad {
+      color: #aa2618;
+      font-weight: 700;
+    }
+    .ok {
+      color: #006052;
+      font-weight: 700;
+    }
+    progress {
+      display: block;
+      width: 94px;
+      accent-color: #007564;
+    }
+    tr:hover {
+      background: #effaf8;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>RailsBox Vault · Fiabilité des tests</h1>
+      <p>
+        Les 30 derniers passages au maximum par scénario et environnement. Les tests ignorés sont
+        exclus.
+      </p>
+    </header>
+    <div class="controls">
+      <label
+        >Rechercher<input id="q" type="search" placeholder="Fichier, scénario, ticket"
+      /></label>
+      <label
+        >Résultats<select id="etat">
+          <option value="tous">Tous</option>
+          <option value="rouges">Dernier passage en échec</option>
+          <option value="echecs">Au moins un échec</option>
+          <option value="instables">Intermittents confirmés</option>
+        </select></label
+      >
+      <label
+        >Durée<select id="tri">
+          <option value="defaut">Échecs en premier</option>
+          <option value="p95">p95 décroissant</option>
+          <option value="mediane">Médiane décroissante</option>
+        </select></label
+      >
+      <label
+        >Comparer avec des bilans JSON<input id="importer" type="file" accept=".json" multiple
+      /></label>
+    </div>
+    <p id="compte" role="status"></p>
+    <div id="zone">
+      <table>
+        <thead>
+          <tr>
+            <th>Scénario</th>
+            <th>Environnement</th>
+            <th>Dernier état</th>
+            <th>Réussite</th>
+            <th>Médiane</th>
+            <th>p95</th>
+            <th>Diagnostic et suivi</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p>
+      Une intermittence exige un succès et un échec sur la même révision et le même environnement.
+      Les bilans importés restent sur cet appareil et sont juxtaposés sans fusionner leurs passages.
+    </p>
+  </main>
+  <script type="application/json" id="donnees">
+    __VAULT_BILAN__
+  </script>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const local = JSON.parse(el("donnees").textContent);
+    let extra = [];
+    function afficher() {
+      const tri = el("tri").value;
+      const filtre = el("etat").value;
+      const recherche = el("q").value.toLowerCase();
+      const liste = [...local, ...extra].filter(
+        (l) =>
+          JSON.stringify(l).toLowerCase().includes(recherche) &&
+          { tous: true, rouges: !l.ok, echecs: l.echecs > 0, instables: l.intermittent }[filtre],
+      );
+      liste.sort((a, b) =>
+        tri === "defaut" ? Number(a.ok) - Number(b.ok) || b.echecs - a.echecs : b[tri] - a[tri],
+      );
+      const corps = document.querySelector("tbody");
+      corps.replaceChildren();
+      const duree = (ms) => (ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+      for (const l of liste) {
+        const tr = corps.insertRow();
+        function cellule(texte, detail) {
+          const c = tr.insertCell();
+          c.textContent = texte;
+          if (detail) {
+            const s = document.createElement("small");
+            s.textContent = detail;
+            c.append(s);
+          }
+          return c;
+        }
+        cellule(l.spec, l.titre);
+        cellule(l.environnement, String(l.sha).slice(0, 8) + " · " + l.date);
+        cellule(l.statut, l.intermittent ? "Intermittent" : "").className = l.ok ? "ok" : "bad";
+        const reussite = (100 * (l.n - l.echecs)) / l.n;
+        const c = cellule(reussite.toFixed(1) + " %", l.n - l.echecs + " sur " + l.n);
+        const barre = document.createElement("progress");
+        barre.max = 100;
+        barre.value = reussite;
+        barre.title = "Taux de réussite";
+        c.append(barre);
+        cellule(duree(l.mediane));
+        cellule(duree(l.p95));
+        cellule(
+          l.dernierEchec ? l.cause + " · " + l.dernierEchec : "—",
+          l.incident
+            ? "#" + l.incident.ticket + " · " + l.incident.cause + " · " + l.incident.correction
+            : "",
+        );
+      }
+      el("compte").textContent =
+        liste.length +
+        " lignes · " +
+        liste.filter((l) => !l.ok).length +
+        " en échec au dernier passage";
+    }
+    for (const id of ["q", "etat", "tri"]) el(id).addEventListener("input", afficher);
+    el("importer").addEventListener("change", async () => {
+      try {
+        const listes = await Promise.all(
+          Array.from(el("importer").files, async (f) => JSON.parse(await f.text())),
+        );
+        if (
+          !listes.every(
+            (a) =>
+              Array.isArray(a) &&
+              a.every((l) => typeof l?.spec === "string" && l.n > 0 && Number.isFinite(l.p95)),
+          )
+        )
+          throw Error();
+        extra = listes.flat();
+        afficher();
+      } catch {
+        el("compte").textContent = "Fichier invalide. Choisir les fichiers bilan.json des jobs.";
+      }
+    });
+    afficher();
+  </script>
+</html>

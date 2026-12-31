@@ -23,8 +23,11 @@
 // L'empreinte de l'IMAGE, elle, ne se prend pas ici : elle est prise à l'ACQUISITION du runtime,
 // avant le premier battement du guest. Voir `empreinteDeLImage`.
 
+import { estLectureVerifiee } from "./lecture-verifiee.mjs";
 import { capturerInstantane, ouvrirInstantaneDeReprise } from "./instantane-de-reprise.mjs";
+import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
 import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
+import { CODE_DELTA_PAQUET_TROP_GRAND } from "./instantane/delta-paquet.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
 import { octetsEnHex } from "./format-chiffre/octets.mjs";
@@ -69,12 +72,16 @@ const ARTEFACTS_DE_L_IMAGE = Object.freeze([
  * `empreintesVerifiees` (#247) : l'empreinte hexadécimale d'un artefact DÉJÀ confrontée à son
  * descripteur par l'acquisition (rootfs, paquet). Elle remplace le hachage de ses octets, à valeur
  * identique au bit près : c'est le même SHA-256, déjà calculé.
+ * Depuis #238, le paquet peut être un lecteur authentifié : son identité reste celle épinglée,
+ * sa liste est liée à la racine du descripteur, et ses octets sont vérifiés avant chaque usage.
  */
 export async function empreinteDeLImage(artifacts, empreintesVerifiees = {}) {
   const flux = createSha256Stream();
   for (const nom of ARTEFACTS_DE_L_IMAGE) {
     const octets = artifacts[nom];
-    if (!(octets instanceof Uint8Array)) {
+    const differe =
+      nom === "paquet" && estLectureVerifiee(octets) && octets.sha256 === empreintesVerifiees[nom];
+    if (!(octets instanceof Uint8Array) && !differe) {
       throw new Error(`Empreinte d'image impossible : l'artefact « ${nom} » manque.`);
     }
     flux.update(new TextEncoder().encode(`${nom}:`));
@@ -143,13 +150,18 @@ async function sousQuiescence({ adapter, session, backend, volume, etatPresent, 
       // Le QUOTA est demandé avant que `allouer` ne réserve un quart de gibioctet d'un seul
       // `truncate` (#9). Un moteur sans `estimate()` rend l'état « inconnu », que la conduite
       // laisse passer : l'inconnu n'est pas une capacité nulle.
-      // Le magasin d'artefacts cède sa place avant que la capture n'en manque (#247).
-      budget: budgetQuiCedeLeMagasin(createStorageBudget(bindNavigatorStorage(navigator.storage))),
+      budget: budgetDeCapture(session),
     });
     return { capture, violations: adapter.status().violations };
   } finally {
     adapter.reprendre();
   }
+}
+
+function budgetDeCapture(session) {
+  const budget = createStorageBudget(bindNavigatorStorage(navigator.storage));
+  // Un paquet OPFS actif fait partie du disque. Une capture peut céder, jamais son disque.
+  return session.mesuresDuPaquet?.()?.lectureDifferee ? budget : budgetQuiCedeLeMagasin(budget);
 }
 
 /**
@@ -193,17 +205,13 @@ export async function capturerApresPointDeControle({
   adapter,
   volume,
   empreinteImage,
+  reprendre = false,
 }) {
   const debut = performance.now();
   const support = supportInstantaneOpfs(volume);
   try {
-    // 1. Le guest est SUSPENDU d'abord. Tant qu'il bat, il peut déposer, valider et faire ranger
-    //    une génération — donc changer la région d'authentification APRÈS que la liaison a été lue.
-    //    L'ordre inverse a été mesuré par le scénario de bout en bout de cette tranche : la reprise
-    //    écartait l'instantané au motif ECART_REGION, sur un volume que personne n'avait touché
-    //    d'autre que le guest, entre la lecture de la liaison et l'arrêt.
-    session.suspendre();
-    // 2. Plus aucune E/S en vol : une écriture partie n'est pas encore chez le support.
+    // v86 confirme son arrêt avant qu'on puisse constater le repos du disque.
+    await session.suspendre();
     const enVol = await attendreLeRepos(adapter);
     if (enVol > 0) return captureRefusee("eS-en-vol", { enVol });
 
@@ -233,8 +241,74 @@ export async function capturerApresPointDeControle({
       message: cause?.message ?? null,
     });
   } finally {
-    support.fermer();
+    try {
+      support.fermer();
+    } finally {
+      if (reprendre) await session.reprendre();
+    }
   }
+}
+
+const DELAI_DE_REPOS_MS = 4_000;
+
+function volumeInchange(generation, derniereCapture) {
+  return (
+    derniereCapture !== null &&
+    !generation.enAttente &&
+    generation.sequenceValidee === derniereCapture.sequence &&
+    generation.generationValidee === derniereCapture.generation
+  );
+}
+
+/** Une seule capture en cours. La porte HTTP attend cette promesse avant d'envoyer ses trames. */
+export function gererLaCaptureAuRepos({ session, adapter, backend, journal }, capturerApres) {
+  let minuterie = null;
+  let enCours = null;
+  let derniereCapture = null;
+  let arretee = false;
+
+  function capturerAuRepos() {
+    if (volumeInchange(backend.generation, derniereCapture)) return;
+    if (!session.retenirLesRequetesAuRepos()) return;
+    enCours = capturerApres({ reprendre: true })
+      .then((rapport) => {
+        derniereCapture = rapport.capture ? rapport : null;
+      })
+      .catch(() => {
+        derniereCapture = null;
+      })
+      .finally(() => {
+        session.libererLesRequetes();
+        enCours = null;
+      });
+  }
+
+  function planifier() {
+    if (arretee) return;
+    clearTimeout(minuterie);
+    const derniereEcriture = journal.lastSequenceOf(JOURNAL_OPERATIONS.write);
+    minuterie = setTimeout(() => {
+      minuterie = null;
+      if (
+        adapter.status().inFlight > 0 ||
+        journal.lastSequenceOf(JOURNAL_OPERATIONS.write) !== derniereEcriture
+      ) {
+        planifier();
+      } else {
+        capturerAuRepos();
+      }
+    }, DELAI_DE_REPOS_MS);
+  }
+
+  return {
+    planifier,
+    enCours: () => enCours,
+    arreter() {
+      arretee = true;
+      clearTimeout(minuterie);
+      return enCours;
+    },
+  };
 }
 
 /**
@@ -268,5 +342,34 @@ export async function ouvrirInstantanePourReprise({ backend, volume, empreinteIm
     };
   } finally {
     support.fermer();
+  }
+}
+
+/** Écarte un instantané local devenu inutilisable avant que le guest n'ait pu démarrer. */
+export async function demarrerLaSession(session, instantane, volume) {
+  try {
+    await session.boot({
+      etatARestaurer: instantane?.utilise ? instantane.etat : null,
+      retenir: instantane?.utilise === true && instantane?.distribue === true,
+    });
+  } catch (cause) {
+    if (
+      !instantane?.utilise ||
+      instantane.distribue ||
+      cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND
+    )
+      throw cause;
+    Object.assign(instantane, {
+      utilise: false,
+      etat: null,
+      liaison: null,
+      motif: cause.code,
+      message: cause.message,
+    });
+    await supportInstantaneOpfs(volume)
+      .retirer()
+      .catch(() => {});
+    await session.abandonnerRestauration();
+    await session.boot();
   }
 }

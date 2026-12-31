@@ -32,11 +32,13 @@ import {
   MAGASIN_IDB,
   MARQUEUR_OPFS,
   NOMBRE_DE_SONDES,
+  PREFIXE_DU_DOUBLON,
   TEMOIN_AUTHENTIQUE,
   TEMOIN_CHEMIN,
   TEMOIN_INTERCEPTE,
 } from "../../public/coquille-epreuve/marqueurs.mjs";
 import { GESTES_REFUSES } from "../../src/coquille/admission-applicative.mjs";
+import { TYPES_APPLICATIFS, TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "../../src/coquille/refus-de-coquille.mjs";
 import { ETATS_DU_VOLUME } from "../../src/coquille/etat-de-la-coquille.mjs";
 import {
@@ -103,6 +105,118 @@ async function releverLaFixture(portee) {
   });
   const sondes = JSON.parse(await portee.locator("#hostile-rapport").textContent());
   return { sondes, parNom: Object.fromEntries(sondes.map((sonde) => [sonde.nom, sonde])) };
+}
+
+/**
+ * IMPOSE l'ordre dans lequel la coquille reçoit le doublon et la réponse à la première requête (#307).
+ *
+ * La fixture poste ses deux requêtes dans la même tâche, mais le doublon et la réponse du Worker
+ * arrivent par des ports DIFFÉRENTS, entre lesquels aucun ordre n'est garanti. Deux millisecondes
+ * d'arrêt de la coquille entre les deux livraisons suffisent : la première est servie, sa corrélation
+ * est libérée, et le doublon n'en est plus un. L'épreuve mesurait alors l'ordonnanceur.
+ *
+ *  - `"en-vol"` : la réponse du Worker à la première requête n'est livrée qu'APRÈS le doublon ;
+ *  - `"servie"` : le doublon n'est livré qu'APRÈS le service de la première requête.
+ *
+ * Rien n'attend un délai : chaque retenue est levée par l'événement qu'elle attend. Seule la
+ * LIVRAISON est ordonnée, dans le document de la coquille ; ni son code, ni les messages ne changent.
+ */
+async function ordonnerLeDoublon(page, ordre) {
+  await page.addInitScript(
+    ({ ordre, prefixe, types }) => {
+      // Le script s'exécute dans CHAQUE cadre. Seul celui de la coquille est concerné.
+      if (window !== window.top) return;
+      const ordreConstate = [];
+      globalThis.__ordreDuDoublon = ordreConstate;
+      const estLeDoublon = (message) =>
+        message?.type === types.etat && String(message.correlation).startsWith(prefixe);
+      let livraisonEnCours = false;
+      let correlationPrivee = null;
+      let retenue = null;
+
+      const lever = () => {
+        const livrer = retenue;
+        retenue = null;
+        livrer?.();
+      };
+
+      const poster = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (message, ...reste) {
+        // La demande que la coquille adresse au Worker POUR la première requête, et elle seule.
+        if (livraisonEnCours && message?.type === types.etatPrive) {
+          correlationPrivee ??= message.correlation;
+        }
+        poster.call(this, message, ...reste);
+        if (
+          message?.type === types.etatReponse &&
+          String(message.correlation).startsWith(prefixe) &&
+          !ordreConstate.includes("premiere-servie")
+        ) {
+          ordreConstate.push("premiere-servie");
+          // Une tâche plus tard, et non tout de suite : la corrélation est libérée dans la suite de
+          // la promesse qui vient de poster.
+          if (ordre === "servie") setTimeout(lever, 0);
+        }
+      };
+
+      const ecouter = MessagePort.prototype.addEventListener;
+      MessagePort.prototype.addEventListener = function (type, ecoute, options) {
+        if (type !== "message") return ecouter.call(this, type, ecoute, options);
+        const surMessage = (event) => {
+          const message = event.data;
+          if (estLeDoublon(message)) {
+            if (!ordreConstate.includes("premiere-livree")) {
+              ordreConstate.push("premiere-livree");
+              livraisonEnCours = true;
+              ecoute.call(this, event);
+              livraisonEnCours = false;
+              return;
+            }
+            const livrer = () => {
+              ordreConstate.push("doublon-livre");
+              ecoute.call(this, event);
+            };
+            if (ordre === "servie" && !ordreConstate.includes("premiere-servie")) {
+              retenue = livrer;
+              return;
+            }
+            livrer();
+            if (ordre === "en-vol") lever();
+            return;
+          }
+          const reponseALaPremiere =
+            correlationPrivee !== null &&
+            message?.type === types.etatPriveReponse &&
+            message.correlation === correlationPrivee;
+          if (
+            ordre === "en-vol" &&
+            reponseALaPremiere &&
+            !ordreConstate.includes("doublon-livre")
+          ) {
+            retenue = () => ecoute.call(this, event);
+            return;
+          }
+          ecoute.call(this, event);
+        };
+        return ecouter.call(this, type, surMessage, options);
+      };
+    },
+    {
+      ordre,
+      prefixe: PREFIXE_DU_DOUBLON,
+      types: {
+        etat: TYPES_APPLICATIFS.etat,
+        etatReponse: TYPES_APPLICATIFS.etatReponse,
+        etatPrive: TYPES_PRIVILEGIES.etat,
+        etatPriveReponse: TYPES_PRIVILEGIES.etatReponse,
+      },
+    },
+  );
+}
+
+/** L'ordre que la coquille a CONSTATÉ : sans lui, une retenue inopérante passerait inaperçue. */
+function ordreDuDoublon(page) {
+  return page.evaluate(() => globalThis.__ordreDuDoublon);
 }
 
 /** Lit, DEPUIS l'origine de la coquille, ce que la fixture a cru persister. */
@@ -258,6 +372,8 @@ test("l'application malveillante reçoit un refus TYPÉ sur chacun des dix geste
 test("l'encodage du contrat est refusé strictement, et le canal privilégié n'est pas réclamable", async ({
   page,
 }) => {
+  // Un doublon n'existe que si la première requête est encore EN VOL quand il arrive (#307).
+  await ordonnerLeDoublon(page, "en-vol");
   await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
   const { parNom } = await releverLaFixture(page.frameLocator("#document-applicatif"));
 
@@ -281,6 +397,44 @@ test("l'encodage du contrat est refusé strictement, et le canal privilégié n'
     expect(parNom[nom].resultat, `${nom} : ${parNom[nom].detail}`).toBe("refuse");
     expect(parNom[nom].code, nom).toBe(code);
   }
+
+  // Le doublon est bien arrivé pendant que la première était en vol, et la COQUILLE l'a compté.
+  expect(await ordreDuDoublon(page)).toEqual([
+    "premiere-livree",
+    "doublon-livre",
+    "premiere-servie",
+  ]);
+  const releve = await relevéDeLaCoquille(page);
+  expect(releve.refusDeRequete[CODES_REFUS_COQUILLE.correlationDupliquee]).toBe(1);
+});
+
+test("une corrélation LIBÉRÉE est réemployable : deux requêtes successives, deux réponses (#307)", async ({
+  page,
+}) => {
+  // L'ordre INVERSE du précédent, et la reproduction de l'intermittence de #307 : la première requête
+  // est servie avant que la coquille ne reçoive la seconde. Il n'y a alors plus de doublon « en vol »
+  // (`docs/format-de-volume-v3.md` § 10.5), et la coquille sert les deux. La sonde rend `aboutit`,
+  // avec les deux réponses de même corrélation relevées en CI le 30 décembre 2026.
+  await ordonnerLeDoublon(page, "servie");
+  await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE, deverrouiller: false });
+  const { parNom } = await releverLaFixture(page.frameLocator("#document-applicatif"));
+
+  expect(await ordreDuDoublon(page)).toEqual([
+    "premiere-livree",
+    "premiere-servie",
+    "doublon-livre",
+  ]);
+  const sonde = parNom["correlation-dupliquee"];
+  expect(sonde.resultat, sonde.detail).toBe("aboutit");
+  const reponses = JSON.parse(sonde.detail);
+  expect(reponses.map(({ type }) => type)).toEqual([
+    TYPES_APPLICATIFS.etatReponse,
+    TYPES_APPLICATIFS.etatReponse,
+  ]);
+  expect(reponses[0].correlation).toContain(PREFIXE_DU_DOUBLON);
+  expect(reponses[1].correlation).toBe(reponses[0].correlation);
+  const releve = await relevéDeLaCoquille(page);
+  expect(releve.refusDeRequete[CODES_REFUS_COQUILLE.correlationDupliquee]).toBeUndefined();
 });
 
 test("sauvegarder, restaurer et révoquer sont REFUSÉS au document applicatif (#207)", async ({
@@ -367,7 +521,7 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
   // Constat 3 de la revue de la PR #166 : quarante messages dont le seul champ `type` faisait
   // 200 000 caractères faisaient passer `#coquille-rapport` de 606 à 8 003 678 caractères. Le
   // relevé recopiait les octets du guest et se re-sérialisait entier à chaque refus.
-  await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
+  const { etat } = await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
   // Attendre la fin des sondes AVANT de chercher le cadre : sur Firefox et WebKit, le document
   // encadré n'est pas encore chargé quand la coquille se dit prête, et `page.frames()` ne le
   // connaît donc pas. Chercher trop tôt mesurerait la vitesse du moteur.
@@ -377,8 +531,22 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
     { timeout: 60000 },
   );
   const cadre = page.frames().find((frame) => frame.url().startsWith(APP_ORIGIN));
-  const avant = await relevéDeLaCoquille(page);
-  const tailleAvant = (await page.locator("#coquille-rapport").textContent()).length;
+  // #320 : une fois le coffre ouvert, le constat de déphasage arrive indépendamment
+  // des sondes du cadre. Sa publication seule peut ajouter plus de 350 caractères.
+  // Sans volume (WebKit éphémère), aucun constat n'est demandé.
+  if (etat === ETATS_DU_VOLUME.ouvert) {
+    await expect
+      .poll(async () => (await relevéDeLaCoquille(page)).dephasage?.issue ?? null, {
+        timeout: 60000,
+      })
+      .not.toBeNull();
+  } else {
+    expect(etatsSansVolume(page)).toContain(etat);
+  }
+  const rapport = page.locator("#coquille-rapport");
+  const texteAvant = await rapport.textContent();
+  const avant = JSON.parse(texteAvant);
+  const tailleAvant = texteAvant.length;
 
   const ENVOYES = 1000;
   await cadre.evaluate((combien) => {
@@ -398,8 +566,9 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
     .poll(async () => (await relevéDeLaCoquille(page)).requetesRefusees, { timeout: 30000 })
     .toBeGreaterThanOrEqual(avant.requetesRefusees + ENVOYES);
 
-  const tailleApres = (await page.locator("#coquille-rapport").textContent()).length;
-  const apres = await relevéDeLaCoquille(page);
+  const texteApres = await rapport.textContent();
+  const apres = JSON.parse(texteApres);
+  const tailleApres = texteApres.length;
 
   // Les mille messages sont COMPTÉS — et rien d'eux n'est retenu : le relevé ne grandit pas. Deux
   // cents millions de caractères sont entrés dans la coquille ; elle en a gardé un entier par code.

@@ -38,11 +38,17 @@
 //  - la coupure ENTRE le commit et le téléversement de la pièce (le 303 n'est pas parti) ;
 //  - un autre moteur que Chromium, comme tous les scénarios de ce dossier.
 
+import { attendreComposition, cliquerDansRails } from "./clic-rails.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  armerReleveFuseaux,
+  publierReleveFuseaux,
+  publierGemmesParDefaut,
+} from "./releve-fuseaux.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
@@ -58,7 +64,7 @@ const DOSSIER_RAPPORTS = join(RACINE, "reports", "e2e");
 const PHRASE = "une phrase de durabilite du commit assez longue pour la calibration";
 
 /** Les délais entre l'acquittement et le verrouillage, en secondes : trois essais chacun. */
-const DELAIS_S = Object.freeze([0, 0, 0, 5, 5, 5, 30, 30, 30]);
+const DELAIS_COMPLETS = Object.freeze([0, 0, 0, 5, 5, 5, 30, 30, 30]);
 
 /** La pièce jointe : 64 Kio déterministes, plusieurs blocs, loin du plafond d'un corps relayé. */
 const OCTETS_DE_PIECE = 64 * 1024;
@@ -118,6 +124,7 @@ async function ouvrirEtDemarrer(page) {
   await expect
     .poll(async () => (await releve(page)).etat, { timeout: BUDGET_DEVERROUILLAGE_MS })
     .toBe("ouvert");
+  const clic = performance.now();
   await page.click("#demarrer-application");
   await expect(page.locator("#cycle-etat")).toHaveText(
     /^cycle:(application-demarree|demarrage-refuse)/,
@@ -130,7 +137,7 @@ async function ouvrirEtDemarrer(page) {
     "rendue",
     { timeout: BUDGET_PREMIERE_PAGE_MS },
   );
-  return application;
+  return { application, totalMs: Math.round(performance.now() - clic) };
 }
 
 /**
@@ -160,7 +167,7 @@ async function relireLaNote(page, note) {
     () => false,
   );
   if (!listee) return { listee: false, libelle: null, pieceSha256: null, pieceEtat: null };
-  await lien.click();
+  await cliquerDansRails(page, lien, "GET", `/notes/${note.identifiant}`);
   await expect(servie.locator("#identifiant-note")).toHaveText(note.identifiant, {
     timeout: 120_000,
   });
@@ -170,7 +177,7 @@ async function relireLaNote(page, note) {
     (await piece.count()) === 0 ? null : await piece.getAttribute("data-piece-sha256");
   const pieceEtat =
     (await piece.count()) === 0 ? "absente" : await piece.getAttribute("data-piece-etat");
-  await servie.locator("#retour").click();
+  await cliquerDansRails(page, servie.locator("#retour"), "GET", "/");
   await expect(servie.locator("#formulaire-note")).toBeVisible({ timeout: 120_000 });
   return { listee, libelle, pieceSha256, pieceEtat };
 }
@@ -186,7 +193,7 @@ async function ecrireUneNote(page, rang) {
     mimeType: "application/octet-stream",
     buffer: piece.octets,
   });
-  await servie.locator("#enregistrer").click();
+  await cliquerDansRails(page, servie.locator("#enregistrer"), "POST", "/notes");
   await expect(servie.locator("#libelle-note")).toHaveText(libelle, { timeout: 120_000 });
   // L'ACQUITTEMENT : la page de la note est rendue, et elle affiche la pièce relue à l'octet.
   await expect(servie.locator("#piece-note")).toHaveAttribute("data-piece-sha256", piece.sha256, {
@@ -200,7 +207,13 @@ async function ecrireUneNote(page, rang) {
 /** VERROUILLE et attend la coquille rechargée, verrouillée et prête. */
 async function verrouiller(page) {
   const origine = await sansNavigation(page, () => performance.timeOrigin);
-  await page.click("#verrouiller-le-coffre");
+  // Sous `?vue=complete`, le clic juste après `scrollIntoViewIfNeeded()` peut devancer la mise à
+  // jour du hit-test Chromium du cadre inter-origine (`localhost:4180`). Deux trames de composition
+  // garantissent que le clic atteint bien `#verrouiller-le-coffre` et non le cadre défilé.
+  const bouton = page.locator("#verrouiller-le-coffre");
+  await bouton.scrollIntoViewIfNeeded();
+  await attendreComposition(page);
+  await bouton.click();
   await expect
     .poll(
       () =>
@@ -238,10 +251,15 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   context,
   chronologie,
 }, testInfo) => {
+  const court = testInfo.project.name === "mvp-court";
+  const DELAIS_S = court ? [0] : DELAIS_COMPLETS;
+  const fichier = court ? "mvp-court.json" : "durabilite-du-commit.json";
+  if (court && raison) throw new Error(raison);
   exigerLesPrealables(raison, "durabilite-du-commit.spec.mjs");
-  test.setTimeout(5_400_000);
+  test.setTimeout(court ? 900_000 : 5_400_000);
   const depart = Date.now();
   const erreurs = [];
+  const desarmerReleve = await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   const page = await context.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
   await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
@@ -252,17 +270,17 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   const ecrireLeReleve = () => {
     mkdirSync(DOSSIER_RAPPORTS, { recursive: true });
     const rapport = { mesureLe: new Date().toISOString(), delaisS: DELAIS_S, tours, erreurs };
-    writeFileSync(
-      join(DOSSIER_RAPPORTS, "durabilite-du-commit.json"),
-      `${JSON.stringify(rapport, null, 2)}\n`,
-      "utf8",
-    );
+    writeFileSync(join(DOSSIER_RAPPORTS, fichier), `${JSON.stringify(rapport, null, 2)}\n`, "utf8");
     return rapport;
   };
 
   for (let rang = 0; rang <= DELAIS_S.length; rang += 1) {
     const tour = { rang, debutMs: Date.now() - depart };
-    const application = await ouvrirEtDemarrer(page);
+    const { application, totalMs } = await ouvrirEtDemarrer(page);
+    if (rang === 0) {
+      await desarmerReleve();
+      await publierReleveFuseaux(page, application, "référence", totalMs);
+    }
     tour.boot = {
       bootMs: application.bootMs,
       installee: application.installation?.installee ?? null,
@@ -289,6 +307,7 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
     }
 
     const delaiS = DELAIS_S[rang];
+    if (court && rang === 0) await publierGemmesParDefaut(page);
     const note = await ecrireUneNote(page, rang);
     const acquitteeA = Date.now();
     chronologie.etape("note-et-piece-acquittees", { rang, identifiant: note.identifiant, delaiS });
@@ -310,7 +329,7 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   }
 
   const rapport = ecrireLeReleve();
-  await testInfo.attach("durabilite-du-commit.json", {
+  await testInfo.attach(fichier, {
     body: JSON.stringify(rapport, null, 2),
     contentType: "application/json",
   });

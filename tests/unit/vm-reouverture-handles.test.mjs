@@ -32,6 +32,8 @@ const HANDLES_DE_SESSION = ["mesure", "mesure.gen", "mesure.temoin"];
  * fait pas partie de `HANDLES_DE_SESSION` : ni l'un ni l'autre n'ouvre l'enveloppe de clé ici.
  */
 const PREAMBULE_NAISSANCE = [
+  // La disparition du fichier de données ne doit pas faire recréer un volume sous un témoin v5.
+  "mesure.temoin",
   "mesure.gen",
   "mesure.temoin",
   "mesure.instantane",
@@ -89,7 +91,7 @@ test("MESURE — une session de volume v3 tient TROIS handles, saisis dans un or
 
   const backend = await ouvrir(openHandle, { size: TAILLE });
 
-  // À la NAISSANCE, quatre voisins sont d'abord SONDÉS et refermés aussitôt — le retrait des
+  // À la NAISSANCE les voisins sont d'abord SONDÉS et refermés aussitôt — le retrait des
   // orphelins de #145 —, puis le volume, son journal de génération (#16) et son témoin de
   // séquence (#19) sont saisis pour de bon et TENUS toute la session. L'enveloppe de clé (#21)
   // n'en fait PAS partie : `supportEnveloppeOpfs` ouvre et referme son handle à chaque geste, et le

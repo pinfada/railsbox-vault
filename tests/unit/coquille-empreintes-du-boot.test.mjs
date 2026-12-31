@@ -164,3 +164,18 @@ test("hors connexion, adressesDuRuntime n'appelle PAS le réseau : le manifeste 
   assert.deepEqual(runtime.manifesteV86, MANIFESTE_V86);
   assert.match(runtime.lib, /libv86-4444444444444444\.mjs$/);
 });
+
+test("le runtime transporte l'instantané et son préfixe pour le préchargement et la rétention", async () => {
+  const descripteur = avec(EMPREINTES);
+  descripteur.instantane = {
+    etat: { nom: "etat.gz", octets: 8192, sha256: E("a") },
+    delta: { nom: "delta.gz", octets: 1024, sha256: E("b") },
+  };
+  const runtime = await adressesDuRuntime(descripteur, {
+    recuperer: async () => ({ ok: true, json: async () => MANIFESTE_V86 }),
+  });
+  assert.deepEqual(runtime.instantane, {
+    ...descripteur.instantane,
+    prefixe: descripteur.prefixeDesArtefacts,
+  });
+});

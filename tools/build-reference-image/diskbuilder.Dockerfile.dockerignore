@@ -1,5 +1,6 @@
-# Le fabricant n'a besoin que de son script. Sans cette liste, le dépôt entier —
+# Le fabricant n'a besoin que de ses scripts. Sans cette liste, le dépôt entier —
 # `node_modules/` compris — serait envoyé au démon Docker.
 *
+!tools/build-reference-image/figer-le-disque.sh
 !tools/build-reference-image/fabriquer-systeme-de-fichiers.sh
 !tools/build-reference-image/fabriquer-paquet-et-graine.sh

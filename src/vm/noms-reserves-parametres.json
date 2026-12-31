@@ -1,0 +1,36 @@
+{
+  "noms": [
+    "PATH",
+    "HOME",
+    "SHELL",
+    "ENV",
+    "BASH_ENV",
+    "RUBYOPT",
+    "RUBYLIB",
+    "GEM_HOME",
+    "GEM_PATH",
+    "DATABASE_URL",
+    "SECRET_KEY_BASE",
+    "PORT",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "RACK_ENV",
+    "LOG_LEVEL",
+    "TZ",
+    "WEB_CONCURRENCY",
+    "LANG"
+  ],
+  "prefixes": [
+    "VAULT_",
+    "LD_",
+    "DYLD_",
+    "BUNDLE_",
+    "PG",
+    "RUBY_",
+    "RAILS_",
+    "GEM_",
+    "PYTHON",
+    "OPENSSL_"
+  ],
+  "suffixes": ["_DATABASE_URL"]
+}
