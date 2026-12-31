@@ -13,11 +13,9 @@ résolution est de 10 ms. En l'absence de suspension du guest, ils se lisent sur
 avant sa boucle de lecture. Le disque système est reconnu par le nom déduit de la racine montée.
 
 Le temps écoulé se répartit entre lancement, entrée dans le shell, préparation jusqu'à l'exec et
-exec jusqu'à Ruby. Les tics du pont, les tics système et les compteurs du disque décrivent cette
-même fenêtre et peuvent se recouvrir. Le noyau compte aussi le travail qu'il fait pour les processus
-utilisateur. Les lectures du disque portent sur tout le disque système et ne désignent aucun
-fichier. Les compteurs sont échantillonnés successivement, avec un léger décalage par rapport aux
-jalons. Une lecture indisponible du processus du pont est signalée comme telle.
+exec jusqu'à Ruby. Les compteurs globaux du CPU incluent le travail du pont et des autres processus.
+Les lectures du disque portent sur tout le disque système et ne désignent aucun fichier. Une lecture
+indisponible du processus du pont est signalée comme telle.
 
 La CI arme la sonde uniquement dans les épreuves équipées de `GITHUB_STEP_SUMMARY`. Le descripteur
 du produit ne pose pas le paramètre. Sans ce paramètre, l'init et le shell ne prennent aucun jalon,
@@ -30,30 +28,40 @@ Les trois épreuves ont réussi sur `4b80884fb718187e1ef20e27353ae18707d4f783`. 
 rapporte les valeurs à son propre démarrage. Les durées de chargement de Rails vont du lancement de
 l'application à sa première réponse de santé.
 
-| Mesure                                  | [MVP court](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678638) | [Lot 3, référence](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678732) | [Lot 6, vierge](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678753) |
-| --------------------------------------- | -----------------------------------------------------------------------------------------------: | ------------------------------------------------------------------------------------------------------: | ---------------------------------------------------------------------------------------------------: |
-| Chargement jusqu'à la santé             |                                                                                         39,081 s |                                                                                                59,068 s |                                                                                             55,677 s |
-| Lancement → Ruby                        |                                                                  10,062 s (25,7 % du chargement) |                                                                                       16,055 s (27,2 %) |                                                                                    11,462 s (20,6 %) |
-| Lancement → entrée dans le shell        |                                                                                            30 ms |                                                                                                   60 ms |                                                                                                50 ms |
-| Entrée dans le shell → exec             |                                                                                            70 ms |                                                                                                  120 ms |                                                                                                80 ms |
-| Exec → Ruby, sans attribution exclusive |                                                                 9,962 s (99,0 % de l'intervalle) |                                                                                       15,875 s (98,9 %) |                                                                                    11,332 s (98,9 %) |
-| Lancement → pont prêt à lire            |                                                                 7,877 s (78,3 % de l'intervalle) |                                                                                       11,510 s (71,7 %) |                                                                                     8,560 s (74,7 %) |
-| CPU du pont avant Ruby                  |                                                                 3,980 s (39,6 % de l'intervalle) |                                                                                        5,940 s (37,0 %) |                                                                                     4,340 s (37,9 %) |
-| CPU noyau avant Ruby                    |                                                                 1,140 s (11,3 % de l'intervalle) |                                                                                        1,850 s (11,5 %) |                                                                                     1,460 s (12,7 %) |
-| Lectures du disque système              |                                                                    446 lectures, 36 400 secteurs |                                                                           446 lectures, 36 400 secteurs |                                                                        445 lectures, 36 392 secteurs |
-| Temps de lecture cumulé                 |                                                                   224 ms (2,2 % de l'intervalle) |                                                                                          359 ms (2,2 %) |                                                                                       294 ms (2,6 %) |
-| Collecte Ruby après le jalon            |                                                                                           9,4 ms |                                                                                                 15,2 ms |                                                                                              13,3 ms |
+| Mesure                           | [MVP court](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678638) | [Lot 3, référence](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678732) | [Lot 6, vierge](https://github.com/pinfada/railsbox-vault/actions/runs/53000644587/job/164109678753) |
+| -------------------------------- | -----------------------------------------------------------------------------------------------: | ------------------------------------------------------------------------------------------------------: | ---------------------------------------------------------------------------------------------------: |
+| Chargement jusqu'à la santé      |                                                                                         39,081 s |                                                                                                59,068 s |                                                                                             55,677 s |
+| Lancement → Ruby                 |                                                                  10,062 s (25,7 % du chargement) |                                                                                       16,055 s (27,2 %) |                                                                                    11,462 s (20,6 %) |
+| Lancement → entrée dans le shell |                                                                                            30 ms |                                                                                                   60 ms |                                                                                                50 ms |
+| Entrée dans le shell → exec      |                                                                                            70 ms |                                                                                                  120 ms |                                                                                                80 ms |
+| Exec → Ruby                      |                                                                                          9,962 s |                                                                                                15,875 s |                                                                                             11,332 s |
+| Lancement → pont prêt à lire     |                                                                 7,877 s (78,3 % de l'intervalle) |                                                                                       11,510 s (71,7 %) |                                                                                     8,560 s (74,7 %) |
+| CPU du pont avant Ruby           |                                                                                 3,980 s (39,6 %) |                                                                                        5,940 s (37,0 %) |                                                                                     4,340 s (37,9 %) |
+| CPU utilisateur hors pont        |                                                                                 4,360 s (43,3 %) |                                                                                        7,200 s (44,8 %) |                                                                                     5,560 s (48,5 %) |
+| CPU noyau hors pont              |                                                                                  0,480 s (4,8 %) |                                                                                         0,800 s (5,0 %) |                                                                                      0,730 s (6,4 %) |
+| Inactivité comptée (`idle`)      |                                                                                             0 ms |                                                                                                    0 ms |                                                                                                 0 ms |
+| Attente d'E/S comptée (`iowait`) |                                                                                             0 ms |                                                                                                    0 ms |                                                                                                 0 ms |
+| Temps écoulé non compté          |                                                                                 1,242 s (12,3 %) |                                                                                        2,115 s (13,2 %) |                                                                                      0,832 s (7,3 %) |
+| Lectures du disque système       |                                                                    446 lectures, 36 400 secteurs |                                                                           446 lectures, 36 400 secteurs |                                                                        445 lectures, 36 392 secteurs |
+| Temps de lecture cumulé          |                                                                   224 ms (2,2 % de l'intervalle) |                                                                                          359 ms (2,2 %) |                                                                                       294 ms (2,6 %) |
+| Collecte Ruby après le jalon     |                                                                                           9,4 ms |                                                                                                 15,2 ms |                                                                                              13,3 ms |
 
-La première partition du temps écoulé s'arrête à l'exec. Les deux sous-intervalles qui le précèdent
-occupent ensemble 1,0 à 1,1 % du trajet jusqu'à Ruby. Les 98,9 à 99,0 % restants sont chronométrés,
-avec une attribution exclusive encore inconnue. On ne peut pas en soustraire les lectures, le noyau
-et le pont ensemble. Ces observations se recouvrent et le CPU du pont peut aussi s'exécuter avant
-l'exec.
+Les pourcentages des postes CPU et du reste ont pour dénominateur le temps du lancement à Ruby. Sur
+l'unique processeur du guest, les tics utilisateur et noyau du pont sont retranchés des tics globaux
+correspondants pour obtenir les postes hors pont. L'écart entre le temps écoulé et la somme des tics
+convertis en millisecondes donne le reste non attribué, soit 7,3 à 13,2 %. Le pas des compteurs est
+de 10 ms et les lectures successives ne sont pas synchrones. Le reste peut inclure du temps écoulé
+hors du CPU comptabilisé par le guest. Les zéros de `idle` et `iowait` indiquent que le guest n'a
+compté ni repos ni attente d'E/S. Le calcul domine donc la fenêtre observée. Les compteurs de
+lecture du disque décrivent une activité qui peut se recouvrir avec ce calcul.
 
-Dans le budget **CPU comptabilisé par le guest**, on peut isoler le pont. Il absorbe 45,1 %, 42,6 %
-et 40,8 % du CPU utilisateur + noyau de son démarrage. Les autres activités se partagent
-respectivement 4,840 s, 8,000 s et 6,290 s de CPU, encore sans ventilation par processus. Les
-échantillons successifs et le pas de 10 ms des compteurs rendent ces parts approximatives.
+**Amorçage de Ruby et de RubyGems — réductible en principe.** Le temps utilisateur hors pont est le
+premier poste, avec 43,3 à 48,5 % de la fenêtre. L'attribution à Ruby est déduite de l'absence
+d'autre processus applicatif significatif : le secret et le schéma sont déjà traités, et hors pont
+il reste essentiellement le shell de lancement, un `stty` bref et Ruby. Aucun compteur n'a mesuré
+directement cette part dans le processus Ruby. Les 100 à 180 ms avant l'exec et les 3,564 à 4,459 s
+des deux commandes avec leurs gemmes par défaut après la santé cadrent l'ordre de grandeur.
+L'amorçage de l'interpréteur est nécessaire, et la part réductible reste à mesurer.
 
 ## Verdict des cinq hypothèses
 
@@ -62,16 +70,16 @@ respectivement 4,840 s, 8,000 s et 6,290 s de CPU, encore sans ventilation par p
    temps CPU. Le relevé ne distingue ni les imports ni les autres activités du pont. Il ne mesure
    pas le gain sur la santé que produirait une réduction. Le travail de réduction est suivi dans
    [#549](https://github.com/pinfada/railsbox-vault/issues/549).
-2. **Premières lectures — réductibles en principe.** Le disque système sert environ 17,8 Mio de
-   secteurs lus. Le compteur cumulé de lecture représente 2,2 à 2,6 % de la fenêtre. Ces compteurs
-   confirment l'activité disque, sans identifier `ruby`, `libruby.so` ou la bibliothèque standard,
-   ni le coût du traitement v86 en dehors du compteur. L'hypothèse propre au premier accès à Ruby et
-   à `--enable-shared` reste ouverte. La part minimale nécessaire au chargement de l'interpréteur
-   est incompressible à configuration constante et son montant reste inconnu.
-3. **Travail différé du noyau — réductible si une tâche évitable est identifiée.** Le noyau mobilise
-   11,3 à 12,7 % de la fenêtre en équivalent temps CPU. Une partie sert les processus mesurés. Le
-   temps CPU du noyau ne permet pas d'isoler ext4 sur le disque de données. L'hypothèse d'une
-   initialisation différée qui retarderait Ruby reste ouverte.
+2. **Premières lectures — réductibles en principe.** Le disque système sert environ 17,8 Mio et
+   compte de 224 à 359 ms de lecture cumulée, soit 2,2 à 2,6 % de la fenêtre. Le guest compte zéro
+   tic d'attente d'E/S sur chaque démarrage. Le disque ne ressort donc pas comme la cause dominante
+   de la fenêtre observée. Les lectures restent agrégées et une part du temps non compté peut
+   relever de la couche v86. Le coût propre à `libruby.so` ou à `--enable-shared` reste indéterminé.
+3. **Travail différé du noyau — réductible si une tâche évitable est identifiée.** Même en
+   attribuant tout le CPU noyau hors pont à un travail différé, ce poste représente au plus 0,480 s,
+   0,800 s et 0,730 s de CPU compté, soit 4,8 à 6,4 % de la fenêtre, auxquels pourrait s'ajouter une
+   partie du temps non compté. Le relevé ne permet pas d'isoler une éventuelle initialisation d'ext4
+   sur le disque de données.
 4. **Gemmes par défaut — potentiellement évitables, sous réserve de compatibilité.** Dans le même
    guest du MVP court, après la santé, `ruby -e 0` avec et sans les trois gemmes prend 4,459 s puis
    3,749 s (écart +711 ms). Dans l'ordre inverse, il prend 3,580 s sans puis 3,564 s avec (écart −16
@@ -84,7 +92,13 @@ respectivement 4,840 s, 8,000 s et 6,290 s de CPU, encore sans ventilation par p
    préchargement, les jalons shell et Python, ni le coût total de la sonde, faute de témoin apparié.
    Le test unitaire confirme que le descripteur publié ne demande pas la sonde et que le shell
    n'ouvre ses fichiers de relevé et ne charge la sonde que sous la garde. L'init et le pont
-   vérifient ce même paramètre avant tout relevé.
+   vérifient ce même paramètre avant tout relevé. Les gardes de l'init et du pont ont été vérifiées
+   à la lecture. Le passage d'un relevé illisible ou incomplet et la couverture de ces gardes
+   relèvent de [#550](https://github.com/pinfada/railsbox-vault/issues/550).
+
+Les quatre commandes Ruby représentent environ 15,4 s d'essai après la santé et avant la première
+note du MVP court. La relecture de cette note utilise le descripteur du produit sur le second
+démarrage à froid.
 
 Ce spike ne mesure ni Bundler ni le gain d'un correctif. Les chiffres de #520 donnent le contexte
 historique. Les parts ci-dessus proviennent uniquement des trois démarrages de la CI et ne supposent
