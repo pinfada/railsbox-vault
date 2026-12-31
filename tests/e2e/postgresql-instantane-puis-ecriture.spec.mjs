@@ -143,9 +143,12 @@ async function ouvrirCoquille(context, erreurs, etiquette) {
 }
 
 async function naviguer(page, chemin) {
-  await pageServie(page)
-    .locator("html")
-    .evaluate((_, cible) => location.assign(cible), chemin);
+  await page
+    .frameLocator("#document-applicatif")
+    .locator("#application-servie")
+    .evaluate((cadre, cible) => {
+      cadre.src = new URL(cible, location.origin).href;
+    }, chemin);
 }
 
 async function ouvrirEtDemarrer(page) {
