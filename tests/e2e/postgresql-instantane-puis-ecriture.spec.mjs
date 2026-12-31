@@ -38,6 +38,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { chromium } from "@playwright/test";
+
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
@@ -178,6 +180,7 @@ async function listerInstantanesOpfs(page) {
     for await (const [nom, poignee] of volumes.entries()) {
       if (poignee.kind !== "file" || !nom.endsWith(suffixe)) continue;
       const octets = (await poignee.getFile()).size;
+      if (octets === 0) continue;
       presents.push({ nom, octets });
     }
     return presents;
@@ -186,11 +189,19 @@ async function listerInstantanesOpfs(page) {
 
 async function tuerOngletBrutalement(context, page) {
   const cdp = await context.newCDPSession(page);
-  const crash = page.waitForEvent("crash", { timeout: 30_000 });
+  const crash = page.waitForEvent("crash", { timeout: 60_000 });
   await cdp.send("Page.crash").catch(() => {});
   await crash;
-  await page.close().catch(() => {});
+  await context.close().catch(() => {});
   return { geste: "Page.crash", crashConstate: true };
+}
+
+async function lancerProfilPersistant(profilDir, testInfo) {
+  return chromium.launchPersistentContext(profilDir, {
+    baseURL: testInfo.project.use?.baseURL,
+    headless: testInfo.project.use?.headless ?? true,
+    channel: testInfo.project.use?.channel,
+  });
 }
 
 function resumeflotBoot(application) {
@@ -203,12 +214,12 @@ function resumeflotBoot(application) {
 }
 
 test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'onglet (E4)", async ({
-  context,
   chronologie,
 }, testInfo) => {
   exigerLesPrealables(raison, "postgresql-instantane-puis-ecriture.spec.mjs");
   test.setTimeout(3_600_000);
 
+  const profilDir = testInfo.outputPath("profil-navigateur-e4");
   const erreurs = [];
   const rapport = {
     mesureLe: new Date().toISOString(),
@@ -239,113 +250,123 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
   const libelleB = "note B apres reprise par instantane PostgreSQL (#522)";
   const libelleC = "note C apres reouverture a froid PostgreSQL (#522)";
 
-  // 1. Démarrage initial, note A acquittée, verrouillage qui capture l'instantané.
-  const page1 = await ouvrirCoquille(context, erreurs);
-  const appInitiale = await ouvrirEtDemarrer(page1);
-  rapport.bootInitial = resumeflotBoot(appInitiale);
-  chronologie.etape("boot-initial", rapport.bootInitial);
-  ecrireLeReleve();
-
-  rapport.noteA = await ecrireUneNote(page1, libelleA);
-  chronologie.etape("note-a-acquittee", rapport.noteA);
-
-  const departVerrou = Date.now();
-  await verrouiller(page1);
-  const instantanesVerrou = await listerInstantanesOpfs(page1);
-  rapport.verrouillage = {
-    verrouillageMs: Date.now() - departVerrou,
-    instantanesPresents: instantanesVerrou,
-  };
-  chronologie.etape("verrouille", {
-    verrouillageMs: rapport.verrouillage.verrouillageMs,
-    instantanes: instantanesVerrou.length,
-  });
-  ecrireLeReleve();
-
-  // 2. Première réouverture : doit vraiment partir de l'instantané.
-  const appReprise1 = await ouvrirEtDemarrer(page1);
-  const constatReprise1 = constaterRepriseParInstantane(appReprise1);
-  rapport.reprise1 = {
-    ...resumeflotBoot(appReprise1),
-    noteAListee: false,
-  };
-  chronologie.etape("reprise-1", rapport.reprise1);
-  ecrireLeReleve();
-  expect(constatReprise1.ok, constatReprise1.message ?? "").toBe(true);
-
-  const listeReprise1 = await lireListeDesNotes(page1);
-  rapport.reprise1.noteAListee = listeReprise1.includes(libelleA);
-  expect(
-    rapport.reprise1.noteAListee,
-    "la note A est lisible après la reprise par instantané",
-  ).toBe(true);
-
-  // 3. Note B acquittée après reprise par l'instantané, puis mort brutale de l'onglet.
-  rapport.noteB = await ecrireUneNote(page1, libelleB);
-  chronologie.etape("note-b-acquittee", rapport.noteB);
-  ecrireLeReleve();
-
-  rapport.mortOnglet = await tuerOngletBrutalement(context, page1);
-  chronologie.etape("onglet-tue", rapport.mortOnglet);
-  ecrireLeReleve();
-
-  // 4. Deuxième réouverture dans un nouvel onglet sur le même profil persistant.
-  const page2 = await ouvrirCoquille(context, erreurs);
-  rapport.avantReprise2 = {
-    instantanesPresents: await listerInstantanesOpfs(page2),
-  };
-  chronologie.etape("avant-reprise-2", {
-    instantanes: rapport.avantReprise2.instantanesPresents.length,
-  });
-
-  const appReprise2 = await ouvrirEtDemarrer(page2);
-  rapport.reprise2 = resumeflotBoot(appReprise2);
-  rapport.apresReprise2 = {
-    instantanesPresents: await listerInstantanesOpfs(page2),
-  };
-  chronologie.etape("reprise-2", {
-    ...rapport.reprise2,
-    instantanesRestants: rapport.apresReprise2.instantanesPresents.length,
-  });
-  ecrireLeReleve();
-
-  // 5. Relecture de A et B, puis écriture et relecture de C.
-  //    En cas d'erreur applicative (notamment sur le témoin rouge qui reprend une mémoire périmée),
-  //    le constat est relevé avant le verdict afin de publier ce qu'il est advenu de A, B et C.
+  let context1 = null;
+  let context2 = null;
   try {
-    const listeReprise2 = await lireListeDesNotes(page2);
-    rapport.relectureApresReprise2 = {
-      noteAListee: listeReprise2.includes(libelleA),
-      noteBListee: listeReprise2.includes(libelleB),
-      erreur: null,
+    // 1. Démarrage initial, note A acquittée, verrouillage qui capture l'instantané.
+    context1 = await lancerProfilPersistant(profilDir, testInfo);
+    const page1 = await ouvrirCoquille(context1, erreurs);
+    const appInitiale = await ouvrirEtDemarrer(page1);
+    rapport.bootInitial = resumeflotBoot(appInitiale);
+    chronologie.etape("boot-initial", rapport.bootInitial);
+    ecrireLeReleve();
+
+    rapport.noteA = await ecrireUneNote(page1, libelleA);
+    chronologie.etape("note-a-acquittee", rapport.noteA);
+
+    const departVerrou = Date.now();
+    await verrouiller(page1);
+    const instantanesVerrou = await listerInstantanesOpfs(page1);
+    rapport.verrouillage = {
+      verrouillageMs: Date.now() - departVerrou,
+      instantanesPresents: instantanesVerrou,
     };
-  } catch (erreur) {
-    rapport.relectureApresReprise2 = {
+    chronologie.etape("verrouille", {
+      verrouillageMs: rapport.verrouillage.verrouillageMs,
+      instantanes: instantanesVerrou.length,
+    });
+    ecrireLeReleve();
+
+    // 2. Première réouverture : doit vraiment partir de l'instantané.
+    const appReprise1 = await ouvrirEtDemarrer(page1);
+    const constatReprise1 = constaterRepriseParInstantane(appReprise1);
+    rapport.reprise1 = {
+      ...resumeflotBoot(appReprise1),
       noteAListee: false,
-      noteBListee: false,
-      erreur: erreur instanceof Error ? erreur.message : String(erreur),
     };
-  }
-  chronologie.etape("relecture-apres-reprise-2", rapport.relectureApresReprise2);
+    chronologie.etape("reprise-1", rapport.reprise1);
+    ecrireLeReleve();
+    expect(constatReprise1.ok, constatReprise1.message ?? "").toBe(true);
 
-  try {
-    const noteCEcrite = await ecrireUneNote(page2, libelleC);
-    const listeApresC = await lireListeDesNotes(page2);
-    rapport.noteC = {
-      ...noteCEcrite,
-      listee: listeApresC.includes(libelleC),
-      erreur: null,
+    const listeReprise1 = await lireListeDesNotes(page1);
+    rapport.reprise1.noteAListee = listeReprise1.includes(libelleA);
+    expect(
+      rapport.reprise1.noteAListee,
+      "la note A est lisible après la reprise par instantané",
+    ).toBe(true);
+
+    // 3. Note B acquittée après reprise par l'instantané, puis mort brutale de l'onglet.
+    rapport.noteB = await ecrireUneNote(page1, libelleB);
+    chronologie.etape("note-b-acquittee", rapport.noteB);
+    ecrireLeReleve();
+
+    rapport.mortOnglet = await tuerOngletBrutalement(context1, page1);
+    context1 = null;
+    chronologie.etape("onglet-tue", rapport.mortOnglet);
+    ecrireLeReleve();
+
+    // 4. Deuxième réouverture dans un nouvel onglet sur le même profil persistant.
+    context2 = await lancerProfilPersistant(profilDir, testInfo);
+    const page2 = await ouvrirCoquille(context2, erreurs);
+    rapport.avantReprise2 = {
+      instantanesPresents: await listerInstantanesOpfs(page2),
     };
-  } catch (erreur) {
-    rapport.noteC = {
-      libelle: libelleC,
-      acquittee: false,
-      listee: false,
-      erreur: erreur instanceof Error ? erreur.message : String(erreur),
+    chronologie.etape("avant-reprise-2", {
+      instantanes: rapport.avantReprise2.instantanesPresents.length,
+    });
+
+    const appReprise2 = await ouvrirEtDemarrer(page2);
+    rapport.reprise2 = resumeflotBoot(appReprise2);
+    rapport.apresReprise2 = {
+      instantanesPresents: await listerInstantanesOpfs(page2),
     };
+    chronologie.etape("reprise-2", {
+      ...rapport.reprise2,
+      instantanesRestants: rapport.apresReprise2.instantanesPresents.length,
+    });
+    ecrireLeReleve();
+
+    // 5. Relecture de A et B, puis écriture et relecture de C.
+    //    En cas d'erreur applicative (notamment sur le témoin rouge qui reprend une mémoire périmée),
+    //    le constat est relevé avant le verdict afin de publier ce qu'il est advenu de A, B et C.
+    try {
+      const listeReprise2 = await lireListeDesNotes(page2);
+      rapport.relectureApresReprise2 = {
+        noteAListee: listeReprise2.includes(libelleA),
+        noteBListee: listeReprise2.includes(libelleB),
+        erreur: null,
+      };
+    } catch (erreur) {
+      rapport.relectureApresReprise2 = {
+        noteAListee: false,
+        noteBListee: false,
+        erreur: erreur instanceof Error ? erreur.message : String(erreur),
+      };
+    }
+    chronologie.etape("relecture-apres-reprise-2", rapport.relectureApresReprise2);
+
+    try {
+      const noteCEcrite = await ecrireUneNote(page2, libelleC);
+      const listeApresC = await lireListeDesNotes(page2);
+      rapport.noteC = {
+        ...noteCEcrite,
+        listee: listeApresC.includes(libelleC),
+        erreur: null,
+      };
+    } catch (erreur) {
+      rapport.noteC = {
+        libelle: libelleC,
+        acquittee: false,
+        listee: false,
+        erreur: erreur instanceof Error ? erreur.message : String(erreur),
+      };
+    }
+    chronologie.etape("note-c-relue", rapport.noteC);
+    ecrireLeReleve();
+  } finally {
+    await context2?.close().catch(() => {});
+    await context1?.close().catch(() => {});
   }
-  chronologie.etape("note-c-relue", rapport.noteC);
-  ecrireLeReleve();
 
   await testInfo.attach("postgresql-instantane-puis-ecriture.json", {
     body: JSON.stringify(rapport, null, 2),
