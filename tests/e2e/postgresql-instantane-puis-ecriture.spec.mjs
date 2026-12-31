@@ -29,10 +29,10 @@
 //
 // ## Témoin rouge (hors produit livré)
 //
-//  La variable d'environnement optionnelle `VAULT_E4_TEMOIN=ecriture-b-perdue` n'est jamais posée
-//  en fonctionnement normal : elle omet la soumission de la note B avant la mort de l'onglet, ce
-//  qui laisse l'ancien instantané valide et prive la base de la note B. L'épreuve doit alors rougir
-//  pour les deux raisons (instantané repris et note B absente), sans modifier le produit livré.
+//  Pour prouver que l'épreuve rougit si un instantané réellement périmé était repris après
+//  l'écriture de B et la mort de l'onglet, le job CI peut neutraliser strictement la comparaison
+//  de génération et de région dans sa copie de travail (`postgresql-instantane-temoin.mjs`),
+//  sans jamais modifier le dépôt ni le produit livré.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -62,8 +62,6 @@ const BUDGET_DEMARRAGE_MS = 900_000;
 const BUDGET_DEVERROUILLAGE_MS = 180_000;
 const BUDGET_PAGE_MS = 180_000;
 const BUDGET_VERROUILLAGE_MS = 600_000;
-
-const TEMOIN_ROUGE = process.env.VAULT_E4_TEMOIN ?? "";
 
 function raisonDIndisponibilite() {
   if (!existsSync(CHEMIN_MANIFESTE)) return "manifeste de l'image absent : « npm run image:build »";
@@ -214,7 +212,6 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
   const erreurs = [];
   const rapport = {
     mesureLe: new Date().toISOString(),
-    temoin: TEMOIN_ROUGE || null,
     bootInitial: null,
     noteA: null,
     verrouillage: null,
@@ -283,14 +280,9 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
     "la note A est lisible après la reprise par instantané",
   ).toBe(true);
 
-  // 3. Note B acquittée (omise uniquement par le témoin rouge), puis mort brutale de l'onglet.
-  if (TEMOIN_ROUGE === "ecriture-b-perdue") {
-    rapport.noteB = { libelle: libelleB, acquittee: false, omiseParTemoin: true };
-    chronologie.etape("note-b-omise-par-temoin", rapport.noteB);
-  } else {
-    rapport.noteB = await ecrireUneNote(page1, libelleB);
-    chronologie.etape("note-b-acquittee", rapport.noteB);
-  }
+  // 3. Note B acquittée après reprise par l'instantané, puis mort brutale de l'onglet.
+  rapport.noteB = await ecrireUneNote(page1, libelleB);
+  chronologie.etape("note-b-acquittee", rapport.noteB);
   ecrireLeReleve();
 
   rapport.mortOnglet = await tuerOngletBrutalement(context, page1);
@@ -318,19 +310,40 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
   ecrireLeReleve();
 
   // 5. Relecture de A et B, puis écriture et relecture de C.
-  const listeReprise2 = await lireListeDesNotes(page2);
-  rapport.relectureApresReprise2 = {
-    noteAListee: listeReprise2.includes(libelleA),
-    noteBListee: listeReprise2.includes(libelleB),
-  };
+  //    En cas d'erreur applicative (notamment sur le témoin rouge qui reprend une mémoire périmée),
+  //    le constat est relevé avant le verdict afin de publier ce qu'il est advenu de A, B et C.
+  try {
+    const listeReprise2 = await lireListeDesNotes(page2);
+    rapport.relectureApresReprise2 = {
+      noteAListee: listeReprise2.includes(libelleA),
+      noteBListee: listeReprise2.includes(libelleB),
+      erreur: null,
+    };
+  } catch (erreur) {
+    rapport.relectureApresReprise2 = {
+      noteAListee: false,
+      noteBListee: false,
+      erreur: erreur instanceof Error ? erreur.message : String(erreur),
+    };
+  }
   chronologie.etape("relecture-apres-reprise-2", rapport.relectureApresReprise2);
 
-  const noteCEcrite = await ecrireUneNote(page2, libelleC);
-  const listeApresC = await lireListeDesNotes(page2);
-  rapport.noteC = {
-    ...noteCEcrite,
-    listee: listeApresC.includes(libelleC),
-  };
+  try {
+    const noteCEcrite = await ecrireUneNote(page2, libelleC);
+    const listeApresC = await lireListeDesNotes(page2);
+    rapport.noteC = {
+      ...noteCEcrite,
+      listee: listeApresC.includes(libelleC),
+      erreur: null,
+    };
+  } catch (erreur) {
+    rapport.noteC = {
+      libelle: libelleC,
+      acquittee: false,
+      listee: false,
+      erreur: erreur instanceof Error ? erreur.message : String(erreur),
+    };
+  }
   chronologie.etape("note-c-relue", rapport.noteC);
   ecrireLeReleve();
 
@@ -341,7 +354,6 @@ test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'o
 
   process.stdout.write(
     `\n[postgresql-instantane-puis-ecriture] ${JSON.stringify({
-      temoin: rapport.temoin,
       reprise1: rapport.reprise1,
       reprise2: rapport.reprise2,
       relectureApresReprise2: rapport.relectureApresReprise2,

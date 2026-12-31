@@ -3,24 +3,30 @@ name: PostgreSQL — instantané puis écriture (E4)
 # Épreuve E4 (#522, épique #343) : sous PostgreSQL, écrire après une reprise par l'instantané,
 # puis perdre l'onglet sans verrouillage ni fermeture propre.
 #
-# Déclenchée uniquement par ses propres fichiers en pull request et à la main (`workflow_dispatch`).
-# Une épreuve ignorée ou un paquet différent du témoin PostgreSQL fait échouer le job
-# (`VAULT_E2E_EXIGER=1` et contrôle du relevé produit).
+# Déclenchée par ses propres fichiers, par le code qui décide d'écarter un instantané périmé, et à
+# la main (`workflow_dispatch`). Une épreuve ignorée ou un paquet différent du témoin PostgreSQL
+# fait échouer le job (`VAULT_E2E_EXIGER=1` et contrôle du relevé produit).
 
 on:
   workflow_dispatch:
     inputs:
       temoin:
         description:
-          "Témoin rouge optionnel (vide pour le scénario normal, « ecriture-b-perdue » pour vérifier
-          que l'épreuve rougit)"
+          "Témoin rouge optionnel (vide pour le scénario normal, « instantane-perime » pour
+          neutraliser les gardes dans la copie de travail du job)"
         required: false
         default: ""
         type: string
   pull_request:
     paths:
+      - "src/vm/instantane-de-reprise.mjs"
+      - "src/vm/instantane-du-boot.mjs"
+      - "src/vm/instantane/**"
+      - "src/vm/v86-buffer-adapter.mjs"
+      - "src/vm/boot-de-reference.mjs"
       - "tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs"
       - "tests/e2e/postgresql-instantane-verdict.mjs"
+      - "tests/e2e/postgresql-instantane-temoin.mjs"
       - "tests/unit/postgresql-instantane-verdict.test.mjs"
       - ".github/workflows/postgresql-instantane-puis-ecriture.yml"
 
@@ -103,10 +109,12 @@ jobs:
         timeout-minutes: 6
         run: bash tools/installer-playwright.sh chromium
 
+      - name: Appliquer le témoin rouge dans la copie de travail (temporaire pour preuve rouge)
+        run: node tests/e2e/postgresql-instantane-temoin.mjs --appliquer
+
       - name: Épreuve E4 dans la coquille réelle
         env:
           VAULT_E2E_EXIGER: "1"
-          VAULT_E4_TEMOIN: ${{ inputs.temoin || 'ecriture-b-perdue' }}
         run: |
           npx playwright test --config playwright.e2e.config.mjs tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs
           test -f reports/e2e/postgresql-instantane-puis-ecriture.json

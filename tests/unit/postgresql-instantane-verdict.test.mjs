@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { INSTANTANE_ERROR_CODES } from "../../src/vm/instantane/instantane-errors.mjs";
+import {
+  neutraliserGardesInstantanePerime,
+  remplacerStrict,
+} from "../e2e/postgresql-instantane-temoin.mjs";
 import {
   constaterRepriseParInstantane,
   evaluerReleveE4,
@@ -117,4 +122,20 @@ test("un paquet inadapté est refusé explicitement", () => {
     ),
     null,
   );
+});
+
+test("le témoin rouge exige exactement une occurrence et s'applique sur les sources livrées", () => {
+  assert.throws(() => remplacerStrict("abc", "xyz", "123", "absent"), /0 occurrence/);
+  assert.throws(() => remplacerStrict("aa", "a", "b", "double"), /2 occurrence/);
+  assert.equal(remplacerStrict("a b c", "b", "X", "unique"), "a X c");
+
+  const instantaneDeReprise = readFileSync("src/vm/instantane-de-reprise.mjs", "utf8");
+  const adaptateur = readFileSync("src/vm/v86-buffer-adapter.mjs", "utf8");
+  const modifie = neutraliserGardesInstantanePerime({ instantaneDeReprise, adaptateur });
+
+  assert.notEqual(modifie.instantaneDeReprise, instantaneDeReprise);
+  assert.notEqual(modifie.adaptateur, adaptateur);
+  assert.doesNotMatch(modifie.instantaneDeReprise, /ecartDeLiaison\("generation"/);
+  assert.doesNotMatch(modifie.instantaneDeReprise, /\["empreinteRegion"/);
+  assert.doesNotMatch(modifie.adaptateur, /generation === liaison\.generation/);
 });
