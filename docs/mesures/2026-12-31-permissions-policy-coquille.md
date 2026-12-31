@@ -4,13 +4,17 @@
 
 **Une capacité refusée par la coquille peut-elle être redonnée au cadre applicatif par `allow=` ?**
 
+Ces réponses valent avec les réglages par défaut des moteurs de Playwright.
+
 - **Chromium : non.**
-- **Firefox : oui.** L'en-tête n'a aucun effet.
+- **Firefox : oui.** L'en-tête n'y a aucun effet avec les réglages par défaut du Firefox de
+  Playwright. Une [préférence](#firefox-et-sa-préférence), désactivée par défaut, change ce
+  résultat.
 - **WebKit : oui.** L'en-tête n'a aucun effet.
 
-Sous Firefox et WebKit, la coquille elle-même obtient la caméra, le micro et la géolocalisation
-malgré `camera=(), microphone=(), geolocation=()`. Sur les trois moteurs, un cadre d'une autre
-origine **sans** `allow=` est refusé. C'est la configuration du produit.
+Sous ces réglages de Firefox et sous WebKit, la coquille elle-même obtient la caméra, le micro et la
+géolocalisation malgré `camera=(), microphone=(), geolocation=()`. Sur les trois moteurs, un cadre
+d'une autre origine **sans** `allow=` est refusé. C'est la configuration du produit.
 
 ## Protocole
 
@@ -40,6 +44,9 @@ une page d'erreur, sans `navigator.mediaDevices`.
 Playwright 1.64.1 sous Linux arm64 : Chromium 156.0.8078.4, Firefox 157.0, WebKit 27.2. Chaque case
 donne `coquille / cadre`. Les trois capacités ont répondu de la même façon sur chaque ligne.
 
+**Seul le premier cadre est reproduit**, celui que la coquille crée. Le second cadre du produit, que
+le courtier crée pour l'application, n'est pas dans ce tableau.
+
 | En-tête servi à la coquille                | `allow=` sur le cadre | Chromium            | Firefox             | WebKit              |
 | ------------------------------------------ | --------------------- | ------------------- | ------------------- | ------------------- |
 | servi (`…=()`)                             | les trois             | refusée / refusée   | accordée / accordée | accordée / accordée |
@@ -59,6 +66,25 @@ restées vertes (96 sur 96). Les huit cas de Chromium ont aussi été rejoués s
 partout. Elle échouait sous Firefox et WebKit : « coquille : camera — Expected: "refusee", Received:
 "accordee" », et de même pour le cadre.
 
+## Firefox et sa préférence
+
+Firefox 157 a une préférence, `dom.security.featurePolicy.header.enabled`, qui vaut `false`
+[dans sa source](https://github.com/mozilla-firefox/firefox/blob/fdd757a2e09c9471cddf383e64e631e4ce178499/modules/libpref/init/StaticPrefList.yaml#L4942-L4946).
+La matrice des huit cas a été rejouée le 2026-12-31 avec cette seule préférence en plus, à `true` :
+
+- sous `…=()`, la coquille et le cadre sont **refusés**, avec ou sans `allow=` ;
+- le témoin positif et l'en-tête déléguant à `self` et à l'application restent accordés ;
+- **un cas diffère de Chromium** : sous `…=("http://localhost:4174")`, sans `self`, la coquille est
+  refusée mais le cadre qui porte `allow=` est **accordé**.
+
+Pour rejouer : ajouter la préférence à `firefoxUserPrefs` dans l'épreuve et passer `appliqueLEnTete`
+à `true` pour Firefox. Sept cas passent, le huitième échoue sur le cadre.
+
+La
+[source de Firefox 162.0](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_162_0_RELEASE/modules/libpref/init/StaticPrefList.yaml)
+nomme cette préférence `dom.security.permissionsPolicy.header.enabled`, toujours à `false`. Ce que
+fait le Firefox publié n'est pas mesuré.
+
 ## Ce qui n'a pas été mesuré
 
 - **Safari et Firefox publiés.** Les moteurs sont ceux de Playwright, avec des préférences
@@ -72,4 +98,6 @@ partout. Elle échouait sous Firefox et WebKit : « coquille : camera — Expect
   sur l'appel réel des API.
 - **Le cadre imbriqué.** Le produit a deux étages : le courtier, puis l'application. Seul le premier
   cadre, celui de la coquille, est reproduit.
+- **La préférence Firefox** n'est pas jouée par l'épreuve en CI. Le relevé ci-dessus est un passage
+  unique.
 - **Les autres capacités** que la caméra, le micro et la géolocalisation.

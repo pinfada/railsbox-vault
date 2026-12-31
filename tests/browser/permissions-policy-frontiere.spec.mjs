@@ -25,8 +25,10 @@ const POSITION = { latitude: 45.5, longitude: 3.5 };
 /** La sandbox du cadre du produit (`public/coquille/frontiere-applicative.mjs`). */
 const SANDBOX_DU_CADRE = "allow-scripts allow-same-origin allow-forms";
 
-// `appliqueLEnTete` est le comportement MESURÉ (docs/mesures/2026-12-31-permissions-policy-coquille.md).
-// Si Firefox ou WebKit se mettent à appliquer l'en-tête, cette épreuve rougit : amender l'ADR 0022.
+// `appliqueLEnTete` est le comportement MESURÉ, aux réglages par défaut des moteurs de Playwright
+// (docs/mesures/2026-12-31-permissions-policy-coquille.md). Si l'épreuve rougit : vérifier d'abord que
+// le témoin positif passe, puis distinguer un refus d'une « sans-reponse ». Ensuite seulement, amender
+// l'ADR 0022.
 const MOTEURS = {
   chromium: {
     lancement: {
@@ -182,8 +184,13 @@ function demander(cible) {
   });
 }
 
+const AVANT_D_AMENDER =
+  "Avant d'amender l'ADR 0022 : vérifier que le témoin positif passe, puis distinguer un vrai refus " +
+  "(« refusee ») d'une absence de réponse (« sans-reponse »).";
+
 /** `accordee` seulement si la réponse vient du FAUX périphérique ; `refusee` sur un refus net. */
 function verdict(moteur, capacite, reponse) {
+  if (reponse.erreur === "sans-reponse") return "sans-reponse";
   if (["NotAllowedError", "PERMISSION_DENIED"].includes(reponse.erreur)) return "refusee";
   const fausse =
     capacite === "geolocation"
@@ -244,7 +251,10 @@ for (const bras of BRAS) {
       const attendu = bras[ou] === "selon-en-tete" ? selonEnTete : bras[ou];
       for (const capacite of CAPACITES) {
         expect
-          .soft(verdict(moteur, capacite, releve[capacite]), `${ou} : ${capacite}`)
+          .soft(
+            verdict(moteur, capacite, releve[capacite]),
+            `${ou} : ${capacite}. ${AVANT_D_AMENDER}`,
+          )
           .toBe(attendu);
       }
     }

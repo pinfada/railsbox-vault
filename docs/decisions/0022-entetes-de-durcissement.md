@@ -57,7 +57,8 @@ document **émet** et ce qu'il **peut**. Ce sont des politiques de contenu, et e
    être accordée au cadre par un `allow=` ; le jour où le produit voudrait en accorder une, il
    faudra rouvrir cet ADR.
 
-   **Corrigé le 2026-12-31 : vrai sous Chromium seulement.** Voir
+   **Corrigé le 2026-12-31 : vrai sous Chromium, faux sous WebKit et sous Firefox avec les réglages
+   par défaut du Firefox de Playwright.** Voir
    l'[amendement](#amendement-du-2026-12-31--leffet-mesuré-126).
 
 4. **`Strict-Transport-Security` est inerte partout où ce dépôt sait mesurer.** Le serveur de test
@@ -178,10 +179,11 @@ coquille par comparaison littérale, et l'absence décidée sur l'origine applic
 
 ## Risques résiduels
 
-1. **Sous Firefox et WebKit, la `Permissions-Policy` de la coquille ne ferme rien** (mesuré par
-   #126). Un `allow=` posé sur le cadre applicatif lui redonne la capacité. La seule barrière y est
-   l'absence d'`allow=`, qu'aucune épreuve ne garde sur les cadres du produit (**#557**). Sous
-   Chromium, la porte est bien fermée : un `allow=` seul reste sans effet.
+1. **Sous WebKit, et sous Firefox avec les réglages par défaut du Firefox de Playwright, la
+   `Permissions-Policy` de la coquille ne ferme rien** (mesuré par #126). Un `allow=` posé sur le
+   cadre applicatif lui redonne la capacité. La seule barrière y est l'absence d'`allow=`, qu'aucune
+   épreuve ne garde sur les cadres du produit (**#557**). Sous Chromium, la porte est bien fermée :
+   un `allow=` seul reste sans effet.
 2. **Le durcissement générique s'arrête à trois en-têtes.** `X-Frame-Options` (redondant avec
    `frame-ancestors`), `Cross-Origin-Embedder-Policy` (écarté sur mesure par l'ADR 0010, hors
    périmètre de #104) et `Clear-Site-Data` ne sont pas examinés ici.
@@ -215,24 +217,36 @@ périphériques et un témoin positif.
 
 ### Ce que la mesure apprend
 
+Avec les réglages par défaut du Firefox de Playwright, et ceux de ses deux autres moteurs :
+
 | Question                                                        | Chromium 156 | Firefox 157 | WebKit 27.2 |
 | --------------------------------------------------------------- | ------------ | ----------- | ----------- |
 | L'en-tête refuse-t-il la capacité à la coquille ?               | oui          | **non**     | **non**     |
 | `allow=` la redonne-t-il au cadre applicatif malgré l'en-tête ? | non          | **oui**     | **oui**     |
 | Un cadre d'une autre origine sans `allow=` est-il refusé ?      | oui          | oui         | oui         |
 
-La limite « non réoctroyable » du fait 3 n'est donc pas celle qui était écrite. Elle vaut pour un
-moteur sur trois. Ce qui protège le cadre applicatif partout est la liste d'autorisation par défaut,
-`self`, tant que le produit ne pose aucun `allow=`.
+**Seul le premier cadre est reproduit**, celui que la coquille crée. Celui que le courtier crée pour
+l'application n'est pas mesuré.
+
+La préférence `dom.security.featurePolicy.header.enabled` de Firefox 157, désactivée par défaut,
+fait appliquer l'en-tête : sous `…=()`, la coquille et le cadre sont alors refusés. La source de
+Firefox 162.0 la nomme `dom.security.permissionsPolicy.header.enabled`, désactivée aussi. Ce que
+fait le Firefox publié n'est pas mesuré.
+
+La limite « non réoctroyable » du fait 3 n'est donc pas celle qui était écrite. Aux réglages
+mesurés, elle vaut pour un moteur sur trois. Ce qui protège le cadre applicatif partout est la liste
+d'autorisation par défaut, `self`, tant que le produit ne pose aucun `allow=`.
 
 ### Ce que cela change
 
 - **Aucun en-tête n'est modifié.** La décision 3 tient : l'en-tête reste une défense en profondeur,
-  **pour Chromium seulement**. Il ne doit plus être présenté comme un refus sur les autres moteurs.
+  **établie pour Chromium seulement** aux réglages par défaut. Il ne doit plus être présenté comme
+  un refus sur tous les moteurs.
 - **Accorder un jour une capacité au cadre** demande deux gestes sous Chromium : un `allow=` sur le
   cadre, et un en-tête qui nomme `self` **et** l'origine applicative, par exemple
-  `camera=(self "https://app.example")`. L'origine applicative seule ne suffit pas. Sous Firefox et
-  WebKit, l'`allow=` suffit déjà. Ce geste reste soumis à un nouvel ADR.
+  `camera=(self "https://app.example")`. L'origine applicative seule ne suffit pas. Sous WebKit, et
+  sous Firefox aux réglages par défaut, l'`allow=` suffit déjà. Ce geste reste soumis à un nouvel
+  ADR.
 - La révision éventuelle de la politique, et un garde-fou contre un `allow=` involontaire, sont
   suivis par **#557**.
 
