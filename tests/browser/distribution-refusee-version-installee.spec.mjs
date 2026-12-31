@@ -5,8 +5,8 @@
 // est rangé par le code de produit, dans ce Worker, sous la clé du coffre.
 //
 // Ce qui est REMPLACÉ, et seulement ceci :
-//  - la machine virtuelle : `bootEtVerifier` note ce qu'on lui demande de démarrer (aucune image ici ; le
-//    boot réel est joué par `tests/e2e/version-refusee.spec.mjs`) ;
+//  - la machine virtuelle : `bootEtVerifier` note ce qu'on lui demande de démarrer. Aucune image n'est
+//    construite ici ;
 //  - le verdict cryptographique des trois bundles d'épreuve qu'aucun éditeur réel ne peut signer pour
 //    nous (« une version 1.2.0 signée », « un autre éditeur », « une racine dépassée »). Tout autre bundle
 //    passe par le vérificateur de produit, dont celui de la version installée.
@@ -148,9 +148,8 @@ async function rangerLaVersionInstallee(page, { installee, plancher = null }) {
     async ({ octets, bundle, plancher }) => {
       const { cleDeVolume } = await import("/runtime-worker-deverrouillage.mjs");
       const { rangerLeDescripteur } = await import("/src/coquille/hors-connexion.mjs");
-      const { lireLEtatDEpinglage, rangerLEpinglage } = await import(
-        "/src/coquille/distribution-du-demarrage.mjs"
-      );
+      const { lireLEtatDEpinglage, rangerLEpinglage } =
+        await import("/src/coquille/distribution-du-demarrage.mjs");
       const { ouvrirLeMagasinOpfs } = await import("/src/vm/magasin-opfs.mjs");
       const magasin = ouvrirLeMagasinOpfs();
       const signes = Uint8Array.from(octets);
@@ -251,7 +250,12 @@ async function rouvrir(context) {
 
 async function cliquerEtAttendre(page, bouton, ligne) {
   await page.click(bouton);
-  await expect(page.locator("#cycle-etat")).toHaveText(ligne, { timeout: DELAI });
+  // Le verdict, quel qu'il soit, puis sa comparaison : un refus inattendu échoue tout de suite.
+  const etat = page.locator("#cycle-etat");
+  await expect(etat).toHaveText(/^cycle:(application-demarree|demarrage-refuse)/, {
+    timeout: DELAI,
+  });
+  expect(await etat.textContent()).toBe(ligne);
 }
 
 const demarrages = (page) => workerDeConfiance(page).evaluate(() => globalThis.demarrages ?? []);
@@ -281,7 +285,7 @@ for (const { cas, version, code, dit } of [
     cas: "racine de confiance dépassée",
     version: "racineDepassee",
     code: C.racineDeConfianceDepassee,
-    dit: "trop ancienne pour vérifier",
+    dit: "ne peut pas vérifier",
   },
 ]) {
   test(`${cas} : la version installée démarre, et le bandeau dit le refus`, async ({ context }) => {
@@ -308,7 +312,10 @@ for (const { cas, version, code, dit } of [
     const { application } = await releve(page);
     expect(application.demarree).toBe(true);
     expect(application.distributionRefusee).toMatchObject({ code, version: VERSION_INSTALLEE });
-    expect(application.horsConnexion, "l'adresse a répondu : rien ne parle de connexion").toBeNull();
+    expect(
+      application.horsConnexion,
+      "l'adresse a répondu : rien ne parle de connexion",
+    ).toBeNull();
 
     // Le bandeau reste, il ne promet rien de faux, et rien de refusé n'a laissé de trace.
     await expect(bandeau).toBeVisible();
@@ -316,7 +323,9 @@ for (const { cas, version, code, dit } of [
     await expect(bandeau).toContainText(VERSION_INSTALLEE);
     await expect(page.locator("main")).not.toContainText(/est à jour/);
     await expect(bandeau).not.toContainText(/à jour/);
-    expect(await etatGarde(page), "descripteur scellé, plancher et volume inchangés").toEqual(avant);
+    expect(await etatGarde(page), "descripteur scellé, plancher et volume inchangés").toEqual(
+      avant,
+    );
     exigerRienDeRefuseTelecharge(origine);
   });
 }
@@ -328,9 +337,9 @@ for (const { cas, preparer } of [
       apres: (page) =>
         page.evaluate(async () => {
           const racine = await navigator.storage.getDirectory();
-          await (await racine.getDirectoryHandle("vault-artefacts")).removeEntry(
-            "descripteur.scelle",
-          );
+          await (
+            await racine.getDirectoryHandle("vault-artefacts")
+          ).removeEntry("descripteur.scelle");
         }),
     },
   },

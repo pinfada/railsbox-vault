@@ -198,6 +198,12 @@ export async function sceller({ descripteur, manifesteV86, rangeLe, cle, distrib
 /** `true` si les `longueur` premiers octets de `octets` sont la magie de la version 1. */
 const porteLaMagie = (octets) => MAGIE.every((octet, index) => octets[index] === octet);
 
+/** La forme de la CHARGE, une fois le sceau vérifié : descripteur, manifeste v86, distribution rangée. */
+const formeDeLaCharge = (charge, prefixeAttendu) =>
+  formeDuDescripteur(charge?.descripteur, { prefixeAttendu, autoriserParametres: true }).valide &&
+  formeDuManifesteV86(charge?.manifesteV86) &&
+  (!("distribution" in charge) || formeDeLaDistribution(charge.distribution));
+
 /**
  * OUVRE un descripteur rangé, ou REFUSE (`DescripteurRangeRefuse`).
  *
@@ -205,11 +211,15 @@ const porteLaMagie = (octets) => MAGIE.every((octet, index) => octets[index] ===
  * PUIS le sceau, PUIS seulement la lecture du JSON, PUIS la forme du contenu. Le contenu d'un fichier
  * dont le sceau ne tient pas n'est jamais interprété.
  *
- * @param {{ octets: Uint8Array, cle: CryptoKey }} entrees
+ * `prefixeDeDistribution` (#563) : le préfixe du relais du dépôt DEMANDÉ, seul chemin hors de
+ * `/artifacts/` qu'un descripteur rangé puisse nommer, et par égalité stricte. Absent, la forme est celle
+ * d'avant : un descripteur du relais est refusé.
+ *
+ * @param {{ octets: Uint8Array, cle: CryptoKey, prefixeDeDistribution?: string | null }} entrees
  * @returns {Promise<{ descripteur: object, manifesteV86: object, rangeLe: number,
  *   distribution?: { octets: Uint8Array, bundle: object } }>}
  */
-export async function ouvrirLeDescripteurScelle({ octets, cle }) {
+export async function ouvrirLeDescripteurScelle({ octets, cle, prefixeDeDistribution = null }) {
   if (!(octets instanceof Uint8Array) || octets.byteLength < EN_TETE_OCTETS + TAILLE_DU_SCEAU) {
     throw new DescripteurRangeRefuse("format");
   }
@@ -240,12 +250,7 @@ export async function ouvrirLeDescripteurScelle({ octets, cle }) {
   } catch {
     throw new DescripteurRangeRefuse("contenu");
   }
-  if (
-    !Number.isSafeInteger(rangeLe) ||
-    !formeDuDescripteur(charge?.descripteur, { autoriserParametres: true }).valide ||
-    !formeDuManifesteV86(charge?.manifesteV86) ||
-    ("distribution" in charge && !formeDeLaDistribution(charge.distribution))
-  ) {
+  if (!Number.isSafeInteger(rangeLe) || !formeDeLaCharge(charge, prefixeDeDistribution)) {
     throw new DescripteurRangeRefuse("contenu");
   }
   return {

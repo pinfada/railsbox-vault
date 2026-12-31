@@ -60,8 +60,8 @@ export async function chargerLaRacine({ recuperer = globalThis.fetch } = {}) {
   return reponse.json();
 }
 
-const refus = (raison, code = C.distributionNonSignee) =>
-  Object.freeze({ ok: false, code, raison });
+const refus = (raison, code = C.distributionNonSignee, supplement = {}) =>
+  Object.freeze({ ok: false, code, raison, ...supplement });
 
 /** La clé HMAC de l'épinglage, dérivée de la clé du coffre — qui est effacée dès que c'est fait. */
 async function cleDEpinglage(cleDeVolume) {
@@ -183,7 +183,9 @@ async function racineDe(racine) {
  * VÉRIFIE la distribution d'un descripteur lu, contre l'éditeur épinglé, et persiste le plancher.
  *
  * Rend `{ ok: true, version, distribution, nouveauPlancher }`, ou `{ ok: false, code, raison }`. Ne
- * lève pas pour un refus : un code typé du registre.
+ * lève pas pour un refus : un code typé du registre. Une version refusée qui RELÈVE le plancher — signée
+ * par l'éditeur, mais sous son propre plancher — rend aussi `plancherSigne` : la version installée se juge
+ * contre lui, même quand rien n'est persisté ou que l'écriture a manqué (#563).
  *
  * @param {{ lu: object, etat: { epinglage: object, plancherSigne: string | null },
  *           racine: object | (() => Promise<object>), verifierBundle?: Function,
@@ -224,14 +226,12 @@ export async function appliquerLaDistribution({
   );
   const releve = plancherARelever(verdict.nouveauPlancher, etat.plancherSigne);
   if (persister && releve !== null) {
-    await rangerLEpinglage({
-      magasin,
-      cleDeVolume,
-      epinglage: etat.epinglage,
-      plancherSigne: releve,
-    });
+    const { epinglage } = etat;
+    await rangerLEpinglage({ magasin, cleDeVolume, epinglage, plancherSigne: releve });
   }
-  if (!verdict.ok) return refus(verdict.raison, verdict.code);
+  if (!verdict.ok) {
+    return refus(verdict.raison, verdict.code, releve === null ? {} : { plancherSigne: releve });
+  }
   return Object.freeze({
     ok: true,
     version: verdict.version,

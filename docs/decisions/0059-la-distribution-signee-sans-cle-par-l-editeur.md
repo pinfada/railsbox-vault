@@ -298,6 +298,42 @@ La démonstration signée reste à qualifier. Le lot CI doit préparer les élé
    vérifier l'éditeur affiché, créer puis rouvrir le coffre, et réussir la première action Rails.
    Mesurer du clic initial à cette action et vérifier le seuil de 60 s.
 
+## Note du 2027-01-01 — la version installée démarre quand la nouvelle est refusée (#563)
+
+Cette note réalise le paragraphe « L'état “en ligne, mise à jour refusée” » du § 3. Elle ne change
+pas la décision. Jusqu'ici, un refus de la version servie arrêtait tout démarrage : l'hébergeur
+pouvait priver la personne de son application en servant une version mal signée.
+
+**Ce qui est livré.**
+
+1. **La version installée est relue exactement comme hors connexion.** Quand la version servie est
+   refusée par la vérification, `lireEtPreparer` et `constaterPourLaPage` ouvrent le descripteur
+   scellé sous la clé du coffre. Ils revérifient sa signature, l'éditeur épinglé, le plancher et la
+   version du volume. Cette lecture ne demande rien au réseau : les fichiers viennent du magasin.
+2. **Rien de la version refusée ne sert.** Son descripteur n'est ni rangé ni décidé, et ses fichiers
+   ne sont pas demandés. Une seule valeur en est retenue : le plancher, si l'éditeur l'a bien signé
+   (§ 4). Il vaut aussitôt pour la version installée, même si son écriture échoue.
+3. **Si la version installée ne passe pas, rien ne démarre.** C'est le cas d'un descripteur scellé
+   absent, abîmé, sans bundle, lié à un autre dépôt, ou d'une version sous le plancher. Le refus dit
+   est celui de la version servie, et le texte dit qu'aucune version vérifiée n'est utilisable.
+4. **Un bandeau dit le refus en permanence**, avant et pendant l'usage de l'application
+   (`bandeau-de-version-refusee.mjs`). Il ne dit jamais « à jour ». Il ne nomme la version installée
+   que si elle tourne ou si « Démarrer » l'ouvrirait.
+5. **Une migration interrompue** se reprend avec la version installée vérifiée, sur le geste de la
+   personne. Si cette version ne peut pas la terminer, `MISE_A_JOUR_INTERROMPUE` est dit, et rien ne
+   démarre.
+
+**Un défaut corrigé en route.** Le descripteur scellé d'une application lue par le relais
+(`/distributions/github.com/<owner>/<repo>/`) était refusé à l'ouverture. Une telle application ne
+démarrait donc pas non plus hors connexion. Le descripteur scellé est maintenant ouvert sous le
+préfixe du dépôt demandé, par égalité stricte, et sous aucun autre.
+
+**Ce que l'hébergeur garde.** Il peut toujours geler la version, et le bandeau rend ce gel visible
+quand il passe par une version refusée. Il peut toujours bloquer l'application en répondant par une
+erreur ou par un descripteur illisible (ADR 0046 : l'origine qui répond fait foi). Il peut aussi
+servir une ancienne version signée, encore au-dessus du plancher mais plus ancienne que le volume :
+l'ADR 0042 la refuse, et ce refus n'ouvre pas la version installée.
+
 ## Ce que l'expérience P2 a établi
 
 Protocole et scripts : `experiences/ck-p2-signature-sans-cle/scripts/`. Résultats bruts :

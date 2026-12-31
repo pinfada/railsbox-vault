@@ -1084,6 +1084,7 @@ test("le compte rendu publié est une liste FERMÉE : ce que le boot rend en plu
     "boucleOrdonnancement",
     "counts",
     "decomposition",
+    "distributionRefusee",
     "enregistrementObserve",
     "generation",
     "horsConnexion",

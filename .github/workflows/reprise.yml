@@ -400,6 +400,11 @@ jobs:
           - lot: "7"
             fichiers: tests/e2e/parametres-applicatifs.spec.mjs
             parametres-applicatifs: true
+          # Une version REFUSÉE n'empêche pas l'application installée de démarrer (#563, ADR 0059 § 3).
+          # SON lot, pour que ce verdict se lise à part : deux boots de Rails (≈ 3 min l'un), sans
+          # mesure CI avant son premier run.
+          - lot: "8"
+            fichiers: tests/e2e/version-refusee.spec.mjs
 
     env:
       VAULT_E2E_LOT: ${{ matrix.lot }}
