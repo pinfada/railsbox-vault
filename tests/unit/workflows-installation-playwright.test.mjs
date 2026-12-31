@@ -13,12 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-test("les onze installations Playwright ont une borne propre et gardent leurs moteurs", () => {
+test("les douze installations Playwright ont une borne propre et gardent leurs moteurs", () => {
   const trois = "chromium firefox webkit";
   const attendus = {
     "ci.yml": [trois, trois, trois],
     "mesure-premier-demarrage.yml": ["chromium"],
-    "postgresql-instantane-puis-ecriture.yml": ["chromium"],
+    "postgresql-instantane-puis-ecriture.yml": ["chromium", "chromium"],
     "publication.yml": [trois],
     "reprise.yml": [trois, "chromium", "chromium"],
     "vm.yml": ["chromium", "firefox webkit"],
