@@ -1914,6 +1914,50 @@ html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
     display: none;
   }
 }
+/* SANS BANDEAU, le cadran tient entier dans la zone au-dessus de la barre (#518) : son diamètre ne
+   dépasse jamais la hauteur de cette zone, et il y reste centré, autour de la phrase. */
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::before,
+html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+  [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))::after {
+  inset: 0;
+  width: auto;
+  height: min(720px, 92vmin, 100%);
+  aspect-ratio: 1;
+  margin: auto;
+}
+/* Sur une grande fenêtre, la phrase se resserre pour rester à l'intérieur de ce cadran. */
+@media (min-width: 700px) and (min-height: 600px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open]))
+    [data-application="attente"]:not(:has(> #rappel-de-recuperation:not([hidden])))
+    #cycle-description {
+    max-width: 17ch;
+  }
+}
+/* Fenêtre basse ou étroite (#518) : le bandeau et la carte d'attente se resserrent, pour que le
+   message le plus long reste dans la fenêtre. Aucun texte n'est retiré ni coupé. Sous 340 px de haut,
+   rien ne change : la page défile, et #484 éprouve ce défilement à 667 × 300. */
+@media (min-height: 340px) and (max-height: 450px), (max-width: 400px) {
+  html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has(
+      [data-application="attente"]
+    ) {
+    & #parcours-attente:not(:empty) {
+      padding: 8px 14px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    & #rappel-de-recuperation:not([hidden]) {
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    & #rappel-de-recuperation:not([hidden]) button {
+      min-height: 44px;
+      padding-block: 8px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+  }
+}
 @media (forced-colors: active) {
   html[data-travail-pret="true"]:not(:has(#menu-du-coffre[open])):has([data-application="attente"])
     main {
