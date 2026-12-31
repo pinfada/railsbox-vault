@@ -61,21 +61,35 @@ module MesureChargementRails
     !@termine
   end
 
-  def self.suivre_les_chargements
-    # Bootsnap crée un alias de Kernel#require au démarrage. Une méthode
-    # préposée appelant super serait ainsi reprise par l'alias et se rappellerait.
-    sous_jacent = Kernel.instance_method(:require)
-    chargement = Kernel.instance_method(:load)
-    Kernel.module_eval do
+  def self.suivre_require(cible, visibilite)
+    sous_jacent = cible.instance_method(:require)
+    cible.module_eval do
       define_method(:require) do |nom|
         return sous_jacent.bind_call(self, nom) unless MesureChargementRails.actif?
+        precedent = Thread.current[:nom_require_mesure_rails]
+        return sous_jacent.bind_call(self, nom) if precedent == nom
 
         rang = MesureChargementRails.commencer
+        Thread.current[:nom_require_mesure_rails] = nom
         charge = sous_jacent.bind_call(self, nom)
         charge
       ensure
-        MesureChargementRails.terminer(rang, charge ? $LOADED_FEATURES.last : nil) if rang
+        if rang
+          MesureChargementRails.terminer(rang, charge ? $LOADED_FEATURES.last : nil)
+          Thread.current[:nom_require_mesure_rails] = precedent
+        end
       end
+      send(visibilite, :require)
+    end
+  end
+
+  def self.suivre_les_chargements
+    # RubyGems peut rappeler l'alias de require sur Kernel lui-même. Bootsnap
+    # crée aussi un alias : les méthodes enveloppent l'original sans appeler super.
+    suivre_require(Kernel, :private)
+    suivre_require(Kernel.singleton_class, :public)
+    chargement = Kernel.instance_method(:load)
+    Kernel.module_eval do
       define_method(:load) do |nom, *options|
         if MesureChargementRails.actif?
           source = File.path(nom)
@@ -88,7 +102,7 @@ module MesureChargementRails
       ensure
         MesureChargementRails.terminer(rang, chemin) if rang
       end
-      private :require, :load
+      private :load
     end
   end
 
@@ -98,6 +112,9 @@ module MesureChargementRails
       unless @mesure_bundler_resolu
         MesureChargementRails.jalon("bundler")
         @mesure_bundler_resolu = true
+        # Bundler restaure gem_original_require avant de poser la couche RubyGems.
+        MesureChargementRails.suivre_require(Kernel, :private)
+        MesureChargementRails.suivre_require(Kernel.singleton_class, :public)
       end
       resultat
     end
@@ -115,7 +132,8 @@ module MesureChargementRails
       return super unless MesureChargementRails.actif?
 
       origine = block.source_location&.first
-      rang = MesureChargementRails.commencer("initialiseur")
+      type = name == :eager_load! ? "eager-load" : "initialiseur"
+      rang = MesureChargementRails.commencer(type)
       super
     ensure
       MesureChargementRails.terminer(rang, origine) if rang

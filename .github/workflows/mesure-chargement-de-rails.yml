@@ -48,6 +48,12 @@ jobs:
           ruby -c tools/sonde-chargement-rails/chargement.rb
           python3 tools/sonde-chargement-rails/preparer.py
           npm run image:build
+      - name: Vérifier la sonde avec le Ruby de l'image
+        if: matrix.application == 'reference'
+        run: |
+          docker run --rm --network none --platform linux/386 \
+            --volume "$PWD/tools/sonde-chargement-rails:/sonde:ro" \
+            --entrypoint /usr/local/bin/ruby railsbox-vault-reference-rootfs:local /sonde/chargement-test.rb
       - name: Fabriquer le paquet vierge
         if: matrix.application == 'vierge'
         run: |

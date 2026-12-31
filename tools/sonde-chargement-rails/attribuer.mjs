@@ -21,7 +21,7 @@ export function lireTrace(trace) {
   let statut;
   for (const ligne of trace.trimEnd().split("\n")) {
     const [nom, a, b, c, d, e] = ligne.split("\t");
-    if (["require", "load", "initialiseur", "appel-ouvert"].includes(nom)) {
+    if (["require", "load", "initialiseur", "eager-load", "appel-ouvert"].includes(nom)) {
       const parent = a === "" ? null : Number(a);
       const debut = Number(b);
       const fin = Number(c);
@@ -275,10 +275,27 @@ export function attribuerSelonVierge(trace, inventaire) {
     return origine ?? (appel.type !== "require" || appel.chemin ? {} : null);
   };
   const temps = { commun: 0, propre: 0, nonAttribue: 0 };
+  const eagerLoadMs = { application: 0, gemmes: 0, reste: 0 };
+  const trousAvantEcoute = [];
   let communAvantPropre = false;
   let communApresPropre = false;
   for (const intervalle of intervalles(appels, jalons, qualifier, jalons.lancement)) {
     const part = partSelonVierge(intervalle, trace, inventaire);
+    const { instant, dureeMs, pile } = intervalle;
+    if (part === "nonAttribue" && instant < jalons.ecoute) {
+      const fin = instant + dureeMs * 1000;
+      const precedent = trousAvantEcoute.at(-1);
+      if (precedent && Math.abs(precedent.fin - instant) < 0.01) precedent.fin = fin;
+      else trousAvantEcoute.push({ debut: instant, fin });
+    }
+    if (pile.some((appel) => appel.type === "eager-load")) {
+      const dernier = pile.at(-1);
+      const origine = dernier.composant;
+      if (dernier.type === "eager-load" || !origine?.nom || origine.nom === "ruby")
+        eagerLoadMs.reste += dureeMs;
+      else if (origine.nom === "application") eagerLoadMs.application += dureeMs;
+      else eagerLoadMs.gemmes += dureeMs;
+    }
     communAvantPropre ||= part === "propre" && temps.commun > 0;
     communApresPropre ||= part === "commun" && temps.propre > 0;
     temps[part] += intervalle.dureeMs;
@@ -288,7 +305,16 @@ export function attribuerSelonVierge(trace, inventaire) {
     [`${part}Ms`, ms],
     [`${part}Pourcent`, (ms / totalMs) * 100],
   ]);
-  return { ...Object.fromEntries(detail), communAvantPropre, communApresPropre };
+  return {
+    ...Object.fromEntries(detail),
+    communAvantPropre,
+    communApresPropre,
+    eagerLoadMs,
+    trousAvantEcoute: trousAvantEcoute.map(({ debut, fin }) => ({
+      debutMs: (debut - jalons.lancement) / 1000,
+      dureeMs: (fin - debut) / 1000,
+    })),
+  };
 }
 
 export function statistiques(valeurs) {

@@ -179,6 +179,31 @@ function analyser(rapport) {
     valeursObserveesPourcent: puretes,
     valide: puretes.length === 6 && puretes.every((part) => part >= pureteMinimalePourcent),
   };
+  const controleMiseAuPoint =
+    rapport.mode === "mise-au-point"
+      ? {
+          essais: [...attributions].map(([essai, attribution]) => ({
+            application: essai.application,
+            pageServie: Boolean(essai.pageServie),
+            communPourcent: attribution.lectures.socleVierge?.communPourcent ?? null,
+            plusGrandTrouMs: Math.max(
+              0,
+              ...(attribution.lectures.socleVierge?.trousAvantEcoute ?? []).map(
+                (trou) => trou.dureeMs,
+              ),
+            ),
+          })),
+        }
+      : null;
+  if (controleMiseAuPoint !== null) {
+    controleMiseAuPoint.valide =
+      controleMiseAuPoint.essais.length === 2 &&
+      puretes.length === 1 &&
+      puretes[0] >= pureteMinimalePourcent &&
+      controleMiseAuPoint.essais.every(
+        (essai) => essai.pageServie && essai.plusGrandTrouMs <= 1000,
+      );
+  }
   const sansSonde = [...exploits.keys()].filter((essai) => !essai.sonde);
   const viergesSansSonde = sansSonde.filter((essai) => essai.application === "vierge");
   return {
@@ -188,6 +213,7 @@ function analyser(rapport) {
     ),
     inventaireVierge: Object.fromEntries(inventaire),
     controleVierge,
+    controleMiseAuPoint,
     applications: Object.fromEntries(
       APPLICATIONS.map((nom) => {
         const essais = [...exploits.keys()].filter((essai) => essai.application === nom);
@@ -307,8 +333,17 @@ async function mesurer(mode) {
       "reports/mesures/chargement-rails-analyse.json",
       JSON.stringify(resultat, null, 2) + "\n",
     );
-    if (resultat.exclusions.length > 0) {
-      process.stderr.write(JSON.stringify(resultat.exclusions, null, 2) + "\n");
+    if (resultat.exclusions.length > 0 || resultat.controleMiseAuPoint?.valide === false) {
+      process.stderr.write(
+        JSON.stringify(
+          {
+            exclusions: resultat.exclusions,
+            controleMiseAuPoint: resultat.controleMiseAuPoint,
+          },
+          null,
+          2,
+        ) + "\n",
+      );
       process.exitCode = 1;
     }
   } finally {

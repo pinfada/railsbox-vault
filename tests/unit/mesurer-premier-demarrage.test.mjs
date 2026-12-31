@@ -228,7 +228,7 @@ test("le socle de la vierge inclut ses gemmes exécutées et exclut les simples 
       "gemme\tsqlite3\t2.9\t/app/vendor/gems/sqlite3-2.9",
       "gemme\tactivee-seulement\t1.0\t/app/vendor/gems/activee-seulement-1.0",
       "fichier\t/app/vendor/gems/sqlite3-2.9/lib/sqlite3.rb",
-      "initialiseur\t\t10800000\t11100000\t/app/vendor/gems/railties-8.1.4.1/lib/rails/application.rb\t10",
+      "eager-load\t\t10800000\t11100000\t/app/vendor/gems/railties-8.1.4.1/lib/rails/application.rb\t10",
       "load\t3\t10900000\t11000000\t/app/config/initializers/sqlite.rb\t10",
       "require\t4\t10925000\t10975000\t/app/vendor/gems/sqlite3-2.9/lib/sqlite3.rb\t10",
     ].join("\n"),
@@ -242,6 +242,7 @@ test("le socle de la vierge inclut ses gemmes exécutées et exclut les simples 
   assert.equal(resultat.communMs, 860);
   assert.equal(resultat.propreMs, 250);
   assert.equal(resultat.nonAttribueMs, 890);
+  assert.deepEqual(resultat.eagerLoadMs, { application: 50, gemmes: 50, reste: 200 });
   assert.equal(resultat.communAvantPropre, true);
   assert.equal(resultat.communApresPropre, true);
 

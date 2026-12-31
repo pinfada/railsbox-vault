@@ -198,3 +198,24 @@ ces deux essais hors série, l'écart « invité moins navigateur » calculé à
 était de −7,85 ms pour la vierge et de +0,17 ms pour `home-hq`. Les traces contenaient 379 et 362
 appels d'initialiseurs, respectivement. L'attribution continue de distinguer le code effectivement
 chronométré des fichiers seulement vus dans l'inventaire.
+
+### Chargements après Bundler et contrôle avant série, 31 décembre 2026
+
+Le passage hors série
+[52879695347](https://github.com/pinfada/railsbox-vault/actions/runs/52879695347) a confirmé
+l'affichage des deux pages dans le conteneur, avec le relais corrigé. L'attribution de la vierge n'a
+donné que 71,2 % de commun et 28,7 % de non attribué. Elle laissait environ 17,3 s sans origine
+après Bundler. Le bloc `eager_load!` pouvait aussi conserver le temps de fichiers chargés sans
+trace. Ces valeurs de mise au point ne sont pas des résultats de série.
+
+Dans Ruby 3.3.12, l'intégration RubyGems de Bundler restaure `gem_original_require` dans
+`reverse_rubygems_kernel_mixin`, puis `Gem::BUNDLED_GEMS.replace_require` redéfinit les méthodes
+d'instance et de module. La sonde enveloppe les deux à nouveau après la résolution de Bundler. Un
+appel imbriqué au même fichier demandé par les deux méthodes n'est compté qu'une fois. Le relevé
+distingue, dans `eager_load!`, le temps exclusif des fichiers applicatifs, celui des gemmes et le
+reste du bloc.
+
+Avant la série, la nouvelle mise au point doit afficher les deux pages, fournir deux traces valides,
+attribuer au moins 90 % de commun à la vierge et ne laisser aucun intervalle contigu non attribué de
+plus d'une seconde avant la mise à l'écoute de Puma. Les règles d'attribution, la borne de 90 % et
+les seuils de décision de la série restent inchangés.
