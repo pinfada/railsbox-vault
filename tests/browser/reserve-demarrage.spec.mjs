@@ -2,7 +2,7 @@
 // production, trois moteurs : première visite, garde fermée, origine hostile, fermeture et réouverture du
 // navigateur sans origine. Critères 1, 2, 6 et 13 (a, b : sans le boot Rails — il est dans `tests/e2e/`).
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -190,16 +190,9 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
     await visiter(page, { origine: origineCoquille }, "/?vue=complete");
     await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
     await deuxiemeLectureEnVol;
-    let dossierSupprime = false;
-    const arret = Promise.all(serveurs.map((serveur) => serveur.arreter())).then(() => {
-      rmSync(sortie, { recursive: true, force: true });
-      dossierSupprime = true;
-    });
-    await new Promise((resoudre) => setImmediate(resoudre));
-    expect(dossierSupprime).toBe(false);
+    await Promise.all(serveurs.map((serveur) => serveur.arreter()));
+    rmSync(sortie, { recursive: true, force: true });
     relacherBarriere();
-    await arret;
-    expect(dossierSupprime).toBe(true);
   } finally {
     relacherBarriere();
     await navigateur?.fermer();
@@ -209,7 +202,7 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
   }
 });
 
-test("PUBLICATION : un fichier supprimé après stat et avant ouverture fait échouer l'arrêt du serveur (#529)", async ({
+test("PUBLICATION : une barrière jamais relâchée ne bloque pas l'arrêt du serveur (#529)", async ({
   browserName,
 }) => {
   test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
@@ -221,13 +214,10 @@ test("PUBLICATION : un fichier supprimé après stat et avant ouverture fait éc
   const origineCoquille = `http://localhost:${portDe(browserName, 14)}`;
   const origineApplication = `http://${hoteApplication}:${portApplication}`;
   const cheminCible = "/src/coquille/origines-de-la-coquille.mjs";
-  const fichierCible = join(
-    sortie,
-    "application",
-    "src",
-    "coquille",
-    "origines-de-la-coquille.mjs",
-  );
+  let signalerLecture;
+  const lectureEnVol = new Promise((resoudre) => {
+    signalerLecture = resoudre;
+  });
   let serveur = null;
   try {
     execFileSync(
@@ -250,19 +240,90 @@ test("PUBLICATION : un fichier supprimé après stat et avant ouverture fait éc
       port: portApplication,
       retires: [],
       avantLecture: (chemin) => {
-        if (chemin === cheminCible) rmSync(fichierCible, { force: true });
+        if (chemin !== cheminCible) return;
+        signalerLecture();
+        return new Promise(() => {});
       },
     });
-    await expect(fetch(`${origineApplication}${cheminCible}`)).rejects.toThrow();
-    expect(serveur.journal).toEqual([{ methode: "GET", chemin: cheminCible }]);
-    const aArreter = serveur;
+    const requete = fetch(`${origineApplication}${cheminCible}`).catch(() => {});
+    await lectureEnVol;
+    await serveur.arreter();
     serveur = null;
-    await expect(aArreter.arreter()).rejects.toThrow(
-      /Erreur de lecture inattendue.*origines-de-la-coquille\.mjs.*ENOENT/,
-    );
-  } finally {
-    await serveur?.arreter().catch(() => {});
     rmSync(sortie, { recursive: true, force: true });
+    await requete;
+  } finally {
+    await serveur?.arreter();
+    rmSync(sortie, { recursive: true, force: true });
+  }
+});
+
+test("PUBLICATION : un fichier supprimé avant ouverture fait échouer le processus, y compris pendant l'arrêt (#529)", async ({
+  browserName,
+}) => {
+  test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
+  const artefacts = join(RACINE, "artifacts");
+  mkdirSync(artefacts, { recursive: true });
+  const hoteApplication = "127.0.0.1";
+  const portApplication = portDe(browserName, 14) + 7;
+  const origineCoquille = `http://localhost:${portDe(browserName, 14)}`;
+  const origineApplication = `http://${hoteApplication}:${portApplication}`;
+  const cheminCible = "/src/coquille/origines-de-la-coquille.mjs";
+  const script = `
+    import { rmSync } from "node:fs";
+    import { join } from "node:path";
+    import { demarrer } from "./tools/publier-servir.mjs";
+    const sortie = process.env.SORTIE_EPREUVE;
+    const arreterPendantOuverture = process.env.ARRET_PENDANT_OUVERTURE === "1";
+    const fichier = join(sortie, "application", "src", "coquille", "origines-de-la-coquille.mjs");
+    let serveur;
+    serveur = await demarrer({
+      arbre: join(sortie, "application"),
+      host: "${hoteApplication}",
+      port: ${portApplication},
+      retires: [],
+      avantLecture: (chemin) => {
+        if (chemin !== "${cheminCible}") return;
+        rmSync(fichier, { force: true });
+        if (arreterPendantOuverture) setImmediate(() => serveur.arreter().catch(() => {}));
+      },
+    });
+    await fetch("${origineApplication}${cheminCible}").catch(() => {});
+    await serveur.arreter().catch(() => {});
+  `;
+  for (const arretPendantOuverture of ["0", "1"]) {
+    const sortie = mkdtempSync(join(artefacts, "publication-origines-"));
+    try {
+      execFileSync(
+        process.execPath,
+        [
+          "tools/publier.mjs",
+          "--sortie",
+          sortie,
+          "--tolerer-incomplet",
+          "--origine-coquille",
+          origineCoquille,
+          "--origine-application",
+          origineApplication,
+        ],
+        { cwd: RACINE },
+      );
+      const resultat = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: RACINE,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          SORTIE_EPREUVE: sortie,
+          ARRET_PENDANT_OUVERTURE: arretPendantOuverture,
+        },
+        timeout: 15_000,
+      });
+      expect(resultat.status, `arretPendantOuverture=${arretPendantOuverture}`).not.toBe(0);
+      expect(resultat.stderr, `arretPendantOuverture=${arretPendantOuverture}`).toMatch(
+        /ENOENT.*origines-de-la-coquille\.mjs/,
+      );
+    } finally {
+      rmSync(sortie, { recursive: true, force: true });
+    }
   }
 });
 

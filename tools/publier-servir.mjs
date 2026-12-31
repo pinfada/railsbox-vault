@@ -16,8 +16,7 @@
 // NÉGATIF : sans une condition où `Cross-Origin-Opener-Policy` est absent et où `window.opener`
 // SURVIT, un relevé « opener === null » ne prouverait pas que COOP y est pour quelque chose.
 
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
@@ -89,9 +88,12 @@ export async function demarrer(options) {
   const sockets = new Set();
   const requetesEnCours = new Set();
   const fluxOuverts = new Set();
-  const erreursLecture = [];
   let arrete = false;
   let promesseArret = null;
+  let signalerArret;
+  const arretDemande = new Promise((resoudre) => {
+    signalerArret = resoudre;
+  });
 
   async function fichierDe(chemin) {
     const candidat = resolve(racine, chemin.slice(1));
@@ -141,59 +143,42 @@ export async function demarrer(options) {
       return;
     }
     if (options.avantLecture) {
-      await options.avantLecture(chemin);
+      await Promise.race([options.avantLecture(chemin), arretDemande]);
       if (arrete || reponse.destroyed) return;
     }
+    const poignee = await open(candidat);
+    if (arrete || reponse.destroyed) {
+      await poignee.close();
+      return;
+    }
+    reponse.writeHead(200, {
+      "Content-Type": TYPES.get(extname(candidat)) ?? "application/octet-stream",
+      ...enTetesPour(regles, chemin, options.retires),
+    });
+    const flux = poignee.createReadStream();
+    fluxOuverts.add(flux);
     await new Promise((resoudre) => {
-      const flux = createReadStream(candidat);
-      fluxOuverts.add(flux);
-      let termine = false;
-      let abandonClient = false;
-      const finir = () => {
-        if (termine) return;
-        termine = true;
+      const arreterFlux = () => flux.destroy();
+      reponse.once("close", arreterFlux);
+      flux.once("close", () => {
+        reponse.off("close", arreterFlux);
         fluxOuverts.delete(flux);
         resoudre();
-      };
-      flux.once("open", () => {
-        if (arrete || abandonClient || reponse.destroyed) {
-          flux.destroy();
-          return;
-        }
-        reponse.writeHead(200, {
-          "Content-Type": TYPES.get(extname(candidat)) ?? "application/octet-stream",
-          ...enTetesPour(regles, chemin, options.retires),
-        });
-        flux.pipe(reponse);
       });
-      flux.once("error", (erreur) => {
-        if (!arrete && !abandonClient) {
-          const detail = new Error(
-            `Erreur de lecture inattendue sur ${candidat} : ${erreur.message}`,
-            { cause: erreur },
-          );
-          detail.code = erreur.code;
-          detail.path = candidat;
-          erreursLecture.push(detail);
-        }
-        if (!reponse.destroyed) reponse.destroy();
-        finir();
-      });
-      flux.once("close", finir);
-      reponse.once("close", () => {
-        if (!reponse.writableEnded) {
-          abandonClient = true;
-          flux.destroy();
-        }
-      });
+      flux.pipe(reponse);
     });
   }
 
   const serveur = createServer((requete, reponse) => {
-    const enCours = traiter(requete, reponse).finally(() => {
-      requetesEnCours.delete(enCours);
+    let fini;
+    const suivi = new Promise((resoudre) => {
+      fini = resoudre;
     });
-    requetesEnCours.add(enCours);
+    requetesEnCours.add(suivi);
+    traiter(requete, reponse).finally(() => {
+      requetesEnCours.delete(suivi);
+      fini();
+    });
   });
   serveur.on("connection", (socket) => {
     sockets.add(socket);
@@ -223,14 +208,14 @@ export async function demarrer(options) {
     arreter: () => {
       if (promesseArret) return promesseArret;
       arrete = true;
+      signalerArret();
       promesseArret = (async () => {
         for (const flux of fluxOuverts) flux.destroy();
         for (const socket of sockets) socket.destroy();
         await new Promise((tenu) => {
           serveur.close(tenu);
         });
-        await Promise.allSettled(requetesEnCours);
-        if (erreursLecture.length > 0) throw erreursLecture[0];
+        await Promise.all(requetesEnCours);
       })();
       return promesseArret;
     },
