@@ -31,7 +31,7 @@ function plan(mode) {
 }
 
 function servirPaquet({ application, version, sansCache }, actif) {
-  const dossier = `artifacts/fuseaux/${version}-${application}`;
+  const dossier = `artifacts/fuseaux/fuseaux-${version}-${application}`;
   const descripteur = JSON.parse(readFileSync(`${dossier}/application.json`, "utf8"));
   if (sansCache) descripteur.boot.cmdline += " mesure_fuseaux_sans_cache=1";
   if (actif !== dossier) {
