@@ -236,3 +236,13 @@ l'intervalle et déduit ses appels enfants selon la règle existante. Le lanceur
 intervalles en dehors de ces bornes ne reçoivent aucune attribution supplémentaire. Un nouvel essai
 vérifiera le seuil d'une seconde. Les seuils, les règles d'attribution et l'exclusion des mises au
 point restent inchangés.
+
+### Contrôle avant série validé le 31 décembre 2026
+
+La [mise au point 52889736465](https://github.com/pinfada/railsbox-vault/actions/runs/52889736465)
+au commit `8ae89d7` valide les deux traces et l'affichage dans le conteneur. La vierge affiche la
+page Rails « introuvable » et `home-hq` sa page de connexion. L'écart « invité moins navigateur »
+vaut −5,501 ms pour la vierge et −0,167 ms pour `home-hq`. Le plus grand intervalle non attribué
+avant l'écoute vaut respectivement 370,3 ms et 267,8 ms. La vierge atteint 95,75 % de commun dans la
+lecture par origine sur cet essai de mise au point. Le contrôle automatique passe. Ces deux essais
+restent exclus de la série et leur rôle s'arrête à la validation de la sonde et du banc.

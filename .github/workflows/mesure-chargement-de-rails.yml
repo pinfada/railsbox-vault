@@ -89,8 +89,8 @@ jobs:
       options: --ipc=host
     timeout-minutes: 240
     env:
-      # La mise au point vérifie aussi la couverture du passage de Bundler à Puma.
-      MODE: ${{ inputs.mode || 'mise-au-point' }}
+      # Déclenchement de la série par envoi après validation de la mise au point.
+      MODE: ${{ inputs.mode || 'serie' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
