@@ -4,6 +4,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -136,7 +137,15 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
   const portApplication = portCoquille + 7;
   const origineCoquille = `http://${hoteCoquille}:${portCoquille}`;
   const origineApplication = `http://${hoteApplication}:${portApplication}`;
+  const fichierCible = join(
+    sortie,
+    "application",
+    "src",
+    "coquille",
+    "origines-de-la-coquille.mjs",
+  );
   const serveurs = [];
+  const evenements = [];
   let lecturesOrigines = 0;
   let signalerDeuxiemeLecture;
   const deuxiemeLectureEnVol = new Promise((resoudre) => {
@@ -175,13 +184,17 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
         host: hoteApplication,
         port: portApplication,
         retires: [],
-        avantLecture: async (chemin) => {
-          if (chemin !== "/src/coquille/origines-de-la-coquille.mjs") return;
-          lecturesOrigines += 1;
-          if (lecturesOrigines === 2) {
-            signalerDeuxiemeLecture();
-            await barriere;
+        ouvrir: async (chemin) => {
+          if (chemin === fichierCible) {
+            lecturesOrigines += 1;
+            if (lecturesOrigines === 2) {
+              evenements.push("ouverture-retenue");
+              signalerDeuxiemeLecture();
+              await barriere;
+              evenements.push("ouverture-liberee");
+            }
           }
+          return open(chemin);
         },
       }),
     );
@@ -190,69 +203,20 @@ test("PUBLICATION : un arrêt pendant une lecture tardive du serveur applicatif 
     await visiter(page, { origine: origineCoquille }, "/?vue=complete");
     await expect.poll(async () => (await lireLeReleve(page)).rapport.portOctroye).toBe(true);
     await deuxiemeLectureEnVol;
-    await Promise.all(serveurs.map((serveur) => serveur.arreter()));
-    rmSync(sortie, { recursive: true, force: true });
+    const arret = Promise.all(serveurs.map((serveur) => serveur.arreter())).then(() => {
+      evenements.push("arret-termine");
+    });
+    await new Promise((resoudre) => setImmediate(resoudre));
+    expect(evenements).toEqual(["ouverture-retenue"]);
     relacherBarriere();
+    await arret;
+    rmSync(sortie, { recursive: true, force: true });
+    expect(evenements).toEqual(["ouverture-retenue", "ouverture-liberee", "arret-termine"]);
   } finally {
     relacherBarriere();
     await navigateur?.fermer();
     navigateur = null;
     await Promise.all(serveurs.map((serveur) => serveur.arreter()));
-    rmSync(sortie, { recursive: true, force: true });
-  }
-});
-
-test("PUBLICATION : une barrière jamais relâchée ne bloque pas l'arrêt du serveur (#529)", async ({
-  browserName,
-}) => {
-  test.skip(estWebkit(browserName), "Le WebKit de banc ne monte pas le cadre sans OPFS.");
-  const artefacts = join(RACINE, "artifacts");
-  mkdirSync(artefacts, { recursive: true });
-  const sortie = mkdtempSync(join(artefacts, "publication-origines-"));
-  const hoteApplication = "127.0.0.1";
-  const portApplication = portDe(browserName, 14) + 7;
-  const origineCoquille = `http://localhost:${portDe(browserName, 14)}`;
-  const origineApplication = `http://${hoteApplication}:${portApplication}`;
-  const cheminCible = "/src/coquille/origines-de-la-coquille.mjs";
-  let signalerLecture;
-  const lectureEnVol = new Promise((resoudre) => {
-    signalerLecture = resoudre;
-  });
-  let serveur = null;
-  try {
-    execFileSync(
-      process.execPath,
-      [
-        "tools/publier.mjs",
-        "--sortie",
-        sortie,
-        "--tolerer-incomplet",
-        "--origine-coquille",
-        origineCoquille,
-        "--origine-application",
-        origineApplication,
-      ],
-      { cwd: RACINE },
-    );
-    serveur = await demarrer({
-      arbre: join(sortie, "application"),
-      host: hoteApplication,
-      port: portApplication,
-      retires: [],
-      avantLecture: (chemin) => {
-        if (chemin !== cheminCible) return;
-        signalerLecture();
-        return new Promise(() => {});
-      },
-    });
-    const requete = fetch(`${origineApplication}${cheminCible}`).catch(() => {});
-    await lectureEnVol;
-    await serveur.arreter();
-    serveur = null;
-    rmSync(sortie, { recursive: true, force: true });
-    await requete;
-  } finally {
-    await serveur?.arreter();
     rmSync(sortie, { recursive: true, force: true });
   }
 });
@@ -270,6 +234,7 @@ test("PUBLICATION : un fichier supprimé avant ouverture fait échouer le proces
   const cheminCible = "/src/coquille/origines-de-la-coquille.mjs";
   const script = `
     import { rmSync } from "node:fs";
+    import { open } from "node:fs/promises";
     import { join } from "node:path";
     import { demarrer } from "./tools/publier-servir.mjs";
     const sortie = process.env.SORTIE_EPREUVE;
@@ -281,10 +246,12 @@ test("PUBLICATION : un fichier supprimé avant ouverture fait échouer le proces
       host: "${hoteApplication}",
       port: ${portApplication},
       retires: [],
-      avantLecture: (chemin) => {
-        if (chemin !== "${cheminCible}") return;
-        rmSync(fichier, { force: true });
-        if (arreterPendantOuverture) setImmediate(() => serveur.arreter().catch(() => {}));
+      ouvrir: async (chemin) => {
+        if (chemin === fichier) {
+          rmSync(fichier, { force: true });
+          if (arreterPendantOuverture) setImmediate(() => serveur.arreter().catch(() => {}));
+        }
+        return open(chemin);
       },
     });
     await fetch("${origineApplication}${cheminCible}").catch(() => {});

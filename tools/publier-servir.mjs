@@ -75,14 +75,15 @@ function lireRepetable(argv, nom) {
  * @param {(chemin: string) => null | { statut: number, type?: string, corps?: string | Buffer, entetes?: Record<string, string> }} [options.surcharge]
  *   la réponse d'un chemin, quand l'épreuve veut qu'une origine mente (500, portail captif, script de SW
  *   modifié) : jamais utilisée en production, seulement par les épreuves qui démarrent ce serveur elles-mêmes
- * @param {(chemin: string) => Promise<void> | void} [options.avantLecture]
- *   point de synchronisation entre la vérification du fichier sur disque et son ouverture en lecture,
- *   réservé aux épreuves qui forcent un ordre d'arrêt pendant une requête en vol (#529)
+ * @param {(chemin: string) => Promise<import("node:fs/promises").FileHandle>} [options.ouvrir]
+ *   ouverture du fichier servi (par défaut `open` de `node:fs/promises`), réservée aux épreuves qui
+ *   retiennent ou font échouer une ouverture en cours (#529)
  */
 export async function demarrer(options) {
   const racine = resolve(options.arbre);
   const regles = analyserHeaders(await readFile(resolve(racine, FICHIER_HEADERS), "utf8"));
   const artefacts = options.artefacts === undefined ? null : resolve(options.artefacts);
+  const ouvrir = options.ouvrir ?? open;
   /** Chaque requête reçue : `{ methode, chemin }` — « zéro requête de boot » se mesure ici. */
   const journal = [];
   const sockets = new Set();
@@ -90,10 +91,6 @@ export async function demarrer(options) {
   const fluxOuverts = new Set();
   let arrete = false;
   let promesseArret = null;
-  let signalerArret;
-  const arretDemande = new Promise((resoudre) => {
-    signalerArret = resoudre;
-  });
 
   async function fichierDe(chemin) {
     const candidat = resolve(racine, chemin.slice(1));
@@ -142,11 +139,7 @@ export async function demarrer(options) {
         .end("Not found");
       return;
     }
-    if (options.avantLecture) {
-      await Promise.race([options.avantLecture(chemin), arretDemande]);
-      if (arrete || reponse.destroyed) return;
-    }
-    const poignee = await open(candidat);
+    const poignee = await ouvrir(candidat);
     if (arrete || reponse.destroyed) {
       await poignee.close();
       return;
@@ -208,7 +201,6 @@ export async function demarrer(options) {
     arreter: () => {
       if (promesseArret) return promesseArret;
       arrete = true;
-      signalerArret();
       promesseArret = (async () => {
         for (const flux of fluxOuverts) flux.destroy();
         for (const socket of sockets) socket.destroy();
