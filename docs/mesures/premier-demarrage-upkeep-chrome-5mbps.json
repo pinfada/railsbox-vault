@@ -1,0 +1,197 @@
+{
+  "date": "2026-11-28T21:18:53.684Z",
+  "application": {
+    "id": "upkeep",
+    "version": "1.0.0",
+    "schema": "20260216235646"
+  },
+  "environnement": {
+    "navigateur": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "plateforme": "win32 x64",
+    "cpu": "Intel(R) Core(TM) i7-14700HX",
+    "memoireOctets": 34049155072,
+    "profilPersistant": true
+  },
+  "dureeMs": 571999.2406,
+  "preparationDuCoffreMs": 7385.8462,
+  "reseau": {
+    "debitConfigureMbps": 5,
+    "latenceMs": 40,
+    "calibration": {
+      "octets": 7416727,
+      "dureeMs": 12518.200000047684,
+      "debitMbps": 4.739804125175663
+    }
+  },
+  "rootfsInstrumente": null,
+  "boot": {
+    "contrat": "railsbox-vault-coquille",
+    "version": 1,
+    "type": "vault.coquille.demarrer-application-reponse",
+    "demarree": true,
+    "installation": {
+      "installee": true,
+      "volume": "application",
+      "octets": 536870912,
+      "ecrits": 536870912
+    },
+    "etat": "ouvert",
+    "barrieres": 59,
+    "volume": "application",
+    "volumeOctets": 536870912,
+    "bootMs": 94873.4,
+    "santeMs": 94753,
+    "instantaneUtilise": false,
+    "instantane": {
+      "utilise": false,
+      "liaison": null,
+      "motif": "absent",
+      "message": null,
+      "millisecondes": 2.2,
+      "sequence": 1,
+      "generation": 0,
+      "empreinteRegion": "5256ec2ae933327d244d2bdeca8aa5d36598bfa5b9c951b436e75f179fb12f56"
+    },
+    "decomposition": {
+      "acquisitionRuntimeMs": 428101,
+      "empreintesV86Ms": 2.4,
+      "initEmulateurMs": 406,
+      "premierOctetSerieMs": 3418,
+      "noyauVersMontageMs": 15884,
+      "montageVersLancementMs": 5091,
+      "lancementVersPontMs": 2,
+      "pontVersSanteMs": 70358,
+      "healthMs": 94753,
+      "invariantMs": 77,
+      "noyauDmesgDernierSec": 16.499333
+    },
+    "counts": {
+      "mark": 7,
+      "ata": 505,
+      "read": 320,
+      "write": 120,
+      "flush": 58,
+      "flush-ack": 58
+    },
+    "generation": {
+      "deposeeMaxOctets": 2070384,
+      "valideeMaxOctets": 2070384
+    },
+    "recuperation": {
+      "volume": "application",
+      "etat": "aucune",
+      "code": null,
+      "generation": 0,
+      "sequence": 1,
+      "racineOffset": 4096,
+      "prochaineRacineOffset": 0,
+      "octetsEcartes": 0,
+      "enregistrementsRejoues": 0,
+      "octetsRejoues": 0,
+      "journalFormatAnnonce": 5,
+      "racineInitiale": false,
+      "motifDeLaRacine": null,
+      "voisinIgnore": false,
+      "surmemoireMaxOctets": 512,
+      "fraicheurRegion": "verifiee",
+      "temoinSequence": 0
+    },
+    "invariantStatut": 404,
+    "invariantVerdict": {
+      "status": 404,
+      "error": "Not Found"
+    },
+    "enregistrementObserve": null,
+    "pieceJointeObservee": null,
+    "boucleOrdonnancement": {
+      "source": "vault-sur-native",
+      "natifPresent": true,
+      "appels": 57619
+    },
+    "rythme": {
+      "ticks": 57619,
+      "fenetreMs": 94796,
+      "ticksParSeconde": 607.8
+    },
+    "pannes": 0,
+    "miseAJour": {
+      "issue": "installer",
+      "geste": false,
+      "versionDuCoffre": null,
+      "schemaDuCoffre": null,
+      "versionServie": "1.0.0",
+      "schemaServi": "20260216235646",
+      "constatDuGuest": true,
+      "schemaDesDonnees": "20260216235646",
+      "migrationJouee": false,
+      "migrationDe": null,
+      "migrationVers": null,
+      "migrationMs": null,
+      "manifesteEcrit": false
+    },
+    "horsConnexion": null,
+    "correlation": "c8"
+  },
+  "jalons": [
+    {
+      "nom": "installation-debut",
+      "ms": 3695.600000023842
+    },
+    {
+      "nom": "ouverture-debut",
+      "ms": 3699.5
+    },
+    {
+      "nom": "versement-debut",
+      "ms": 23816.399999976158
+    },
+    {
+      "nom": "versement-fin",
+      "ms": 45912.799999952316
+    },
+    {
+      "nom": "installation-fin",
+      "ms": 51304.89999997616
+    },
+    {
+      "nom": "journal",
+      "ligne": "[postgresql] pret en 1579 ms, rss=46680 Kio",
+      "ms": 502778.60000002384
+    },
+    {
+      "nom": "journal",
+      "ligne": "[vault] secret_key_base tire pour ce coffre",
+      "ms": 510233.39999997616
+    },
+    {
+      "nom": "journal",
+      "ligne": "Puma starting in single mode...",
+      "ms": 528358.5
+    },
+    {
+      "nom": "journal",
+      "ligne": "*          PID: 280",
+      "ms": 528366.8999999762
+    },
+    {
+      "nom": "journal",
+      "ligne": "* Listening on http://127.0.0.1:3000",
+      "ms": 573601.6000000238
+    },
+    {
+      "nom": "journal",
+      "ligne": "Use Ctrl-C to stop",
+      "ms": 573602.2999999523
+    }
+  ],
+  "phases": [
+    {
+      "phase": "préparation",
+      "ms": 6657.899999976158
+    },
+    {
+      "phase": "démarrage",
+      "ms": 482658.5
+    }
+  ]
+}
