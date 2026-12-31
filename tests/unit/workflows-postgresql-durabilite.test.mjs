@@ -98,6 +98,9 @@ test("paquet-temoin fabrique une seule fois le témoin PostgreSQL puis le partag
     );
     const plafond = /^ {4}timeout-minutes:\s*(\d+)\s*$/m.exec(bloc);
     assert.ok(plafond, `${nomJob} doit borner sa durée`);
+    if (nomJob === "epreuve-e4") {
+      assert.ok(Number(plafond[1]) <= 30, `epreuve-e4 : timeout-minutes ${plafond[1]} > 30`);
+    }
     if (nomJob === "epreuve-e2") {
       assert.ok(Number(plafond[1]) <= 60, `epreuve-e2 : timeout-minutes ${plafond[1]} > 60`);
     }
