@@ -95,7 +95,7 @@ test(
       const coupure = { armee: false, faite: false };
       const { vm, journal } = await booter(manifeste, donnees, coupure);
       const ligne = { rang };
-      let requeteCoupee = null;
+      let requeteCoupee;
       try {
         ligne.attenteMs = await attendreLesNotes(vm, { delaiMs: BUDGET_BOOT_MS, journal });
         ligne.disque = journal.filter((texte) =>
@@ -123,10 +123,10 @@ test(
         precedente = libelle;
       } finally {
         await vm.arreter();
-        if (requeteCoupee !== null) {
-          const { erreur } = await requeteCoupee;
-          assert.match(erreur?.message ?? "", /machine virtuelle a été arrêtée/);
-        }
+      }
+      if (requeteCoupee !== undefined) {
+        const { erreur } = await requeteCoupee;
+        assert.match(erreur?.message ?? "", /machine virtuelle a été arrêtée/);
       }
       tableau.push(ligne);
       assert.ok(
