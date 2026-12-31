@@ -127,8 +127,9 @@ test("arreter() attend la fin d'une ouverture retenue avant de se résoudre, pro
 });
 
 test("un fichier supprimé après stat et avant ouverture fait échouer le processus, hors arrêt et pendant l'arrêt (#529)", async () => {
+  const marqueur = "arret-demande-pendant-ouverture";
   const script = `
-    import { rmSync } from "node:fs";
+    import { rmSync, writeSync } from "node:fs";
     import { open } from "node:fs/promises";
     import { get } from "node:http";
     import { join } from "node:path";
@@ -138,18 +139,26 @@ test("un fichier supprimé après stat et avant ouverture fait échouer le proce
     const port = Number(process.env.PORT_EPREUVE);
     const arreterPendantOuverture = process.env.ARRET_PENDANT_OUVERTURE === "1";
     const fichier = join(dossier, "origines-de-la-coquille.mjs");
-    let serveur;
+    let serveur = null;
     serveur = await demarrer({
       arbre: dossier,
       host: "127.0.0.1",
       port,
       retires: [],
-      ouvrir: async (chemin) => {
-        if (chemin === fichier) {
-          rmSync(fichier, { force: true });
-          if (arreterPendantOuverture) setImmediate(() => serveur.arreter().catch(() => {}));
+      ouvrir: (chemin) => {
+        if (chemin !== fichier) return open(chemin);
+        rmSync(fichier, { force: true });
+        const ouverture = open(chemin);
+        if (arreterPendantOuverture) {
+          if (serveur === null) {
+            writeSync(2, "serveur-non-affecte\\n");
+            process.exit(2);
+          }
+          const arret = serveur.arreter();
+          arret.catch(() => {});
+          writeSync(2, "${marqueur}\\n");
         }
-        return open(chemin);
+        return ouverture;
       },
     });
     await new Promise((resoudre) => {
@@ -174,16 +183,35 @@ test("un fichier supprimé après stat et avant ouverture fait échouer le proce
         },
         timeout: 15_000,
       });
+      const indexMarqueur = resultat.stderr.indexOf(marqueur);
+      const indexEnoent = resultat.stderr.search(/ENOENT.*origines-de-la-coquille\.mjs/);
       assert.notEqual(
         resultat.status,
         0,
         `arretPendantOuverture=${arretPendantOuverture} aurait dû échouer`,
       );
-      assert.match(
-        resultat.stderr,
-        /ENOENT.*origines-de-la-coquille\.mjs/,
+      assert.notEqual(
+        indexEnoent,
+        -1,
         `arretPendantOuverture=${arretPendantOuverture} stderr=${resultat.stderr}`,
       );
+      if (arretPendantOuverture === "1") {
+        assert.notEqual(
+          indexMarqueur,
+          -1,
+          `marqueur absent pour arretPendantOuverture=1 stderr=${resultat.stderr}`,
+        );
+        assert.ok(
+          indexMarqueur < indexEnoent,
+          `le marqueur doit précéder ENOENT stderr=${resultat.stderr}`,
+        );
+      } else {
+        assert.equal(
+          indexMarqueur,
+          -1,
+          `marqueur inattendu pour arretPendantOuverture=0 stderr=${resultat.stderr}`,
+        );
+      }
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
