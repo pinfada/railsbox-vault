@@ -77,6 +77,30 @@ test("les rapports des lots sont fusionnés en un seul artefact", () => {
   assert.match(final, /name: campagnes-de-mutation$/mu);
 });
 
+test("une relance partielle conserve les attestations des lots réussis (#566)", () => {
+  const final = bloc("mutations");
+  const etapeFusion = final.match(
+    /- name: Table des campagnes[\s\S]*?uses: actions\/upload-artifact\/merge@[0-9a-f]{40}[\s\S]*?retention-days: \d+/u,
+  )?.[0];
+  assert.ok(etapeFusion, "l'étape de fusion `Table des campagnes` doit exister");
+  assert.doesNotMatch(
+    etapeFusion,
+    /^\s*if:\s*always\(\)/mu,
+    "la fusion avec delete-merged ne doit pas tourner après un échec, sinon les artefacts des lots réussis sont supprimés avant une relance partielle",
+  );
+
+  const lots = bloc("mutations-lot");
+  const etapeDepot = lots.match(
+    /- name: Table du lot[\s\S]*?uses: actions\/upload-artifact@[0-9a-f]{40}[\s\S]*?retention-days: \d+/u,
+  )?.[0];
+  assert.ok(etapeDepot, "l'étape de dépôt `Table du lot` doit exister");
+  assert.match(
+    etapeDepot,
+    /^\s*overwrite:\s*true$/mu,
+    "un lot relancé doit pouvoir remplacer son artefact d'échec précédent",
+  );
+});
+
 test("« Qualité et tests » exige chacun des deux jobs de produit, en plus de la couverture, des courses entre onglets et des audits", () => {
   const gate = bloc("qualite");
   const attendus = ["check-navigateur", "check-parcours", "couverture", "courses", "audits"];

@@ -72,39 +72,37 @@ export const CAMPAGNES = Object.freeze([
 ]);
 
 /**
- * Les lots de la CI, répartis d'après les durées MESURÉES sur la PR #323 (run 45771991219, 859 s au
- * total) : `coquille` 492 s en quatre tranches de ≈ 123 s, `reserve` 105 s, `magasin` 83 s,
- * `hors-ligne` 49 s, le reste 1 à 23 s. Chaque lot pèse ≈ 190 à 235 s, soit moins de la moitié
- * (450 s) du plafond de 15 min d'un job, avant le coût d'installation.
+ * Les lots de la CI, répartis en cinq lots d'après les durées MESURÉES sur `main` (runs
+ * 53033528052, 53041191237 et 53048657933 : 22 campagnes, 1 752 mutants, ≈ 1 784 s en moyenne et
+ * 1 890 s au maximum cumulé, soit trop pour quatre lots sous 450 s).
+ * Chaque lot pèse ≈ 331 à 371 s en moyenne (374 à 382 s au pire mesuré), sous la moitié (450 s) du
+ * plafond de 15 min d'un job (#565).
  * Une entrée est `nom` (toute la campagne) ou `nom@i/n` (la tranche i d'une table coupée en n).
  */
 export const LOTS = Object.freeze([
-  Object.freeze(["coquille@1/4", "magasin"]),
-  Object.freeze(["coquille@2/4", "reserve"]),
+  Object.freeze(["coquille@1/4", "magasin", "paquet-applicatif", "hierarchie-de-cles"]),
+  Object.freeze(["coquille@2/4", "reserve", "archive-recuperation", "verrouillage", "persistance"]),
   Object.freeze([
     "coquille@3/4",
+    "environnement-hebergeur",
     "hors-ligne",
-    "recuperation",
-    "cycle-de-vie",
-    "archive-recuperation",
-    "parametres",
+    "dephasage",
+    "enveloppe-v2",
   ]),
   Object.freeze([
     "coquille@4/4",
-    "dephasage",
-    "distribution-signee",
-    "enveloppe-v2",
-    "environnement-hebergeur",
-    "fins-d-onglet",
-    "hierarchie-de-cles",
-    "instantane",
-    "instantane-distribue",
     "outillage-ci",
-    "paquet-applicatif",
-    "persistance",
-    "postgresql",
+    "parametres",
+    "cycle-de-vie",
     "revocation-urgence",
-    "verrouillage",
+    "postgresql",
+  ]),
+  Object.freeze([
+    "distribution-signee",
+    "instantane-distribue",
+    "instantane",
+    "recuperation",
+    "fins-d-onglet",
   ]),
 ]);
 

@@ -337,24 +337,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # « Campagnes de mutation » a été SCINDÉE en lots parallèles le 26 novembre 2026 (#328) : la
-  # séquence complète (16 campagnes, 859 s dans la PR #323, run 45771991219) a été annulée au plafond
-  # de 15 min sur `main`, deux fois (run 45778067983). Le plafond de chaque lot NE BOUGE PAS (15 min).
-  # La répartition (`LOTS` dans `tools/rejouer-les-campagnes.mjs`) est gardée par
+  # « Campagnes de mutation » a été SCINDÉE en lots parallèles le 26 novembre 2026 (#328), puis
+  # répartie en cinq lots le 31 décembre 2026 (#565) après que le lot 4 (15 campagnes, jusqu'à 870 s)
+  # a été annulé au plafond de 15 min sur `main` (run 53052019373). Le plafond de chaque lot NE BOUGE
+  # PAS (15 min). La répartition (`LOTS` dans `tools/rejouer-les-campagnes.mjs`) est gardée par
   # `tests/unit/campagnes-de-mutation-repartition.test.mjs` : chaque campagne et chaque tranche une
-  # seule fois. MESURE (run 45805649681) : lots 1 à 4 en 3 min 50 s, 4 min 05 s, 4 min 54 s, 4 min 03 s,
-  # soit moins de la moitié du plafond (7 min 30 s) ; « Campagnes de mutation » (agrégat) en 6 s.
+  # seule fois. Cible mesurée sur les runs `main` 53033528052, 53041191237 et 53048657933 : cinq lots
+  # de ≈ 331 à 371 s en moyenne (sous la moitié du plafond, 450 s).
   mutations-lot:
     name: Mutations (lot ${{ matrix.lot }})
     runs-on: ubuntu-latest
     # Aucune image ni VM ici : chaque campagne ne joue que `node --test` sur des fonctions pures de
-    # `src/`. Quinze minutes pour un lot attendu à ≈ 3 à 4 min : le plafond mord encore, et chaque lot
-    # reste sous la moitié de ce plafond avec la mesure la plus lente observée.
+    # `src/`. Quinze minutes pour un lot attendu sous 450 s : le plafond mord encore, et chaque lot
+    # reste sous la moitié de ce plafond.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lot: [1, 2, 3, 4]
+        lot: [1, 2, 3, 4, 5]
     steps:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -374,7 +374,7 @@ jobs:
           matrix.lot }}.json
 
       # Attestation du lot (relecture 2 de #329) : le rapport du lot est réécrit avec son numéro, ce qu'il a
-      # joué et ses comptes ; le job final exige les quatre, une fois chacune. Absente, l'envoi ÉCHOUE.
+      # joué et ses comptes ; le job final exige les cinq, une fois chacune. Absente, l'envoi ÉCHOUE.
       - name: Attestation du lot
         if: always()
         run:
@@ -388,6 +388,7 @@ jobs:
           name: campagnes-de-mutation-lot-${{ matrix.lot }}
           path: reports/mutations-lot-${{ matrix.lot }}.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
   mutations:
@@ -433,9 +434,10 @@ jobs:
         run: node tools/attestations-ci.mjs verifier mutations attestations/mutations
 
       # Un seul artefact `campagnes-de-mutation`, comme avant la scission : les tables des lots y sont
-      # fusionnées (`reports/mutations-lot-N.json`) et les artefacts de lot supprimés.
+      # fusionnées (`reports/mutations-lot-N.json`) et les artefacts de lot supprimés uniquement quand
+      # tous les lots et leur vérification ont réussi, afin de préserver les attestations lors d'une
+      # relance partielle des travaux échoués (#566).
       - name: Table des campagnes
-        if: always()
         uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: campagnes-de-mutation
