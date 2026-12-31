@@ -372,7 +372,7 @@ test("le descripteur rangé est borné dans le temps comme le reste : un magasin
     },
     5,
   );
-  assert.equal(await lent.lireLeDescripteurScelle(), null, "lent : comme absent");
+  await assert.rejects(lent.lireLeDescripteurScelle(), { code: "MAGASIN_LENT" });
   await assert.rejects(lent.ecrireLeDescripteurScelle(new Uint8Array(1)), { code: "MAGASIN_LENT" });
   assert.equal(jetons[0].annule, true, "l'échéance annule le jeton du rangement");
   await assert.rejects(lent.oublierLeDescripteurScelle(), { code: "MAGASIN_LENT" });
