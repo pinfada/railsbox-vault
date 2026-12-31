@@ -108,3 +108,87 @@ test("le relais rend les octets et les en-têtes intacts, et pas plus vite que l
     }
   }
 });
+
+test("six tours alternent les bras et font tourner les trois applications", async () => {
+  const { ordreDesEssais } = await import("../../tools/sonde-chargement-rails/mesurer.mjs");
+  const essais = ordreDesEssais();
+  assert.equal(essais.length, 36);
+  for (let rang = 0; rang < 6; rang++) {
+    const groupe = essais.slice(rang * 6, (rang + 1) * 6);
+    assert.deepEqual(
+      groupe.filter(({ sonde }) => sonde).map(({ application }) => application),
+      ["vierge", "reference", "home-hq"].map(
+        (_, index, applications) => applications[(index + rang) % 3],
+      ),
+    );
+    assert.deepEqual(
+      groupe.map(({ sonde }) => sonde),
+      Array.from({ length: 6 }, (_, index) => (index + rang) % 2 === 0),
+    );
+  }
+});
+
+const TRACE = [
+  "lancement\t10.00",
+  "ruby\t10100000",
+  "bundler\t10300000",
+  "debut-initialisation\t10800000",
+  "initialisee\t11100000",
+  "debut-ecoute\t11200000",
+  "ecoute\t11210000",
+  "versions\t3.3.12\t2.6.9",
+  "socle\trails\t8.1.4.1",
+  "socle\trailties\t8.1.4.1",
+  "socle\tpuma\t8.1.3",
+  "require\t\t10300000\t10400000\t/app/vendor/gems/puma-8.1.3/lib/puma.rb",
+  "require\t\t10400000\t10800000\t/app/vendor/gems/locale-1.0/lib/locale.rb",
+  "require\t1\t10500000\t10700000\t/app/vendor/gems/railties-8.1.4.1/lib/rails.rb",
+  "require\t\t10900000\t11000000\t/app/vendor/gems/railties-8.1.4.1/lib/rails/application.rb",
+  "sante\t12000000\t404",
+].join("\n");
+
+test("la lecture stricte soustrait le socle chargé sous une gemme propre ou pendant l'initialisation", async () => {
+  const { attribuer, lireTrace, socleObserve } =
+    await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const trace = lireTrace(TRACE);
+  const attribution = attribuer(trace, socleObserve([trace]), 2010);
+  assert.equal(attribution.ecartHorlogesMs, -10);
+  assert.equal(attribution.statut, 404);
+  assert.equal(attribution.jalons.gemmesDuSocle, 11_000_000);
+  assert.equal(attribution.jalons.gemmesPropres, 10_800_000);
+  assert.deepEqual(attribution.lectures.parComposant, {
+    communMs: 710,
+    propreMs: 1290,
+    communApresPropre: true,
+    communPourcent: 35.5,
+    proprePourcent: 64.5,
+  });
+  assert.equal(attribution.lectures.stricte.communMs, 410);
+  assert.throws(() => attribuer(trace, socleObserve([trace]), 5000), /écart des horloges/);
+  assert.throws(() => lireTrace(TRACE.replace(/^ruby.*\n/m, "")), /jalon absent/);
+});
+
+test("la version de Rails ne retire son temps que dans la lecture stricte", async () => {
+  const { attribuer, lireTrace, socleObserve } =
+    await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const trace = lireTrace(TRACE);
+  const autre = lireTrace(TRACE.replaceAll("8.1.4.1", "8.1.4.2"));
+  const socle = socleObserve([trace, autre, trace]);
+  assert.equal(socle.gemmes.get("railties").size, 2);
+  const attribution = attribuer(trace, socle, 2000);
+  assert.equal(attribution.lectures.parComposant.communMs, 710);
+  assert.equal(attribution.lectures.stricte.communMs, 410);
+});
+
+test("le verdict au seuil tient compte du coût absolu et exige six paires", async () => {
+  const { verdictSeuil } = await import("../../tools/sonde-chargement-rails/attribuer.mjs");
+  const paire = {
+    coutMs: -3000,
+    attribution: { totalMs: 100_000, lectures: { stricte: { communPourcent: 88 } } },
+  };
+  const paires = Array(6).fill(paire);
+  assert.equal(verdictSeuil(paires, "stricte", 85), "atteint");
+  assert.equal(verdictSeuil(paires, "stricte", 90), "indéterminé");
+  assert.equal(verdictSeuil(paires, "stricte", 95), "manqué");
+  assert.equal(verdictSeuil(paires.slice(1), "stricte", 85), "indéterminé");
+});

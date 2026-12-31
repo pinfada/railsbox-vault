@@ -81,3 +81,16 @@ du même ordre que l'écart que l'on cherche à interpréter, le relevé donne l
 cet écart. Une divergence entre lectures est publiée. La conclusion concerne ces trois applications
 à froid sur cet exécutant. Elle ne mesure ni la réutilisabilité des états produits, ni l'effet d'un
 préchargement.
+
+## Précisions du 31 décembre 2026, avant la mise au point
+
+- La préparation de Bundler se termine au premier retour réussi de `Bundler::Runtime#setup`. Le
+  lancement de Puma pris dans la part commune est borné à son appel d'ouverture du port. Le reste
+  hors chargements attribuables suit la règle du résidu.
+- La sonde observe les fichiers ouverts par `require`. Un chargement via `require_relative`, `load`,
+  ou une extension qui charge elle-même un fichier sans passer par cette méthode reste imputé à
+  l'appel englobant, ou au résidu s'il est hors d'un tel appel. Le détail obtenu est une
+  décomposition du temps écoulé, et cette limite reste visible.
+- Si un essai présente un écart des horloges hors tolérance, la lecture de son total depuis le
+  navigateur reste publiable. Son attribution dans l'invité ne compte dans aucun verdict. Un échec
+  de mise au point reste hors série.
