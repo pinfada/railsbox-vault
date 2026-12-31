@@ -255,7 +255,7 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   test.setTimeout(court ? 900_000 : 5_400_000);
   const depart = Date.now();
   const erreurs = [];
-  await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
+  const desarmerReleve = await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   const page = await context.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
   await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
@@ -273,7 +273,10 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   for (let rang = 0; rang <= DELAIS_S.length; rang += 1) {
     const tour = { rang, debutMs: Date.now() - depart };
     const { application, totalMs } = await ouvrirEtDemarrer(page);
-    if (rang === 0) await publierReleveFuseaux(page, application, "référence", totalMs);
+    if (rang === 0) {
+      await desarmerReleve();
+      await publierReleveFuseaux(page, application, "référence", totalMs);
+    }
     tour.boot = {
       bootMs: application.bootMs,
       installee: application.installation?.installee ?? null,

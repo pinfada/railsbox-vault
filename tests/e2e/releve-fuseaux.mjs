@@ -7,12 +7,14 @@ import { pageServie } from "../support/navigation-application-exterieure.mjs";
 const resume = process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_STEP_SUMMARY;
 
 export async function armerReleveFuseaux(context, chemin) {
-  if (!resume) return;
+  if (!resume) return () => {};
   const descripteur = JSON.parse(readFileSync(chemin, "utf8"));
   descripteur.boot.cmdline += " VAULT_RELEVE_FUSEAUX=1";
-  await context.route("**/artifacts/application.json", (route) =>
-    route.fulfill({ json: descripteur }),
-  );
+  const adresse = "**/artifacts/application.json";
+  const servir = (route) => route.fulfill({ json: descripteur });
+  await context.route(adresse, servir);
+  // Le POST de l'épreuve doit rester visible dans les événements réseau de Playwright.
+  return () => context.unroute(adresse, servir);
 }
 
 export async function publierReleveFuseaux(page, application, nom, totalMs) {

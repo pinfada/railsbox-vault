@@ -164,7 +164,7 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
 
   // --- 1. Le coffre, l'installation, le démarrage --------------------------------------------------
   const erreurs = [];
-  await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
+  const desarmerReleve = await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   let page = await ouvrirLeCoffre(context, erreurs);
   const clic = performance.now();
   const premier = await demarrer(page);
@@ -178,7 +178,9 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
     timeout: BUDGET_GESTE_MS,
   });
 
-  await publierReleveFuseaux(page, premier, "vierge", Math.round(performance.now() - clic));
+  const totalMs = Math.round(performance.now() - clic);
+  await desarmerReleve();
+  await publierReleveFuseaux(page, premier, "vierge", totalMs);
 
   // --- 2 bis. Les GRAINES et les ASSETS : `db/seeds.rb` a été joué, le CSS Tailwind est compilé ------
   // La convention Rails pour une base neuve est `db:prepare` : création, schéma, puis `db/seeds.rb`.
