@@ -50,6 +50,7 @@ const INTERFACE = "src/coquille/interface-de-deverrouillage.mjs";
 const RELAIS = "src/coquille/relais-http.mjs";
 const REFUS = "src/coquille/refus-de-coquille.mjs";
 const ROUTAGE = "src/coquille/routage-du-cadre.mjs";
+const FRONTIERE_APPLICATIVE = "public/coquille/frontiere-applicative.mjs";
 const RELAIS_DU_WORKER = "public/relais-du-worker.mjs";
 
 const EPREUVE_ADMISSION = "tests/unit/coquille-admission.test.mjs";
@@ -58,6 +59,7 @@ const EPREUVE_DEVERROUILLAGE = "tests/unit/coquille-deverrouillage.test.mjs";
 const EPREUVE_RELAIS = "tests/unit/coquille-relais-http.test.mjs";
 const EPREUVE_POLITIQUE_DU_CADRE = "tests/unit/coquille-politique-du-cadre.test.mjs";
 const EPREUVE_ROUTAGE = "tests/unit/coquille-routage-du-cadre.test.mjs";
+const EPREUVE_FRONTIERE_APPLICATIVE = "tests/unit/coquille-frontiere-applicative.test.mjs";
 const EPREUVE_RELAIS_DU_WORKER = "tests/unit/coquille-relais-du-worker.test.mjs";
 
 /** Les gardes de #207 (ADR 0039) : sauvegarder, restaurer, révoquer depuis la coquille. */
@@ -805,6 +807,135 @@ export const MUTATIONS = Object.freeze([
     avant: "  return abandonne === true || workerMort === true;\n",
     apres: "  return workerMort === true;\n",
     epreuves: [EPREUVE_RELAIS],
+  },
+  // --- File d’attente de la frontière (#442, ADR 0038) ----------------------------------------
+  {
+    nom: "file d’attente : les 32 places en cours",
+    garde: "les 32 places en cours",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    if (correlationsEnVol.size < REQUETES_EN_VOL_MAXIMUM) {\n",
+    apres: "    if (true) {\n",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la borne de 64 entrées",
+    garde: "la borne de 64 entrées",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "      enAttente.size >= REQUETES_EN_ATTENTE_MAXIMUM ||\n",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : le plafond de mémoire des corps",
+    garde: "le plafond de mémoire des corps",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "      octetsDeCorpsEnAttente + octets > OCTETS_DE_CORPS_EN_ATTENTE_MAXIMUM\n",
+    apres: "      false\n",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la libération du budget des corps",
+    garde: "la libération du budget des corps",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    octetsDeCorpsEnAttente -= entree.octets;\n",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : le nettoyage de la minuterie",
+    garde: "le nettoyage de la minuterie",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    clearTimeout(entree.minuterie);\n",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : l'unicité des corrélations en attente",
+    garde: "l'unicité des corrélations en attente",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: " || enAttente.has(correlation)",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : le contrôle HTTP avant l'attente",
+    garde: "le contrôle HTTP avant l'attente",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    if (http?.ok === false) {\n",
+    apres: "    if (false) {\n",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la minuterie de l'attente",
+    garde: "la minuterie de l'attente",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "setTimeout(() => expirerLAttente(correlation), DELAI_RELAIS_COQUILLE_MS)",
+    apres: "setTimeout(() => {}, DELAI_RELAIS_COQUILLE_MS)",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : l'échéance au départ de la file",
+    garde: "l'échéance au départ de la file",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "if (enAttente.get(correlationSuivante).echeance <= performance.now()) {",
+    apres: "if (false) {",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : le délai restant après l'attente",
+    garde: "le délai restant après l'attente",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "setTimeout(expirer, echeance - performance.now())",
+    apres: "setTimeout(expirer, DELAI_RELAIS_COQUILLE_MS)",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : une seule réponse après échéance",
+    garde: "une seule réponse après échéance",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "      if (!delaiDepasse) rendreLaReponseRelayee(port, correlation, reponse);\n",
+    apres: "      rendreLaReponseRelayee(port, correlation, reponse);\n",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la fermeture du port du cadre",
+    garde: "la fermeture du port du cadre",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: '    restreint.port1.addEventListener("close", cesserDeServir, { once: true });\n',
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : le rechargement du cadre",
+    garde: "le rechargement du cadre",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "      if (!premierChargement) return cesserDeServir();\n",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la vidange lors d'un verrouillage",
+    garde: "la vidange lors d'un verrouillage",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    relaisRetire = true;\n    viderLaFile();\n",
+    apres: "    relaisRetire = true;\n",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la vidange à la mort du Worker",
+    garde: "la vidange à la mort du Worker",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    if (abandonne()) return viderLaFile();\n",
+    apres: "",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
+  },
+  {
+    nom: "file d’attente : la vérification du Worker avant admission",
+    garde: "la vérification du Worker avant admission",
+    fichier: FRONTIERE_APPLICATIVE,
+    avant: "    if (abandonne()) return compterLAbandon();\n\n    const echeance",
+    apres: "\n    const echeance",
+    epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
   },
   // --- L'ATTENTE du démarrage et le BATTEMENT pendant l'installation (revue d'intégration #203, 1) --
   {

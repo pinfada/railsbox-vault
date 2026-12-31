@@ -18,14 +18,16 @@ import {
   codeDeRefusAdmis,
   messageDeRefus,
 } from "/src/coquille/refus-de-coquille.mjs";
-import { evaluerRequeteRelayee, relaisAbandonne } from "/src/coquille/relais-http.mjs";
+import {
+  DELAI_RELAIS_COQUILLE_MS,
+  evaluerRequeteRelayee,
+  relaisAbandonne,
+} from "/src/coquille/relais-http.mjs";
 
-/**
- * Nombre maximal de requêtes du document applicatif servies EN MÊME TEMPS. Voir le raisonnement
- * dans l'historique de `main.mjs` avant #175 : la borne existe contre un guest qui poste en boucle,
- * pas pour un usage loyal qui n'a jamais qu'une requête en vol.
- */
+// ADR 0038, § File d'attente. La taille d'une chaîne base64 est comptée en UTF-16.
 const REQUETES_EN_VOL_MAXIMUM = 32;
+const REQUETES_EN_ATTENTE_MAXIMUM = 64;
+const OCTETS_DE_CORPS_EN_ATTENTE_MAXIMUM = 4 * 1024 * 1024;
 
 /**
  * Compte un refus, par code. Le même choix que celui du canal privilégié, motivé par le même
@@ -93,6 +95,7 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     restreint.port1.addEventListener("message", (event) =>
       surRequeteApplicative(restreint.port1, event),
     );
+    restreint.port1.addEventListener("close", cesserDeServir, { once: true });
     restreint.port1.start();
     portRestreint = restreint.port1;
     destinataire.postMessage(enveloppeDeMessage(TYPES_APPLICATIFS.octroi), origineCible, [
@@ -103,16 +106,12 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     publier();
   }
 
-  /** Les corrélations en vol. Une clé bornée, un ensemble borné : la mémoire l'est aussi. */
   const correlationsEnVol = new Set();
+  // L'ordre d'insertion de la Map est l'ordre de service. Les entrées ne détiennent aucun port.
+  const enAttente = new Map();
+  let octetsDeCorpsEnAttente = 0;
 
-  /**
-   * Traite un message du document applicatif. Le refus est calculé AVANT toute consultation
-   * d'état ; chaque requête admise reçoit SA réponse, appariée par corrélation (#166).
-   *
-   * @param {MessagePort} port
-   * @param {MessageEvent} event
-   */
+  /** Juge le message entier avant de lui réserver une place. */
   function surRequeteApplicative(port, event) {
     if (event.ports.length > 0) {
       return refuserLaRequete(port, CODES_REFUS_COQUILLE.capaciteDansUnMessage, null, null);
@@ -121,86 +120,125 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     if (!verdict.admise) {
       return refuserLaRequete(port, verdict.code, verdict.recu, verdict.correlation);
     }
-    if (correlationsEnVol.has(verdict.correlation)) {
-      return refuserLaRequete(
-        port,
-        CODES_REFUS_COQUILLE.correlationDupliquee,
-        verdict.type,
-        verdict.correlation,
-      );
+    const { type, correlation } = verdict;
+    if (correlationsEnVol.has(correlation) || enAttente.has(correlation)) {
+      return refuserLaRequete(port, CODES_REFUS_COQUILLE.correlationDupliquee, type, correlation);
     }
-    if (correlationsEnVol.size >= REQUETES_EN_VOL_MAXIMUM) {
-      return refuserLaRequete(
-        port,
-        CODES_REFUS_COQUILLE.tropDeRequetes,
-        verdict.type,
-        verdict.correlation,
-      );
+    const http = type === TYPES_APPLICATIFS.requeteHttp ? evaluerRequeteRelayee(event.data) : null;
+    if (http?.ok === false) {
+      return refuserLaRequete(port, CODES_REFUS_COQUILLE.requeteHttpRefusee, type, correlation);
     }
-    correlationsEnVol.add(verdict.correlation);
+    if (abandonne()) return compterLAbandon();
+
+    const echeance = performance.now() + DELAI_RELAIS_COQUILLE_MS;
+    // Réunit avant l'attente les variantes de casse d'un même en-tête, comme avant le relais.
+    const requete =
+      http === null
+        ? null
+        : {
+            methode: http.methode,
+            chemin: http.chemin,
+            entetes: Object.fromEntries(http.entetes),
+            corps: http.corps,
+          };
+    if (correlationsEnVol.size < REQUETES_EN_VOL_MAXIMUM) {
+      return servir(port, { type, correlation, requete, echeance });
+    }
+
+    const octets = (requete?.corps?.length ?? 0) * 2;
+    if (
+      enAttente.size >= REQUETES_EN_ATTENTE_MAXIMUM ||
+      octetsDeCorpsEnAttente + octets > OCTETS_DE_CORPS_EN_ATTENTE_MAXIMUM
+    ) {
+      return refuserLaRequete(port, CODES_REFUS_COQUILLE.tropDeRequetes, type, correlation);
+    }
+    octetsDeCorpsEnAttente += octets;
+    const minuterie = setTimeout(() => expirerLAttente(correlation), DELAI_RELAIS_COQUILLE_MS);
+    enAttente.set(correlation, { type, correlation, requete, echeance, octets, minuterie });
+  }
+
+  function retirerDeLaFile(correlation) {
+    const entree = enAttente.get(correlation);
+    enAttente.delete(correlation);
+    clearTimeout(entree.minuterie);
+    octetsDeCorpsEnAttente -= entree.octets;
+    return entree;
+  }
+
+  function expirerLAttente(correlation) {
+    const { type } = retirerDeLaFile(correlation);
+    if (abandonne()) return compterLAbandon();
+    refuserLaRequete(portRestreint, CODES_REFUS_COQUILLE.gesteRompu, type, correlation);
+  }
+
+  function terminerLeService(correlation) {
+    correlationsEnVol.delete(correlation);
+    if (abandonne()) return viderLaFile();
+    while (enAttente.size > 0 && correlationsEnVol.size < REQUETES_EN_VOL_MAXIMUM) {
+      const correlationSuivante = enAttente.keys().next().value;
+      if (enAttente.get(correlationSuivante).echeance <= performance.now()) {
+        expirerLAttente(correlationSuivante);
+      } else {
+        servir(portRestreint, retirerDeLaFile(correlationSuivante));
+      }
+    }
+  }
+
+  function viderLaFile() {
+    for (const correlation of enAttente.keys()) {
+      retirerDeLaFile(correlation);
+      compterLAbandon();
+    }
+  }
+
+  function servir(port, { type, correlation, requete, echeance }) {
+    correlationsEnVol.add(correlation);
     pont.verrouillage.signalerActivite("message-du-cadre");
-    if (verdict.type === TYPES_APPLICATIFS.requeteHttp) {
-      return servirLaRequeteRelayee(port, event.data, verdict.correlation);
+    if (type === TYPES_APPLICATIFS.requeteHttp) {
+      return servirLaRequeteRelayee(port, requete, correlation, echeance);
     }
     pont.canal
       .demanderLEtat()
       .then((charge) => {
+        if (abandonne()) return;
         port.postMessage(
           enveloppeDeMessage(
             TYPES_APPLICATIFS.etatReponse,
-            sansCapacite({ correlation: verdict.correlation, ...charge }),
+            sansCapacite({ correlation, ...charge }),
           ),
         );
       })
-      .finally(() => correlationsEnVol.delete(verdict.correlation));
+      .finally(() => terminerLeService(correlation));
   }
 
-  /**
-   * SERT une requête relayée : la coquille la passe au Worker de confiance et rend au cadre ce que
-   * le guest a répondu, filtré par `relais-http.mjs`.
-   *
-   * La coquille ne tire du passage que le statut de la réponse. Elle relaie, compte et abandonne
-   * quand elle a cessé de servir. C'est le même rôle
-   * qu'elle tient déjà sur la question d'état, à ceci près que la charge est plus grosse — et le
-   * relevé ne porte donc que des COMPTES, jamais un octet de ce qui a transité.
-   *
-   * @param {MessagePort} port
-   * @param {Record<string, unknown>} message
-   * @param {string} correlation
-   */
-  function servirLaRequeteRelayee(port, message, correlation) {
-    const requete = evaluerRequeteRelayee(message);
-    if (!requete.ok) {
-      correlationsEnVol.delete(correlation);
-      return refuserLaRequete(
-        port,
-        CODES_REFUS_COQUILLE.requeteHttpRefusee,
-        TYPES_APPLICATIFS.requeteHttp,
-        correlation,
-      );
-    }
+  /** Relaie une requête admise avec le temps qu'il lui reste après l'attente. */
+  async function servirLaRequeteRelayee(port, requete, correlation, echeance) {
     rapport.relais.demandees += 1;
     publier();
-    pont.canal
-      .relayerRequete({
-        methode: requete.methode,
-        chemin: requete.chemin,
-        entetes: Object.fromEntries(requete.entetes),
-        corps: requete.corps,
-      })
-      .then(
-        (reponse) => rendreLaReponseRelayee(port, correlation, reponse),
-        (erreur) =>
-          abandonne()
-            ? compterLAbandon()
-            : refuserLaRequete(
-                port,
-                erreur?.code ?? CODES_REFUS_COQUILLE.gesteRompu,
-                TYPES_APPLICATIFS.requeteHttp,
-                correlation,
-              ),
-      )
-      .finally(() => correlationsEnVol.delete(correlation));
+
+    // Le canal de confiance garde sa propre borne. Même si la réponse a expiré pour le cadre, la
+    // place en vol reste occupée jusqu'au retour du canal : le Worker travaille peut-être encore.
+    let delaiDepasse = false;
+    const type = TYPES_APPLICATIFS.requeteHttp;
+    const expirer = () => {
+      if (delaiDepasse || abandonne()) return;
+      delaiDepasse = true;
+      refuserLaRequete(port, CODES_REFUS_COQUILLE.gesteRompu, type, correlation);
+    };
+    const minuterie = setTimeout(expirer, echeance - performance.now());
+    try {
+      const reponse = await pont.canal.relayerRequete(requete);
+      if (performance.now() >= echeance) expirer();
+      if (!delaiDepasse) rendreLaReponseRelayee(port, correlation, reponse);
+    } catch (erreur) {
+      if (performance.now() >= echeance) expirer();
+      if (delaiDepasse) return;
+      if (abandonne()) return compterLAbandon();
+      refuserLaRequete(port, erreur?.code ?? CODES_REFUS_COQUILLE.gesteRompu, type, correlation);
+    } finally {
+      clearTimeout(minuterie);
+      terminerLeService(correlation);
+    }
   }
 
   /**
@@ -302,7 +340,11 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     // coquille), `allow-popups` (ADR 0002), `allow-downloads`, `allow-modals`.
     element.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
     element.src = url;
+    // Un nouveau document dans cette fenêtre n'hérite pas du port du premier.
+    let premierChargement = true;
     element.addEventListener("load", () => {
+      if (!premierChargement) return cesserDeServir();
+      premierChargement = false;
       rapport.cadreApplicatif = "charge";
       mesurer("cadreApplicatifMs");
       publier();
@@ -312,15 +354,17 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     emplacementDuCadre.append(element);
   }
 
-  /**
-   * RETIRE le cadre applicatif du document. Le port n'est pas re-octroyé : la garde de #161 tient.
-   *
-   * Il ABANDONNE aussi le relais (#192) : retirer les pixels sans arrêter le relais laisserait des
-   * réponses en vol se poser sur un port dont le destinataire n'existe plus. Les deux gestes sont
-   * UN seul, et c'est pour cela qu'ils vivent dans la même fonction.
-   */
-  function retirerLeCadre() {
+  /** Défait l'octroi et libère immédiatement tout ce qui attend. */
+  function cesserDeServir() {
     relaisRetire = true;
+    viderLaFile();
+    portRestreint?.close();
+    portRestreint = null;
+  }
+
+  /** Au verrouillage, arrêter le relais et retirer ses pixels dans le même geste. */
+  function retirerLeCadre() {
+    cesserDeServir();
     cadre?.remove();
     cadre = null;
     rapport.cadreApplicatif = "retire";

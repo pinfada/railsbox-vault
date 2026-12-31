@@ -210,7 +210,7 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
 });
 
-test("épreuve rouge #442 : une page de 60 ressources ne reçoit que les 32 premières", async ({
+test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
   page,
 }) => {
   const ressources = Array.from({ length: 60 }, (_, rang) => `/ressource-${rang}.txt`);
@@ -276,16 +276,20 @@ test("épreuve rouge #442 : une page de 60 ressources ne reçoit que les 32 prem
     }),
   );
   await ouvrirLaCoquille(page, { documentApplicatif: "/document-applicatif.html" });
-  await expect.poll(() => page.evaluate(() => globalThis.receptions.length)).toBe(60);
+  await expect
+    .poll(() => page.evaluate(() => globalThis.receptions.length), { timeout: 30000 })
+    .toBe(60);
+  expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
   await page.evaluate(() => globalThis.liberer());
   const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
-  await expect(application.locator("#verdict")).toHaveText("32");
+  await expect(application.locator("#verdict")).toHaveText("60");
   const { receptions, transmissions } = await page.evaluate(() => ({
     receptions: globalThis.receptions,
     transmissions: globalThis.transmissions,
   }));
-  expect(transmissions).toEqual(receptions.slice(0, 32));
-  expect((await releveDeLaCoquille(page)).refusDeRequete[CODES_REFUS_COQUILLE.tropDeRequetes]).toBe(
-    28,
-  );
+  expect(transmissions).toEqual(receptions);
+  expect([...transmissions].sort()).toEqual([...ressources].sort());
+  expect((await releveDeLaCoquille(page)).requetesRefusees).toBe(0);
+  await expect(page.locator("#parcours-refus")).toBeEmpty();
+  await expect(application.getByRole("alert")).toHaveCount(0);
 });

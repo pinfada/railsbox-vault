@@ -411,46 +411,84 @@ rendue.
 
 ## Modèle de menace
 
-| Ce qu'un adversaire tente depuis le territoire applicatif                     | Ce qu'il obtient                                                                                           |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| relayer vers une autre machine (`GET https://exemple.test/`)                  | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — un chemin qui cesse d'être un chemin est refusé                    |
-| un chemin qui se NORMALISE ailleurs (`/..//evil.test/`, `%2F`, `\`, `/a//b`)  | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` ; et une `Location` de ce genre n'est pas rendue (revue #203, 4)     |
-| un corps base64 admis par l'alphabet et refusé par `atob` (`A`, `AAAA=`) × 32 | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE`, une réponse par corrélation, aucun jet (revue #203, 3)              |
-| faire servir sa page par le courtier d'un AUTRE coffre                        | `CADRE_COURTIERS_MULTIPLES` ou `CADRE_CLIENT_SANS_COURTIER`, lus dans le cadre (revue #203, 1)             |
-| ouvrir un onglet sur le chemin du courtier pour capter le relais              | rien : il répond « sans port » et n'est pas un courtier (revue #203, 2)                                    |
-| demander un chemin de la coquille de cadre (`/index.html`, `/cadre/…`)        | `CADRE_CHEMIN_RESERVE`, jamais un document de la coquille (revue #203, 5)                                  |
-| écrire une seconde ligne dans la requête HTTP (`accept: …\r\nX-Injecte: oui`) | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — aucun caractère de contrôle ne franchit                            |
-| poser son propre `Cookie`, `Host` ou `Origin`                                 | l'en-tête est LAISSÉ : le guest ne reçoit que ce que le relais pose lui-même                               |
-| faire porter un corps à un `GET`                                              | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — une requête qui dit une chose et en fait une autre est refusée     |
-| parler au Worker dans le vocabulaire du canal de relais                       | `VAULT_COQUILLE_CANAL_DE_RELAIS_REFUSE`                                                                    |
-| rejouer une RÉPONSE relayée vers la coquille                                  | `VAULT_COQUILLE_TYPE_INCONNU` — une réponse n'est pas une requête                                          |
-| ajouter un champ à une requête relayée                                        | `VAULT_COQUILLE_MESSAGE_MALFORME` — la clôture des champs vaut pour le type neuf comme pour l'ancien       |
-| noyer le guest sous les requêtes                                              | `VAULT_COQUILLE_TROP_DE_REQUETES` — seize en vol au plus, côté Worker (mesuré : la 17e) ; 32 côté coquille |
-| faire rendre une réponse énorme                                               | `VAULT_COQUILLE_REPONSE_HTTP_TROP_GRANDE` — refusée ENTIÈRE, jamais tronquée (mesuré au plafond + 1)       |
-| demander une page après le verrouillage                                       | `VAULT_COQUILLE_APPLICATION_NON_DEMARREE`, et le cadre n'existe plus                                       |
-| faire annoncer la page Rails imbriquée pour obtenir son propre port           | `VAULT_COQUILLE_ANNONCE_FENETRE`                                                                           |
-| les dix gestes de l'issue #24                                                 | leurs dix codes, inchangés, mesurés dans le MÊME relevé que les huit sondes de relais                      |
+| Ce qu'un adversaire tente depuis le territoire applicatif                     | Ce qu'il obtient                                                                                                    |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| relayer vers une autre machine (`GET https://exemple.test/`)                  | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — un chemin qui cesse d'être un chemin est refusé                             |
+| un chemin qui se NORMALISE ailleurs (`/..//evil.test/`, `%2F`, `\`, `/a//b`)  | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` ; et une `Location` de ce genre n'est pas rendue (revue #203, 4)              |
+| un corps base64 admis par l'alphabet et refusé par `atob` (`A`, `AAAA=`) × 32 | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE`, une réponse par corrélation, aucun jet (revue #203, 3)                       |
+| faire servir sa page par le courtier d'un AUTRE coffre                        | `CADRE_COURTIERS_MULTIPLES` ou `CADRE_CLIENT_SANS_COURTIER`, lus dans le cadre (revue #203, 1)                      |
+| ouvrir un onglet sur le chemin du courtier pour capter le relais              | rien : il répond « sans port » et n'est pas un courtier (revue #203, 2)                                             |
+| demander un chemin de la coquille de cadre (`/index.html`, `/cadre/…`)        | `CADRE_CHEMIN_RESERVE`, jamais un document de la coquille (revue #203, 5)                                           |
+| écrire une seconde ligne dans la requête HTTP (`accept: …\r\nX-Injecte: oui`) | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — aucun caractère de contrôle ne franchit                                     |
+| poser son propre `Cookie`, `Host` ou `Origin`                                 | l'en-tête est LAISSÉ : le guest ne reçoit que ce que le relais pose lui-même                                        |
+| faire porter un corps à un `GET`                                              | `VAULT_COQUILLE_REQUETE_HTTP_REFUSEE` — une requête qui dit une chose et en fait une autre est refusée              |
+| parler au Worker dans le vocabulaire du canal de relais                       | `VAULT_COQUILLE_CANAL_DE_RELAIS_REFUSE`                                                                             |
+| rejouer une RÉPONSE relayée vers la coquille                                  | `VAULT_COQUILLE_TYPE_INCONNU` — une réponse n'est pas une requête                                                   |
+| ajouter un champ à une requête relayée                                        | `VAULT_COQUILLE_MESSAGE_MALFORME` — la clôture des champs vaut pour le type neuf comme pour l'ancien                |
+| noyer le guest sous les requêtes                                              | `VAULT_COQUILLE_TROP_DE_REQUETES` — 32 en cours et 64 en attente côté coquille ; plafond en cours aussi côté Worker |
+| faire rendre une réponse énorme                                               | `VAULT_COQUILLE_REPONSE_HTTP_TROP_GRANDE` — refusée ENTIÈRE, jamais tronquée (mesuré au plafond + 1)                |
+| demander une page après le verrouillage                                       | `VAULT_COQUILLE_APPLICATION_NON_DEMARREE`, et le cadre n'existe plus                                                |
+| faire annoncer la page Rails imbriquée pour obtenir son propre port           | `VAULT_COQUILLE_ANNONCE_FENETRE`                                                                                    |
+| les dix gestes de l'issue #24                                                 | leurs dix codes, inchangés, mesurés dans le MÊME relevé que les huit sondes de relais                               |
+
+## File d'attente des requêtes applicatives (#442)
+
+Le propriétaire a choisi une file bornée le 01/01/2027. La coquille sert jusqu'à 32 requêtes à la
+fois. Elle garde les suivantes dans l'ordre de réception et transmet la plus ancienne dès qu'une
+place se libère. Chaque réponse porte la corrélation de sa demande. Le temps de réponse propre à
+chaque ressource peut différer. Le Worker de confiance applique lui aussi un plafond de 32 requêtes
+en cours. Son 33e appel direct reçoit toujours un refus. Le pont série garde son délai et son mode
+de service.
+
+[Sur une vraie page Rails avec importmap, home-hq a reçu 28 refus en une seconde](https://github.com/pinfada/railsbox-vault/issues/442).
+L'essai a été répété sur deux démarrages, avec 32 places occupées lors des refus de la coquille. Le
+relevé ne mesure pas un pic exact de 60 requêtes simultanées. Il mesure le débordement à absorber.
+La file de 64 places couvre ces 28 demandes et laisse 36 places pour une rafale plus grande. Lorsque
+32 requêtes sont en cours, la 64e attente est admise et la 65e reçoit immédiatement
+`VAULT_COQUILLE_TROP_DE_REQUETES`. La limite se rouvre lorsqu'une place d'attente se libère.
+
+Les corps en attente occupent au plus 4 Mio, en comptant deux octets par caractère base64. Un corps
+peut remplir exactement ce budget avec ceux qui attendent déjà. Le corps qui le dépasserait est
+refusé sous le même code. Une requête sans corps peut encore attendre dans une place libre. La
+coquille conserve les données validées et filtrées, jamais le message d'origine. Elle vérifie
+l'origine avant d'octroyer le port et vérifie la forme, la méthode et la corrélation avant
+d'admettre une requête dans la file.
+
+Les 150 secondes courent dès l'admission par la coquille. Une demande encore en attente à son
+échéance est retirée et reçoit `VAULT_COQUILLE_GESTE_ROMPU`. Le temps déjà passé dans la file est
+déduit du délai de réponse. Une demande transmise qui dépasse son délai garde sa place en cours
+jusqu'au retour du canal de confiance. Cette place évite d'envoyer un appel supplémentaire à un
+Worker qui traite peut-être encore la demande. Le verrouillage, la fermeture du port et le
+rechargement du cadre vident la file. Chaque entrée retirée libère sa corrélation, son corps et sa
+minuterie. La file utilise le port commun ouvert au cadre.
+
+Le courtier du cadre ne signale pas l'abandon d'une demande isolée à la coquille. Dans la version
+actuelle, cette demande garde son échéance et peut encore partir avant celle-ci. Le retrait immédiat
+d'une demande abandonnée par la page requiert que le Service Worker et le courtier transmettent
+cette information.
 
 ## Les épreuves, et leurs témoins
 
-| Ce qui est prouvé                                                        | Où                                                                       |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| l'ÉPREUVE ROUGE : le cadre demande `/` et reçoit le refus JUSTE          | `tests/browser/coquille-service-applicatif.spec.mjs`, **trois moteurs**  |
-| les six façons d'écrire mal une requête relayée, chacune sous son code   | idem                                                                     |
-| les dix refus de #24, INCHANGÉS sur le chemin neuf                       | idem, dans le même relevé que les huit sondes de relais                  |
-| le relevé de la coquille reste BORNÉ : des comptes, aucun octet relayé   | idem                                                                     |
-| les décisions du relais : méthodes, chemins, en-têtes, bocal, `Location` | `tests/unit/coquille-relais-http.test.mjs` (29 épreuves)                 |
-| le relais côté Worker : corps forgés, erreur étrangère, plafond, rafale  | `tests/unit/coquille-relais-du-worker.test.mjs` (module réel, sous Node) |
-| le routage : quel courtier sert quelle requête, et les chemins réservés  | `tests/unit/coquille-routage-du-cadre.test.mjs`                          |
-| deux coffres, un onglet hors coffre, un leurre sur le chemin du courtier | `tests/browser/coquille-deux-coffres.spec.mjs`, Chromium et Firefox      |
-| pendant un boot, aucune requête ; la page servie après le démarrage      | `tests/unit/coquille-courtier-du-cadre.test.mjs`                         |
-| le Worker bat pendant l'installation : les boucles cèdent la main        | `tests/unit/vm-ceder-la-main.test.mjs` ; le pire écart exigé par l'E2E   |
-| les trois bornes s'emboîtent : pont < coquille < Service Worker          | `tests/unit/coquille-relais-http.test.mjs`                               |
-| le Service Worker n'est publié que par l'origine APPLICATIVE             | `tests/unit/coquille-sans-service-worker.test.mjs`                       |
-| la garde d'installation refuse la même origine                           | idem                                                                     |
-| une page Rails RÉELLE rendue, cliquée, soumise, relue à froid            | `tests/e2e/parcours-page-rails.spec.mjs`, Chromium                       |
-| le coût du pont série sur une page réelle                                | `tests/vm/mesure-pont-serie-http.spec.mjs`, Chromium (Firefox déclaré)   |
-| l'application elle-même : HTML, actifs, formulaire, 303, session         | `apps/reference/test/controllers/pages_controller_test.rb`               |
+| Ce qui est prouvé                                                                | Où                                                                       |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| l'ÉPREUVE ROUGE : le cadre demande `/` et reçoit le refus JUSTE                  | `tests/browser/coquille-service-applicatif.spec.mjs`, **trois moteurs**  |
+| une page de 60 ressources entièrement servie dans l'ordre de départ, sans alerte | idem                                                                     |
+| la file pleine, la mémoire des corps, l'échéance et la fin du cadre              | `tests/unit/coquille-frontiere-applicative.test.mjs`                     |
+| les six façons d'écrire mal une requête relayée, chacune sous son code           | idem                                                                     |
+| les dix refus de #24, INCHANGÉS sur le chemin neuf                               | idem, dans le même relevé que les huit sondes de relais                  |
+| le relevé de la coquille reste BORNÉ : des comptes, aucun octet relayé           | idem                                                                     |
+| les décisions du relais : méthodes, chemins, en-têtes, bocal, `Location`         | `tests/unit/coquille-relais-http.test.mjs` (29 épreuves)                 |
+| le relais côté Worker : corps forgés, erreur étrangère, plafond, rafale          | `tests/unit/coquille-relais-du-worker.test.mjs` (module réel, sous Node) |
+| le routage : quel courtier sert quelle requête, et les chemins réservés          | `tests/unit/coquille-routage-du-cadre.test.mjs`                          |
+| deux coffres, un onglet hors coffre, un leurre sur le chemin du courtier         | `tests/browser/coquille-deux-coffres.spec.mjs`, Chromium et Firefox      |
+| pendant un boot, aucune requête ; la page servie après le démarrage              | `tests/unit/coquille-courtier-du-cadre.test.mjs`                         |
+| le Worker bat pendant l'installation : les boucles cèdent la main                | `tests/unit/vm-ceder-la-main.test.mjs` ; le pire écart exigé par l'E2E   |
+| les trois bornes s'emboîtent : pont < coquille < Service Worker                  | `tests/unit/coquille-relais-http.test.mjs`                               |
+| le Service Worker n'est publié que par l'origine APPLICATIVE                     | `tests/unit/coquille-sans-service-worker.test.mjs`                       |
+| la garde d'installation refuse la même origine                                   | idem                                                                     |
+| une page Rails RÉELLE rendue, cliquée, soumise, relue à froid                    | `tests/e2e/parcours-page-rails.spec.mjs`, Chromium                       |
+| le coût du pont série sur une page réelle                                        | `tests/vm/mesure-pont-serie-http.spec.mjs`, Chromium (Firefox déclaré)   |
+| l'application elle-même : HTML, actifs, formulaire, 303, session                 | `apps/reference/test/controllers/pages_controller_test.rb`               |
 
 Le TÉMOIN POSITIF du relais est dans le même relevé que ses refus : la question d'état, seul geste
 admis depuis #161, continue d'aboutir, et quatre requêtes concurrentes reçoivent quatre réponses
