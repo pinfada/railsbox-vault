@@ -42,6 +42,15 @@ Dir.mktmpdir do |dossier|
   File.write(modele, "ModelePrecharge = true\n")
   Object.autoload(:ModelePrecharge, modele)
   Rails::Initializable::Initializer.new(:eager_load!) { Object.const_get(:ModelePrecharge) }.run
+
+  require "bundler/cli"
+  require "bundler/cli/exec"
+  lanceur = File.join(dossier, "lanceur.rb")
+  File.write(lanceur, "InstantLanceur = MesureChargementRails.horloge\n")
+  Bundler::CLI::Exec.allocate.send(:kernel_load, lanceur)
+  # Reproduit la réécriture de la méthode par Bundler, sans installer Puma dans l'image nue.
+  Gem.define_singleton_method(:activate_bin_path) { |_nom, _executable| lanceur }
+  raise "Résultat de la résolution du lanceur changé" unless Gem.activate_bin_path("puma", "puma") == lanceur
   MesureChargementRails.exporter(MesureChargementRails.horloge)
   lignes = File.readlines(journal, chomp: true).map { |ligne| ligne.split("\t", -1) }
 
@@ -51,9 +60,16 @@ Dir.mktmpdir do |dossier|
     erreurs << "#{nom} : #{nombre} chargement(s), un attendu" unless nombre == 1
   end
   ligne_modele = lignes.find { |ligne| ligne[0] == "require" && ligne[4] == modele }
-  appels = lignes.select { |ligne| %w[require load initialiseur eager-load appel-ouvert].include?(ligne[0]) }
+  appels = lignes.select { |ligne| %w[require load initialiseur eager-load appel-ouvert passage-lanceur].include?(ligne[0]) }
   if ligne_modele && (ligne_modele[1].empty? || appels.fetch(ligne_modele[1].to_i)[0] != "eager-load")
     erreurs << "Le chargement du modèle doit appartenir à l'initialiseur eager_load!."
+  end
+  passage = appels.find { |ligne| ligne[0] == "passage-lanceur" }
+  unless passage && passage[4].end_with?("/bundler/cli/exec.rb") && passage[3].to_i <= InstantLanceur
+    erreurs << "Le passage de Bundler doit se terminer avant l'exécution du lanceur."
+  end
+  unless appels.any? { |ligne| ligne[0] == "passage-lanceur" && ligne[4] == __FILE__ }
+    erreurs << "La résolution de l'exécutable doit rester observée après réécriture de la méthode."
   end
   raise erreurs.join("\n") unless erreurs.empty?
   puts "Les deux tests après Bundler.setup et pendant eager_load! passent."

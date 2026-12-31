@@ -219,3 +219,20 @@ Avant la série, la nouvelle mise au point doit afficher les deux pages, fournir
 attribuer au moins 90 % de commun à la vierge et ne laisser aucun intervalle contigu non attribué de
 plus d'une seconde avant la mise à l'écoute de Puma. Les règles d'attribution, la borne de 90 % et
 les seuils de décision de la série restent inchangés.
+
+### Passage de Bundler au lanceur, 31 décembre 2026
+
+La [mise au point 52886510478](https://github.com/pinfada/railsbox-vault/actions/runs/52886510478) a
+affiché les deux pages et récupéré deux traces sans exclusion. La vierge a atteint 94,0 % de commun
+dans la lecture par origine. Le contrôle avant série a néanmoins échoué : le plus grand intervalle
+non attribué mesurait 1 121,8 ms pour la vierge et 1 077,0 ms pour `home-hq`.
+
+Dans les deux traces, cet intervalle commençait au retour de `Bundler::Runtime#setup` et se
+terminait au premier `require` de Puma. Le Ruby de l'image passe par
+`Bundler::CLI::Exec#kernel_load`, qui appelle le fichier de préparation de Bundler puis
+`Kernel.load` sur le lanceur. La sonde chronomètre désormais l'exécution de cette méthode jusqu'à
+l'appel de `Kernel.load` sur ce fichier. Elle utilise l'origine du code de la méthode pour classer
+l'intervalle et déduit ses appels enfants selon la règle existante. Le lanceur lui-même et les
+intervalles en dehors de ces bornes ne reçoivent aucune attribution supplémentaire. Un nouvel essai
+vérifiera le seuil d'une seconde. Les seuils, les règles d'attribution et l'exclusion des mises au
+point restent inchangés.

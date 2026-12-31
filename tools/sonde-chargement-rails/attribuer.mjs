@@ -21,7 +21,11 @@ export function lireTrace(trace) {
   let statut;
   for (const ligne of trace.trimEnd().split("\n")) {
     const [nom, a, b, c, d, e] = ligne.split("\t");
-    if (["require", "load", "initialiseur", "eager-load", "appel-ouvert"].includes(nom)) {
+    if (
+      ["require", "load", "initialiseur", "eager-load", "appel-ouvert", "passage-lanceur"].includes(
+        nom,
+      )
+    ) {
       const parent = a === "" ? null : Number(a);
       const debut = Number(b);
       const fin = Number(c);
@@ -73,7 +77,7 @@ function composant(chemin) {
   if (gemme !== null) return gemme[1];
   const gemmeStandard = chemin.match(/\/ruby\/[^/]+\/(?:[^/]+\/)?([^/.]+)(?:[/.]|$)/);
   if (chemin.startsWith("/usr/local/lib/ruby/") && gemmeStandard !== null) {
-    return gemmeStandard[1] === "bundler" ? "bundler" : "bibliotheque-standard";
+    return /\/bundler(?:\/|\.rb$)/.test(chemin) ? "bundler" : "bibliotheque-standard";
   }
   return "application";
 }

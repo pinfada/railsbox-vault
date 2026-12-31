@@ -127,6 +127,48 @@ module MesureChargementRails
     end
   end
 
+  module PassageAuLanceur
+    private
+
+    def kernel_load(fichier, ...)
+      origine = method(:kernel_load).super_method.source_location.first
+      rang = MesureChargementRails.commencer("passage-lanceur")
+      Thread.current[:passage_lanceur_mesure_rails] = [rang, origine, fichier]
+      super
+    ensure
+      MesureChargementRails.terminer_passage_au_lanceur
+    end
+  end
+
+  module ChargementDuLanceur
+    def load(fichier, ...)
+      passage = Thread.current[:passage_lanceur_mesure_rails]
+      MesureChargementRails.terminer_passage_au_lanceur if passage && passage.last == fichier
+      super
+    end
+  end
+
+  module EmplacementDePuma
+    def activate_bin_path(nom, executable, ...)
+      if MesureChargementRails.actif? && nom == "puma" && executable == "puma"
+        origine = method(:activate_bin_path).super_method.source_location&.first
+        rang = MesureChargementRails.commencer("passage-lanceur") if origine
+      end
+      super
+    ensure
+      MesureChargementRails.terminer(rang, origine) if rang
+    end
+  end
+
+  def self.terminer_passage_au_lanceur
+    passage = Thread.current[:passage_lanceur_mesure_rails]
+    return unless passage
+
+    Thread.current[:passage_lanceur_mesure_rails] = nil
+    rang, origine = passage
+    terminer(rang, origine)
+  end
+
   module Initialiseur
     def run(...)
       return super unless MesureChargementRails.actif?
@@ -155,11 +197,14 @@ end
 
 MesureChargementRails.jalon("ruby", instant_ruby)
 MesureChargementRails.suivre_les_chargements
+Kernel.singleton_class.prepend(MesureChargementRails::ChargementDuLanceur)
+Gem.singleton_class.prepend(MesureChargementRails::EmplacementDePuma)
 
 # Le chargement de ces classes peut passer par require_relative. Observer leur
 # définition évite de les charger à l'avance et conserve l'ordre normal du boot.
 classes = {
   "Bundler::Runtime" => MesureChargementRails::Resolution,
+  "Bundler::CLI::Exec" => MesureChargementRails::PassageAuLanceur,
   "Rails::Application" => MesureChargementRails::Initialisation,
   "Rails::Initializable::Initializer" => MesureChargementRails::Initialiseur,
   "Puma::Binder" => MesureChargementRails::Ecoute
