@@ -340,10 +340,106 @@ test("db:prepare ne voit que la base primaire : la couche est chargée dans le m
 test("le cache Bootsnap est chauffé avec la couche que le guest chargera", () => {
   assert.ok(
     DOCKERFILE.includes(
-      `    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" \\\n      linux32 ruby -e 'require "./config/environment"'; \\\n`,
+      `SECRET_KEY_BASE_DUMMY=1 RUBYOPT="${RUBYOPT}" linux32 ruby <<'RUBY'
+  require "./config/environment"`,
     ),
   );
+  assert.match(DOCKERFILE, /unless iseq\.precompile\(fichier\)/);
+  assert.match(DOCKERFILE, /Native\.readonly = true[\s\S]+unless entree && hits\[fichier\]/);
 });
+
+test(
+  "le guest retire TZInfo entre l'ajout par Rails et le préchargement du code",
+  { skip: SANS_RUBY },
+  () => {
+    const code = `
+    module TZInfo; end
+    module ActiveSupport
+      def self.on_load(*) = nil
+    end
+    module Rails
+      class Railtie
+        def self.config = self
+        def self.before_configuration(*) = nil
+        def self.initializer(nom, **ordre, &bloc)
+          (@initialiseurs ||= []) << [nom, ordre, bloc]
+        end
+        def self.initialiseurs = @initialiseurs || []
+      end
+      class Application; end
+    end
+    config = Struct.new(:eager_load_namespaces, :eager_load).new([ActiveSupport, TZInfo], true)
+    application = Struct.new(:config).new(config)
+    # L'application l'a ajoutée elle aussi. Un autre espace de noms reste à précharger.
+    config.eager_load_namespaces << TZInfo
+    VaultEnvironnement::Railtie.initialiseurs.each do |_, ordre, bloc|
+      if ordre[:after] == "active_support.initialize_time_zone" && ordre[:before] == :eager_load!
+        bloc.call(application)
+      end
+    end
+    [config.eager_load_namespaces.map(&:name), config.eager_load]
+  `;
+    assert.deepEqual(
+      ruby(code),
+      [["ActiveSupport"], true],
+      "TZInfo figure encore dans le préchargement",
+    );
+  },
+);
+
+test("le retrait des fuseaux garde les autres espaces dans leur ordre", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`
+      fuseaux, autre, dernier = Object.new, Object.new, Object.new
+      espaces = [autre, fuseaux, dernier, fuseaux]
+      gardes = VaultEnvironnement.espaces_sans_fuseaux(espaces, fuseaux)
+      [gardes == [autre, dernier], espaces.size, VaultEnvironnement.espaces_sans_fuseaux(gardes, fuseaux) == gardes]
+    `),
+    [true, 4, true],
+  );
+});
+
+test(
+  "Bundler garde les données du coffre derrière celles de l'application",
+  { skip: SANS_RUBY },
+  () => {
+    for (const dependance of [false, true]) {
+      assert.deepEqual(
+        ruby(`
+        require "fileutils"
+        require "tmpdir"
+        Dir.mktmpdir do |dossier|
+          coffre = File.join(dossier, "coffre")
+          gemme = File.join(dossier, "gemme")
+          lib = File.join(gemme, "lib")
+          [coffre, lib].each do |chemin|
+            FileUtils.mkdir_p(File.join(chemin, "tzinfo"))
+            File.write(File.join(chemin, "tzinfo/data.rb"), "ORIGINE = #{chemin.inspect}")
+          end
+          File.write(File.join(gemme, "tzinfo-data.gemspec"), <<~SPEC)
+            Gem::Specification.new do |spec|
+              spec.name = "tzinfo-data"
+              spec.version = "1.2026.2"
+              spec.summary = "Données d'essai de l'application"
+              spec.authors = ["RailsBox Vault"]
+              spec.files = ["lib/tzinfo/data.rb"]
+            end
+          SPEC
+          Dir.chdir(dossier) do
+            File.write("Gemfile", ${dependance ? `'gem "tzinfo-data", path: "gemme"'` : '""'})
+            ENV["BUNDLE_GEMFILE"] = File.join(dossier, "Gemfile")
+            VaultEnvironnement.ajouter_donnees_fuseaux(coffre)
+            require "bundler/setup"
+            require "tzinfo/data"
+            [$LOAD_PATH.include?(coffre), ORIGINE == ${dependance ? "lib" : "coffre"}]
+          end
+        end
+      `),
+        [true, true],
+      );
+    }
+  },
+);
 
 test("le produit ne demande pas le relevé des fuseaux", { skip: SANS_RUBY }, () => {
   const manifeste = JSON.parse(

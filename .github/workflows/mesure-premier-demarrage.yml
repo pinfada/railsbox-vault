@@ -7,6 +7,10 @@ name: Mesure du premier démarrage
 on:
   workflow_dispatch:
     inputs:
+      verification_docker:
+        description: "Vérifier seulement les fuseaux de home-hq sous Docker"
+        type: boolean
+        default: false
       essais:
         description: "Nombre d'essais après l'échauffement"
         required: false
@@ -23,6 +27,7 @@ concurrency:
 jobs:
   fabrication-reference:
     name: Fabrication de l'application de référence
+    if: "!inputs.verification_docker"
     # PROVISOIRE (#295) : ubuntu-24.04, voir `mesure-reprise.yml`.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -68,21 +73,29 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: npm ci
-      - run: npm run vm:fetch
-      - run: npm run image:build
+      - if: "!inputs.verification_docker"
+        run: npm ci
+      - if: "!inputs.verification_docker"
+        run: npm run vm:fetch
+      - if: "!inputs.verification_docker"
+        run: npm run image:build
       - name: Récupérer la source au commit épinglé
         run: |
           git init "$RUNNER_TEMP/application"
           git -C "$RUNNER_TEMP/application" fetch --depth 1 -- "$SOURCE_URL" "$SOURCE_COMMIT"
           git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/application" rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - name: Vérifier les deux paquets i386 sous Docker
+        if: inputs.verification_docker
+        run: bash docs/mesures/verifier-home-hq-docker.sh "$RUNNER_TEMP/application"
       - name: Fabriquer le paquet
+        if: "!inputs.verification_docker"
         run: |
           npm run app:paquet -- --retirer-precedent
           npm run app:paquet -- --source "$RUNNER_TEMP/application" --id home-hq --version 1.0.0
           npm run image:manifest
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: "!inputs.verification_docker"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paquet-exterieur
           path: |
@@ -95,7 +108,7 @@ jobs:
     name: Série (${{ matrix.application }})
     needs: [fabrication-reference, fabrication-exterieure]
     # Une fabrication en échec ne prive pas l'autre application de sa série.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.verification_docker }}
     strategy:
       fail-fast: false
       matrix:
