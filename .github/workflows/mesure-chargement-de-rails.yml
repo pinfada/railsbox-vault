@@ -1,10 +1,6 @@
 name: Mesure du chargement de Rails
 
 on:
-  push:
-    branches-ignore: [main]
-    paths:
-      - .github/workflows/mesure-chargement-de-rails.yml
   workflow_dispatch:
     inputs:
       mode:
