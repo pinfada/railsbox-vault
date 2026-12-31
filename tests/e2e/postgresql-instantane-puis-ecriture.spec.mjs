@@ -46,6 +46,7 @@ import { chromium } from "@playwright/test";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
+import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { NOM_DU_VOLUME_APPLICATIF } from "../../src/coquille/application-de-reference.mjs";
 import { EN_TETE_OCTETS } from "../../src/vm/instantane/fichier-instantane.mjs";
@@ -115,8 +116,6 @@ function raisonDIndisponibilite() {
 const raison = raisonDIndisponibilite();
 
 const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
-const pageServie = (page) =>
-  page.frameLocator("#document-applicatif").frameLocator("#application-servie");
 
 async function sansNavigation(page, fonction, argument) {
   try {
@@ -142,15 +141,6 @@ async function ouvrirCoquille(context, erreurs, etiquette) {
   return page;
 }
 
-async function naviguer(page, chemin) {
-  await page
-    .frameLocator("#document-applicatif")
-    .locator("#application-servie")
-    .evaluate((cadre, cible) => {
-      cadre.src = new URL(cible, location.origin).href;
-    }, chemin);
-}
-
 async function ouvrirEtDemarrer(page) {
   await page.fill("#saisie-phrase", PHRASE);
   await page.click("#ouvrir-par-phrase");
@@ -163,11 +153,16 @@ async function ouvrirEtDemarrer(page) {
     { timeout: BUDGET_DEMARRAGE_MS },
   );
   await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree");
+  // Attendre que la première page servie (`/`, page 404 Rails par défaut) soit affichée afin de
+  // protéger `allerA` de la navigation initiale du cadre applicatif (#513, PR #515).
+  await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
+    timeout: BUDGET_PAGE_MS,
+  });
   return (await releve(page)).application;
 }
 
 async function ecrireUneNote(page, libelle) {
-  await naviguer(page, "/notes/new");
+  await allerA(page, "/notes/new", BUDGET_PAGE_MS);
   const servie = pageServie(page);
   await servie.locator("#note_libelle").fill(libelle, { timeout: BUDGET_PAGE_MS });
   await servie.locator('input[type="submit"]').click();
@@ -178,7 +173,7 @@ async function ecrireUneNote(page, libelle) {
 }
 
 async function lireListeDesNotes(page) {
-  await naviguer(page, "/notes");
+  await allerA(page, "/notes", BUDGET_PAGE_MS);
   const servie = pageServie(page);
   await expect(servie.locator("h1")).toHaveText("Notes", { timeout: BUDGET_PAGE_MS });
   return (await servie.locator("body").textContent()) ?? "";

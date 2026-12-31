@@ -27,6 +27,7 @@ on:
       - "src/vm/boot-de-reference.mjs"
       - "tools/vm/postgresql-temoin.mjs"
       - "tests/e2e/contexte-persistant.mjs"
+      - "tests/support/navigation-application-exterieure.mjs"
       - "tests/e2e/postgresql-instantane-puis-ecriture.spec.mjs"
       - "tests/e2e/postgresql-instantane-verdict.mjs"
       - "tests/e2e/postgresql-instantane-temoin.mjs"
