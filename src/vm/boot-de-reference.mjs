@@ -34,6 +34,7 @@ import { jouerLesCrochets } from "./instantane-distribue/crochets.mjs";
 import { preparerLaRepriseDistribuee } from "./instantane-distribue/reprise-distribuee.mjs";
 import {
   capturerApresPointDeControle,
+  demarrerLaSession,
   gererLaCaptureAuRepos,
   ouvrirInstantanePourReprise,
 } from "./instantane-du-boot.mjs";
@@ -119,12 +120,12 @@ export function manifesteDuDescripteur(manifest, volumeSize, volume) {
  */
 function booterEtAttendreSante(
   session,
-  { bootTimeoutMs, timeline, observations, etatARestaurer, refusDuGuest, distribue = null },
+  { bootTimeoutMs, timeline, observations, demarrer, refusDuGuest, distribue = null },
 ) {
   return executerSousGarde(
     () => session.ticks(),
     async () => {
-      await session.boot({ etatARestaurer, retenir: distribue !== null });
+      await demarrer();
       timeline.marquer("bootRendu");
       // Une mémoire DISTRIBUÉE est rendue unique AVANT toute requête (#349, ADR 0058) : la barrière
       // posée par `boot` ne tombe qu'au dernier crochet réussi.
@@ -261,7 +262,7 @@ async function deroulerBootEtInvariant({
   surMutation,
   bootTimeoutMs,
   timeline,
-  etatARestaurer = null,
+  demarrer,
   capturerApres = null,
   garderLaSessionOuverte = false,
   distribue = null,
@@ -273,7 +274,7 @@ async function deroulerBootEtInvariant({
   const guet = surMutation === null ? null : guetterMutation(montage.journal, surMutation);
   let commun;
   try {
-    commun = await observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer, distribue });
+    commun = await observerLeBoot({ montage, bootTimeoutMs, timeline, demarrer, distribue });
   } catch (erreur) {
     // Le chemin d'ÉCHEC ferme TOUJOURS, et sans capturer : un instantané pris sur un boot qui vient
     // d'échouer décrirait un état dont personne n'a constaté qu'il vaut quelque chose.
@@ -341,7 +342,7 @@ function garderLeMontage({ montage, guet, capturerApres }) {
  * — la fermeture appartient à l'appelant, qui doit la tenir aussi bien sur l'échec que sur le
  * succès, et la mêler à l'observation rendait cette garantie difficile à lire.
  */
-async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer, distribue }) {
+async function observerLeBoot({ montage, bootTimeoutMs, timeline, demarrer, distribue }) {
   const { session } = montage;
   const started = performance.now();
   const observations = [];
@@ -349,7 +350,7 @@ async function observerLeBoot({ montage, bootTimeoutMs, timeline, etatARestaurer
     bootTimeoutMs,
     timeline,
     observations,
-    etatARestaurer,
+    demarrer,
     refusDuGuest: montage.schema.refus,
     distribue,
   }).catch((erreur) => {
@@ -421,15 +422,13 @@ function releverGeneration(backend) {
   };
 }
 
-/**
- * Décomposition du temps de reprise (#60), à laquelle #123 ajoute le prix des vérifications
- * d'empreinte. Extraite pour que `assemblerCompteRendu` reste sous le plafond de la convention.
- */
+// Décomposition du temps de reprise (#60), avec le coût des vérifications d'empreinte (#123).
 function decomposition({ timeline, mesures, health }) {
-  return timeline.decomposer({
+  const durees = timeline.decomposer({
     healthMs: health.durationMs,
     empreintesV86Ms: mesures.empreintesV86Ms,
   });
+  return { ...durees, lecturePaquet: health.lecturePaquet ?? null };
 }
 
 function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline }) {
@@ -440,13 +439,13 @@ function assemblerCompteRendu({ identite, mesures, montage, deroule, timeline })
     invariant.verdict?.status === "conforming" &&
     observed.record?.id === identite.expected.recordId &&
     observed.attachment?.sha256 === identite.expected.attachmentSha256;
-
   return {
     phase: identite.phase,
     volume: identite.volume,
     volumeBytes: montage.backend.size?.() ?? null,
     bootMilliseconds: Number((performance.now() - deroule.started).toFixed(1)),
     healthMilliseconds: health.durationMs,
+    paquet: montage.session.mesuresDuPaquet?.() ?? null,
     rythme: deroule.rythme,
     boucleOrdonnancement: deroule.boucle,
     timeline: decomposition({ timeline, mesures, health }),
@@ -674,7 +673,7 @@ export async function bootEtVerifier(options) {
     surMutation: options.surMutation ?? null,
     bootTimeoutMs: options.bootTimeoutMs,
     timeline,
-    etatARestaurer: instantane?.utilise ? instantane.etat : null,
+    demarrer: () => demarrerLaSession(montage.session, instantane, options.volume),
     capturerApres: captureDemandee({ options, montage, empreinteImage }),
     garderLaSessionOuverte: options.garderLaSessionOuverte === true,
     distribue: instantane?.distribue === true && instantane.utilise ? instantane : null,

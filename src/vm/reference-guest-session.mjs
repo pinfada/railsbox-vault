@@ -12,6 +12,8 @@
 // ouvrir de handle, ce qui le garde vérifiable sans réseau ni support.
 
 import { JOURNAL_OPERATIONS } from "./block-journal.mjs";
+import { creerTamponCompose } from "./instantane/tampon-compose.mjs";
+import { estLectureVerifiee } from "./lecture-verifiee.mjs";
 import { creerTamponRootfs } from "./instantane/tampon-rootfs.mjs";
 import { cadencer } from "./scheduling-loop.mjs";
 import { creerCanalParametres } from "./canal-parametres.mjs";
@@ -216,6 +218,22 @@ function creerAttenteCadencee({ cadence, lireTranscript }) {
     });
 }
 
+function adopterDisqueSysteme(artifacts, arreter) {
+  const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
+  const image =
+    octetsDuDisque instanceof Uint8Array
+      ? octetsDuDisque
+      : new Uint8Array(asArrayBuffer(octetsDuDisque));
+  return artifacts.planDisqueSysteme
+    ? creerTamponCompose(
+        image,
+        artifacts.planDisqueSysteme,
+        estLectureVerifiee(artifacts.paquet) ? artifacts.paquet : null,
+        arreter,
+      )
+    : creerTamponRootfs(image);
+}
+
 const DELAI_DRAIN_FERMETURE_MS = 15_000;
 
 /** Attend que `estAuRepos()` devienne vrai ou que `delaiMs` expire. */
@@ -293,6 +311,7 @@ export function createReferenceGuestSession({
 
   const wait = creerAttenteCadencee({ cadence, lireTranscript: () => transcript });
 
+  const proteger = (operation) => disqueSysteme?.proteger?.(operation) ?? operation;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return {
@@ -301,12 +320,11 @@ export function createReferenceGuestSession({
      * une seule fois au démarrage, et un pont posé après coup n'obtiendrait aucune barrière.
      */
     async boot({ ideTimeoutMs = DEFAULT_IDE_TIMEOUT_MS, etatARestaurer = null, retenir } = {}) {
-      const octetsDuDisque = artifacts.disqueSysteme ?? artifacts.rootfs;
-      disqueSysteme = creerTamponRootfs(
-        octetsDuDisque instanceof Uint8Array
-          ? octetsDuDisque
-          : new Uint8Array(asArrayBuffer(octetsDuDisque)),
-      );
+      // Les octets du disque système sont ADOPTÉS, non recopiés : l'acquisition vient de les
+      // ranger et n'en garde pas d'autre référence. Les recopier coûterait un demi-gibioctet.
+      if (emulator !== null || disqueSysteme === null) {
+        disqueSysteme = adopterDisqueSysteme(artifacts, () => emulator.stop());
+      }
       emulator = construireEmulateur({
         V86,
         artifacts,
@@ -350,6 +368,18 @@ export function createReferenceGuestSession({
       emulator.run();
     },
 
+    /** Libère une VM partiellement restaurée avant d'en construire une à froid. */
+    async abandonnerRestauration() {
+      // Le refus du delta doit précéder toute mutation du HDA. On garde ce tampon qui a déjà
+      // adopté l'image, et on recrée la VM : sa mémoire et ses périphériques ont pu être modifiés.
+      if (disqueSysteme.deltaOctets() !== 0) throw new Error("Le HDA restauré n'est plus intact");
+      disqueSysteme.get_state();
+      await emulator.destroy();
+      bridge.uninstall();
+      bridge = null;
+      emulator = null;
+    },
+
     /** Suspend le guest avant le point de contrôle de la capture (ADR 0024). */
     suspendre() {
       return emulator.stop();
@@ -362,10 +392,19 @@ export function createReferenceGuestSession({
     /** Capture le guest arrêté en laissant le pont de durabilité installé. */
     async capturer() {
       await emulator.stop();
+      await disqueSysteme.attendreLeRepos?.();
       return new Uint8Array(await emulator.save_state());
     },
 
-    /** Ce que le delta du disque système pèse. Publié : la taille d'un instantané se mesure. */
+    /** Cache vérifié et delta COW conservés : le banc mesure leur taille effective. */
+    mesuresDuPaquet() {
+      return {
+        deltaOctets: disqueSysteme?.deltaPaquetOctets?.() ?? 0,
+        cacheOctets: artifacts.paquet?.cacheOctets?.() ?? 0,
+        lectureDifferee: estLectureVerifiee(artifacts.paquet),
+      };
+    },
+
     deltaRootfsOctets() {
       return disqueSysteme === null ? null : disqueSysteme.deltaOctets();
     },
@@ -373,20 +412,26 @@ export function createReferenceGuestSession({
     /** Attend la première réponse de Rails et lit sa santé si le paquet la publie. */
     async awaitHealth({ totalTimeoutMs, probeTimeoutMs = 5_000, intervalMs = 2_000 }) {
       try {
-        const pret = await attendreQueRailsReponde({
-          requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
-          lignes: () => lignesRecentes,
-          derniereActivite: () => activite.derniereActivite(),
-          totalTimeoutMs,
-          probeTimeoutMs,
-          intervalMs,
-          pause,
-        });
+        const pret = await proteger(
+          attendreQueRailsReponde({
+            requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
+            lignes: () => lignesRecentes,
+            derniereActivite: () => activite.derniereActivite(),
+            totalTimeoutMs,
+            probeTimeoutMs,
+            intervalMs,
+            pause,
+          }),
+        );
         journal.record(JOURNAL_OPERATIONS.mark, {
           label: "health-ready",
           milliseconds: pret.durationMs,
         });
-        return { durationMs: pret.durationMs, sante: pret.sante };
+        return {
+          durationMs: pret.durationMs,
+          sante: pret.sante,
+          lecturePaquet: artifacts.paquet?.profil?.() ?? null,
+        };
       } catch (erreur) {
         if (!(erreur instanceof DemarrageSansReponse)) throw erreur;
         const delai = new BootTimeout(erreur.message, serieDeDiagnostic(transcript));
@@ -409,7 +454,7 @@ export function createReferenceGuestSession({
 
     /** Émet une trame de CONTRÔLE vers le pont (#349, ADR 0058) : elle traverse la barrière. */
     controle(op, args = {}, reglages = {}) {
-      return client.controle(op, args, reglages);
+      return proteger(client.controle(op, args, reglages));
     },
 
     /** Pose la barrière dans le même tour que le constat de repos HTTP. */
@@ -432,17 +477,21 @@ export function createReferenceGuestSession({
     },
 
     /** Émet une requête HTTP vers Rails par le pont série. */
-    async request(methode, chemin, reglages = {}) {
-      // L'envoi du corps peut encore attendre un ACK après l'expiration de la réponse.
-      requetesEnCours += 1;
-      try {
-        return await client.request(methode, chemin, reglages);
-      } finally {
-        requetesEnCours -= 1;
-        if (estAuRepos()) {
-          for (const verifier of [...attentesDeRepos]) verifier();
-        }
-      }
+    request(methode, chemin, reglages = {}) {
+      return proteger(
+        (async () => {
+          // L'envoi du corps peut encore attendre un ACK après l'expiration de la réponse.
+          requetesEnCours += 1;
+          try {
+            return await client.request(methode, chemin, reglages);
+          } finally {
+            requetesEnCours -= 1;
+            if (estAuRepos()) {
+              for (const verifier of [...attentesDeRepos]) verifier();
+            }
+          }
+        })(),
+      );
     },
 
     /** Arrête la VM et RETIRE le pont : le prototype de v86 est un état global partagé. */

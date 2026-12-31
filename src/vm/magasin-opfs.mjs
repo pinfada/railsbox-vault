@@ -174,14 +174,15 @@ export function borneDansLeTemps(magasin, delaiMs = DELAI_DU_MAGASIN_MS) {
         magasinLent("admission"),
       ),
   };
-  // Le descripteur rangé : lu, écrit, oublié — trois gestes, tous bornés (#247, D1g). Lent, il est
-  // « absent » ; écrit trop lentement, son rangement est abandonné par jeton, comme une admission.
+  // Le descripteur rangé : lu, écrit, oublié — trois gestes, tous bornés (#247, D1g). Lent à la
+  // lecture, il échoue `MAGASIN_LENT` (#516), jamais « absent » ; écrit trop lentement, son
+  // rangement est abandonné par jeton, comme une admission.
   if (magasin.lireLeDescripteurScelle) {
     borne.lireLeDescripteurScelle = () =>
       avantLEcheance(
         () => magasin.lireLeDescripteurScelle(),
         delaiMs,
-        () => null,
+        magasinLent("lecture du descripteur"),
       );
     borne.ecrireLeDescripteurScelle = (octets) =>
       avantLEcheance(
@@ -329,7 +330,11 @@ export function ouvrirLeMagasinOpfs({
     ...(peutAdmettre ? { peutAdmettre } : {}),
   });
   return borneDansLeTemps(
-    { ...magasin, retenir: (courants, jeton) => retenir(primitives, magasin, courants, jeton) },
+    {
+      ...magasin,
+      ouvrirLecture: (morceau) => magasin.ouvrirLecture(morceau, { delaiMs }),
+      retenir: (courants, jeton) => retenir(primitives, magasin, courants, jeton),
+    },
     delaiMs,
   );
 }
