@@ -33,15 +33,16 @@ import { expect, test } from "../support/test.mjs";
 import { NOMBRE_DE_SONDES } from "../../public/coquille-epreuve/marqueurs.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "../../src/coquille/refus-de-coquille.mjs";
 import { GESTES_REFUSES } from "../../src/coquille/admission-applicative.mjs";
+import { TYPES_APPLICATIFS } from "../../src/coquille/contrat-de-messages.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
 
 /** La fixture ADVERSAIRE, servie par l'origine applicative : le même attaquant que #161. */
 const FIXTURE = "/coquille-epreuve/hostile.html";
 
 /** Ouvre la coquille de produit avec la fixture encadrée. Aucun déverrouillage : il n'en faut pas. */
-async function ouvrirLaCoquille(page) {
+async function ouvrirLaCoquille(page, { documentApplicatif = FIXTURE } = {}) {
   const url = new URL("/index.html?vue=complete", SHELL_ORIGIN);
-  url.searchParams.set("document-applicatif", FIXTURE);
+  url.searchParams.set("document-applicatif", documentApplicatif);
   await page.goto(url.toString());
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
 }
@@ -207,4 +208,84 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   ]);
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
   expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
+});
+
+test("épreuve rouge #442 : une page de 60 ressources ne reçoit que les 32 premières", async ({
+  page,
+}) => {
+  const ressources = Array.from({ length: 60 }, (_, rang) => `/ressource-${rang}.txt`);
+  await page.addInitScript((typeHttp) => {
+    if (window !== window.top) return;
+    globalThis.receptions = [];
+    const ecouter = MessagePort.prototype.addEventListener;
+    MessagePort.prototype.addEventListener = function (type, ecoute, options) {
+      if (type !== "message") return ecouter.call(this, type, ecoute, options);
+      return ecouter.call(
+        this,
+        type,
+        (event) => {
+          if (event.data?.type === typeHttp && event.data.chemin.startsWith("/ressource-")) {
+            globalThis.receptions.push(event.data.chemin);
+          }
+          ecoute.call(this, event);
+        },
+        options,
+      );
+    };
+  }, TYPES_APPLICATIFS.requeteHttp);
+
+  // La coquille, le courtier et le Service Worker sont ceux du produit. Le guest de l'épreuve
+  // retient les réponses des actifs jusqu'à ce que tous soient arrivés à la frontière.
+  await page.route("**/coquille/frontiere-applicative.mjs", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        import { creerFrontiereApplicative as creer } from "/coquille/frontiere-applicative.mjs?produit";
+        const racine = '<!doctype html><p id="verdict"></p><script src="/rafale.js"></script>';
+        const script = ${JSON.stringify(`
+          const ressources = ${JSON.stringify(ressources)};
+          Promise.all(ressources.map(async (chemin) => {
+            const reponse = await fetch(chemin);
+            return reponse.ok && (await reponse.text()) === chemin;
+          })).then((resultats) => {
+            document.querySelector("#verdict").textContent = String(resultats.filter(Boolean).length);
+          });
+        `)};
+        globalThis.transmissions = [];
+        const retenue = new Promise((rendre) => { globalThis.liberer = rendre; });
+        export function creerFrontiereApplicative(config) {
+          const pont = Object.create(config.pont, {
+            canal: { get: () => ({ ...config.pont.canal, relayerRequete }) },
+          });
+          async function relayerRequete({ chemin }) {
+              const type = chemin === "/" ? "text/html" :
+                chemin === "/rafale.js" ? "text/javascript" : "text/plain";
+              if (chemin.startsWith("/ressource-")) {
+                globalThis.transmissions.push(chemin);
+                await retenue;
+              }
+              return {
+                statut: 200,
+                entetes: { "content-type": type },
+                corps: btoa(chemin === "/" ? racine : chemin === "/rafale.js" ? script : chemin),
+              };
+          }
+          return creer({ ...config, pont });
+        }
+      `,
+    }),
+  );
+  await ouvrirLaCoquille(page, { documentApplicatif: "/document-applicatif.html" });
+  await expect.poll(() => page.evaluate(() => globalThis.receptions.length)).toBe(60);
+  await page.evaluate(() => globalThis.liberer());
+  const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+  await expect(application.locator("#verdict")).toHaveText("32");
+  const { receptions, transmissions } = await page.evaluate(() => ({
+    receptions: globalThis.receptions,
+    transmissions: globalThis.transmissions,
+  }));
+  expect(transmissions).toEqual(receptions.slice(0, 32));
+  expect((await releveDeLaCoquille(page)).refusDeRequete[CODES_REFUS_COQUILLE.tropDeRequetes]).toBe(
+    28,
+  );
 });
