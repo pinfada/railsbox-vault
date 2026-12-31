@@ -1,0 +1,52 @@
+# PROVISOIRE (#524) : essai de diagnostic, à retirer avant toute PR.
+name: Diagnostic 524 (provisoire)
+on:
+  push:
+    branches: [room/524-cadre-en-erreur-sous-chromium-80-mnae]
+    paths: [.github/workflows/diagnostic-524.yml, tools/diagnostic-524/**]
+permissions:
+  contents: read
+jobs:
+  croiser:
+    name: ${{ matrix.lieu }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lieu: hote, image: "" }
+          - { lieu: conteneur, image: "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f" }
+    container: ${{ matrix.image != '' && fromJSON(format('{{"image":"{0}","options":"--ipc=host"}}', matrix.image)) || null }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Chromium 156.0.8078.4 (téléchargé par Playwright)
+        run: PLAYWRIGHT_BROWSERS_PATH=/tmp/v4 npx playwright install chromium
+      - name: Dépendances système et Chromium 156.0.8078.80 (extrait de l'image)
+        if: matrix.lieu == 'hote'
+        run: |
+          sudo npx playwright install-deps chromium
+          c=$(docker create mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f)
+          mkdir -p /tmp/v80 && docker cp "$c:/ms-playwright/chromium-1248" /tmp/v80/
+      - name: Réseau local
+        run: |
+          id; cat /etc/hosts; getent ahosts localhost
+          cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/lo/disable_ipv6; cat /proc/net/if_inet6 || true
+          df -h /dev/shm
+      - name: Croiser
+        shell: bash
+        run: |
+          v80=$([ -d /ms-playwright ] && echo /ms-playwright || echo /tmp/v80)
+          for mode in direct relais; do for v in 4 80; do
+            racine=$([ $v = 4 ] && echo /tmp/v4 || echo "$v80")
+            echo "::group::${{ matrix.lieu }} .$v $mode"
+            timeout 60 node tools/diagnostic-524/sonde.mjs "$PWD" "$racine/chromium-1248/chrome-linux64/chrome" 4293 $mode 2>&1 | cut -c1-1200 || true
+            echo "::endgroup::"
+          done; done
