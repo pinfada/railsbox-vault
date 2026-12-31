@@ -17,6 +17,7 @@ import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mj
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { deriverCleDeScellementDuDescripteur } from "../../src/vm/derivation/cle-du-descripteur-scelle.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
+import { borneDansLeTemps } from "../../src/vm/magasin-opfs.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
 
@@ -187,6 +188,27 @@ test("un journal qui lève ne change pas le refus d'une lecture échouée", asyn
     },
   });
   assert.equal((await repli()).code, LECTURE_ECHOUEE);
+});
+
+test("une lecture trop lente du descripteur donne LECTURE_ECHOUEE, pas SANS_COPIE (#516)", async () => {
+  const jamais = new Promise(() => {});
+  const lent = borneDansLeTemps({ lireLeDescripteurScelle: () => jamais }, 10);
+  const cle = cleDeVolumeDe();
+  const journal = [];
+  const lu = await lire({ recuperer: reseauCoupe, magasin: lent, cle, journal });
+  assert.equal(lu.code, LECTURE_ECHOUEE);
+  assert.equal(lu.present, false);
+  assert.equal(lu.horsConnexion, true);
+  assert.deepEqual(journal, [`${LECTURE_ECHOUEE} : erreur.`]);
+  assert.equal(cle.rendues.length, 0, "la clé du coffre n'est pas demandée");
+
+  const vide = borneDansLeTemps(creerMagasinDArtefacts({ primitives: primitivesEnMemoire() }), 10);
+  const journalVide = [];
+  const absent = await lire({ recuperer: reseauCoupe, magasin: vide, journal: journalVide });
+  assert.equal(absent.code, C.horsLigneSansCopie);
+  assert.equal(absent.present, false);
+  assert.equal(absent.horsConnexion, true);
+  assert.deepEqual(journalVide, []);
 });
 
 for (const [titre, recuperer] of [
