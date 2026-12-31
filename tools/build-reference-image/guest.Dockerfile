@@ -186,6 +186,7 @@ RUN set -eu; \
 
 COPY tools/build-reference-image/guest/guest-init.sh /opt/vault/guest-init.sh
 COPY tools/build-reference-image/guest/start-app.sh /opt/vault/start-app.sh
+COPY tools/build-reference-image/guest/releve-fuseaux.rb /opt/vault/releve-fuseaux.rb
 COPY tools/build-reference-image/guest/lancer-application.sh /opt/vault/lancer-application.sh
 COPY tools/build-reference-image/guest/canal-parametres.py /opt/vault/canal_parametres.py
 COPY tools/build-reference-image/guest/stockage-parametres.py /opt/vault/stockage_parametres.py
@@ -351,17 +352,6 @@ RUN cp /opt/vault-verrou/Gemfile.lock Gemfile.lock && rm -rf /opt/vault-verrou
 COPY --from=assets /assets/public/assets public/assets
 COPY --from=assets /assets/app/assets/builds app/assets/builds
 
-# Les données de fuseaux du coffre voyagent avec le cache qui les compile, au même chemin absolu
-# à la fabrication et au démarrage. Ce répertoire sous vendor est hors du bundle et du volume
-# utilisateur. La version et l'empreinte sont relues par verify-pinning.mjs.
-RUN set -eu; \
-    curl -fsSL "https://rubygems.org/downloads/tzinfo-data-1.2026.3.gem" -o /tmp/vault-tzinfo-data.gem; \
-    echo "478fbc5356f13c1004cf8372b1336f3dad4055c96340fc4c881a3738da8cf7f9  /tmp/vault-tzinfo-data.gem" | sha256sum -c -; \
-    gem unpack --target /tmp /tmp/vault-tzinfo-data.gem; \
-    mkdir -p /app/vendor; \
-    mv /tmp/vault-tzinfo-data /app/vendor/vault-tzinfo-data; \
-    rm /tmp/vault-tzinfo-data.gem
-
 # Un SECRET dans la source arrête la construction ICI aussi, et pas seulement dans
 # `verify-pinning.mjs` : une application extérieure n'est pas dans l'arbre du dépôt, et son
 # `master.key` finirait dans une image publiée sous une adresse immuable que tout visiteur
@@ -508,46 +498,15 @@ RUN set -eu; \
 # chauffer ne servirait à rien. Un lanceur mono-processus les y ferait entrer ;
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
-RUN <<'CACHE_BOOTSNAP'
-set -eu
-SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"
-export SECRET_KEY_BASE
-SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" linux32 ruby <<'RUBY'
-  require "./config/environment"
-
-  secours = VaultEnvironnement::DONNEES_FUSEAUX
-  abort "Bundler a retiré du chemin les données de fuseaux du coffre." unless $LOAD_PATH.include?(secours)
-  racine = Gem.loaded_specs["tzinfo-data"]&.full_gem_path
-  bibliotheque = racine ? File.join(racine, "lib") : secours
-  definitions = Dir.glob(File.join(bibliotheque, "tzinfo/data/definitions/**/*.rb"))
-  abort "La gemme de fuseaux ne contient aucune définition." if definitions.empty?
-  fichiers = Dir.glob(File.join(bibliotheque, "tzinfo/**/*.rb"))
-
-  iseq = Bootsnap::CompileCache::ISeq if defined?(Bootsnap::CompileCache::ISeq)
-  abort "Le cache de compilation Bootsnap est absent." unless iseq&.cache_dir
-  octets_du_cache = -> { Dir.glob(File.join(iseq.cache_dir, "*", "*")).sum { |fichier| File.size(fichier) } }
-  avant = octets_du_cache.call
-  # Le démarrage de Rails ne parcourt plus ces fichiers. Les compiler explicitement couvre aussi
-  # ceux que TimeZone.all ne demande jamais. La relecture interdit de créer une entrée manquante.
-  fichiers.each do |fichier|
-    abort "Bootsnap ne peut pas compiler #{fichier}." unless iseq.precompile(fichier)
-  end
-  Bootsnap::CompileCache::Native.readonly = true
-  hits = {}
-  Bootsnap.instrumentation = ->(evenement, fichier) { hits[fichier] = true if evenement == :hit }
-  fichiers.each do |fichier|
-    entree = RubyVM::InstructionSequence.load_iseq(fichier)
-    abort "Définition de fuseau absente du cache Bootsnap : #{fichier}." unless entree && hits[fichier]
-  end
-  puts "[fuseaux] #{definitions.size} définitions, #{hits.size} entrées vérifiées, " \
-       "#{octets_du_cache.call - avant} octets ajoutés au cache compilé, " \
-       "#{Dir.glob(File.join(secours, '**/*.rb')).sum { |fichier| File.size(fichier) }} octets de données Ruby livrées."
-RUBY
-unset SECRET_KEY_BASE
-rm -f tmp/local_secret.txt
-test -d tmp/cache/bootsnap
-echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"
-CACHE_BOOTSNAP
+RUN set -eu; \
+    SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
+    export SECRET_KEY_BASE; \
+    SECRET_KEY_BASE_DUMMY=1 RUBYOPT="-r/opt/vault/durabilite-rails.rb -r/opt/vault/environnement-vault.rb" \
+      linux32 ruby -e 'require "./config/environment"'; \
+    unset SECRET_KEY_BASE; \
+    rm -f tmp/local_secret.txt; \
+    test -d tmp/cache/bootsnap; \
+    echo "cache Bootsnap : $(du -sh tmp/cache | cut -f1), $(find tmp/cache -type f | wc -l) fichiers"
 
 # SÉPARATION du code et des données, DERNIER geste : `/app/var` devient `/graine`, et `/app` garde
 # un point de montage vide. Le guest montera la graine — devenue le volume du coffre — sur

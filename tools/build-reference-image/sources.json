@@ -31,12 +31,6 @@
     "sha256": "b06d63beae271933033e27f0a389bc582a009e7845357d44365c39de525a051b",
     "license": "Ruby / BSD-2-Clause"
   },
-  "tzinfoData": {
-    "version": "1.2026.3",
-    "url": "https://rubygems.org/downloads/tzinfo-data-1.2026.3.gem",
-    "sha256": "478fbc5356f13c1004cf8372b1336f3dad4055c96340fc4c881a3738da8cf7f9",
-    "license": "MIT"
-  },
   "postgresql": {
     "version": "15",
     "packages": {

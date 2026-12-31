@@ -7,14 +7,7 @@ on:
         description: "Mise au point ou série de mesure"
         type: choice
         default: mise-au-point
-        options: [mise-au-point, serie, fuseaux-rouge, fuseaux-pilote, fuseaux-serie]
-      temoin:
-        description: "Commit de main, témoin des fuseaux"
-        default: "30c28fb4a67ffd875bd871568934f3fad4e6fb89"
-        type: string
-      volet1:
-        description: "Commit du retrait de TZInfo seul"
-        type: string
+        options: [mise-au-point, serie]
 
 permissions:
   contents: read
@@ -26,7 +19,6 @@ concurrency:
 jobs:
   fabriquer:
     name: Fabrication (${{ matrix.application }})
-    if: ${{ !startsWith(inputs.mode, 'fuseaux-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -123,123 +115,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chargement-rails-${{ env.MODE }}
-          path: reports/mesures/
-          if-no-files-found: warn
-          retention-days: 90
-
-  fabriquer-fuseaux:
-    name: Fuseaux (${{ matrix.version }}, ${{ matrix.application }})
-    if: startsWith(inputs.mode, 'fuseaux-')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        version:
-          ${{ fromJSON(inputs.mode == 'fuseaux-rouge' && '["temoin"]' ||
-          '["temoin","volet1","complet"]') }}
-        application:
-          ${{ fromJSON(inputs.mode == 'fuseaux-rouge' && '["reference"]' || inputs.mode ==
-          'fuseaux-pilote' && '["vierge"]' || '["vierge","reference","home-hq"]') }}
-    env:
-      APPLICATION: ${{ matrix.application }}
-      VERSION: ${{ matrix.version }}
-      TEMOIN: ${{ inputs.temoin }}
-      VOLET1: ${{ inputs.volet1 }}
-      SOURCE_COMMIT: 18a4536d9e332340ad2208cf22079c8ef3eb4e69
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Fabriquer la révision à mesurer
-        run: |
-          set -euo pipefail
-          case "$VERSION" in
-            temoin) revision="$TEMOIN" ;;
-            volet1) revision="$VOLET1" ;;
-            complet) revision="$GITHUB_SHA" ;;
-          esac
-          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
-          banc="$PWD/docs/mesures/fuseaux-horaires"
-          git worktree add --detach "$RUNNER_TEMP/fuseaux" "$revision"
-          cd "$RUNNER_TEMP/fuseaux"
-          ruby -c "$banc/observer.rb"
-          python3 "$banc/preparer.py"
-          npm ci
-          npm run vm:fetch
-          BUILDKIT_PROGRESS=plain npm run image:build |& tee "$RUNNER_TEMP/fabrication.log"
-          case "$APPLICATION" in
-            vierge)
-              npm run app:paquet -- --retirer-precedent
-              BUILDKIT_PROGRESS=plain npm run app:paquet -- --source tests/fixtures/application-rails-new --id rails-new --version 1.0.0 |& tee -a "$RUNNER_TEMP/fabrication.log"
-              npm run image:manifest
-              ;;
-            home-hq)
-              git init "$RUNNER_TEMP/application"
-              git -C "$RUNNER_TEMP/application" fetch --depth 1 -- https://github.com/joelgaff/home-hq.git "$SOURCE_COMMIT"
-              git -C "$RUNNER_TEMP/application" checkout --detach FETCH_HEAD
-              test "$(git -C "$RUNNER_TEMP/application" rev-parse HEAD)" = "$SOURCE_COMMIT"
-              npm run app:paquet -- --retirer-precedent
-              BUILDKIT_PROGRESS=plain npm run app:paquet -- --source "$RUNNER_TEMP/application" --id home-hq --version 1.0.0 |& tee -a "$RUNNER_TEMP/fabrication.log"
-              npm run image:manifest
-              ;;
-          esac
-          node --input-type=module - "$revision" "$RUNNER_TEMP/fabrication.log" <<'JS'
-          import { readFileSync, writeFileSync } from "node:fs";
-          const [, , revision, journal] = process.argv;
-          const { paquet } = JSON.parse(readFileSync("artifacts/application.json", "utf8"));
-          const constats = readFileSync(journal, "utf8").split("\n").filter((ligne) => /\[fuseaux\] \d+ définitions/.test(ligne));
-          const fabrication = { revision, octetsPaquet: paquet.octets, octetsTransferes: paquet.transfertOctets, cache: constats.at(-1) ?? null };
-          writeFileSync("artifacts/fabrication.json", JSON.stringify(fabrication) + "\n");
-          JS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuseaux-${{ matrix.version }}-${{ matrix.application }}
-          path: |
-            ${{ runner.temp }}/fuseaux/artifacts/reference-image/
-            ${{ runner.temp }}/fuseaux/artifacts/application.json
-            ${{ runner.temp }}/fuseaux/artifacts/fabrication.json
-          if-no-files-found: error
-          retention-days: 2
-
-  mesurer-fuseaux:
-    name: Fuseaux sur le même exécutant
-    needs: fabriquer-fuseaux
-    runs-on: ubuntu-24.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
-      options: --ipc=host
-    timeout-minutes: 150
-    env:
-      MODE: ${{ inputs.mode }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm ci
-      - run: npm run vm:fetch
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: fuseaux-*
-          # L'action ajoute le nom de chaque artefact si elle en télécharge plusieurs.
-          path:
-            ${{ inputs.mode == 'fuseaux-rouge' && 'artifacts/fuseaux/fuseaux-temoin-reference' ||
-            'artifacts/fuseaux' }}
-      - run: node docs/mesures/fuseaux-horaires/mesurer.mjs "$MODE"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: resultats-fuseaux-${{ inputs.mode }}
           path: reports/mesures/
           if-no-files-found: warn
           retention-days: 90

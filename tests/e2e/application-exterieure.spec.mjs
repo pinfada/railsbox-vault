@@ -49,6 +49,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { allerA, pageServie } from "../support/navigation-application-exterieure.mjs";
+import { armerReleveFuseaux, publierReleveFuseaux } from "./releve-fuseaux.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
@@ -163,7 +164,9 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
 
   // --- 1. Le coffre, l'installation, le démarrage --------------------------------------------------
   const erreurs = [];
+  await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   let page = await ouvrirLeCoffre(context, erreurs);
+  const clic = performance.now();
   const premier = await demarrer(page);
   expect(premier.bootMs, "Rails a booté").toBeGreaterThan(0);
 
@@ -174,6 +177,8 @@ test("#351 : une application Rails ordinaire, non modifiée, en CRLF, démarre, 
   await expect(pageServie(page).locator("body")).toContainText("doesn't exist", {
     timeout: BUDGET_GESTE_MS,
   });
+
+  await publierReleveFuseaux(page, premier, "vierge", Math.round(performance.now() - clic));
 
   // --- 2 bis. Les GRAINES et les ASSETS : `db/seeds.rb` a été joué, le CSS Tailwind est compilé ------
   // La convention Rails pour une base neuve est `db:prepare` : création, schéma, puis `db/seeds.rb`.

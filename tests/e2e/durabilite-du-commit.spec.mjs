@@ -44,6 +44,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { armerReleveFuseaux, publierReleveFuseaux } from "./releve-fuseaux.mjs";
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
 import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
@@ -119,6 +120,7 @@ async function ouvrirEtDemarrer(page) {
   await expect
     .poll(async () => (await releve(page)).etat, { timeout: BUDGET_DEVERROUILLAGE_MS })
     .toBe("ouvert");
+  const clic = performance.now();
   await page.click("#demarrer-application");
   await expect(page.locator("#cycle-etat")).toHaveText(
     /^cycle:(application-demarree|demarrage-refuse)/,
@@ -131,7 +133,7 @@ async function ouvrirEtDemarrer(page) {
     "rendue",
     { timeout: BUDGET_PREMIERE_PAGE_MS },
   );
-  return application;
+  return { application, totalMs: Math.round(performance.now() - clic) };
 }
 
 /**
@@ -253,6 +255,7 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
   test.setTimeout(court ? 900_000 : 5_400_000);
   const depart = Date.now();
   const erreurs = [];
+  await armerReleveFuseaux(context, CHEMIN_DESCRIPTEUR);
   const page = await context.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
   await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
@@ -269,7 +272,8 @@ test("une note et sa pièce acquittées survivent au verrouillage à 0, 5 et 30 
 
   for (let rang = 0; rang <= DELAIS_S.length; rang += 1) {
     const tour = { rang, debutMs: Date.now() - depart };
-    const application = await ouvrirEtDemarrer(page);
+    const { application, totalMs } = await ouvrirEtDemarrer(page);
+    if (rang === 0) await publierReleveFuseaux(page, application, "référence", totalMs);
     tour.boot = {
       bootMs: application.bootMs,
       installee: application.installation?.installee ?? null,
