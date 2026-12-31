@@ -1,22 +1,30 @@
 // Les RESTES du parcours, sur la coquille réelle sans machine virtuelle — Chromium seul (#266 m7, B2-4,
 // B2-7). Chaque épreuve est née rouge, sur `main`, avant le correctif.
 
+import { inflateSync } from "node:zlib";
+
+import { chromium } from "@playwright/test";
+
 import {
   LONG,
   PHRASE,
   afficherLeCode,
   bouton,
+  contraste,
   eprouverLaFeuille,
+  exigerLaSobriete,
   expect,
   jusquAuTravail,
   ouvrir,
   simulerLigneDuCycle,
+  surveiller,
   test,
   titre,
   verifier,
   verrouillerEtRecharger,
 } from "./outils-d-apparence.mjs";
 import { exigerAucuneAlerteAvecTexte } from "../support/alertes.mjs";
+import { simulerPremiereReponseRails } from "../support/progression-du-parcours.mjs";
 
 test("m7 : avant tout démarrage, la plaque des gestes de l'étape 4 reste à la largeur des autres écrans", async ({
   page,
@@ -361,9 +369,9 @@ test("#370 : barre compacte, gestes accessibles au clavier dans le panneau aux d
   expect(etatCadre.rechargements, "l'application ne s'est pas rechargée").toBe(0);
 });
 
-// --- #445 : au démarrage, le bandeau du code de récupération ne recouvre ni le titre ni l'anneau -
+// --- #445 / #484 : au démarrage, bandeau, titre, barre et carte d'attente sans recouvrement ------
 
-test("#445 : au premier démarrage, le bandeau du code de récupération ne recouvre ni l'anneau ni le titre", async ({
+test("#445 / #484 : au démarrage, bandeau, titre, barre de progression et carte d'attente ne se recouvrent pas", async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -378,7 +386,12 @@ test("#445 : au premier démarrage, le bandeau du code de récupération ne reco
   await expect(page.locator("#cycle-description")).toContainText(
     "Votre application démarre sur cet appareil",
   );
+  await expect(page.locator("#parcours-progression")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+
   const bandeau = page.locator("#rappel-de-recuperation");
+  const boutonBandeau = bandeau.locator("#parcours-enregistrer-code");
   await expect(bandeau).toBeVisible();
   await expect(bandeau).toContainText(
     "Tant que vous n'avez pas enregistré et vérifié votre code de récupération",
@@ -386,68 +399,606 @@ test("#445 : au premier démarrage, le bandeau du code de récupération ne reco
 
   const fenetres = [
     { width: 2133, height: 987 },
+    { width: 1366, height: 768 },
+    { width: 1024, height: 600 },
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+    { width: 320, height: 568 },
     { width: 320, height: 900 },
     { width: 768, height: 900 },
     { width: 1024, height: 900 },
     { width: 1440, height: 900 },
   ];
 
-  for (const fenetre of fenetres) {
-    await page.setViewportSize(fenetre);
-    const etiquette = `${fenetre.width}x${fenetre.height}`;
-    await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+  const chevauchent = (a, b) =>
+    a.left < b.right - 0.5 &&
+    a.right > b.left + 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    a.bottom > b.top + 0.5;
 
-    const boites = await page.evaluate(() => {
-      const lire = (element) => {
-        const r = element.getBoundingClientRect();
-        return {
-          top: r.top,
-          bottom: r.bottom,
-          left: r.left,
-          right: r.right,
-          width: r.width,
-          height: r.height,
+  const verifierEtat = async (etat) => {
+    for (const fenetre of fenetres) {
+      await page.setViewportSize(fenetre);
+      const etiquette = `${etat}-${fenetre.width}x${fenetre.height}`;
+      await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+
+      const boites = await page.evaluate(() => {
+        const lire = (element) => {
+          const r = element.getBoundingClientRect();
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            left: r.left,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          };
         };
-      };
-      const espace = document.querySelector('[data-bloc="espace-de-travail"]');
-      const rectEspace = espace.getBoundingClientRect();
-      const lirePseudo = (pseudo) => {
-        const s = getComputedStyle(espace, pseudo);
-        const top = rectEspace.top + parseFloat(s.top) + parseFloat(s.marginTop);
-        const left = rectEspace.left + parseFloat(s.left) + parseFloat(s.marginLeft);
-        const width = parseFloat(s.width);
-        const height = parseFloat(s.height);
-        return { top, bottom: top + height, left, right: left + width, width, height };
+        const espace = document.querySelector('[data-bloc="espace-de-travail"]');
+        const rectEspace = espace.getBoundingClientRect();
+        const lirePseudo = (pseudo) => {
+          const s = getComputedStyle(espace, pseudo);
+          if (s.display === "none") return null;
+          const top = rectEspace.top + parseFloat(s.top) + parseFloat(s.marginTop);
+          const left = rectEspace.left + parseFloat(s.left) + parseFloat(s.marginLeft);
+          const width = parseFloat(s.width);
+          const height = parseFloat(s.height);
+          if (!(width > 0 && height > 0)) return null;
+          return { top, bottom: top + height, left, right: left + width, width, height };
+        };
+        const elBandeau = document.querySelector("#rappel-de-recuperation");
+        const styleBandeau = getComputedStyle(elBandeau);
+        const texteBandeau = elBandeau.querySelector("p");
+        const styleTexte = getComputedStyle(texteBandeau);
+        return {
+          bandeau: lire(elBandeau),
+          bandeauCoupe:
+            elBandeau.scrollHeight > elBandeau.clientHeight + 1 ||
+            elBandeau.scrollWidth > elBandeau.clientWidth + 1 ||
+            texteBandeau.scrollHeight > texteBandeau.clientHeight + 1 ||
+            texteBandeau.scrollWidth > texteBandeau.clientWidth + 1 ||
+            styleBandeau.overflowY === "hidden" ||
+            styleTexte.textOverflow === "ellipsis",
+          titre: lire(document.querySelector("#cycle-description")),
+          barre: lire(document.querySelector("#parcours-progression")),
+          carte: lire(document.querySelector("#parcours-attente")),
+          anneauExterne: lirePseudo("::before"),
+          anneauInterne: lirePseudo("::after"),
+        };
+      });
+
+      expect(boites.bandeauCoupe, `le texte du bandeau ne doit pas être coupé à ${etiquette}`).toBe(
+        false,
+      );
+      expect(
+        chevauchent(boites.bandeau, boites.titre),
+        `le bandeau recouvre le titre à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, titre: ${JSON.stringify(boites.titre)})`,
+      ).toBe(false);
+      expect(
+        boites.bandeau.bottom,
+        `le bandeau doit être au-dessus du titre à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.titre.top + 0.5);
+      if (fenetre.height > 580) {
+        expect(
+          boites.anneauExterne,
+          `l'anneau externe doit être visible à ${etiquette}`,
+        ).not.toBeNull();
+        expect(
+          boites.anneauInterne,
+          `l'anneau interne doit être visible à ${etiquette}`,
+        ).not.toBeNull();
+      }
+      if (boites.anneauExterne) {
+        expect(
+          chevauchent(boites.bandeau, boites.anneauExterne),
+          `le bandeau recouvre l'anneau externe à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauExterne)})`,
+        ).toBe(false);
+      }
+      if (boites.anneauInterne) {
+        expect(
+          chevauchent(boites.bandeau, boites.anneauInterne),
+          `le bandeau recouvre l'anneau interne à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauInterne)})`,
+        ).toBe(false);
+      }
+      expect(
+        chevauchent(boites.titre, boites.barre),
+        `le titre recouvre la barre de progression à ${etiquette} (titre: ${JSON.stringify(boites.titre)}, barre: ${JSON.stringify(boites.barre)})`,
+      ).toBe(false);
+      expect(
+        boites.titre.bottom,
+        `le titre doit être au-dessus de la barre de progression à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.barre.top + 0.5);
+      expect(
+        chevauchent(boites.barre, boites.carte),
+        `la barre de progression recouvre la carte d'attente à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, carte: ${JSON.stringify(boites.carte)})`,
+      ).toBe(false);
+      expect(
+        boites.barre.bottom,
+        `la barre de progression doit être au-dessus de la carte d'attente à ${etiquette}`,
+      ).toBeLessThanOrEqual(boites.carte.top + 0.5);
+    }
+  };
+
+  await expect(boutonBandeau).toBeHidden();
+  await verifierEtat("sans-bouton");
+
+  await simulerPremiereReponseRails(page);
+  await expect(boutonBandeau).toBeVisible();
+  await verifierEtat("avec-bouton");
+
+  // Mode clair : aucune régression d'accessibilité ni de géométrie aux petites fenêtres.
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 667, height: 375 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `clair-${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-avec-bandeau-${etiquette}`);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
       };
       return {
-        bandeau: lire(document.querySelector("#rappel-de-recuperation")),
-        titre: lire(document.querySelector("#cycle-description")),
-        anneauExterne: lirePseudo("::before"),
-        anneauInterne: lirePseudo("::after"),
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
       };
     });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+  }
 
-    const chevauchent = (a, b) =>
-      a.left < b.right - 0.5 &&
-      a.right > b.left + 0.5 &&
-      a.top < b.bottom - 0.5 &&
-      a.bottom > b.top + 0.5;
+  // Zoom 200 % (fenêtre divisée par deux) et grossissement des polices à 200 % : aucun recouvrement ni défilement horizontal.
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  for (const fenetre of [
+    { width: 683, height: 384 },
+    { width: 512, height: 300 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `zoom-fenetre-200-${fenetre.width}x${fenetre.height}`;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `aucun défilement horizontal à ${etiquette}`,
+    ).toBeLessThanOrEqual(fenetre.width);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+      };
+    });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+  }
+  await page.evaluate(() => {
+    for (const selecteur of [
+      "#rappel-de-recuperation p",
+      "#rappel-de-recuperation button",
+      "#cycle-description",
+      "#parcours-attente",
+    ]) {
+      const el = document.querySelector(selecteur);
+      if (!el) continue;
+      const taille = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = `${taille * 2}px`;
+    }
+  });
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 844, height: 390 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `zoom200-${fenetre.width}x${fenetre.height}`;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `aucun défilement horizontal à ${etiquette}`,
+    ).toBeLessThanOrEqual(fenetre.width);
+    const boites = await page.evaluate(() => {
+      const lire = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        bandeau: lire("#rappel-de-recuperation"),
+        titre: lire("#cycle-description"),
+        barre: lire("#parcours-progression"),
+        carte: lire("#parcours-attente"),
+      };
+    });
+    expect(chevauchent(boites.bandeau, boites.titre), `bandeau/titre à ${etiquette}`).toBe(false);
+    expect(boites.bandeau.bottom, `bandeau au-dessus du titre à ${etiquette}`).toBeLessThanOrEqual(
+      boites.titre.top + 0.5,
+    );
+    expect(chevauchent(boites.titre, boites.barre), `titre/barre à ${etiquette}`).toBe(false);
+    expect(boites.titre.bottom, `titre au-dessus de la barre à ${etiquette}`).toBeLessThanOrEqual(
+      boites.barre.top + 0.5,
+    );
+    expect(chevauchent(boites.barre, boites.carte), `barre/carte à ${etiquette}`).toBe(false);
+    expect(boites.barre.bottom, `barre au-dessus de la carte à ${etiquette}`).toBeLessThanOrEqual(
+      boites.carte.top + 0.5,
+    );
+  }
+});
+
+test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni défiler ni sauter l'écran", async () => {
+  const navigateur = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const contexte = await navigateur.newContext();
+    const releve = await surveiller(contexte);
+    const page = await contexte.newPage();
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
+    await ouvrir(page);
+    await bouton(page, "Commencer").click();
+    await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+    await bouton(page, "Créer mon coffre").click();
+    await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+
+    await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+    await expect(page.locator("#parcours-enregistrer-code")).toBeHidden();
+    await expect(page.locator("#parcours-progression")).toBeVisible();
+    await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+
+    const fenetres = [
+      { width: 1366, height: 768 },
+      { width: 1024, height: 600 },
+      { width: 844, height: 390 },
+      { width: 667, height: 375 },
+      { width: 320, height: 568 },
+      { width: 768, height: 900 },
+      { width: 1024, height: 900 },
+      { width: 1440, height: 900 },
+    ];
+
+    const mesurerA = async (tempsMs) =>
+      page.evaluate((t) => {
+        for (const animation of document.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = t;
+        }
+        const main = document.querySelector("main");
+        const titreEl = document.querySelector("#cycle-description");
+        const carteEl = document.querySelector("#parcours-attente");
+        return {
+          scrollHeightDoc: document.documentElement.scrollHeight,
+          clientHeightDoc: document.documentElement.clientHeight,
+          scrollHeightMain: main.scrollHeight,
+          clientHeightMain: main.clientHeight,
+          titreX: Math.round(titreEl.getBoundingClientRect().x * 10) / 10,
+          carteBottom: Math.round(carteEl.getBoundingClientRect().bottom * 10) / 10,
+        };
+      }, tempsMs);
+
+    const verifierFenetres = async (etat) => {
+      for (const fenetre of fenetres) {
+        await page.setViewportSize(fenetre);
+        const etiquette = `${etat}-${fenetre.width}x${fenetre.height}`;
+        const a0 = await mesurerA(0);
+        const a325 = await mesurerA(325);
+
+        expect(a325.scrollHeightDoc, `scrollHeight document stable à ${etiquette}`).toBe(
+          a0.scrollHeightDoc,
+        );
+        expect(a325.scrollHeightMain, `scrollHeight main stable à ${etiquette}`).toBe(
+          a0.scrollHeightMain,
+        );
+        expect(a325.titreX, `position horizontale du titre stable à ${etiquette}`).toBe(a0.titreX);
+        expect(
+          a0.scrollHeightMain,
+          `pas de barre de défilement fantôme sur main à ${etiquette}`,
+        ).toBeLessThanOrEqual(a0.clientHeightMain + 1);
+        expect(
+          a0.scrollHeightDoc,
+          `pas de défilement inutile sur le document à ${etiquette}`,
+        ).toBeLessThanOrEqual(a0.clientHeightDoc + 1);
+        expect(
+          a0.carteBottom,
+          `la carte d'attente tient dans la fenêtre à ${etiquette}`,
+        ).toBeLessThanOrEqual(fenetre.height + 0.5);
+      }
+    };
+
+    await verifierFenetres("sans-bouton");
+
+    await simulerPremiereReponseRails(page);
+    await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+    await verifierFenetres("avec-bouton");
+
+    // R1 : après un défilement réel (molette) au démarrage, le panneau du menu s'ouvre en haut sans couper son titre.
+    await page.setViewportSize({ width: 667, height: 300 });
+    await page.mouse.move(333, 200);
+    await page.mouse.wheel(0, 200);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY + document.querySelector("main").scrollTop), {
+        message: "le démarrage a réellement défilé avant d'ouvrir le menu",
+      })
+      .toBeGreaterThan(0);
+    await page.locator("#menu-du-coffre > summary").click();
+    await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+    const panneau = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      const h2 = document.querySelector("#parcours-titre");
+      return {
+        scrollTop: main.scrollTop,
+        mainTop: main.getBoundingClientRect().top,
+        titreTop: h2.getBoundingClientRect().top,
+      };
+    });
+    expect(panneau.titreTop, "le titre du panneau n'est pas coupé en haut").toBeGreaterThanOrEqual(
+      panneau.mainTop - 0.5,
+    );
+
+    exigerLaSobriete(releve);
+    await contexte.close();
+  } finally {
+    await navigateur.close();
+  }
+});
+
+// --- #496 : écran de démarrage — refus, menu « Coffre » et couleurs forcées ----------------------
+
+const FENETRES_DEMARRAGE = [
+  { width: 1366, height: 768 },
+  { width: 1024, height: 600 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 320, height: 568 },
+];
+
+const FENETRES_DEMARRAGE_ET_ZOOM = [...FENETRES_DEMARRAGE, { width: 683, height: 384 }];
+
+const chevauchentBoites = (a, b) =>
+  a.left < b.right - 0.5 &&
+  a.right > b.left + 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  a.bottom > b.top + 0.5;
+
+async function demarrerAvecBandeauEtBouton(page) {
+  await ouvrir(page);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+  await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+  await simulerPremiereReponseRails(page);
+  await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+  await expect(page.locator("#parcours-progression")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+}
+
+test("#496 (2) : menu « Coffre » ouvert pendant le démarrage, la barre de progression reste visible dans le panneau sans le traverser", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  await page.locator("#menu-du-coffre > summary").click();
+  await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+
+  for (const fenetre of FENETRES_DEMARRAGE_ET_ZOOM) {
+    await page.setViewportSize(fenetre);
+    await page.evaluate(() => {
+      document.querySelector("main").scrollTop = 0;
+    });
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-menu-ouvert-${etiquette}`);
+
+    const lireBoites = () =>
+      page.evaluate(() => {
+        const lire = (sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            left: r.left,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          };
+        };
+        const main = document.querySelector("main");
+        return {
+          innerHeight: window.innerHeight,
+          scrollHeight: main.scrollHeight,
+          clientHeight: main.clientHeight,
+          panneau: lire("main"),
+          barre: lire("#parcours-progression"),
+          titrePanneau: lire("#parcours-titre"),
+          gestes: lire("#gestes-du-panneau"),
+          lienPanneau: lire("#menu-du-coffre > p"),
+        };
+      });
+
+    const boites = await lireBoites();
 
     expect(
-      chevauchent(boites.bandeau, boites.titre),
-      `le bandeau recouvre le titre à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, titre: ${JSON.stringify(boites.titre)})`,
+      boites.barre.left,
+      `la barre de progression ne dépasse pas à gauche du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeGreaterThanOrEqual(boites.panneau.left - 0.5);
+    expect(
+      boites.barre.right,
+      `la barre de progression ne dépasse pas à droite du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeLessThanOrEqual(boites.panneau.right + 0.5);
+    expect(
+      boites.barre.top,
+      `la barre est dans le panneau à l'ouverture à ${etiquette} (barre.top=${boites.barre.top}, panneau.top=${boites.panneau.top})`,
+    ).toBeGreaterThanOrEqual(boites.panneau.top - 0.5);
+    expect(
+      boites.barre.bottom,
+      `la barre est visible dans la fenêtre à l'ouverture du menu à ${etiquette} (barre.bottom=${boites.barre.bottom}, innerHeight=${boites.innerHeight})`,
+    ).toBeLessThanOrEqual(boites.innerHeight + 0.5);
+    expect(
+      chevauchentBoites(boites.barre, boites.titrePanneau),
+      `la barre ne recouvre pas le titre du panneau à ${etiquette}`,
     ).toBe(false);
     expect(
-      boites.bandeau.bottom,
-      `le bandeau doit être au-dessus du titre à ${etiquette}`,
-    ).toBeLessThanOrEqual(boites.titre.top + 0.5);
-    expect(
-      chevauchent(boites.bandeau, boites.anneauExterne),
-      `le bandeau recouvre l'anneau externe à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauExterne)})`,
+      chevauchentBoites(boites.barre, boites.gestes),
+      `la barre ne recouvre pas les gestes du panneau à ${etiquette}`,
     ).toBe(false);
     expect(
-      chevauchent(boites.bandeau, boites.anneauInterne),
-      `le bandeau recouvre l'anneau interne à ${etiquette} (bandeau: ${JSON.stringify(boites.bandeau)}, anneau: ${JSON.stringify(boites.anneauInterne)})`,
+      chevauchentBoites(boites.barre, boites.lienPanneau),
+      `la barre ne recouvre pas le lien du panneau à ${etiquette}`,
     ).toBe(false);
+
+    // En faisant défiler le panneau jusqu'en bas, la barre ne sort pas de la fenêtre (B2).
+    if (boites.scrollHeight > boites.clientHeight + 1) {
+      await page.evaluate(() => {
+        const main = document.querySelector("main");
+        main.scrollTop = main.scrollHeight;
+      });
+      const apresDefilement = await lireBoites();
+      expect(
+        apresDefilement.barre.top,
+        `après défilement du panneau, la barre ne sort pas par le haut à ${etiquette} (barre.top=${apresDefilement.barre.top}, panneau.top=${apresDefilement.panneau.top})`,
+      ).toBeGreaterThanOrEqual(apresDefilement.panneau.top - 0.5);
+      expect(
+        apresDefilement.barre.bottom,
+        `après défilement du panneau, la barre reste dans la fenêtre à ${etiquette} (barre.bottom=${apresDefilement.barre.bottom}, innerHeight=${apresDefilement.innerHeight})`,
+      ).toBeLessThanOrEqual(apresDefilement.innerHeight + 0.5);
+    }
+  }
+
+  // Remarque 1 : en remontant le panneau par Maj+Tab, aucun élément focalisé ne reste caché sous l'en-tête collant.
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 512, height: 300 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `maj-tab-${fenetre.width}x${fenetre.height}`;
+    const dernier = page.locator("#details-techniques > summary");
+    await dernier.scrollIntoViewIfNeeded();
+    await dernier.focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const etatFocus = await page.evaluate(() => {
+        const actif = document.activeElement;
+        const main = document.querySelector("main");
+        const header = document.querySelector("header.entete-du-coffre");
+        if (!actif || !main.contains(actif) || header.contains(actif)) {
+          return { dansPanneau: false };
+        }
+        const entete = document.querySelector("#cycle").getBoundingClientRect();
+        const rect = actif.getBoundingClientRect();
+        return {
+          dansPanneau: true,
+          etiquette: actif.id || actif.tagName,
+          top: rect.top,
+          enteteBottom: entete.bottom,
+        };
+      });
+      if (!etatFocus.dansPanneau) break;
+      expect(
+        etatFocus.top,
+        `l'élément focalisé (${etatFocus.etiquette}) ne doit pas être caché sous l'en-tête collant à ${etiquette} (top=${etatFocus.top}, entete.bottom=${etatFocus.enteteBottom})`,
+      ).toBeGreaterThanOrEqual(etatFocus.enteteBottom - 0.5);
+    }
+  }
+});
+
+test("#496 (3) : couleurs forcées avec mouvement réduit, la barre de progression reste perceptible", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  // Décode un PNG 8 bits RGB/RGBA (tel que produit par Chromium) en pixels [r, g, b] par ligne.
+  const lireLignesPng = (tampon) => {
+    let pos = 8;
+    let largeur = 0;
+    let hauteur = 0;
+    let typeCouleur = 6;
+    const blocsIdat = [];
+    while (pos < tampon.length) {
+      const longueur = tampon.readUInt32BE(pos);
+      const type = tampon.toString("ascii", pos + 4, pos + 8);
+      const donnees = tampon.subarray(pos + 8, pos + 8 + longueur);
+      if (type === "IHDR") {
+        largeur = donnees.readUInt32BE(0);
+        hauteur = donnees.readUInt32BE(4);
+        typeCouleur = donnees[9];
+      } else if (type === "IDAT") {
+        blocsIdat.push(donnees);
+      }
+      pos += 12 + longueur;
+    }
+    const bpp = typeCouleur === 6 ? 4 : 3;
+    const brut = inflateSync(Buffer.concat(blocsIdat));
+    const pas = largeur * bpp;
+    const pixels = new Uint8Array(hauteur * pas);
+    const paeth = (a, b, c) => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    for (let y = 0; y < hauteur; y += 1) {
+      const filtre = brut[y * (pas + 1)];
+      const src = y * (pas + 1) + 1;
+      const dst = y * pas;
+      for (let i = 0; i < pas; i += 1) {
+        const x = brut[src + i];
+        const a = i >= bpp ? pixels[dst + i - bpp] : 0;
+        const b = y > 0 ? pixels[dst - pas + i] : 0;
+        const c = y > 0 && i >= bpp ? pixels[dst - pas + i - bpp] : 0;
+        let v = x;
+        if (filtre === 1) v = (x + a) & 0xff;
+        else if (filtre === 2) v = (x + b) & 0xff;
+        else if (filtre === 3) v = (x + ((a + b) >> 1)) & 0xff;
+        else if (filtre === 4) v = (x + paeth(a, b, c)) & 0xff;
+        pixels[dst + i] = v;
+      }
+    }
+    return { largeur, hauteur, bpp, pixels };
+  };
+
+  for (const fenetre of FENETRES_DEMARRAGE) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-forced-colors-${etiquette}`);
+
+    const rect = await page.locator("#parcours-progression").boundingBox();
+    expect(rect.width, `largeur visible à ${etiquette}`).toBeGreaterThanOrEqual(100);
+    expect(rect.height, `hauteur visible à ${etiquette}`).toBeGreaterThanOrEqual(4);
+
+    // Capture la barre avec une marge de 4 px au-dessus pour lire les pixels réels peints en couleurs forcées.
+    const marge = 4;
+    const png = await page.screenshot({
+      clip: {
+        x: Math.floor(rect.x),
+        y: Math.max(0, Math.floor(rect.y) - marge),
+        width: Math.floor(rect.width),
+        height: Math.ceil(rect.height) + marge * 2,
+      },
+    });
+    const { largeur, hauteur, bpp, pixels } = lireLignesPng(png);
+    const couleurA = (x, y) => {
+      const i = (y * largeur + x) * bpp;
+      return `rgb(${pixels[i]}, ${pixels[i + 1]}, ${pixels[i + 2]})`;
+    };
+    const fond = couleurA(0, 0);
+    let pixelsContrastes = 0;
+    for (let y = marge; y < hauteur - marge; y += 1) {
+      for (let x = 0; x < largeur; x += 1) {
+        if (contraste(couleurA(x, y), fond) >= 3) pixelsContrastes += 1;
+      }
+    }
+    const pixelsBarre = largeur * (hauteur - marge * 2);
+    expect(
+      pixelsContrastes / pixelsBarre,
+      `la barre de progression doit être peinte et contrastée en couleurs forcées à ${etiquette} (${pixelsContrastes}/${pixelsBarre} pixels contrastés par rapport à ${fond})`,
+    ).toBeGreaterThanOrEqual(0.5);
   }
 });

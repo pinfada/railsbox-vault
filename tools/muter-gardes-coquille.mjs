@@ -2190,6 +2190,14 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_WORKER_DEVERROUILLAGE],
   },
   {
+    nom: "le déverrouillage REFUSE l'emplacement avant toute ouverture (#486)",
+    garde: "deverrouiller — le refus de `refusDOuverture` sur le premier constat",
+    fichier: DEVERROUILLAGE,
+    avant: "  const refusDuCoffre = refusDOuverture(etatConstate);\n",
+    apres: "  const refusDuCoffre = null;\n",
+    epreuves: [EPREUVE_WORKER_DEVERROUILLAGE],
+  },
+  {
     nom: "la création REFAIT le constat de l'emplacement sous le verrou (#311, PR #314 constat 1)",
     garde: "creerLeCoffre — `constaterLaPortabilite()` et le refus de `refusDOuverture`",
     fichier: DEVERROUILLAGE,

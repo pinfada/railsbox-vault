@@ -26,7 +26,6 @@ import test from "node:test";
 import { ARCHIVE_ERROR_CODES, isArchiveError } from "../../src/vm/archive-errors.mjs";
 import { ouvrirParLeCode } from "../../src/coquille/ouverture-par-le-code.mjs";
 import { creerMoyenDeRecuperation } from "../../src/vm/moyen-de-recuperation.mjs";
-import { derivateurRecuperation } from "../../src/vm/derivation/derivateur-recuperation.mjs";
 import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-recuperation.mjs";
 import {
   PAGE_OCTETS,
@@ -36,7 +35,7 @@ import {
 import { TYPES_KEK } from "../../src/vm/enveloppe/identite-enveloppe.mjs";
 import { IMPORT_ERROR_CODES, isImportError } from "../../src/vm/import-errors.mjs";
 import { openOpfsVolume } from "../../src/vm/opfs-block-backend.mjs";
-import { ouvrirVolumeParDerivateur } from "../../src/vm/ouverture-par-enveloppe.mjs";
+import { openVolumeForWrite } from "../../src/vm/opfs-volume-open.mjs";
 import { exportVolumeToBytes } from "../../src/vm/archive-en-memoire.mjs";
 import { importArchive } from "../../src/vm/volume-import.mjs";
 import { createManifest } from "../../src/vm/volume-manifest.mjs";
@@ -135,12 +134,16 @@ test("le cycle entier : exporté, restauré ailleurs, le volume s'ouvre PAR LE C
   );
 
   // ET LE VOLUME S'OUVRE PAR LE CODE. C'est la phrase de la tranche, exécutée.
-  const backend = await ouvrirVolumeParDerivateur({
-    name: CIBLE,
-    derivateur: derivateurRecuperation(),
-    geste: { code: pose.code },
-    expectations: ATTENTES,
+  const ouverte = await ouvrirParLeCode({
     support: supportDe(destination, CIBLE),
+    identifiantVolume: VOLUME_A,
+    code: pose.code,
+    sansEmplacement: () => new Error("Aucun code de récupération"),
+  });
+  const backend = await openVolumeForWrite({
+    name: CIBLE,
+    cle: ouverte.dek,
+    expectations: ATTENTES,
     stat: destination.stat,
     readFile: destination.readFile,
     openVolume: (options) =>
@@ -154,6 +157,7 @@ test("le cycle entier : exporté, restauré ailleurs, le volume s'ouvre PAR LE C
     assert.deepEqual(Array.from(await backend.read(0, 512)), Array.from(clairAvant));
   } finally {
     await backend.close();
+    ouverte.dek.fill(0);
   }
 });
 
