@@ -101,6 +101,30 @@ test("TÉMOIN POSITIF : l'instantané capturé se rouvre et rend l'état v86", a
   assert.equal((await support.etat()).present, true, "un instantané valide n'est PAS retiré");
 });
 
+test("une lecture interrompue garde le même instantané pour la réouverture suivante", async (t) => {
+  const { support } = await supportAvecInstantane();
+  const avant = support.contenu;
+  t.mock.method(
+    support,
+    "lire",
+    async () => {
+      throw new DOMException("Lecture interrompue.", "AbortError");
+    },
+    { times: 1 },
+  );
+
+  const premier = await ouvrir(support);
+  assert.equal(premier.utilise, false);
+  assert.equal(premier.etat, null);
+  assert.equal((await support.etat()).present, true, "le bon instantané doit rester en place");
+  assert.equal(premier.motif, "AbortError");
+  assert.deepEqual(support.contenu, avant);
+
+  const suivant = await ouvrir(support);
+  assert.equal(suivant.utilise, true);
+  assert.deepEqual(suivant.etat, ETAT);
+});
+
 test("le CORPS est lu dans UN SEUL tampon, étiquette comprise", async () => {
   // Correction de revue : la lecture allouait un tampon de `longueurEtat` pour le corps, puis
   // `assembler` en allouait un second de `longueurEtat + 16` pour y recopier corps ET étiquette.
