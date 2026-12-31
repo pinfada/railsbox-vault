@@ -1,0 +1,354 @@
+// E4 (#522, épique #343) : sous PostgreSQL, écrire après une reprise par l'instantané, puis
+// perdre l'onglet sans verrouillage ni fermeture propre.
+//
+// ## Ce que cette épreuve vérifie
+//
+//  1. Un coffre neuf ouvre l'application témoin `apps/rails-new-postgresql` non modifiée, écrit
+//     et acquitte une note A, puis se verrouille : un instantané `.instantane` est capturé dans
+//     l'OPFS.
+//  2. La première réouverture repart VRAIMENT de cet instantané (`instantaneUtilise: true`) ; si
+//     elle démarre à froid, l'épreuve échoue aussitôt en le disant. La note A est relue.
+//  3. Sur cette session reprise, une note B est écrite et acquittée par PostgreSQL, puis l'onglet
+//     meurt brutalement via CDP `Page.crash`, sans verrouillage ni fermeture propre (`pagehide` et
+//     `beforeunload` ne s'exécutent pas, aucun nouvel instantané n'est capturé).
+//  4. Un nouvel onglet sur le même profil persistant constate d'abord que l'ancien instantané est
+//     toujours présent dans l'OPFS (ADR 0024, décision 8), puis rouvre le coffre : l'instantané
+//     périmé est écarté (`instantaneUtilise: false`, motif `VAULT_INSTANTANE_ECART_GENERATION` ou
+//     `VAULT_INSTANTANE_ECART_REGION`) et retiré de l'OPFS.
+//  5. Les notes A et B sont relues, puis une note C est écrite, acquittée et relue sur la base
+//     rouverte.
+//
+// ## Ce que la mort d'onglet (`Page.crash`) reproduit et ce qu'elle ne reproduit pas
+//
+//  - Reproduit : la mort brutale du processus de rendu de l'onglet et de son Worker dédié (crash
+//    d'onglet ou tueur mémoire sur l'onglet), sans verrouillage, sans `pagehide`/`beforeunload`,
+//    sans capture d'instantané ni arrêt propre de PostgreSQL.
+//  - Ne reproduit pas : une panne de courant ou un arrêt brutal de la machine entière (perte des
+//    tampons système ou matériels sous-jacents à OPFS, crash du processus principal de Chromium),
+//    ni une coupure en cours de `CHECKPOINT` avant l'acquittement (E3, #505).
+//
+// ## Témoin rouge (hors produit livré)
+//
+//  La variable d'environnement optionnelle `VAULT_E4_TEMOIN=ecriture-b-perdue` n'est jamais posée
+//  en fonctionnement normal : elle omet la soumission de la note B avant la mort de l'onglet, ce
+//  qui laisse l'ancien instantané valide et prive la base de la note B. L'épreuve doit alors rougir
+//  pour les deux raisons (instantané repris et note B absente), sans modifier le produit livré.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
+import { E2E_ORIGIN_COQUILLE } from "../../playwright.e2e.config.mjs";
+import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
+import { INSTANTANE_SIDECAR_SUFFIX } from "../../src/vm/opfs-sync-access.mjs";
+import { GESTE_DU_TEMOIN, ID_DU_TEMOIN } from "../../tools/vm/postgresql-temoin.mjs";
+import {
+  constaterRepriseParInstantane,
+  evaluerReleveE4,
+  verifierPaquetTemoin,
+} from "./postgresql-instantane-verdict.mjs";
+
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CHEMIN_MANIFESTE = join(RACINE, "tools", "build-reference-image", "manifest.json");
+const CHEMIN_DESCRIPTEUR = join(RACINE, "artifacts", "application.json");
+const DOSSIER_IMAGE = join(RACINE, "artifacts", "reference-image");
+const DOSSIER_RAPPORTS = join(RACINE, "reports", "e2e");
+
+/** Phrase publique sans valeur : elle ouvre un coffre jetable fabriqué par l'épreuve. */
+const PHRASE = "une phrase de reprise instantane puis ecriture postgresql assez longue";
+
+const BUDGET_DEMARRAGE_MS = 900_000;
+const BUDGET_DEVERROUILLAGE_MS = 180_000;
+const BUDGET_PAGE_MS = 180_000;
+const BUDGET_VERROUILLAGE_MS = 600_000;
+
+const TEMOIN_ROUGE = process.env.VAULT_E4_TEMOIN ?? "";
+
+function raisonDIndisponibilite() {
+  if (!existsSync(CHEMIN_MANIFESTE)) return "manifeste de l'image absent : « npm run image:build »";
+  const manifeste = JSON.parse(readFileSync(CHEMIN_MANIFESTE, "utf8"));
+  const erreurPaquet = verifierPaquetTemoin(manifeste, {
+    idAttendu: ID_DU_TEMOIN,
+    geste: GESTE_DU_TEMOIN,
+  });
+  if (erreurPaquet !== null) return erreurPaquet;
+  const absents = manifeste.artifacts
+    .map((artefact) => artefact.name)
+    .filter((nom) => !existsSync(join(DOSSIER_IMAGE, nom)));
+  if (absents.length > 0) return `artefacts absents (${absents.join(", ")})`;
+  if (!existsSync(CHEMIN_DESCRIPTEUR)) {
+    return `descripteur applicatif absent (${CHEMIN_DESCRIPTEUR}) : « npm run image:manifest »`;
+  }
+  const manquantsV86 = artefactsV86Absents(["libv86.mjs", "v86.wasm"]);
+  if (manquantsV86.length > 0) {
+    return `artefacts v86 absents (${manquantsV86.join(", ")}) : « npm run vm:fetch »`;
+  }
+  return null;
+}
+
+const raison = raisonDIndisponibilite();
+
+const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
+const pageServie = (page) =>
+  page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+
+async function sansNavigation(page, fonction, argument) {
+  try {
+    return await page.evaluate(fonction, argument);
+  } catch {
+    return null;
+  }
+}
+
+async function ouvrirCoquille(context, erreurs) {
+  const page = await context.newPage();
+  page.on("pageerror", (erreur) => erreurs.push(erreur.message));
+  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60_000 });
+  return page;
+}
+
+async function naviguer(page, chemin) {
+  await pageServie(page)
+    .locator("html")
+    .evaluate((_, cible) => location.assign(cible), chemin);
+}
+
+async function ouvrirEtDemarrer(page) {
+  await page.fill("#saisie-phrase", PHRASE);
+  await page.click("#ouvrir-par-phrase");
+  await expect
+    .poll(async () => (await releve(page)).etat, { timeout: BUDGET_DEVERROUILLAGE_MS })
+    .toBe("ouvert");
+  await page.click("#demarrer-application");
+  await expect(page.locator("#cycle-etat")).toHaveText(
+    /^cycle:(application-demarree|demarrage-refuse)/,
+    { timeout: BUDGET_DEMARRAGE_MS },
+  );
+  await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree");
+  return (await releve(page)).application;
+}
+
+async function ecrireUneNote(page, libelle) {
+  await naviguer(page, "/notes/new");
+  const servie = pageServie(page);
+  await servie.locator("#note_libelle").fill(libelle, { timeout: BUDGET_PAGE_MS });
+  await servie.locator('input[type="submit"]').click();
+  // L'acquittement : Rails ne redirige vers la page de la note qu'après le COMMIT PostgreSQL.
+  await expect(servie.locator("body")).toContainText(libelle, { timeout: BUDGET_PAGE_MS });
+  await expect(servie.locator("body")).toContainText("successfully created");
+  return { libelle, acquittee: true };
+}
+
+async function lireListeDesNotes(page) {
+  await naviguer(page, "/notes");
+  const servie = pageServie(page);
+  await expect(servie.locator("h1")).toHaveText("Notes", { timeout: BUDGET_PAGE_MS });
+  return (await servie.locator("body").textContent()) ?? "";
+}
+
+async function verrouiller(page) {
+  const origine = await sansNavigation(page, () => performance.timeOrigin);
+  await page.click("#verrouiller-le-coffre");
+  await expect
+    .poll(
+      () =>
+        sansNavigation(
+          page,
+          (avant) =>
+            performance.timeOrigin !== avant &&
+            document.documentElement.dataset.coquille === "prete",
+          origine,
+        ),
+      { timeout: BUDGET_VERROUILLAGE_MS, intervals: [500] },
+    )
+    .toBe(true);
+  expect((await releve(page)).etat, "la coquille rechargée est verrouillée").toBe("verrouille");
+}
+
+async function listerInstantanesOpfs(page) {
+  return page.evaluate(async (suffixe) => {
+    const racine = await navigator.storage.getDirectory();
+    let volumes;
+    try {
+      volumes = await racine.getDirectoryHandle("vault-volumes");
+    } catch {
+      return [];
+    }
+    const presents = [];
+    for await (const [nom, poignee] of volumes.entries()) {
+      if (poignee.kind !== "file" || !nom.endsWith(suffixe)) continue;
+      const octets = (await poignee.getFile()).size;
+      presents.push({ nom, octets });
+    }
+    return presents;
+  }, INSTANTANE_SIDECAR_SUFFIX);
+}
+
+async function tuerOngletBrutalement(context, page) {
+  const cdp = await context.newCDPSession(page);
+  const crash = page.waitForEvent("crash", { timeout: 30_000 });
+  await cdp.send("Page.crash").catch(() => {});
+  await crash;
+  await page.close().catch(() => {});
+  return { geste: "Page.crash", crashConstate: true };
+}
+
+function resumeflotBoot(application) {
+  return {
+    bootMs: application.bootMs ?? null,
+    installee: application.installation?.installee ?? null,
+    instantaneUtilise: application.instantaneUtilise ?? null,
+    instantane: application.instantane ?? null,
+  };
+}
+
+test("PostgreSQL : écrire après une reprise par l'instantané, puis perdre l'onglet (E4)", async ({
+  context,
+  chronologie,
+}, testInfo) => {
+  exigerLesPrealables(raison, "postgresql-instantane-puis-ecriture.spec.mjs");
+  test.setTimeout(3_600_000);
+
+  const erreurs = [];
+  const rapport = {
+    mesureLe: new Date().toISOString(),
+    temoin: TEMOIN_ROUGE || null,
+    bootInitial: null,
+    noteA: null,
+    verrouillage: null,
+    reprise1: null,
+    noteB: null,
+    mortOnglet: null,
+    avantReprise2: null,
+    reprise2: null,
+    apresReprise2: null,
+    relectureApresReprise2: null,
+    noteC: null,
+    erreurs,
+  };
+
+  const ecrireLeReleve = () => {
+    mkdirSync(DOSSIER_RAPPORTS, { recursive: true });
+    writeFileSync(
+      join(DOSSIER_RAPPORTS, "postgresql-instantane-puis-ecriture.json"),
+      `${JSON.stringify(rapport, null, 2)}\n`,
+      "utf8",
+    );
+  };
+
+  const libelleA = "note A avant verrouillage PostgreSQL (#522)";
+  const libelleB = "note B apres reprise par instantane PostgreSQL (#522)";
+  const libelleC = "note C apres reouverture a froid PostgreSQL (#522)";
+
+  // 1. Démarrage initial, note A acquittée, verrouillage qui capture l'instantané.
+  const page1 = await ouvrirCoquille(context, erreurs);
+  const appInitiale = await ouvrirEtDemarrer(page1);
+  rapport.bootInitial = resumeflotBoot(appInitiale);
+  chronologie.etape("boot-initial", rapport.bootInitial);
+  ecrireLeReleve();
+
+  rapport.noteA = await ecrireUneNote(page1, libelleA);
+  chronologie.etape("note-a-acquittee", rapport.noteA);
+
+  const departVerrou = Date.now();
+  await verrouiller(page1);
+  const instantanesVerrou = await listerInstantanesOpfs(page1);
+  rapport.verrouillage = {
+    verrouillageMs: Date.now() - departVerrou,
+    instantanesPresents: instantanesVerrou,
+  };
+  chronologie.etape("verrouille", {
+    verrouillageMs: rapport.verrouillage.verrouillageMs,
+    instantanes: instantanesVerrou.length,
+  });
+  ecrireLeReleve();
+
+  // 2. Première réouverture : doit vraiment partir de l'instantané.
+  const appReprise1 = await ouvrirEtDemarrer(page1);
+  const constatReprise1 = constaterRepriseParInstantane(appReprise1);
+  rapport.reprise1 = {
+    ...resumeflotBoot(appReprise1),
+    noteAListee: false,
+  };
+  chronologie.etape("reprise-1", rapport.reprise1);
+  ecrireLeReleve();
+  expect(constatReprise1.ok, constatReprise1.message ?? "").toBe(true);
+
+  const listeReprise1 = await lireListeDesNotes(page1);
+  rapport.reprise1.noteAListee = listeReprise1.includes(libelleA);
+  expect(
+    rapport.reprise1.noteAListee,
+    "la note A est lisible après la reprise par instantané",
+  ).toBe(true);
+
+  // 3. Note B acquittée (omise uniquement par le témoin rouge), puis mort brutale de l'onglet.
+  if (TEMOIN_ROUGE === "ecriture-b-perdue") {
+    rapport.noteB = { libelle: libelleB, acquittee: false, omiseParTemoin: true };
+    chronologie.etape("note-b-omise-par-temoin", rapport.noteB);
+  } else {
+    rapport.noteB = await ecrireUneNote(page1, libelleB);
+    chronologie.etape("note-b-acquittee", rapport.noteB);
+  }
+  ecrireLeReleve();
+
+  rapport.mortOnglet = await tuerOngletBrutalement(context, page1);
+  chronologie.etape("onglet-tue", rapport.mortOnglet);
+  ecrireLeReleve();
+
+  // 4. Deuxième réouverture dans un nouvel onglet sur le même profil persistant.
+  const page2 = await ouvrirCoquille(context, erreurs);
+  rapport.avantReprise2 = {
+    instantanesPresents: await listerInstantanesOpfs(page2),
+  };
+  chronologie.etape("avant-reprise-2", {
+    instantanes: rapport.avantReprise2.instantanesPresents.length,
+  });
+
+  const appReprise2 = await ouvrirEtDemarrer(page2);
+  rapport.reprise2 = resumeflotBoot(appReprise2);
+  rapport.apresReprise2 = {
+    instantanesPresents: await listerInstantanesOpfs(page2),
+  };
+  chronologie.etape("reprise-2", {
+    ...rapport.reprise2,
+    instantanesRestants: rapport.apresReprise2.instantanesPresents.length,
+  });
+  ecrireLeReleve();
+
+  // 5. Relecture de A et B, puis écriture et relecture de C.
+  const listeReprise2 = await lireListeDesNotes(page2);
+  rapport.relectureApresReprise2 = {
+    noteAListee: listeReprise2.includes(libelleA),
+    noteBListee: listeReprise2.includes(libelleB),
+  };
+  chronologie.etape("relecture-apres-reprise-2", rapport.relectureApresReprise2);
+
+  const noteCEcrite = await ecrireUneNote(page2, libelleC);
+  const listeApresC = await lireListeDesNotes(page2);
+  rapport.noteC = {
+    ...noteCEcrite,
+    listee: listeApresC.includes(libelleC),
+  };
+  chronologie.etape("note-c-relue", rapport.noteC);
+  ecrireLeReleve();
+
+  await testInfo.attach("postgresql-instantane-puis-ecriture.json", {
+    body: JSON.stringify(rapport, null, 2),
+    contentType: "application/json",
+  });
+
+  process.stdout.write(
+    `\n[postgresql-instantane-puis-ecriture] ${JSON.stringify({
+      temoin: rapport.temoin,
+      reprise1: rapport.reprise1,
+      reprise2: rapport.reprise2,
+      relectureApresReprise2: rapport.relectureApresReprise2,
+      noteC: rapport.noteC,
+    })}\n`,
+  );
+
+  const verdict = evaluerReleveE4(rapport);
+  expect(verdict.echecs, "toutes les exigences de l'épreuve E4 sont tenues").toEqual([]);
+});
