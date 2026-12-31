@@ -97,3 +97,61 @@ préchargement.
 - Le job de mesure utilise l'image Ubuntu 24.04 officielle de Playwright 1.64.1, épinglée par
   empreinte. Elle contient le Chromium de la version verrouillée par le dépôt. Les trois
   applications et les deux bras partagent ce conteneur sur le même exécutant GitHub.
+
+## Amendement du 31 décembre 2026, avant la série
+
+La relecture de la PR #521 montre que l'intersection initiale écarte des composants Rails que la
+référence allégée ne charge pas et des gemmes livrées par `rails new` qui ne sont pas dans cette
+intersection. Elle classe aussi dans le propre le travail des initialiseurs de Rails hors des
+chargements de gemmes identifiés. Cet amendement est écrit sans avoir lu les relevés ni
+l'attribution de la première mise au point. Cette exécution et les mises au point suivantes restent
+hors série. La mise au point suivante démarre la vierge et `home-hq` avec la sonde.
+
+1. **Différence avec la vierge.** Pour chaque tour, on divise le temps navigateur de la vierge par
+   celui de l'application du même tour, tous deux sans sonde, et on multiplie par 100. On publie
+   aussi la différence signée, en secondes, « application moins vierge ». Un rapport supérieur à 100
+   % dit que la vierge a pris plus de temps. Il ne peut pas s'interpréter comme une proportion du
+   travail de l'autre application. C'est une comparaison de durées avec un étalon, sans attribution
+   du travail ni correction liée à la sonde.
+2. **Socle observé dans la vierge.** L'inventaire retient les gemmes dont le chargement ou
+   l'exécution sont observés dans les six traces valides de la vierge, à la même version. Le temps
+   exclusif d'un fichier de gemme ou du bloc d'un initialiseur appartient au commun si sa gemme et
+   sa version figurent dans cet inventaire. Une gemme absente de l'inventaire ou de version
+   différente est propre, même si elle fournit une fonction similaire. Un catalogue activé par
+   Bundler seul ne suffit pas à retenir une gemme. On chronomètre notamment
+   `Rails::Initializable::Initializer#run` et on relève l'origine du bloc exécuté. Les chargements
+   et initialiseurs sont imbriqués. Le fichier ou bloc le plus intérieur décide du classement, et sa
+   durée est déduite de celle de son appelant. Le code applicatif sous `/app`, hors des répertoires
+   de gemmes, est propre. La sonde observe aussi `load` pour saisir notamment les fichiers de
+   configuration, d'initialiseurs et de routes. Le démarrage de Ruby, le travail jusqu'à la
+   résolution de Bundler et l'ouverture du port par Puma sont rattachés à ces composants aux
+   versions relevées. La bibliothèque standard suit la version de Ruby. L'attente de la santé, les
+   intervalles sans origine identifiable et les chevauchements entre fils dont l'origine est ambiguë
+   restent **non attribués**. Un appel indirect ou natif invisible à la sonde peut rester dans le
+   temps exclusif de son appelant.
+3. **Contrôle de la vierge.** Pour rendre la lecture 2 utilisable, chacun des six essais valides
+   avec sonde de la vierge doit compter au moins **90 % de commun** sur le total dans l'invité. On
+   vérifie la valeur observée avant l'application de la marge des seuils. Si une trace manque ou si
+   un essai passe sous cette borne, la lecture 2 est déclarée inutilisable pour conclure. Les durées
+   et la part non attribuée restent publiées. La borne n'est pas ajustée après lecture de la série.
+4. **Décision.** Les lectures 1 et 2 répondent ensemble à la question. La lecture 1 exige six
+   rapports et déclare le seuil atteint s'ils l'atteignent tous, manqué s'ils sont tous en dessous.
+   La lecture 2 exige six paires valides par application et le contrôle de la vierge. Elle déclare
+   le seuil atteint si le commun seul, diminué de la marge de sonde, l'atteint pour chaque essai.
+   Elle déclare le seuil manqué si le commun additionné de tout le non-attribué et de la marge reste
+   au-dessous pour chaque essai. Tout autre cas est indéterminé. On tranche à 85 % et à 90 %
+   séparément, seulement si les deux lectures rendent le même verdict. Les deux lectures historiques
+   restent publiées comme estimations basses fondées sur des règles restrictives. Elles ne décident
+   pas du seuil et ne constituent pas des bornes mathématiques sur chaque segment, notamment
+   lorsqu'elles rapprochent des versions différentes.
+5. **Dispersion sans sonde.** Pour chaque application, on publie le minimum, la médiane, le p95, le
+   maximum et l'amplitude des six temps navigateur sans sonde, à côté des écarts signés des paires
+   et de leur maximum absolu. Ce maximum mêle coût et variation naturelle. Il sert de marge prudente
+   dans la lecture 2. Si les écarts de paires et la dispersion sont du même ordre, on ne leur
+   attribue pas un surcoût mesuré avec précision.
+
+Les synthèses restent calculées sur les valeurs par essai ou par tour. La lecture 2 publie les trois
+parts en secondes et en pourcentage. Son dénominateur est l'intervalle entier dans l'invité. La fin
+des chargements d'une famille est le dernier chargement effectivement observé dans cette famille.
+Quand la famille n'est pas chargée, le relevé porte explicitement une absence. Les lectures
+historiques gardent leur méthode et leurs jalons.
