@@ -55,14 +55,11 @@ jobs:
             jouer 4 corrige $(($2 + 20)) "$1" & jouer 80 corrige $(($2 + 30)) "$1" & wait
             cat /tmp/r-$2 /tmp/r-$(($2 + 10)) /tmp/r-$(($2 + 20)) /tmp/r-$(($2 + 30))
           }
-          ecrire() { if [ "$(id -u)" = 0 ]; then cat > /etc/hosts; else sudo tee /etc/hosts > /dev/null; fi; }
-          cp /etc/hosts /tmp/hosts.origine
-          tour "hosts d'origine" 4300
-          # Seul facteur changé : la ligne « ::1 localhost » du fichier hosts, inversée.
-          if grep -qE '^::1.*[[:space:]]localhost([[:space:]]|$)' /tmp/hosts.origine; then
-            sed -E '/^::1/s/[[:space:]]localhost([[:space:]]|$)/ \1/' /tmp/hosts.origine | ecrire
-            tour "::1 localhost RETIRE" 4500
-          else
-            { cat /tmp/hosts.origine; echo "::1 localhost"; } | ecrire
-            tour "::1 localhost AJOUTE" 4500
+          cat /proc/net/if_inet6
+          tour "etat d'origine" 4300
+          # Seul facteur changé, sur l'hôte : plus aucune adresse IPv6 hors de la boucle locale.
+          if [ "${{ matrix.lieu }}" = hote ]; then
+            for i in /proc/sys/net/ipv6/conf/*/; do n=$(basename "$i"); case $n in all|default|lo) ;; *) echo 1 | sudo tee "$i/disable_ipv6" > /dev/null;; esac; done
+            cat /proc/net/if_inet6
+            tour "hote SANS adresse IPv6 hors boucle" 4500
           fi
