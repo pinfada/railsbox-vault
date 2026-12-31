@@ -12,10 +12,10 @@ Le banc de la réserve sert une coquille publiée et ses en-têtes. Un relais lo
 stable et répond 304 aux requêtes conditionnelles : les serveurs du dépôt ne produisent pas
 eux-mêmes de validateur ou de 304. L'artefact v86 et la réponse applicative sont des octets témoins,
 servis respectivement sous le préfixe de cache long et avec `no-store`. Ce ne sont pas une VM ni une
-réponse Rails. Le navigateur visite deux pages distinctes dans le même contexte, séparées d’une
-seconde. Ce délai sépare les visites sans prétendre mesurer la durée de fraîcheur : les politiques
-testées ne dépendent pas d’une attente de 50 secondes. Le journal du relais distingue les requêtes
-réellement reçues des réponses livrées à la page.
+réponse Rails. Le navigateur visite deux pages distinctes dans le même contexte persistant avec un
+profil temporaire, séparées d’une seconde. Ce délai sépare les visites sans prétendre mesurer la
+durée de fraîcheur : les politiques testées ne dépendent pas d’une attente de 50 secondes. Le
+journal du relais distingue les requêtes réellement reçues des réponses livrées à la page.
 
 Le témoin négatif force ensuite `cache: "reload"` pour chaque chemin et exige une requête par
 chemin. Une réponse `no-store` est aussi déposée dans Cache Storage puis relue. Les Service Workers
@@ -24,12 +24,19 @@ du navigateur, ni le comportement d'un hébergeur réel, ni une durée d'un jour
 
 ## Relevé
 
-- **Chromium 156** (Linux arm64, Playwright 1.64.1, 31/12/2026) : première visite, trois 200 ;
-  seconde visite, coquille 304 avec ETag, aucune requête pour l'artefact, application 200 sans
-  condition. Le témoin forcé atteint les trois chemins et `cache.put()` puis `match()` rendent la
-  réponse `no-store`. Un passage.
-- **Firefox** : non mesuré à ce stade ; épreuve prévue en CI.
-- **WebKit** : non mesuré à ce stade ; épreuve prévue en CI.
+Le 31/12/2026, sous Linux arm64 avec Playwright 1.64.1 et un profil persistant neuf, les trois
+moteurs rendent le même résultat : première visite, trois 200 ; seconde visite, coquille 304 avec
+ETag, aucune requête pour l'artefact et application 200 sans condition. Le témoin forcé atteint les
+trois chemins et `cache.put()` puis `match()` rendent la réponse `no-store`.
+
+- **Chromium 156** : résultat ci-dessus, un passage avec profil persistant.
+- **Firefox 157** : résultat ci-dessus, un passage avec profil persistant.
+- **WebKit 27.2** : résultat ci-dessus, deux passages avec profil persistant.
+
+Auparavant, dans le contexte éphémère de la CI (run 53028527630), Chromium et Firefox passaient,
+mais WebKit redemandait les trois chemins en 200 sans condition. Le profil persistant permet de
+mesurer le cache dans ce banc ; cette différence de contexte ne démontre pas un défaut de la
+politique HTTP. WebKit de Playwright sur Linux ne représente pas Safari.
 
 Les journaux de l'épreuve donnent les statuts, les validateurs et les requêtes du témoin négatif.
 

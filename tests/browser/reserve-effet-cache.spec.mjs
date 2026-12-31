@@ -1,5 +1,10 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, request } from "node:http";
 import { expect, test } from "@playwright/test";
+import { adresseDe } from "../../src/v86-adresses.mjs";
 import { Origine, fabriquerGeneration, portDe } from "./support-reserve.mjs";
 
 // Le relais ajoute un validateur au serveur du banc, qui ne produit pas de 304 lui-même.
@@ -14,7 +19,9 @@ test("effet du cache HTTP entre deux visites et Cache Storage", async ({
     corps: "application",
     entetes: { "Cache-Control": "no-store" },
   });
-  origine.regler("/vendor/v86/artefacts/sonde.wasm", { corps: "v86 temoin" });
+  const corpsV86 = "v86 temoin";
+  const adresseV86 = adresseDe("sonde.wasm", createHash("sha256").update(corpsV86).digest("hex"));
+  origine.regler(adresseV86, { corps: corpsV86 });
   await origine.demarrer();
   const journal = [];
   const relais = createServer((req, res) => {
@@ -43,8 +50,11 @@ test("effet du cache HTTP entre deux visites et Cache Storage", async ({
   });
   await new Promise((ok) => relais.listen(0, "127.0.0.1", ok));
   const url = `http://127.0.0.1:${relais.address().port}`;
-  const contexte = await browser.newContext({ serviceWorkers: "block" });
-  const chemins = ["/main.mjs", "/vendor/v86/artefacts/sonde.wasm", "/application.txt"];
+  const profil = await mkdtemp(join(tmpdir(), "vault-cache-"));
+  const contexte = await browser
+    .browserType()
+    .launchPersistentContext(profil, { serviceWorkers: "block" });
+  const chemins = ["/main.mjs", adresseV86, "/application.txt"];
   try {
     async function visite() {
       const page = await contexte.newPage();
@@ -93,6 +103,7 @@ test("effet du cache HTTP entre deux visites et Cache Storage", async ({
     );
   } finally {
     await contexte.close();
+    await rm(profil, { recursive: true, force: true });
     await new Promise((ok) => relais.close(ok));
     await origine.arreter();
   }

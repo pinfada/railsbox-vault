@@ -507,9 +507,11 @@ visite contrôlée ne suit donc pas nécessairement le scénario réseau d'abord
 OPFS intervient aussi pour les artefacts. Le banc isole la couche HTTP et ne mesure pas le parcours
 complet.
 
-Sous Chromium, le banc observe une revalidation 304 de la coquille, aucune requête pour l'artefact
-frais, une nouvelle réponse applicative `no-store` et le dépôt de celle-ci dans Cache Storage. Cela
-confirme localement le fait 5 et l'effet attendu à court terme, sans prouver les autres moteurs.
+Avec un profil persistant, Chromium, Firefox et WebKit de Playwright sous Linux ont chacun revalidé
+la coquille en 304, réutilisé l'artefact frais sans requête, redemandé la réponse `no-store` et
+accepté son dépôt dans Cache Storage. Le contexte éphémère WebKit de la CI redemandait les trois
+chemins en 200. Le relevé ne permet aucune conclusion sur Safari. Il confirme le fait 5 et l'effet
+HTTP à court terme dans le cadre mesuré.
 
 Les serveurs du dépôt n'émettent pas de validateur : le 304 de l'épreuve vient d'un relais de test
 qui en ajoute un, et ne prouve pas qu'un hébergement de production le fournit. La limite de 86 400 s
