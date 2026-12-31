@@ -123,9 +123,70 @@ test("réseau coupé et AUCUN descripteur rangé : refus typé, sans repli", asy
   );
 });
 
-test("un magasin qui échoue à lire vaut « aucune copie » : jamais une panne du démarrage", async () => {
-  const magasin = { lireLeDescripteurScelle: async () => Promise.reject(new Error("OPFS")) };
-  assert.equal((await lire({ recuperer: reseauCoupe, magasin })).code, C.horsLigneSansCopie);
+const LECTURE_ECHOUEE = "VAULT_COQUILLE_HORS_LIGNE_LECTURE_ECHOUEE";
+
+for (const [titre, erreur, nom] of [
+  [
+    "fichier tenu",
+    new DOMException("détail-sensible", "NoModificationAllowedError"),
+    "NoModificationAllowedError",
+  ],
+  ["erreur ordinaire", new Error("détail-sensible"), "erreur"],
+  [
+    "objet dont le nom lève",
+    {
+      get name() {
+        throw new Error("détail-sensible");
+      },
+    },
+    "erreur",
+  ],
+  ["null", null, "erreur"],
+  [
+    "DOMException dont le nom lève",
+    Object.defineProperty(new DOMException("détail-sensible"), "name", {
+      get() {
+        throw new Error("détail-sensible");
+      },
+    }),
+    null,
+  ],
+  [
+    "Proxy révoqué",
+    (() => {
+      const { proxy, revoke } = Proxy.revocable({}, {});
+      revoke();
+      return proxy;
+    })(),
+    null,
+  ],
+]) {
+  test(`une lecture qui lève (${titre}) n'est pas annoncée comme une copie absente`, async () => {
+    const { primitives } = await magasinAvecDescripteur();
+    const magasin = creerMagasinDArtefacts({
+      primitives: { ...primitives, lire: async () => Promise.reject(erreur) },
+    });
+    const cle = cleDeVolumeDe();
+    const journal = [];
+    const lu = await lire({ recuperer: reseauCoupe, magasin, cle, journal });
+    assert.equal(lu.code, LECTURE_ECHOUEE);
+    assert.equal(lu.present, false);
+    assert.equal(lu.horsConnexion, true);
+    assert.deepEqual(journal, nom === null ? [] : [`${LECTURE_ECHOUEE} : ${nom}.`]);
+    assert.equal(cle.rendues.length, 0, "la clé du coffre n'est pas demandée");
+  });
+}
+
+test("un journal qui lève ne change pas le refus d'une lecture échouée", async () => {
+  const magasin = { lireLeDescripteurScelle: async () => Promise.reject(new Error("x")) };
+  const repli = repliHorsConnexion({
+    magasin,
+    cleDeVolume: cleDeVolumeDe().cleDeVolume,
+    signaler: () => {
+      throw new Error("journal");
+    },
+  });
+  assert.equal((await repli()).code, LECTURE_ECHOUEE);
 });
 
 for (const [titre, recuperer] of [

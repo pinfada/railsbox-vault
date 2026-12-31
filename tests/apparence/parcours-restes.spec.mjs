@@ -1,6 +1,8 @@
 // Les RESTES du parcours, sur la coquille réelle sans machine virtuelle — Chromium seul (#266 m7, B2-4,
 // B2-7). Chaque épreuve est née rouge, sur `main`, avant le correctif.
 
+import { inflateSync } from "node:zlib";
+
 import { chromium } from "@playwright/test";
 
 import {
@@ -8,6 +10,7 @@ import {
   PHRASE,
   afficherLeCode,
   bouton,
+  contraste,
   eprouverLaFeuille,
   exigerLaSobriete,
   expect,
@@ -740,5 +743,262 @@ test("#484 : mouvement activé, barres classiques visibles, l'anneau ne fait ni 
     await contexte.close();
   } finally {
     await navigateur.close();
+  }
+});
+
+// --- #496 : écran de démarrage — refus, menu « Coffre » et couleurs forcées ----------------------
+
+const FENETRES_DEMARRAGE = [
+  { width: 1366, height: 768 },
+  { width: 1024, height: 600 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 320, height: 568 },
+];
+
+const FENETRES_DEMARRAGE_ET_ZOOM = [...FENETRES_DEMARRAGE, { width: 683, height: 384 }];
+
+const chevauchentBoites = (a, b) =>
+  a.left < b.right - 0.5 &&
+  a.right > b.left + 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  a.bottom > b.top + 0.5;
+
+async function demarrerAvecBandeauEtBouton(page) {
+  await ouvrir(page);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
+  await simulerLigneDuCycle(page, "cycle:demarrage-en-cours");
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+  await simulerPremiereReponseRails(page);
+  await expect(page.locator("#parcours-enregistrer-code")).toBeVisible();
+  await expect(page.locator("#parcours-progression")).toBeVisible();
+  await expect(page.locator("#parcours-attente")).not.toBeEmpty();
+}
+
+test("#496 (2) : menu « Coffre » ouvert pendant le démarrage, la barre de progression reste visible dans le panneau sans le traverser", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  await page.locator("#menu-du-coffre > summary").click();
+  await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+
+  for (const fenetre of FENETRES_DEMARRAGE_ET_ZOOM) {
+    await page.setViewportSize(fenetre);
+    await page.evaluate(() => {
+      document.querySelector("main").scrollTop = 0;
+    });
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-menu-ouvert-${etiquette}`);
+
+    const lireBoites = () =>
+      page.evaluate(() => {
+        const lire = (sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            left: r.left,
+            right: r.right,
+            width: r.width,
+            height: r.height,
+          };
+        };
+        const main = document.querySelector("main");
+        return {
+          innerHeight: window.innerHeight,
+          scrollHeight: main.scrollHeight,
+          clientHeight: main.clientHeight,
+          panneau: lire("main"),
+          barre: lire("#parcours-progression"),
+          titrePanneau: lire("#parcours-titre"),
+          gestes: lire("#gestes-du-panneau"),
+          lienPanneau: lire("#menu-du-coffre > p"),
+        };
+      });
+
+    const boites = await lireBoites();
+
+    expect(
+      boites.barre.left,
+      `la barre de progression ne dépasse pas à gauche du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeGreaterThanOrEqual(boites.panneau.left - 0.5);
+    expect(
+      boites.barre.right,
+      `la barre de progression ne dépasse pas à droite du panneau à ${etiquette} (barre: ${JSON.stringify(boites.barre)}, panneau: ${JSON.stringify(boites.panneau)})`,
+    ).toBeLessThanOrEqual(boites.panneau.right + 0.5);
+    expect(
+      boites.barre.top,
+      `la barre est dans le panneau à l'ouverture à ${etiquette} (barre.top=${boites.barre.top}, panneau.top=${boites.panneau.top})`,
+    ).toBeGreaterThanOrEqual(boites.panneau.top - 0.5);
+    expect(
+      boites.barre.bottom,
+      `la barre est visible dans la fenêtre à l'ouverture du menu à ${etiquette} (barre.bottom=${boites.barre.bottom}, innerHeight=${boites.innerHeight})`,
+    ).toBeLessThanOrEqual(boites.innerHeight + 0.5);
+    expect(
+      chevauchentBoites(boites.barre, boites.titrePanneau),
+      `la barre ne recouvre pas le titre du panneau à ${etiquette}`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.gestes),
+      `la barre ne recouvre pas les gestes du panneau à ${etiquette}`,
+    ).toBe(false);
+    expect(
+      chevauchentBoites(boites.barre, boites.lienPanneau),
+      `la barre ne recouvre pas le lien du panneau à ${etiquette}`,
+    ).toBe(false);
+
+    // En faisant défiler le panneau jusqu'en bas, la barre ne sort pas de la fenêtre (B2).
+    if (boites.scrollHeight > boites.clientHeight + 1) {
+      await page.evaluate(() => {
+        const main = document.querySelector("main");
+        main.scrollTop = main.scrollHeight;
+      });
+      const apresDefilement = await lireBoites();
+      expect(
+        apresDefilement.barre.top,
+        `après défilement du panneau, la barre ne sort pas par le haut à ${etiquette} (barre.top=${apresDefilement.barre.top}, panneau.top=${apresDefilement.panneau.top})`,
+      ).toBeGreaterThanOrEqual(apresDefilement.panneau.top - 0.5);
+      expect(
+        apresDefilement.barre.bottom,
+        `après défilement du panneau, la barre reste dans la fenêtre à ${etiquette} (barre.bottom=${apresDefilement.barre.bottom}, innerHeight=${apresDefilement.innerHeight})`,
+      ).toBeLessThanOrEqual(apresDefilement.innerHeight + 0.5);
+    }
+  }
+
+  // Remarque 1 : en remontant le panneau par Maj+Tab, aucun élément focalisé ne reste caché sous l'en-tête collant.
+  for (const fenetre of [
+    { width: 1366, height: 768 },
+    { width: 512, height: 300 },
+  ]) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `maj-tab-${fenetre.width}x${fenetre.height}`;
+    const dernier = page.locator("#details-techniques > summary");
+    await dernier.scrollIntoViewIfNeeded();
+    await dernier.focus();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const etatFocus = await page.evaluate(() => {
+        const actif = document.activeElement;
+        const main = document.querySelector("main");
+        const header = document.querySelector("header.entete-du-coffre");
+        if (!actif || !main.contains(actif) || header.contains(actif)) {
+          return { dansPanneau: false };
+        }
+        const entete = document.querySelector("#cycle").getBoundingClientRect();
+        const rect = actif.getBoundingClientRect();
+        return {
+          dansPanneau: true,
+          etiquette: actif.id || actif.tagName,
+          top: rect.top,
+          enteteBottom: entete.bottom,
+        };
+      });
+      if (!etatFocus.dansPanneau) break;
+      expect(
+        etatFocus.top,
+        `l'élément focalisé (${etatFocus.etiquette}) ne doit pas être caché sous l'en-tête collant à ${etiquette} (top=${etatFocus.top}, entete.bottom=${etatFocus.enteteBottom})`,
+      ).toBeGreaterThanOrEqual(etatFocus.enteteBottom - 0.5);
+    }
+  }
+});
+
+test("#496 (3) : couleurs forcées avec mouvement réduit, la barre de progression reste perceptible", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await demarrerAvecBandeauEtBouton(page);
+
+  // Décode un PNG 8 bits RGB/RGBA (tel que produit par Chromium) en pixels [r, g, b] par ligne.
+  const lireLignesPng = (tampon) => {
+    let pos = 8;
+    let largeur = 0;
+    let hauteur = 0;
+    let typeCouleur = 6;
+    const blocsIdat = [];
+    while (pos < tampon.length) {
+      const longueur = tampon.readUInt32BE(pos);
+      const type = tampon.toString("ascii", pos + 4, pos + 8);
+      const donnees = tampon.subarray(pos + 8, pos + 8 + longueur);
+      if (type === "IHDR") {
+        largeur = donnees.readUInt32BE(0);
+        hauteur = donnees.readUInt32BE(4);
+        typeCouleur = donnees[9];
+      } else if (type === "IDAT") {
+        blocsIdat.push(donnees);
+      }
+      pos += 12 + longueur;
+    }
+    const bpp = typeCouleur === 6 ? 4 : 3;
+    const brut = inflateSync(Buffer.concat(blocsIdat));
+    const pas = largeur * bpp;
+    const pixels = new Uint8Array(hauteur * pas);
+    const paeth = (a, b, c) => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    for (let y = 0; y < hauteur; y += 1) {
+      const filtre = brut[y * (pas + 1)];
+      const src = y * (pas + 1) + 1;
+      const dst = y * pas;
+      for (let i = 0; i < pas; i += 1) {
+        const x = brut[src + i];
+        const a = i >= bpp ? pixels[dst + i - bpp] : 0;
+        const b = y > 0 ? pixels[dst - pas + i] : 0;
+        const c = y > 0 && i >= bpp ? pixels[dst - pas + i - bpp] : 0;
+        let v = x;
+        if (filtre === 1) v = (x + a) & 0xff;
+        else if (filtre === 2) v = (x + b) & 0xff;
+        else if (filtre === 3) v = (x + ((a + b) >> 1)) & 0xff;
+        else if (filtre === 4) v = (x + paeth(a, b, c)) & 0xff;
+        pixels[dst + i] = v;
+      }
+    }
+    return { largeur, hauteur, bpp, pixels };
+  };
+
+  for (const fenetre of FENETRES_DEMARRAGE) {
+    await page.setViewportSize(fenetre);
+    const etiquette = `${fenetre.width}x${fenetre.height}`;
+    await verifier(page, testInfo, `demarrage-forced-colors-${etiquette}`);
+
+    const rect = await page.locator("#parcours-progression").boundingBox();
+    expect(rect.width, `largeur visible à ${etiquette}`).toBeGreaterThanOrEqual(100);
+    expect(rect.height, `hauteur visible à ${etiquette}`).toBeGreaterThanOrEqual(4);
+
+    // Capture la barre avec une marge de 4 px au-dessus pour lire les pixels réels peints en couleurs forcées.
+    const marge = 4;
+    const png = await page.screenshot({
+      clip: {
+        x: Math.floor(rect.x),
+        y: Math.max(0, Math.floor(rect.y) - marge),
+        width: Math.floor(rect.width),
+        height: Math.ceil(rect.height) + marge * 2,
+      },
+    });
+    const { largeur, hauteur, bpp, pixels } = lireLignesPng(png);
+    const couleurA = (x, y) => {
+      const i = (y * largeur + x) * bpp;
+      return `rgb(${pixels[i]}, ${pixels[i + 1]}, ${pixels[i + 2]})`;
+    };
+    const fond = couleurA(0, 0);
+    let pixelsContrastes = 0;
+    for (let y = marge; y < hauteur - marge; y += 1) {
+      for (let x = 0; x < largeur; x += 1) {
+        if (contraste(couleurA(x, y), fond) >= 3) pixelsContrastes += 1;
+      }
+    }
+    const pixelsBarre = largeur * (hauteur - marge * 2);
+    expect(
+      pixelsContrastes / pixelsBarre,
+      `la barre de progression doit être peinte et contrastée en couleurs forcées à ${etiquette} (${pixelsContrastes}/${pixelsBarre} pixels contrastés par rapport à ${fond})`,
+    ).toBeGreaterThanOrEqual(0.5);
   }
 });

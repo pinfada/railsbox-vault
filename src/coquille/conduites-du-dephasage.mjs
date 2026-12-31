@@ -27,6 +27,7 @@ export const CODES_DU_DEPHASAGE = Object.freeze([
   C.migrationNonAutorisee,
   // Le démarrage hors connexion (#247, D1g) : l'origine est injoignable, et rien de sûr ne permet de démarrer.
   C.horsLigneSansCopie,
+  C.horsLigneLectureEchouee,
   C.horsLigneDescripteurRefuse,
   C.horsLigneSansCoffre,
   C.horsLigneArtefactAbsent,
@@ -132,6 +133,12 @@ function conduitesHorsConnexion(K, RIEN_PERDU) {
         "réserve a été vidée. " +
         RIEN_PERDU +
         " Reconnectez-vous, puis rouvrez le coffre.",
+    ],
+    [C.horsLigneLectureEchouee]: [
+      K.recommencer,
+      "Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de " +
+        "l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis " +
+        "rouvrez-le. Si cela se reproduit, reconnectez-vous.",
     ],
     [C.horsLigneDescripteurRefuse]: [
       K.attendre,
