@@ -27,12 +27,14 @@
 //  2. une MAUVAISE PHRASE à la réouverture (étape 5) ;
 //  3. une archive ALTÉRÉE à la restauration (étape 7).
 //
-// ## L'usage, et non plus seulement la visite (#239)
+// ## L'usage, et non plus seulement la visite (#239, #504)
 //
-// Après la première action Rails, la feuille s'éprouve en VERROUILLANT puis en rouvrant par son code ; l'étape 5 se rouvre
-// par la PHRASE ; après l'étape 6, « Revenir à mon application » la redémarre et la note est relue ;
-// après « Parcours terminé », sur l'origine restaurée, on revient à l'application, qui démarre à froid
-// et relit la même note. Les durées de ces deux retours sont publiées avec les autres.
+// Après la première action Rails (note et pièce jointe), la feuille s'éprouve en VERROUILLANT puis
+// en rouvrant par son code ; l'étape 5 se rouvre par la PHRASE ; après l'étape 6, « Revenir à mon
+// application » la redémarre et la note est relue ; après « Parcours terminé », sur l'origine
+// restaurée, on revient à l'application, qui démarre à froid, attend que la note soit visible,
+// l'ouvre par un seul `click()` Playwright (sous `temoin-du-clic.mjs`), puis vérifie l'empreinte de
+// sa pièce jointe. Les durées de ces deux retours sont publiées avec les autres.
 //
 // ## Ce qu'il ne prouve pas
 //
@@ -42,11 +44,13 @@
 //  - que le texte est COMPRIS : c'est la relecture par une personne non technique
 //    (`docs/parcours/relecture-p2.md`), un gate humain.
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { exigerLesPrealables, expect, test } from "./contexte-persistant.mjs";
+import { avecTemoinDuClic } from "./temoin-du-clic.mjs";
 import { E2E_ORIGIN_COQUILLE, E2E_ORIGIN_COQUILLE_B } from "../../playwright.e2e.config.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
 import { exigerAucuneAlerteAvecTexte } from "../support/alertes.mjs";
@@ -61,6 +65,11 @@ const DOSSIER_RAPPORTS = join(RACINE, "reports", "e2e");
 const PHRASE = "une phrase de parcours utilisateur assez longue pour la calibration";
 const MAUVAISE_PHRASE = "une phrase qui ressemble mais qui n'est pas la bonne du tout";
 const LIBELLE = "note écrite pendant le parcours utilisateur";
+const NOM_PIECE = "piece-parcours.bin";
+const PIECE = Buffer.from(
+  Array.from({ length: 64 * 1024 }, (_, indice) => (indice * 31 + 7) % 251),
+);
+const PIECE_SHA256 = createHash("sha256").update(PIECE).digest("hex");
 
 /** Le délai du SCÉNARIO : un blocage échoue en quinze minutes au plus (constat 14). */
 const DELAI_DU_SCENARIO_MS = 900_000;
@@ -136,6 +145,45 @@ async function relireLaNote(page) {
   await expect(pageServie(page).getByText(LIBELLE).first()).toBeVisible({
     timeout: BUDGET_PREMIERE_PAGE_MS,
   });
+}
+
+/**
+ * Après que la note restaurée est visible dans la liste, clique une seule fois sur son lien avec le
+ * `click()` ordinaire de Playwright (qui attend la stabilité de l'élément et peut le faire
+ * défiler), sans attente de composition ajoutée, sans second clic ni `force` (#504). Cela ne couvre
+ * pas un clic donné avant la fin d'un mouvement de la page.
+ *
+ * `avecTemoinDuClic` enveloppe uniquement le clic et l'arrivée du détail de la note : après la
+ * navigation, le document qui portait les écouteurs a disparu. L'empreinte de la pièce est ensuite
+ * relue et vérifiée hors du témoin, en distinguant pièce absente et pièce altérée.
+ */
+async function ouvrirLaNoteEtVerifierLaPiece(page, noter) {
+  const servie = pageServie(page);
+  await avecTemoinDuClic(
+    page,
+    async () => {
+      await servie.getByRole("link", { name: LIBELLE, exact: true }).click();
+      await expect(servie.getByRole("heading", { name: LIBELLE, exact: true })).toBeVisible({
+        timeout: BUDGET_PREMIERE_PAGE_MS,
+      });
+    },
+    (constat) => noter("9-detail-note-absent", constat),
+  );
+  const piece = servie.getByText(NOM_PIECE, { exact: true });
+  await expect(piece, "la pièce jointe de la note restaurée est absente du détail").toBeVisible();
+  const etatPiece = await piece.getAttribute("data-piece-etat");
+  const empreinteLue = await piece.getAttribute("data-piece-sha256");
+  noter("9-piece-relue", { empreinteLue, etatPiece });
+  expect(
+    empreinteLue,
+    etatPiece === "fichier-introuvable"
+      ? "la pièce jointe de la note restaurée est absente du disque (fichier-introuvable)"
+      : "la pièce jointe de la note restaurée est absente (aucune empreinte calculée par Rails)",
+  ).not.toBeNull();
+  expect(
+    empreinteLue,
+    `la pièce jointe de la note restaurée est altérée (empreinte attendue ${PIECE_SHA256}, lue ${empreinteLue})`,
+  ).toBe(PIECE_SHA256);
 }
 
 async function ouvrirLaCoquille(contexte, origine, erreurs) {
@@ -220,8 +268,17 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await servie
       .getByLabel("Libellé", { exact: true })
       .fill(LIBELLE, { timeout: BUDGET_PREMIERE_PAGE_MS });
+    await servie.getByLabel("Pièce jointe", { exact: true }).setInputFiles({
+      name: NOM_PIECE,
+      mimeType: "application/octet-stream",
+      buffer: PIECE,
+    });
     await servie.getByRole("button", { name: "Enregistrer" }).click();
     await expect(servie.getByRole("heading", { name: LIBELLE })).toBeVisible({ timeout: 120_000 });
+    await expect(servie.getByText(NOM_PIECE, { exact: true })).toHaveAttribute(
+      "data-piece-sha256",
+      PIECE_SHA256,
+    );
     await expect(bouton(a, "Enregistrer mon code de récupération")).toBeVisible();
   });
 
@@ -443,7 +500,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     ).toBeVisible();
   });
 
-  // --- Après « Parcours terminé » : l'application, sur l'origine RESTAURÉE, à froid (#239) ----------
+  // --- Après « Parcours terminé » : l'application, sur l'origine RESTAURÉE, à froid (#239, #504) ---
   await chrono("9-retour-application", async () => {
     await bouton(b, "Revenir à mon application").click();
     await attendreLEcran(b, "Votre application");
@@ -451,6 +508,9 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await expect(bouton(b, "Verrouiller mon coffre")).toBeVisible();
     await expect(bouton(b, "Sauvegarder mon coffre")).toBeVisible();
     await relireLaNote(b);
+    await chrono("9-ouvrir-note-et-piece", async () => {
+      await ouvrirLaNoteEtVerifierLaPiece(b, noter);
+    });
   });
 
   // « Où suis-je ? » résume les neuf étapes. L'application de B tourne : le panneau du coffre, où il vit,
