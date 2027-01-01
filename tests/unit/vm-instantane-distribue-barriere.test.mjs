@@ -52,7 +52,7 @@ const BONNES = {
 test("une requête présentée pendant la barrière est refusée SANS rien émettre", async () => {
   const { client, emises } = clientAvecGuest(BONNES);
   client.retenir();
-  await assert.rejects(client.request("GET", "/"), (erreur) => {
+  await assert.rejects(client.request("GET", "/", { timeoutMs: 40 }), (erreur) => {
     assert.equal(erreur.code, "VAULT_REQUETE_AVANT_REENSEMENCEMENT");
     return true;
   });

@@ -159,10 +159,10 @@ for (const [nom, code, controle, fabriquer] of [
     (id) => tramesReponse(id, `${TEMOIN} ${TEMOIN_BASE64}\r\n\r\n`),
   ],
   [
-    "DAT mal encodé",
+    "DAT de longueur valide refusé par le décodeur",
     "VAULT_SERIE_TRAME_INVALIDE",
     false,
-    (id) => [`@VLT1 RSB ${id} 100`, `@VLT1 DAT ${id} ${TEMOIN_BASE64}$`],
+    (id) => [`@VLT1 RSB ${id} 100`, `@VLT1 DAT ${id} ${TEMOIN_BASE64}$$$$`],
   ],
 ]) {
   test(`${nom} règle immédiatement sa demande et garde son texte hors de l'erreur`, async () => {
@@ -221,7 +221,10 @@ for (const [motif, trames] of [
 
 test("un plafond invalide est refusé et un plafond demandé supérieur reste borné", async () => {
   const client = createSerialHttpClient({ send() {} });
-  await assert.rejects(client.request("GET", "/", { maxResponseBytes: NaN }), /plafond/i);
+  await assert.rejects(
+    client.request("GET", "/", { maxResponseBytes: NaN, timeoutMs: 40 }),
+    /plafond/i,
+  );
   const rejet = assert.rejects(client.request("GET", "/", { maxResponseBytes: 32 * 1024 * 1024 }), {
     code: "VAULT_COQUILLE_REPONSE_HTTP_TROP_GRANDE",
   });
