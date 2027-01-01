@@ -166,6 +166,9 @@ function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscr
   });
 }
 
+/** Signale un échec dans restore_state, après la lecture et avant le premier run. */
+export class RestaurationInstantaneRefusee extends Error {}
+
 /**
  * RESTAURE un instantané, s'il y en a un à restaurer. Appelée APRÈS le pont et AVANT `run()`.
  *
@@ -180,7 +183,14 @@ function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscr
  */
 async function restaurerSiDemande(emulator, journal, etat) {
   if (etat === null) return;
-  await emulator.restore_state(etat.buffer ?? etat);
+  try {
+    await emulator.restore_state(etat.buffer ?? etat);
+  } catch (cause) {
+    throw new RestaurationInstantaneRefusee(
+      "La restauration a échoué. Rouvrez le coffre pour démarrer à froid.",
+      { cause },
+    );
+  }
   journal.record(JOURNAL_OPERATIONS.mark, { label: "instantane-restaure" });
 }
 
