@@ -1915,6 +1915,7 @@ diffèrent beaucoup, et les deux lignes ne comparent donc pas les deux applicati
 instantané distribué n'est pas mesuré ici.
 
 Les campagnes de mutation sont réparties en six lots (#657), dont les lots 3 et 6 installent Ruby et
-Rails pour les tranches d’hébergement. La cible reste 450 s par lot et le plafond 15 min ; les
-projections et leur méthode figurent dans
-[testing.md](testing.md#la-scission-des-campagnes-de-mutation-et-du-job-de-produit-328).
+Rails pour les tranches d’hébergement. La CI de #658 a mesuré 346 s au lot 3 et 449 s au lot 6. La
+PR #656 passe à cinq tranches d’hébergement, dont deux au lot 3 et trois au lot 6. La cible reste à
+450 s par lot et le plafond à 15 min. Les nouvelles durées restent à mesurer. Voir
+[la répartition des campagnes](testing.md#la-scission-des-campagnes-de-mutation-et-du-job-de-produit-328).

@@ -184,3 +184,12 @@ la coquille. L’effet de la refabrication sur la taille de l’image reste à m
 
 Si la suppression échoue, l’init le signale sur la série et poursuit le démarrage. Les anciens
 courriels qui restent sur le disque de données sont encore inclus dans les sauvegardes.
+
+## Note du 01/01/2027 — Jobs en file et reprise privée
+
+La ligne sur les jobs en file décrit le redémarrage à froid. Lors d’une reprise sur instantané
+privé, la VM reprend son état mémoire. Un job asynchrone encore en file peut alors s’exécuter après
+l’ouverture, comme le prévoit la décision 2 de l’ADR 0065. Vider la boîte ne vide pas la file Active
+Job. L’épreuve du guest capture une file occupée par un job bloqué, restaure l’état, vide les
+courriels déjà déposés, puis libère le job bloqué. Elle vérifie que le job qui attendait dépose
+ensuite son message.

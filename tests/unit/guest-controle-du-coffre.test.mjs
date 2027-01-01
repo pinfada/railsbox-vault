@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { creerAssembleurReponses, decouperReponseHttp } from "../../src/vm/serial-protocol.mjs";
+
 // LE CANAL DE CONTRÔLE du guest et la BARRIÈRE du pont (#349, ADR 0058), joués par le VRAI Python
 // de l'hôte sur les VRAIS fichiers du guest. Les gestes noyau (ioctl, horloge) ne se jouent pas
 // ici — ils exigent un guest —, mais la conduite qui les entoure oui : le refus d'une opération
@@ -284,5 +286,120 @@ print(json.dumps(resultats))
         memoirePurgeeMio: 17,
       })),
     );
+  },
+);
+
+test(
+  "le contrôle lit un identifiant stable, sans divulguer le contenu ni suivre les liens",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
+import tempfile, pathlib, os
+with tempfile.TemporaryDirectory() as dossier:
+    racine = pathlib.Path(dossier)
+    boite = racine / "boite"
+    boite.mkdir()
+    c.DOSSIER_COURRIELS = str(boite)
+    def appel(op, **args):
+        statut, corps = c.executer(b64(dict(op="courriels-" + op, **args)))
+        return [statut, json.loads(corps)]
+    def identifiant(n): return f"{n:020d}-" + ("a" * 32)
+    ancien, nouveau, lien = (identifiant(n) for n in (1, 2, 3))
+    (boite / (ancien + ".json")).write_text('{"texte":"témoin privé"}')
+    liste = appel("lister")
+    (boite / (nouveau + ".json")).write_text('{"texte":"autre dépôt"}')
+    (racine / "cible").write_text('{"texte":"secret hors boîte"}')
+    (boite / (lien + ".json")).symlink_to(racine / "cible")
+    dur = identifiant(4)
+    (racine / "autre-cible").write_text('{"texte":"autre secret hors boîte"}')
+    os.link(racine / "autre-cible", boite / (dur + ".json"))
+    lecture = appel("lire", id=ancien)
+    refus = [appel("lire", id=x) for x in ("../cible", "/etc/passwd", lien, dur)]
+    (boite / (ancien + ".json")).unlink()
+    disparu = appel("lire", id=ancien)
+    (boite / ".depot").write_text("provisoire")
+    (boite / "obstacle").mkdir()
+    bloque = appel("vider")
+    (boite / "obstacle").rmdir()
+    vide = appel("vider")
+    print(json.dumps([liste, lecture, refus, disparu, bloque, vide,
+                      list(boite.iterdir()) == [], (racine / "cible").is_file()]))
+`);
+    assert.deepEqual(rendu, [
+      [200, { ids: ["00000000000000000001-" + "a".repeat(32)] }],
+      [200, { message: { texte: "témoin privé" } }],
+      [
+        [400, { erreur: "identifiant-invalide" }],
+        [400, { erreur: "identifiant-invalide" }],
+        [200, { message: null }],
+        [200, { message: null }],
+      ],
+      [200, { message: null }],
+      [409, { erreur: "boite-indisponible" }],
+      [200, { vide: true }],
+      true,
+      true,
+    ]);
+  },
+);
+
+test(
+  "une réponse CTL transporte exactement les 64 Kio du message",
+  { skip: PYTHON === null },
+  () => {
+    const resultat = jouer(`${PREAMBULE}
+import pathlib, runpy, tempfile
+pont = runpy.run_path(sys.argv[1] + "/serial-bridge.py", run_name="pont")
+lignes = []
+pont["traiter_controle"].__globals__.update(emit=lignes.append, controle=c)
+with tempfile.TemporaryDirectory() as dossier:
+    c.DOSSIER_COURRIELS = dossier
+    id = "0"*20 + "-" + "a"*32
+    fichier = pathlib.Path(dossier) / (id + ".json")
+    message = b'{"texte":"' + b'x'*(65536-12) + b'"}'
+    def lire(contenu):
+        fichier.write_bytes(contenu)
+        lignes.clear()
+        pont["traiter_controle"]("@VLT1 CTL essai " + b64({"op":"courriels-lire", "id":id}))
+        return list(lignes)
+    print(json.dumps([lire(message), lire(message+b' ')]))
+`);
+    const message = '{"texte":"' + "x".repeat(65536 - 12) + '"}';
+    for (const [lignes, statut, corps] of [
+      [resultat[0], 200, '{"message":' + message + "}"],
+      [resultat[1], 422, '{"erreur": "message-hors-bornes"}'],
+    ]) {
+      const reponses = creerAssembleurReponses();
+      const evenements = lignes.map((ligne) => reponses.traiterLigne(ligne)).filter(Boolean);
+      assert.equal(evenements.length, 1);
+      const reponse = decouperReponseHttp(evenements[0].octets);
+      assert.equal(reponse.statut, statut);
+      assert.equal(new TextDecoder().decode(reponse.corps), corps);
+    }
+  },
+);
+
+test(
+  "le contrôle refuse une racine symbolique et tait le contenu mal formé",
+  { skip: PYTHON === null },
+  () => {
+    const rendu = jouer(`${PREAMBULE}
+import pathlib, tempfile
+with tempfile.TemporaryDirectory() as dossier:
+    racine = pathlib.Path(dossier)
+    boite = racine / "boite"
+    boite.mkdir()
+    faux = racine / "lien"
+    faux.symlink_to(boite, target_is_directory=True)
+    id = "0"*20 + "-" + "b"*32
+    fichier = boite / (id + ".json")
+    fichier.write_text('{"texte":"extrait confidentiel"')
+    c.DOSSIER_COURRIELS = str(faux)
+    bloque = c.executer(b64({"op":"courriels-vider"}))
+    c.DOSSIER_COURRIELS = str(boite)
+    illisible = c.executer(b64({"op":"courriels-lire", "id":id}))
+    print(json.dumps([bloque[0], illisible[0], json.loads(illisible[1]), fichier.is_file()]))
+`);
+    assert.deepEqual(rendu, [409, 422, { erreur: "message-illisible" }, true]);
   },
 );

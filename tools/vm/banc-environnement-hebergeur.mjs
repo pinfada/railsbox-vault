@@ -19,12 +19,22 @@
 //
 // Verdict : code 0 si, à chaque boot, la sonde répond, ne voit qu'une base, fait l'aller-retour du
 // cache, voit le job exécuté et, si Action Mailer est chargé, compte au moins un courriel ; code 1 sinon. Le journal du guest est écrit à côté du paquet.
+import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, linkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { fileURLToPath } from "node:url";
 
 import { DOSSIER_ARTEFACTS, demarrerVm, pause } from "./boot-reference.mjs";
+
+import {
+  creerAssembleurLignes,
+  creerAssembleurReponses,
+  decouperReponseHttp,
+} from "../../src/vm/serial-protocol.mjs";
+
+const EN_LIGNE_DE_COMMANDE = fileURLToPath(import.meta.url) === process.argv[1];
 
 const NAVIGATEUR =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
@@ -34,6 +44,7 @@ const ROOTFS = "reference-rootfs.ext4";
 const ERREURS = /UndefinedTable|AdapterNotSpecified|Error|ERROR|FATAL/;
 
 const { values: options } = parseArgs({
+  args: EN_LIGNE_DE_COMMANDE ? undefined : [],
   options: {
     paquet: { type: "string", default: DOSSIER_ARTEFACTS },
     redemarrer: { type: "boolean", default: false },
@@ -211,4 +222,129 @@ async function principal() {
   return ecarts.length === 0 ? 0 : 1;
 }
 
-process.exit(await principal());
+/** Une commande CTL à la fois, avec le même assembleur borné que le harnais HTTP. */
+function clientControle() {
+  let compteur = 0;
+  let attente;
+  const reponses = creerAssembleurReponses();
+  const lignes = creerAssembleurLignes((ligne) => {
+    if (!attente || ligne.split(" ", 4)[2] !== attente.id) return;
+    const evenement = reponses.traiterLigne(ligne);
+    if (!evenement) return;
+    const { terminer, refuser, minuterie } = attente;
+    attente = undefined;
+    clearTimeout(minuterie);
+    try {
+      if (evenement.type !== "reponse") throw new Error("réponse CTL refusée par le pont");
+      terminer(decouperReponseHttp(evenement.octets));
+    } catch (erreur) {
+      refuser(erreur);
+    }
+  });
+  return {
+    recevoir: (fragment) => lignes.ajouter(fragment),
+    appeler(vm, op, args) {
+      assert.equal(attente, undefined);
+      const id = `ctl-courriels-${++compteur}`;
+      const charge = Buffer.from(JSON.stringify({ op: `courriels-${op}`, ...args })).toString(
+        "base64",
+      );
+      return new Promise((terminer, refuser) => {
+        const minuterie = setTimeout(() => {
+          attente = undefined;
+          refuser(new Error("aucune réponse CTL courrier"));
+        }, 120_000);
+        attente = { id, terminer, refuser, minuterie };
+        vm.emulateur.serial0_send(`@VLT1 CTL ${id} ${charge}\n`);
+      });
+    },
+  };
+}
+
+export async function verifierControleCourriels(manifeste) {
+  const journaux = [];
+  const temoin = "temoin-courriel-64-kio";
+  const temoinJob = "temoin-courriel-en-attente";
+  const optionsVm = {
+    manifeste,
+    cmdlineEnPlus: "VAULT_SONDE=1 VAULT_SONDE_CONTROLE_COURRIELS=1",
+    surJournal: (ligne) => journaux.push(ligne),
+  };
+  async function ouvrir(autostart) {
+    const client = clientControle();
+    const vm = await demarrerVm({ ...optionsVm, autostart, surSerie: client.recevoir });
+    return {
+      vm,
+      async ctl(op, args) {
+        const reponse = await client.appeler(vm, op, args);
+        assert.equal(reponse.statut, 200);
+        return texte(reponse);
+      },
+      async agir(action) {
+        const reponse = await vm.requete(
+          "GET",
+          `/vault/environnement/controle-courriels/${action}`,
+        );
+        assert.equal(reponse.statut, 200);
+        return JSON.parse(texte(reponse));
+      },
+    };
+  }
+
+  const froid = await ouvrir(true);
+  let etat;
+  let identifiant;
+  try {
+    await froid.vm.attendreSante({ delaiTotalMs: DELAI_BOOT_MS });
+    assert.deepEqual(await froid.agir("preparer"), { pret: true });
+    const liste = JSON.parse(await froid.ctl("lister"));
+    assert.deepEqual(Object.keys(liste), ["ids"]);
+    assert.equal(liste.ids.length, 1);
+    [identifiant] = liste.ids;
+    assert.match(identifiant, /^[0-9]{20}-[0-9a-f]{32}$/);
+    const message = JSON.stringify({ texte: temoin }).padEnd(64 * 1024);
+    const attendu = `{"message":${message}}`;
+    const [complet, depot] = await Promise.all([
+      froid.ctl("lire", { id: identifiant }),
+      froid.agir("ajouter"),
+    ]);
+    assert.ok(
+      complet === attendu,
+      "le message de 64 Kio arrive entier pendant la demande concurrente",
+    );
+    assert.deepEqual(depot, { en_attente: true });
+    const apresDepot = JSON.parse(await froid.ctl("lister")).ids;
+    assert.equal(apresDepot.length, 2);
+    assert.equal(apresDepot[1], identifiant);
+    assert.ok(
+      (await froid.ctl("lire", { id: identifiant })) === attendu,
+      "l’identifiant relit le même message après le dépôt",
+    );
+    etat = await froid.vm.capturerEtat();
+  } finally {
+    await froid.vm.arreter();
+  }
+
+  const repris = await ouvrir(false);
+  try {
+    await repris.vm.attendrePret();
+    await repris.vm.restaurerEtat(etat);
+    assert.deepEqual(JSON.parse(await repris.ctl("vider")), { vide: true });
+    assert.deepEqual(JSON.parse(await repris.ctl("lister")), { ids: [] });
+    assert.deepEqual(JSON.parse(await repris.ctl("lire", { id: identifiant })), { message: null });
+    assert.deepEqual(await repris.agir("reprendre"), { repris: true });
+    const liste = JSON.parse(await repris.ctl("lister"));
+    assert.equal(liste.ids.length, 1);
+    assert.deepEqual(JSON.parse(await repris.ctl("lire", { id: liste.ids[0] })), {
+      message: { texte: temoinJob },
+    });
+    assert.equal(
+      journaux.some((ligne) => ligne.includes(temoin) || ligne.includes(temoinJob)),
+      false,
+    );
+  } finally {
+    await repris.vm.arreter();
+  }
+}
+
+if (EN_LIGNE_DE_COMMANDE) process.exit(await principal());

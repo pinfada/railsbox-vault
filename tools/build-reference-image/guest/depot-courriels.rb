@@ -8,7 +8,7 @@ module VaultEnvironnement
     TEXTE_MAX = 16 * 1024
     CHAMP_MAX = 1024
     ENCODAGE_MAX = 64 * 1024
-    NOM_DE_MESSAGE = /\A[0-9]{20}\.json\z/
+    NOM_DE_MESSAGE = /\A[0-9]{20}-[0-9a-f]{32}\.json\z/
 
     attr_reader :settings
 
@@ -17,28 +17,43 @@ module VaultEnvironnement
     end
 
     def deliver!(message)
+      require "securerandom"
+
       courriel = self.class.projeter(message)
       dossier = settings.fetch(:location, VaultEnvironnement::COURRIER)
 
-      # Le verrou du dossier sérialise aussi deux processus Puma. Le fichier provisoire
-      # est réutilisé après un arrêt brutal ; seuls les fichiers renommés sont lisibles.
-      File.open(dossier, File::RDONLY | File::NOFOLLOW) do |verrou|
-        raise Errno::ENOTDIR, dossier unless verrou.stat.directory?
-
-        verrou.flock(File::LOCK_EX)
+      self.class.avec_verrou(dossier) do
         noms = Dir.children(dossier).grep(NOM_DE_MESSAGE).sort
         numero = noms.last.to_i + 1
         retires = [noms.size - NOMBRE_MAX + 1, 0].max
         courriel[:anciens_retires] = retires
 
-        provisoire = File.join(dossier, ".depot")
-        File.open(provisoire, File::WRONLY | File::CREAT | File::TRUNC | File::NOFOLLOW, 0o600) do |fichier|
-          fichier.write(self.class.encoder(courriel))
+        nom = format("%020d-%s.json", numero, SecureRandom.hex(16))
+        self.class.publier(dossier, nom, self.class.encoder(courriel)) do
+          noms.first(retires).each { |ancien| File.unlink(File.join(dossier, ancien)) }
         end
-        noms.first(retires).each { |nom| File.unlink(File.join(dossier, nom)) }
-        File.rename(provisoire, File.join(dossier, format("%020d.json", numero)))
       end
       Mail::TestMailer.deliveries << message if settings[:test]
+    end
+
+    # Le verrou du dossier sérialise aussi deux processus Puma.
+    def self.avec_verrou(dossier)
+      File.open(dossier, File::RDONLY | File::NOFOLLOW) do |verrou|
+        raise Errno::ENOTDIR, dossier unless verrou.stat.directory?
+
+        verrou.flock(File::LOCK_EX)
+        yield
+      end
+    end
+
+    # L'appelant tient le verrou. Seuls les fichiers renommés sont lisibles.
+    def self.publier(dossier, nom, contenu)
+      provisoire = File.join(dossier, ".depot")
+      File.open(provisoire, File::WRONLY | File::CREAT | File::TRUNC | File::NOFOLLOW, 0o600) do |fichier|
+        fichier.write(contenu)
+      end
+      yield if block_given?
+      File.rename(provisoire, File.join(dossier, nom))
     end
 
     def self.projeter(message)
