@@ -11,14 +11,14 @@
   "paquets": [
     {
       "nom": "@noble/curves",
-      "version": "2.4.0",
-      "integrite": "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==",
+      "version": "2.5.2",
+      "integrite": "sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ==",
       "licence": "MIT"
     },
     {
       "nom": "@noble/hashes",
-      "version": "2.5.0",
-      "integrite": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
+      "version": "2.5.1",
+      "integrite": "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==",
       "licence": "MIT"
     },
     {
@@ -41,8 +41,8 @@
     },
     {
       "nom": "@sigstore/verify",
-      "version": "4.1.4",
-      "integrite": "sha512-5QPG+E4Lakpqy2IBNTiz7Bf/rVtu8J/z6B6p6QGzjTVnDTwHECAAz/9s9p8DweX4iZ6tvNG3EeQETJZZco4M1A==",
+      "version": "4.1.5",
+      "integrite": "sha512-GssxV7495zrTbCud6fGqrhODBndKNpN/pgDzzvJYkPmoBQSpHGID1G3kcqNnXkstV8jlvrU9aPIZ/Ht/6YSM9A==",
       "licence": "Apache-2.0"
     },
     {
@@ -92,9 +92,9 @@
   "artefacts": [
     {
       "name": "verificateur-sigstore.mjs",
-      "bytes": 277547,
-      "gzipBytes": 65804,
-      "sha256": "58a376948fa36377f3dc79dec8895b0be08d65a46e79766ccbf5941f208a076c",
+      "bytes": 277476,
+      "gzipBytes": 63766,
+      "sha256": "06969b89e2c6fcc6a0e42a1601ea45eadf241af351ad076abc5be702f93dfedb",
       "licenseFile": "vendor/sigstore/LICENCES.txt"
     }
   ]
