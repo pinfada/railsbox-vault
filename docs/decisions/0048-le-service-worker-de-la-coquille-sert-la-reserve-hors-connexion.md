@@ -65,6 +65,32 @@ lui-même un plancher supérieur à la séquence de la page (`identite.plancher 
 épreuves (`reserve-fraicheur.test.mjs`, `reserve-decision.test.mjs`, `reserve-portail.test.mjs`) et
 la campagne `reserve` (`tools/muter-gardes-reserve.mjs`) sont alignées.
 
+## Note datée du 01/01/2027 — amendement du § 11 : retirer la copie ne bloque jamais la coquille (#561)
+
+Accord du propriétaire, donné par délégation le 01/01/2027
+([#561](https://github.com/pinfada/railsbox-vault/issues/561)). Le principe : **« Retirer la copie
+hors connexion » ne laisse jamais la coquille inutilisable.**
+
+**Le défaut.** Un Service Worker inscrit mais privé de son cache refuse la page d'accueil
+(`RESERVE_INCOMPLETE`). Aucune page ne s'ouvre, donc rien ne peut lancer la réparation. Le geste de
+la personne y menait par deux chemins, mesurés avec les moteurs de Playwright 1.64.1 :
+
+- **WebKit** répond parfois « aucune inscription » à `getRegistration("/")`, et `getRegistrations()`
+  rend alors une liste vide, pendant que le Service Worker contrôle la page (#558). Le geste vidait
+  le cache sans désinscrire ;
+- **Chromium**, avec un **second onglet** ouvert, réinscrit l'ancien Service Worker tel quel au
+  rechargement, sans refaire son cache. L'inscription était trouvée et désinscrite : l'ordre des
+  deux opérations n'y change rien.
+
+**Ce qui change** est écrit au § 11, « Retirer le SW — par la personne ». Le script de retrait
+publié par l'origine **ne change pas**. Le script du Service Worker reçoit deux corrections :
+
+- sa réponse à `clients` compte les fenêtres et plus les cadres. Firefox comptait le cadre
+  applicatif encore vide, et voyait donc toujours deux fenêtres ;
+- à l'installation, un cache de même identité mais **vide** est recréé. En session privée, WebKit
+  vide un cache que plus rien n'utilise, garde son nom, puis y accepte des écritures sans les
+  ranger. L'interdiction du § 5 tient : un cache qui porte des entrées n'est jamais supprimé.
+
 ## Contexte
 
 La PR #298 (ADR 0046) a rendu le démarrage hors connexion décidable : un descripteur scellé, un
@@ -493,16 +519,43 @@ l'onglet en session continue sans mélange (R1).
 - **Réseau coupé** : le script de retrait n'est jamais vu ; l'ancienne version est servie et dit «
   non vérifiable » : **limite écrite** (R2).
 
-**Retirer le SW — par la personne.** Un geste « Retirer la copie hors connexion » : `unregister()`
-**et** suppression des caches, puis rechargement (S12 : `unregister()` seul laisse le cache ; la
-page courante reste contrôlée jusqu'à sa navigation).
+  Cet ordre est **gardé** malgré l'amendement du 01/01/2027, qui l'inverse pour le geste de la
+  personne : le script de retrait n'intercepte **aucune** requête. Inscrit sans cache, il ne bloque
+  rien. Vider d'abord garantit que les octets retirés partent même si la désinscription échoue.
+
+**Retirer le SW — par la personne** (amendé le 01/01/2027, #561). Un geste « Retirer la copie hors
+connexion » : désinscription **puis** suppression des caches, puis rechargement (S12 :
+`unregister()` seul laisse le cache ; la page courante reste contrôlée jusqu'à sa navigation). Dans
+l'ordre :
+
+1. **Chercher l'inscription** par `getRegistration("/")`, puis par `navigator.serviceWorker.ready`.
+   Chaque recherche est bornée : `ready` ne se règle jamais quand il n'y a pas d'inscription. Ce que
+   l'un ou l'autre rend est vérifié de la même façon (ci-dessous). Rien de trouvé : rien n'est fait.
+2. **Compter les fenêtres** de l'origine, par la question `clients` au Service Worker. S'il y en a
+   une autre, rien n'est fait.
+3. **Désinscrire.** Sans `unregister() === true` (`false`, erreur ou silence), rien n'est vidé.
+4. **Recompter, puis vider.** Le vidage n'a lieu que si cette fenêtre est **la seule**. Si une autre
+   s'est ouverte entre-temps, ou si le Service Worker ne répond pas, les caches restent.
+5. **Recharger.**
+
+Quand rien n'est fait, la page **reste ouverte et le dit**, avec la raison (`reserve-bandeau.mjs`).
+Elle ne suggère jamais d'effacer les données du site : le coffre y est.
+
+**Coupé entre la désinscription et le vidage**, le geste laisse des caches orphelins. Ils ne sont
+jamais servis. L'ouverture suivante installe un Service Worker neuf, qui revérifie chaque entrée
+d'un cache de même identité et supprime les autres caches du produit.
+
+**Limites écrites.** Hors connexion, le geste retire la seule copie présente : la coquille ne se
+rouvre qu'au retour du réseau. Un onglet ouvert dans l'instant qui sépare le second compte de la fin
+du vidage n'est pas vu ; il faudrait qu'il charge la page et s'inscrive pendant ce temps. Ce cas n'a
+pas été reproduit.
 
 **Le retrait est borné à la coquille (2e contre-examen, constat 5).** Il ne touche **que** :
 
 - **l'inscription de la coquille** : celle dont le `scope` est la racine de l'origine **et** dont le
   `scriptURL` d'un des Workers (actif, en attente, installant) est `/sw-coquille.mjs`, retrouvée par
-  `getRegistration("/")` puis **vérifiée sur son `scriptURL` avant `unregister()`**. **Jamais**
-  `getRegistrations()` suivi d'une désinscription de toutes ;
+  `getRegistration("/")`, sinon par `ready`, puis **vérifiée sur son `scriptURL` avant
+  `unregister()`**. **Jamais** `getRegistrations()` suivi d'une désinscription de toutes ;
 - **les caches dont le nom commence par `reserve-`** (et, à la migration d'un préfixe, les anciens
   préfixes **nommés** — ci-dessous).
 
