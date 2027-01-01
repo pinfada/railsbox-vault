@@ -66,6 +66,18 @@ test("`journal` et `clients` répondent ; le vocabulaire est FERMÉ : `activer`,
   assert.equal(sw.compteurs.claim, 0);
 });
 
+test("`clients` compte les FENÊTRES, jamais les cadres : le geste de retrait s'y fie (#561)", async () => {
+  const fenetre = { type: "window", frameType: "top-level" };
+  const sw = instancier(configurer(FICHIERS), {
+    clients: [fenetre, { type: "window", frameType: "nested", url: "about:blank" }],
+  });
+  assert.equal((await sw.message({ type: "clients" })).fenetres, 1);
+  const deux = instancier(configurer(FICHIERS), {
+    clients: [fenetre, { type: "window", frameType: "auxiliary" }],
+  });
+  assert.equal((await deux.message({ type: "clients" })).fenetres, 2, "ouverte par une autre");
+});
+
 test("un message mal formé ne reçoit AUCUNE réponse, et il est compté (garde 18)", async () => {
   const sw = await installe(FICHIERS);
   const mauvais = [

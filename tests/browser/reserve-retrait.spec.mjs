@@ -72,7 +72,7 @@ test("GESTE « Retirer la copie » : l'inscription de la coquille et les `reserv
   });
   expect(issue.desinscrite).toBe(true);
   expect(issue.caches).toHaveLength(1);
-  expect(encore).toEqual({ desinscrite: false, caches: [] });
+  expect(encore).toMatchObject({ desinscrite: false, caches: [] });
   const apres = await temoinsVivants(page);
   expect(apres.inscriptions, "l'inscription distincte survit").toContain("/autre/");
   expect(apres.inscriptions).not.toContain("/");
@@ -347,12 +347,16 @@ async function appuyerSurRetirer(page) {
     { delaiMs: 15_000 },
   );
 }
+const aRecharge = (page) => page.evaluate(() => window.__avantLeGeste !== true);
+const messageDuRetrait = (page) => page.locator("#reserve-retrait").textContent();
 /** La page rendue par une adresse, même quand le Service Worker refuse : son texte, et l'état de la coquille. */
 async function constater(page) {
   const releve = await attendreLaCoquille(page, { delaiMs: 20_000 }).catch(() => null);
   return {
     coquille: releve?.coquille ?? null,
-    refus: /refus de la coquille : \w+/.exec(await page.evaluate(() => document.body.innerText))?.[0],
+    refus: /refus de la coquille : \w+/.exec(
+      await page.evaluate(() => document.body.innerText),
+    )?.[0],
   };
 }
 
@@ -386,8 +390,123 @@ test("LE VRAI BOUTON après un retrait publié puis une version saine : la coqui
     browserName !== "webkit",
   );
   await appuyerSurRetirer(touchee);
+  expect(await aRecharge(touchee), "le geste a retiré la copie, puis rechargé").toBe(true);
   expect(await constater(touchee), "l'onglet du geste").toEqual({ coquille: "prete" });
   const neuve = await navigateur.page();
   await neuve.goto(`${origine.origine}/index.html`).catch(() => {});
   expect(await constater(neuve), "un onglet neuf").toEqual({ coquille: "prete" });
+});
+
+test("LE VRAI BOUTON avec un AUTRE ONGLET ouvert : rien n'est retiré, la page le dit, les deux onglets redémarrent ; seul, il retire (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  const autre = await navigateur.page();
+  await visiter(autre, origine);
+  const avant = (await etatDeLInscription(page)).caches;
+  await appuyerSurRetirer(page);
+  expect(await aRecharge(page)).toBe(false);
+  expect(await messageDuRetrait(page)).toMatch(/^D'autres fenêtres du coffre sont ouvertes\./);
+  expect((await etatDeLInscription(page)).caches, "rien n'est vidé").toEqual(avant);
+  for (const onglet of [page, autre]) {
+    await onglet.reload();
+    expect(await constater(onglet)).toEqual({ coquille: "prete" });
+  }
+  await autre.close();
+  // Le navigateur oublie la fenêtre fermée un instant après sa fermeture : la personne appuie de nouveau.
+  expect(
+    await jusqua(
+      async () => {
+        await appuyerSurRetirer(page);
+        return aRecharge(page);
+      },
+      { delaiMs: 20_000, pasMs: 500 },
+    ),
+    "seul, l'onglet retire la copie",
+  ).toBe(true);
+  expect(await constater(page)).toEqual({ coquille: "prete" });
+});
+
+test("LE VRAI BOUTON quand le navigateur refuse de désinscrire (`false`, erreur) : rien n'est vidé, la page le dit, la coquille redémarre même hors connexion (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  const avant = (await etatDeLInscription(page)).caches;
+  for (const issue of ["false", "erreur"]) {
+    await page.evaluate((voulue) => {
+      ServiceWorkerRegistration.prototype.unregister = async () => {
+        if (voulue === "erreur") throw new Error("refus du moteur");
+        return false;
+      };
+    }, issue);
+    await appuyerSurRetirer(page);
+    expect(await aRecharge(page), issue).toBe(false);
+    expect(await messageDuRetrait(page), issue).toMatch(/n'a pas pu être retirée\. Rien n'a été/);
+    expect((await etatDeLInscription(page)).caches, issue).toEqual(avant);
+  }
+  await origine.arreter();
+  const hors = await navigateur.page();
+  await hors.goto(`${origine.origine}/index.html`).catch(() => {});
+  expect(await constater(hors)).toEqual({ coquille: "prete" });
+  await origine.demarrer();
+});
+
+test("COUPURE entre la désinscription et le vidage : le cache orphelin n'est pas servi, l'ouverture suivante réinstalle et démarre (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  const avant = (await etatDeLInscription(page)).caches;
+  // Le vidage ne commence jamais : l'onglet est fermé à ce moment-là, comme un navigateur qui s'arrête.
+  await page.evaluate(() => {
+    CacheStorage.prototype.delete = () => {
+      window.__vidageDemande = true;
+      return new Promise(() => {});
+    };
+  });
+  await page.locator("#retirer-la-copie").click();
+  expect(await jusqua(() => page.evaluate(() => window.__vidageDemande === true))).toBe(true);
+  const coupe = await etatDeLInscription(page);
+  expect(coupe.script, "déjà désinscrite").toBeNull();
+  expect(coupe.caches, "pas encore vidée").toEqual(avant);
+  await page.close();
+  const neuve = await navigateur.page();
+  await neuve.goto(`${origine.origine}/index.html`).catch(() => {});
+  expect(await constater(neuve)).toEqual({ coquille: "prete" });
+});
+
+test("SCRIPT DE RETRAIT EN ATTENTE, puis le vrai bouton : l'ancienne version et ses caches partent, rien ne la ressert (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  origine.publier(fabriquerGeneration({ sequence: 1, retrait: true }));
+  await majDepuisLaPage(page);
+  expect(
+    await jusqua(async () => (await etatDeLInscription(page)).attente === "installed", {
+      delaiMs: 20_000,
+    }),
+  ).toBe(true);
+  // Le geste seul est observé : la page qui suit obéit à l'origine, qui publie encore son script de retrait.
+  await page.route("**/index.html", (route) =>
+    route.fulfill({ body: "suite", contentType: "text/html" }),
+  );
+  await appuyerSurRetirer(page);
+  expect(await aRecharge(page)).toBe(true);
+  await page.goto(`${origine.origine}/autre/vide`).catch(() => {});
+  expect(
+    await jusqua(() =>
+      page.evaluate(
+        async () =>
+          (await caches.keys()).every((nom) => !nom.startsWith("reserve-")) &&
+          (await navigator.serviceWorker.getRegistrations()).length === 0,
+      ),
+    ),
+  ).toBe(true);
 });

@@ -11,9 +11,16 @@ import { messageDeRefus } from "./refus-de-coquille.mjs";
 
 export const TEXTE_DU_GESTE_DE_RETRAIT = "Retirer la copie hors connexion";
 export const TEXTE_PREPARATION = "Préparation hors connexion, une seule fois…";
+/** Pourquoi le geste n'a RIEN retiré (#561). Jamais « effacez les données du site » : le coffre y est. */
+export const TEXTES_DU_RETRAIT_SANS_EFFET = Object.freeze({
+  "autres-fenetres":
+    "D'autres fenêtres du coffre sont ouvertes. Rien n'a été supprimé. Fermez-les, puis appuyez de nouveau sur ce bouton.",
+  impossible:
+    "La copie hors connexion n'a pas pu être retirée. Rien n'a été supprimé. Fermez toutes les fenêtres du coffre, rouvrez-le, puis réessayez.",
+});
 
 /**
- * @param {{ document: any, surRetrait: () => void }} o
+ * @param {{ document: any, surRetrait: () => void | Promise<void> }} o
  */
 export function monterLeBandeau({ document, surRetrait }) {
   const section = document.createElement("section");
@@ -29,8 +36,22 @@ export function monterLeBandeau({ document, surRetrait }) {
   retirer.id = "retirer-la-copie";
   retirer.type = "button";
   retirer.textContent = TEXTE_DU_GESTE_DE_RETRAIT;
-  retirer.addEventListener("click", () => surRetrait());
-  section.append(etat, refus, retirer);
+  const retrait = document.createElement("p");
+  retrait.id = "reserve-retrait";
+  retrait.setAttribute("role", "alert");
+  let gesteEnCours = false;
+  retirer.addEventListener("click", async () => {
+    // Un second appui pendant le geste trouverait l'inscription déjà partie et annoncerait un échec à tort.
+    if (gesteEnCours) return;
+    gesteEnCours = true;
+    retrait.textContent = "";
+    try {
+      await surRetrait();
+    } finally {
+      gesteEnCours = false;
+    }
+  });
+  section.append(etat, refus, retirer, retrait);
   document.body.prepend(section);
   return {
     /** @param {{ id: string, texte: string }} nouvelEtat */
@@ -49,6 +70,10 @@ export function monterLeBandeau({ document, surRetrait }) {
     afficherLeRefus(code) {
       refus.textContent = messageDeRefus(code);
       refus.dataset.code = code;
+    },
+    /** @param {"autres-fenetres" | "impossible"} motif le geste de retrait n'a rien fait, et pourquoi. */
+    direLeRetraitSansEffet(motif) {
+      retrait.textContent = TEXTES_DU_RETRAIT_SANS_EFFET[motif];
     },
   };
 }

@@ -40,6 +40,7 @@ const IDENTITE = "src/coquille/reserve-identite.mjs";
 const IDENTITE_EDITEUR = "src/coquille/identite-editeur.mjs";
 const EPINGLAGE_EDITEUR = "src/coquille/epinglage-editeur.mjs";
 const RETRAIT = "src/coquille/reserve-retrait.mjs";
+const BANDEAU = "src/coquille/reserve-bandeau.mjs";
 const GENERATEUR = "tools/publier-reserve.mjs";
 const CADRE = "public/coquille/cycle-de-la-page.mjs";
 
@@ -213,9 +214,18 @@ export const MUTATIONS = Object.freeze([
     nom: "9 · `caches.delete` d'un cache existant à l'installation",
     garde: "installer — jamais d'écrasement",
     fichier: SW,
-    avant: "  const existait = await caches.has(NOM_DU_CACHE);\n",
+    avant: "  let existait = await caches.has(NOM_DU_CACHE);\n",
     apres:
-      "  const existait = await caches.has(NOM_DU_CACHE);\n  await caches.delete(NOM_DU_CACHE);\n",
+      "  let existait = await caches.has(NOM_DU_CACHE);\n  await caches.delete(NOM_DU_CACHE);\n",
+    epreuves: [T.installation],
+  },
+  {
+    nom: "9b · un cache orphelin VIDE est réutilisé au lieu d'être recréé (#561)",
+    garde: "installer — cache vide recréé",
+    fichier: SW,
+    avant:
+      "  if (existait && (await (await caches.open(NOM_DU_CACHE)).keys()).length === 0) {\n    await caches.delete(NOM_DU_CACHE);\n",
+    apres: "  if (false) {\n    await caches.delete(NOM_DU_CACHE);\n",
     epreuves: [T.installation],
   },
   {
@@ -460,29 +470,27 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "29d · le geste de la personne vide TOUS les caches de l'origine",
-    garde: "retirerLaCopie — préfixe",
+    garde: "viderLesCaches — préfixe",
     fichier: RETRAIT,
-    avant:
-      "    if ([PREFIXE_DE_CACHE, ...prefixesAnciens].some((prefixe) => nom.startsWith(prefixe))) {\n",
-    apres: "    if (true) {\n",
+    avant: "    if (!prefixes.some((prefixe) => nom.startsWith(prefixe))) continue;\n",
+    apres: "",
     epreuves: [T.retrait],
   },
   {
-    nom: "29e · le geste désinscrit l'inscription de la racine sans vérifier son script",
-    garde: "retirerLaCopie — scriptURL",
+    nom: "29e · le geste désinscrit l'inscription trouvée sans vérifier son script",
+    garde: "trouverLInscription — scriptURL",
     fichier: RETRAIT,
-    avant: "    inscription !== undefined && estLInscriptionDeLaCoquille(inscription)\n",
-    apres: "    inscription !== undefined\n",
+    avant: "    if (inscription && estLInscriptionDeLaCoquille(inscription)) return inscription;\n",
+    apres: "    if (inscription) return inscription;\n",
     epreuves: [T.retrait],
   },
   {
     nom: "29f · le geste désinscrit toute inscription de l'origine (`getRegistrations`)",
     garde: "retirerLaCopie — bornée à la coquille",
     fichier: RETRAIT,
-    avant:
-      '  const inscription = await conteneur.getRegistration("/").catch(() => undefined);\n  const supprimes = [];',
+    avant: "  const partie = await borner(() => inscription.unregister(), delaiMs);\n",
     apres:
-      '  const inscription = await conteneur.getRegistration("/").catch(() => undefined);\n  for (const autre of await conteneur.getRegistrations()) await autre.unregister();\n  const supprimes = [];',
+      "  for (const autre of await conteneur.getRegistrations()) await autre.unregister();\n  const partie = await borner(() => inscription.unregister(), delaiMs);\n",
     epreuves: [T.retrait],
   },
   {
@@ -492,6 +500,105 @@ export const MUTATIONS = Object.freeze([
     avant: '    if (new URL(inscription.scope).pathname !== "/") return false;\n',
     apres: "",
     epreuves: [T.retrait],
+  },
+  {
+    nom: "29h · l'inscription ne se cherche que par `getRegistration` (WebKit peut la cacher, #558)",
+    garde: "trouverLInscription — ready",
+    fichier: RETRAIT,
+    avant:
+      '  for (const chemin of [() => conteneur.getRegistration("/"), () => conteneur.ready]) {\n',
+    apres: '  for (const chemin of [() => conteneur.getRegistration("/")]) {\n',
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29i · la recherche de l'inscription et la désinscription ne sont plus bornées",
+    garde: "borner — délai",
+    fichier: RETRAIT,
+    avant: "    apresUnDelai(delaiMs, undefined),\n",
+    apres: "",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29j · le geste vide les caches AVANT de désinscrire (#561)",
+    garde: "retirerLaCopie — ordre",
+    fichier: RETRAIT,
+    avant: "  const partie = await borner(() => inscription.unregister(), delaiMs);\n",
+    apres:
+      "  await viderLesCaches(caches, [PREFIXE_DE_CACHE, ...prefixesAnciens]);\n  const partie = await borner(() => inscription.unregister(), delaiMs);\n",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29k · le geste vide les caches sans désinscription confirmée (#561)",
+    garde: "retirerLaCopie — unregister() === true",
+    fichier: RETRAIT,
+    avant: '  if (partie !== true) return rien("impossible");\n',
+    apres: "",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29l · le geste a lieu malgré une autre fenêtre ouverte (#561)",
+    garde: "retirerLaCopie — autres fenêtres",
+    fichier: RETRAIT,
+    avant:
+      '  if ((await compterLesFenetres(worker, delaiMs)) > 1) return rien("autres-fenetres");\n',
+    apres: "",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29m · une fenêtre ouverte pendant la désinscription n'empêche plus le vidage (#561)",
+    garde: "retirerLaCopie — second compte",
+    fichier: RETRAIT,
+    avant: "  const seule = (await compterLesFenetres(worker, delaiMs)) === 1;\n",
+    apres: "  const seule = true;\n",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29n · un Service Worker muet vaut « une seule fenêtre » (#561)",
+    garde: "retirerLaCopie — compte inconnu",
+    fichier: RETRAIT,
+    avant: "  const seule = (await compterLesFenetres(worker, delaiMs)) === 1;\n",
+    apres: "  const seule = ((await compterLesFenetres(worker, delaiMs)) ?? 1) === 1;\n",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29o · un vidage coupé fait échouer le geste (#561)",
+    garde: "viderLesCaches — échec toléré",
+    fichier: RETRAIT,
+    avant: "    if (await caches.delete(nom).catch(() => false)) supprimes.push(nom);\n",
+    apres: "    if (await caches.delete(nom)) supprimes.push(nom);\n",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29p · le bouton recharge sans dire que rien n'a été retiré (#561)",
+    garde: "appliquerLeGesteDeRetrait — dire",
+    fichier: RETRAIT,
+    avant: "  else dire(motif);\n",
+    apres: "  else recharger();\n",
+    epreuves: [T.retrait],
+  },
+  {
+    nom: "29q · `clients` compte aussi les cadres (#561)",
+    garde: "clients — fenêtres seulement",
+    fichier: SW,
+    avant: 'repondre({ fenetres: liste.filter((c) => c.frameType !== "nested").length })',
+    apres: "repondre({ fenetres: liste.length })",
+    epreuves: [T.messages],
+  },
+  {
+    nom: "29r · un second appui relance le geste en cours (#561)",
+    garde: "monterLeBandeau — geste en cours",
+    fichier: BANDEAU,
+    avant: "    if (gesteEnCours) return;\n",
+    apres: "",
+    epreuves: [T.bandeau],
+  },
+  {
+    nom: "29s · l'ancien message de retrait reste pendant un nouvel essai (#561)",
+    garde: "monterLeBandeau — message effacé",
+    fichier: BANDEAU,
+    avant: '    retrait.textContent = "";\n',
+    apres: "",
+    epreuves: [T.bandeau],
   },
   {
     nom: "30 · la migration supprime un cache d'un préfixe NON listé",
