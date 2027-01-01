@@ -322,9 +322,10 @@ test("la version À NOTER se dit après un geste NOMMÉ, jamais à chaque ouvert
   assert.throws(() => versionANoter({ version: 0, geste: "x" }));
 });
 
-test("`recovery: null` a son AVERTISSEMENT, et il précède l'archive plutôt qu'il ne la suit", () => {
+test("`recovery: null` a son AVERTISSEMENT : sans code vérifié, aucune sauvegarde (#609, #610)", () => {
   assert.match(AVERTISSEMENT_SANS_RECUPERATION, /AUCUN moyen de récupération/);
-  assert.match(AVERTISSEMENT_SANS_RECUPERATION, /nulle part ailleurs/);
+  assert.match(AVERTISSEMENT_SANS_RECUPERATION, /ne peut pas être sauvegardé/);
+  assert.doesNotMatch(AVERTISSEMENT_SANS_RECUPERATION, /archive prise maintenant/);
 });
 
 // --- Les moyens, lus de l'inventaire ---------------------------------------------------------------

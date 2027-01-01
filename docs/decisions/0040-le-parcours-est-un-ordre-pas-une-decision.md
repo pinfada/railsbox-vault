@@ -423,3 +423,28 @@ rejouer.
 
 La vue complète ne conduit pas : elle affiche le refus et sa conduite. Voir
 l'[ADR 0039](0039-sauvegarder-restaurer-revoquer-depuis-la-coquille.md).
+
+### Amendement du 2027-01-01 (#610) — tout geste du coffre ramène à l'application
+
+Décision du propriétaire (option A). Après une sauvegarde, un verrouillage suivi d'une réouverture,
+ou une restauration, la personne arrive à l'étape 4, et l'application redémarre **sans clic de
+plus**. Ceci remplace, dans l'amendement du 2026-09-18, l'avancée automatique de 5 vers 6 et de 8
+vers 9.
+
+- **La visite n'est pas perdue.** L'exercice joué (rouvrir, sauvegarder, récupérer) marque l'étape
+  suivante comme atteinte. « Continuer », dans le menu « Coffre », y mène. L'étape 9 ne s'atteint
+  plus que par ce bouton : une restauration n'ouvre plus sur « Révoquer en urgence ».
+- **Une demande vaut un démarrage.** Un échec dit sa cause, offre « Démarrer l'application » et ne
+  relance rien. Un clic de la personne avant le départ l'annule. Un geste refusé ne démarre rien.
+- **Rien n'est choisi à sa place.** Si une mise à jour est proposée à l'ouverture, l'écran attend la
+  réponse. Si l'application est refusée, l'écran dit le refus et offre de sauvegarder et de
+  verrouiller. Un coffre sans application installée attend « Démarrer », comme avant.
+- **Une sauvegarde faite reste dite**, même si le redémarrage échoue. Une ligne, au-dessus de
+  l'application, l'annonce sans rien recouvrir, et se ferme. Le menu « Coffre » est fermé ; il garde
+  le lien « Enregistrer la sauvegarde ». « Votre application redémarre » n'est dit qu'au départ.
+- **Le focus ne bouge pas pendant ce retour**, sauf si son contrôle disparaît avec le panneau. Il va
+  alors au bouton « Coffre », visible.
+- **Une sauvegarde qui attend son code** (#609) mène d'abord à « Sauvegarder votre coffre ».
+- **Firefox** garde l'écran qui dit que l'application n'y démarre pas. Cet écran offre désormais «
+  Continuer » et « Verrouiller » : la visite y va jusqu'à la révocation d'urgence.
+- Le Worker juge chaque démarrage comme avant : la page joue le bouton, elle n'autorise rien.

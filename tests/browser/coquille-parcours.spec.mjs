@@ -273,8 +273,6 @@ async function recupererParLeCode(page, code) {
   });
   await expect(entree).toBeVisible({ timeout: DELAI });
   const verification = (await entree.textContent()) === "Vérifier votre code de récupération";
-  // L'étape 8 n'avance vers 9 que si la visite y est arrivée ; la phrase oubliée ramène à 4 (#244).
-  const parLaVisite = (await entree.textContent()) === "Récupérer votre coffre avec le code";
   if ((await entree.textContent()) === "Rouvrir votre coffre") {
     await bouton(page, "J'ai oublié ma phrase : utiliser mon code de récupération").click();
   }
@@ -286,9 +284,7 @@ async function recupererParLeCode(page, code) {
   ).toBeVisible();
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
-  await expect(
-    ecran(page, parLaVisite ? "Révoquer en urgence" : "Travailler dans l'application"),
-  ).toBeVisible({ timeout: DELAI });
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
 }
 
 test("la première ouverture mène directement à l'application et la phrase rouvre le coffre", async ({
@@ -363,7 +359,10 @@ test("#239 : la feuille s'éprouve UNE fois ; ensuite la phrase rouvre, l'étape
   await expect(ecran(page, "Verrouiller votre coffre")).toBeVisible();
   await verrouillerEtRecharger(page);
   await rouvrirParLaPhrase(page);
-  await expect(ecran(page, "Sauvegarder votre coffre")).toBeVisible({ timeout: DELAI });
+  // Rouvrir ramène à l'application (#610) ; « Continuer » mène à l'étape non jouée.
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Continuer : Sauvegarder votre coffre").click();
+  await expect(ecran(page, "Sauvegarder votre coffre")).toBeVisible();
 
   // De l'étape 6, l'application est à un geste ; « Continuer » mène à l'étape non jouée.
   await bouton(page, "Revenir à mon application").click();
@@ -432,10 +431,8 @@ test("#239 : un coffre d'avant la correction demande son code UNE fois, puis la 
   await ouvrirLaCoquille(page);
   await rouvrirParLaPhrase(page);
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
-  // Sous Firefox, l'étape 4 dit sa limite et n'offre aucun « Continuer » (constat 9).
-  if (browserName !== "firefox") {
-    await expect(bouton(page, "Continuer : Révoquer en urgence")).toBeVisible();
-  }
+  // Sous Firefox aussi : l'étape 4 y dit sa limite, et la visite continue (#610).
+  await expect(bouton(page, "Continuer : Révoquer en urgence")).toBeVisible();
 });
 
 test("#239 : une enveloppe pleine dit sa sortie, et la révocation fait de la place", async ({
@@ -632,7 +629,9 @@ test("#245 : après une révocation d'urgence, l'accueil permet de redonner une 
   await ouvrirLaCoquille(page, "?etape=8");
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
-  await expect(ecran(page, "Révoquer en urgence")).toBeVisible({ timeout: DELAI });
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  await bouton(page, "Continuer : Révoquer en urgence").click();
+  await expect(ecran(page, "Révoquer en urgence")).toBeVisible();
   await bouton(page, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
   await bouton(page, "Oui, révoquer les autres moyens").click();
   await expect(ecran(page, "Parcours terminé")).toBeVisible({ timeout: DELAI });

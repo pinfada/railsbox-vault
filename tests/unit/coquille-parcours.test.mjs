@@ -40,6 +40,7 @@ import {
   ecrireProgression,
   etapeAdmise,
   etapeApres,
+  etapeExercee,
   etapeDeLURL,
   etapeSuivante,
   lireLigneDEtat,
@@ -516,9 +517,11 @@ test("CONSTAT 9 : sous Firefox, l'étape 4 dit sa limite et n'offre pas « Déma
   assert.equal(limite.etape, 4);
   assert.deepEqual(
     limite.blocs,
-    [],
-    "ni Démarrer, ni Continuer vers une étape qui exige l'application",
+    ["verrouiller", "continuer"],
+    "pas de « Démarrer », mais la visite continue, révocation d'urgence comprise (#610)",
   );
+  assert.equal(etapeApres("travailler-sans-application", "continuer", 4, 9), 9);
+  assert.doesNotMatch(limite.attendu, /vide|abandonner|effaçant/, "le coffre peut être rempli");
   assert.equal(limite.attente, null, "aucune attente annoncée : il n'y en a pas");
   assert.match(LIMITE_DE_FIREFOX, /ne démarre pas dans Firefox/);
   assert.match(LIMITE_DE_FIREFOX, /Chrome ou Edge/);
@@ -558,7 +561,7 @@ test("où mènent les gestes : le chemin nominal, de A à B", () => {
     "la vérification ramène à l'application",
   );
   assert.equal(etapeApres("travailler", "continuer", 4, 4), 5);
-  assert.equal(etapeApres("rouvrir", "ouverture", 5), 6, "l'exercice de l'étape 5 avance");
+  assert.equal(etapeApres("rouvrir", "ouverture", 5), 4, "rouvrir ramène à l'application (#610)");
   assert.equal(
     etapeApres("rouvrir", "perdu", 5),
     null,
@@ -567,22 +570,22 @@ test("où mènent les gestes : le chemin nominal, de A à B", () => {
   assert.equal(etapeApres("sauvegarder", "continuer", 6), 7);
   assert.equal(etapeApres("restaurer-ailleurs", "continuer", 7), 8);
   assert.equal(etapeApres("restaurer", "restauree", 7), 8);
-  assert.equal(etapeApres("recuperer", "ouverture", 8), 9, "l'exercice de l'étape 8 avance");
+  assert.equal(etapeApres("recuperer", "ouverture", 8), 4, "restaurer aussi (#610)");
   assert.equal(etapeApres("code-feuille", "ouverture", 3), null);
   assert.equal(etapeApres("code-confirmation", "code-confirme", 3), null);
-  assert.equal(etapeApres("travailler-sans-application", "continuer", 4), null);
+  assert.equal(etapeApres("travailler-sans-application", "continuer", 4), 5);
   assert.equal(etapeApres("travailler", "inconnu", 4), null);
   assert.equal(etapeApres("accueil", "continuer", 4, 9), null, "l'accueil ne continue rien");
 });
 
 test("#239 : une ouverture de ROUTINE mène à l'application, quelle que soit l'étape mémorisée", () => {
-  for (const pointeur of [null, 1, 3, 4, 6, 7, 8, 9]) {
+  for (const pointeur of [null, 1, 3, 4, 5, 6, 7, 8, 9]) {
     assert.equal(etapeApres("rouvrir", "ouverture", pointeur), 4, `rouvrir, étape ${pointeur}`);
   }
   for (const pointeur of [null, 3, 4, 6, 7, 8, 9]) {
     assert.equal(etapeApres("code-verifier", "ouverture", pointeur), 4, `vérifier, ${pointeur}`);
   }
-  assert.equal(etapeApres("code-verifier", "ouverture", 5), 6);
+  assert.equal(etapeApres("code-verifier", "ouverture", 5), 4);
   for (const pointeur of [null, 4, 5, 6, 7, 9]) {
     // Le cas de la QA : une origine RESTAURÉE ne s'ouvre que par « Récupérer », qui menait toujours à
     // l'étape 9 — `?etape=4` n'y changeait rien.
@@ -773,8 +776,25 @@ test("QA de #244 : « J'ai oublié ma phrase » est une ouverture de ROUTINE, ja
     assert.equal(etapeApres("recuperer", "ouverture", pointeur), 4, `étape ${pointeur}`);
   }
   assert.equal(etapeApres("rouvrir", "perdu", 4), null);
-  // Seule l'étape 8 atteinte PAR LA VISITE avance vers 9.
-  assert.equal(etapeApres("recuperer", "ouverture", 8), 9);
+  // Seule l'étape 8 atteinte PAR LA VISITE ouvre l'étape 9.
+  assert.equal(etapeExercee("recuperer", 8), 9);
+});
+
+test("#610 : un exercice de la visite ouvre l'étape suivante, un geste de routine n'ouvre rien", () => {
+  assert.equal(etapeExercee("rouvrir", 5), 6);
+  assert.equal(etapeExercee("code-verifier", 5), 6);
+  assert.equal(etapeExercee("sauvegarder", 6), 7);
+  for (const [id, pointeur] of [
+    ["rouvrir", 4],
+    ["rouvrir", 8],
+    ["recuperer", 5],
+    ["recuperer", 4],
+    ["accueil", 4],
+    ["code-verifier", 3],
+    ["travailler", null],
+  ]) {
+    assert.equal(etapeExercee(id, pointeur), null, `${id}, étape ${pointeur}`);
+  }
 });
 
 test("décision du 19/09 : l'étape 9 est FACULTATIVE, et sa conséquence est dite", () => {

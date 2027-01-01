@@ -16,6 +16,7 @@ import {
   repriseSeule,
   texteDeDemarrage,
   texteDeLaPhase,
+  gestesDAbri,
   texteDeSauvegardePrete,
   versionAffichee,
 } from "../../src/coquille/accueil-de-la-mise-a-jour.mjs";
@@ -127,8 +128,22 @@ test("Q7 : un refus qui tient retire « Démarrer », change l'attendu, et la sa
   assert.equal(demarrerEstPossible(refus), false);
   assert.equal(attenduSousLeDephasage(refus), MESSAGES.attenduSousUnRefus);
   assert.doesNotMatch(MESSAGES.attenduSousUnRefus, /Démarrer l'application/);
-  assert.doesNotMatch(texteDeSauvegardePrete(false), /redémarrer/);
-  assert.match(texteDeSauvegardePrete(true), /redémarrer/);
+  assert.doesNotMatch(texteDeSauvegardePrete(false), /arrêtée/);
+  assert.match(texteDeSauvegardePrete(true), /arrêtée/);
+  assert.doesNotMatch(texteDeSauvegardePrete(true), /redémarre/, "dit au départ seulement (#610)");
+});
+
+test("#610 : une sauvegarde faite garde son bloc à l'étape 4, avec le lien qui la remet", () => {
+  assert.deepEqual(gestesDAbri({ portabilite: { sauvegarde: { taille: 12 } } }), ["sauvegarde"]);
+  assert.deepEqual(gestesDAbri({ portabilite: { sauvegarde: { refus: "x" } } }), []);
+  assert.deepEqual(
+    gestesDAbri({
+      dephasage: { issue: "refus", code: C.applicationAnterieure },
+      portabilite: { sauvegarde: { taille: 12 } },
+    }),
+    ["verrouiller", "sauvegarde"],
+    "une fois chacun",
+  );
 });
 
 test("Q2, contre-recette 1 : « données » s'ouvre AVANT Rails, sous la seule migration autorisée", () => {

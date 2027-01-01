@@ -150,10 +150,20 @@ export const BLOCS_D_ABRI = Object.freeze({ verrouiller: "verrouiller", sauvegar
  *  - une installation inachevée, ou un volume anonyme : « Verrouiller mon coffre » seul — aucun
  *    manifeste, donc rien que la sauvegarde puisse emporter (`VAULT_COQUILLE_APPLICATION_NON_INSTALLEE`).
  *
- * @param {{ application?: object | null, dephasage?: object | null }} rapport
+ * Une sauvegarde faite dans cette page garde aussi son bloc : il porte le lien qui la remet (#610).
+ *
+ * @param {{ application?: object | null, dephasage?: object | null, portabilite?: object }} rapport
  * @returns {string[]} des valeurs de `BLOCS_D_ABRI`
  */
 export function gestesDAbri(rapport) {
+  const gestes = gestesSousUnRefus(rapport);
+  const faite = Number.isSafeInteger(rapport?.portabilite?.sauvegarde?.taille);
+  return faite && !gestes.includes(BLOCS_D_ABRI.sauvegarde)
+    ? [...gestes, BLOCS_D_ABRI.sauvegarde]
+    : gestes;
+}
+
+function gestesSousUnRefus(rapport) {
   if (refusQuiTient(rapport) !== null) return [BLOCS_D_ABRI.verrouiller, BLOCS_D_ABRI.sauvegarde];
   const application = rapport?.application;
   if (application?.demarree !== false) return [];
@@ -199,7 +209,7 @@ export function annonceDeSauvegarde(rapport) {
 }
 
 /**
- * Le texte d'une sauvegarde prête : « pensez à redémarrer » seulement si l'application TOURNAIT (Q7).
+ * Le texte d'une sauvegarde prête : « l'application a été arrêtée » seulement si l'application TOURNAIT (Q7).
  *
  * Avec la taille de l'archive enregistrée (#269), le texte la dit ; sans elle, il garde la forme sans
  * chiffre plutôt que d'en inventer un.
@@ -210,7 +220,7 @@ export function annonceDeSauvegarde(rapport) {
 export function texteDeSauvegardePrete(etaitDemarree, taille = null) {
   const dit = Number.isSafeInteger(taille) && taille > 0 ? taille : null;
   const base = dit === null ? MESSAGES.sauvegardePrete : MESSAGES.sauvegardeEnregistree(dit);
-  return base + (etaitDemarree ? MESSAGES.redemarrerApresSauvegarde : "");
+  return base + (etaitDemarree ? MESSAGES.arreteePourLaSauvegarde : "");
 }
 
 /**

@@ -135,13 +135,23 @@ async function aucunCodeEnClair(page, moment) {
  * « Démarrer l'application » depuis l'étape 4 ou l'accueil, puis RELIRE la note écrite à l'étape 4 :
  * le démarrage choisit seul entre installation, instantané et boot à froid (#239).
  */
-async function relireLaNote(page) {
-  await expect(page.getByText(/L'application n'est pas encore démarrée/)).toBeVisible();
-  await bouton(page, "Démarrer l'application").click();
+/** Après un geste du coffre, l'application redémarre SANS clic (#610) : l'épreuve ne fait qu'attendre. */
+async function attendreLApplication(page) {
   // Le message vit dans le panneau du coffre (ADR 0043) : on attend l'état publié par le cycle.
   await expect(page.locator("#cycle-etat")).toContainText("application-demarree", {
     timeout: BUDGET_DEMARRAGE_MS,
   });
+}
+
+/** Application affichée, la visite continue par le menu « Coffre » (#610). */
+async function continuerParLeMenu(page, nom) {
+  const menu = page.locator("#menu-du-coffre");
+  if ((await menu.getAttribute("open")) === null) await menu.locator("> summary").click();
+  await bouton(page, nom).click();
+}
+
+async function relireLaNote(page) {
+  await attendreLApplication(page);
   await expect(pageServie(page).getByText(LIBELLE).first()).toBeVisible({
     timeout: BUDGET_PREMIERE_PAGE_MS,
   });
@@ -317,13 +327,15 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     // Entrée valide le champ, comme le bouton (constat 12).
     await champ.fill(code);
     await champ.press("Enter");
-    await attendreLEcran(a, "Travailler dans l'application", BUDGET_DEVERROUILLAGE_MS);
-    await expect(a.getByText(/Votre feuille est juste/)).toBeVisible();
+    await attendreLApplication(a);
+    // Dit AU-DESSUS de l'application, menu « Coffre » fermé : la personne le voit.
+    await expect(a.locator("#annonce-du-geste")).toBeVisible();
+    await expect(a.locator("#annonce-du-geste")).toContainText("Votre feuille est juste");
     await aucunCodeEnClair(a, "après l'ouverture par le code");
     await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
   });
 
-  await bouton(a, "Continuer : Verrouiller et rouvrir").click();
+  await continuerParLeMenu(a, "Continuer : Verrouiller et rouvrir");
 
   // --- 5. Verrouiller et rouvrir — avec l'échec « mauvaise phrase » --------------------------------
   await chrono("5-verrouiller-rouvrir", async () => {
@@ -343,7 +355,9 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     // La bonne phrase rouvre : la feuille déjà éprouvée ne se redemande pas (#239).
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Ouvrir mon coffre").click();
-    await attendreLEcran(a, "Sauvegarder votre coffre", BUDGET_DEVERROUILLAGE_MS);
+    await relireLaNote(a);
+    await continuerParLeMenu(a, "Continuer : Sauvegarder votre coffre");
+    await attendreLEcran(a, "Sauvegarder votre coffre");
   });
 
   // --- 6. Sauvegarder ------------------------------------------------------------------------------
@@ -352,23 +366,21 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     const telechargement = a.waitForEvent("download", { timeout: BUDGET_PORTABILITE_MS });
     await bouton(a, "Sauvegarder mon coffre").click();
     await (await telechargement).saveAs(archive);
-    // #269 (c2c2bc5, `MESSAGES.sauvegardeEnregistree`) : la sauvegarde dit sa TAILLE une fois faite ; « Sauvegarde
-    // prête. » n'est plus dite que si la taille est inconnue. Même exigence : le message de fin se voit.
-    await expect(
-      a.getByText(/^Sauvegarde de \d+ Mo enregistrée dans votre dossier de téléchargements/),
-    ).toBeVisible({
-      timeout: BUDGET_PORTABILITE_MS,
-    });
-    await bouton(a, "Continuer : Restaurer sur un autre appareil").click();
-    await attendreLEcran(a, "Restaurer sur un autre appareil");
+    // Même exigence : le message de fin se voit, au-dessus de l'application qui revient (#610). Sa forme
+    // longue, avec la TAILLE (#269), se lit dans le menu « Coffre ».
+    const annonce = a.locator("#annonce-du-geste");
+    await expect(annonce).toBeVisible({ timeout: BUDGET_PORTABILITE_MS });
+    await expect(annonce).toContainText("Votre sauvegarde est faite");
   });
 
-  // --- Après l'étape 6 : revenir à l'application, qui redémarre et relit la note (#239) ------------
+  // --- Après l'étape 6 : l'application redémarre SEULE et relit la note (#239, #610) ------------
   await chrono("6-retour-application", async () => {
-    await bouton(a, "Revenir à mon application").click();
-    await attendreLEcran(a, "Travailler dans l'application");
     await relireLaNote(a);
+    await expect(a.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
     await a.locator("#menu-du-coffre > summary").click();
+    await expect(
+      a.getByText(/^Sauvegarde de \d+ Mo enregistrée dans votre dossier de téléchargements/),
+    ).toBeVisible();
     const continuer = bouton(a, "Continuer : Restaurer sur un autre appareil");
     await continuer.click();
     try {
@@ -418,7 +430,9 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await verrouillerEtRecharger(a);
     await a.getByLabel("Code de récupération", { exact: true }).fill(code);
     await bouton(a, "Ouvrir mon coffre avec le code").click();
-    await attendreLEcran(a, "Révoquer en urgence", BUDGET_DEVERROUILLAGE_MS);
+    await attendreLApplication(a);
+    await continuerParLeMenu(a, "Continuer : Révoquer en urgence");
+    await attendreLEcran(a, "Révoquer en urgence");
     await expect(
       a.getByText(
         /— le code de votre feuille — continuera de l.ouvrir. Votre phrase ne fonctionnera plus/,
@@ -440,7 +454,7 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await attendreLEcran(a, "Rouvrir votre coffre", BUDGET_DEVERROUILLAGE_MS);
     await a.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(a, "Ouvrir mon coffre").click();
-    await attendreLEcran(a, "Votre application", BUDGET_DEVERROUILLAGE_MS);
+    await attendreLApplication(a);
   });
   await a.close();
 
@@ -478,8 +492,11 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
       .getByLabel("Code de récupération", { exact: true })
       .fill(code.toLowerCase().replaceAll("-", " "));
     await bouton(b, "Ouvrir mon coffre avec le code").click();
-    await attendreLEcran(b, "Révoquer en urgence", BUDGET_DEVERROUILLAGE_MS);
+    // La personne retrouve ses données, pas la révocation (#610).
+    await relireLaNote(b);
     await aucunCodeEnClair(b, "après l'ouverture par le code");
+    await continuerParLeMenu(b, "Continuer : Révoquer en urgence");
+    await attendreLEcran(b, "Révoquer en urgence");
   });
 
   // --- 9. Révoquer en urgence ----------------------------------------------------------------------
@@ -504,9 +521,14 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
   await chrono("9-retour-application", async () => {
     await bouton(b, "Revenir à mon application").click();
     await attendreLEcran(b, "Votre application");
+    // L'application tourne : l'explication de l'écran est dans l'aide repliée du menu « Coffre ».
+    const aide = b.getByText("Aide pour cette étape", { exact: true });
+    await aide.click();
     await expect(b.getByText(/La visite est finie/)).toBeVisible();
+    await aide.click();
     await expect(bouton(b, "Verrouiller mon coffre")).toBeVisible();
     await expect(bouton(b, "Sauvegarder mon coffre")).toBeVisible();
+    await b.locator("#menu-du-coffre > summary").click();
     await relireLaNote(b);
     await chrono("9-ouvrir-note-et-piece", async () => {
       await ouvrirLaNoteEtVerifierLaPiece(b, noter);
