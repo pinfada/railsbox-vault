@@ -177,7 +177,7 @@ C'est la cible proposée après le MVP. La version précédente de l'ADR la juge
 | **Administration** | Créer le dépôt, activer ses pages, protéger ses étiquettes et les autoriser à publier. C'est le droit le plus large, et celui que la personne hésitera à donner |
 | Contenu            | Écrire le fichier qui nomme le projet, puis poser l'étiquette                                                                                                   |
 | **Workflows**      | Écrire ou mettre à jour le fichier de fabrication                                                                                                               |
-| Pages              | Publier le résultat                                                                                                                                             |
+| Pages              | Activer les pages du dépôt neuf ; la publication elle-même se fait avec le jeton du workflow                                                                    |
 
 Un droit plus étroit existe pour créer un dépôt, mais activer les pages exige quand même «
 Administration ». GitHub donne à l'application l'accès aux dépôts qu'elle crée : elle n'a donc pas
@@ -262,8 +262,9 @@ coquille. R2 redevient utile si les pages de GitHub deviennent trop petites ou t
 - Elle relit le schéma et les paramètres (ADR 0060) dans la source, à cette révision.
 - Elle n'extrait de la fabrication que des fichiers ordinaires, aux noms attendus : ni lien
   symbolique, ni chemin qui remonte.
-- Elle recalcule chaque empreinte, et refuse un instantané pris avec un autre système ou une autre
-  ligne de commande.
+- Elle recalcule chaque empreinte, et refuse un instantané dont une seule des valeurs liées diffère
+  (ADR 0058 § 2). La maquette n'en contrôle que deux, le système et la ligne de commande, et ne
+  recopie pas les paramètres.
 - Elle compare la version à celle que le dépôt publie déjà, dans le groupe qui publie, donc une
   seule à la fois.
 - La fabrication n'écrit pas dans un cache partagé. `distribuer-application.yml` en déclare un pour

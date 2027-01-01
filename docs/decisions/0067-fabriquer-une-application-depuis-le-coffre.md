@@ -3,7 +3,7 @@
 - Statut : **proposé**. Il devient accepté par sa fusion, que le propriétaire décide (frontière de
   confiance). Rien n'est codé dans le produit.
 - Date : 2027-01-01
-- Numéro : 0067 (0065 est porté par la PR #575, 0066 par la PR #594)
+- Numéro : 0067 (0066 est porté par la PR #594)
 - Issue : [#597](https://github.com/pinfada/railsbox-vault/issues/597), qui débloque
   [#598](https://github.com/pinfada/railsbox-vault/issues/598)
 - **Amenderait** l'[ADR 0059](0059-la-distribution-signee-sans-cle-par-l-editeur.md), aux points
