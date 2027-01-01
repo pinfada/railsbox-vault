@@ -8,16 +8,16 @@
 // ## La phrase qui gouverne ce module
 //
 // **Le volume est la seule source de vérité.** Un instantané n'accélère que s'il décrit EXACTEMENT
-// l'état présent ; sinon il est écarté, RETIRÉ du support, et le boot à froid s'exécute. Aucun
+// l'état présent. Un refus entraîne un boot à froid. Le fichier est retiré quand son contenu
+// établit qu'il est inutilisable et conservé quand la lecture n'a pas permis de conclure. Aucun
 // chemin de ce fichier ne rend un état partiel, un état d'un autre volume, ou un état dont on ne
 // sait pas s'il est complet. Aucune donnée n'est perdue par un refus : le pire coût est un boot.
 //
 // ## Pourquoi l'ouverture rend un RAPPORT et ne lève pas
 //
-// Tous les refus mènent au même geste — retirer, puis booter à froid — et l'appelant a besoin du
-// MOTIF pour le publier, pas d'une exception à trier. Un contrôle qu'on ne publie pas finit par
-// être supposé actif (ADR 0019) : le motif entre donc dans le compte rendu de boot, à côté de
-// `usedSnapshot`.
+// L'appelant a besoin du MOTIF pour le publier et démarrer à froid. Un contrôle qu'on ne publie
+// pas finit par être supposé actif (ADR 0019). Le motif entre dans le compte rendu de boot, à côté
+// de `usedSnapshot`.
 //
 // Le RETRAIT lui-même ne peut pas faire échouer une ouverture. Un support qui refuse de retirer un
 // fichier périmé est une gêne — le fichier sera réécarté à la prochaine ouverture —, pas une raison
@@ -34,6 +34,8 @@
 
 import { egalesEnTempsConstant, octetsEnHex } from "./format-chiffre/octets.mjs";
 import { ETIQUETTE_OCTETS } from "./format-chiffre/identite-logique.mjs";
+import { readCountFailure } from "./opfs-error-mapping.mjs";
+import { STORAGE_ERROR_CODES, isStorageError } from "./storage-errors.mjs";
 import {
   EN_TETE_OCTETS,
   MARQUEUR_COMPLET,
@@ -47,15 +49,28 @@ import {
 } from "./instantane/fichier-instantane.mjs";
 import { INSTANTANE_FORMAT, exigerLiaison } from "./instantane/identite-instantane.mjs";
 import {
+  INSTANTANE_ERROR_CODES,
   captureRefusee,
   ecartDeLiaison,
   incomplet,
+  isInstantaneError,
   malforme,
-  sceauRefuse,
 } from "./instantane/instantane-errors.mjs";
 
 /** Motif publié quand il n'y a simplement pas d'instantané. L'absence n'est pas un refus. */
 export const MOTIF_ABSENT = "absent";
+
+const REFUS_DEFINITIFS = new Set([
+  INSTANTANE_ERROR_CODES.malforme,
+  INSTANTANE_ERROR_CODES.incomplet,
+  INSTANTANE_ERROR_CODES.ecartVolume,
+  INSTANTANE_ERROR_CODES.ecartFormat,
+  INSTANTANE_ERROR_CODES.ecartSequence,
+  INSTANTANE_ERROR_CODES.ecartGeneration,
+  INSTANTANE_ERROR_CODES.ecartRegion,
+  INSTANTANE_ERROR_CODES.ecartImage,
+  INSTANTANE_ERROR_CODES.sceauRefuse,
+]);
 
 /** Construit la liaison à partir de l'état PRÉSENT du volume et de la longueur de l'état v86. */
 function liaisonDe(scellement, etatPresent, longueurEtat) {
@@ -174,27 +189,29 @@ export async function capturerInstantane({
 async function lireLeCorps(support, lu, volume) {
   const longueur = lu.liaison.longueurEtat;
   const corps = new Uint8Array(longueur + ETIQUETTE_OCTETS);
-  const lus = await support.lireDans(corps.subarray(0, longueur), offsetDuCorps());
-  if (lus !== longueur) {
-    throw incomplet(`corps de l'instantané : ${lus} octet(s) rendus sur ${longueur} demandés.`, {
-      volume,
-      lus,
-      demande: longueur,
-    });
-  }
+  const offset = offsetDuCorps();
+  const lus = await support.lireDans(corps.subarray(0, longueur), offset);
+  exigerCompteDeLecture(lus, longueur, { volume, offset });
   corps.set(lu.etiquette, longueur);
   return corps;
 }
 
-/** Lit exactement `longueur` octets, ou refuse. Une lecture courte n'est jamais complétée de zéros. */
-async function lireExactement(support, offset, longueur, quoi) {
+/** Une lecture courte malgré une taille suffisante est une erreur de lecture. */
+function exigerCompteDeLecture(lus, longueur, contexte) {
+  const refus = readCountFailure(lus, {
+    ...contexte,
+    requested: longueur,
+    operation: "read-instantane",
+  });
+  if (refus !== null) throw refus;
+}
+
+async function lireExactement(support, offset, longueur, volume) {
   const octets = await support.lire(offset, longueur);
-  if (!(octets instanceof Uint8Array) || octets.byteLength !== longueur) {
-    throw incomplet(
-      `${quoi} : ${octets?.byteLength ?? 0} octet(s) rendus sur ${longueur} demandés à l'offset ${offset}.`,
-      { offset, demande: longueur },
-    );
-  }
+  exigerCompteDeLecture(octets instanceof Uint8Array ? octets.byteLength : undefined, longueur, {
+    volume,
+    offset,
+  });
   return octets;
 }
 
@@ -290,21 +307,31 @@ async function lireInstantane({ scellement, volume, etatPresent, support }) {
     );
   }
 
-  const lu = decoderEnTete(await lireExactement(support, 0, EN_TETE_OCTETS, "en-tête"));
+  const lu = decoderEnTete(await lireExactement(support, 0, EN_TETE_OCTETS, volume));
   if (!lu.valide) throw malforme(lu.raison, { volume, taille });
 
-  const attendue = liaisonDe(scellement, etatPresent, lu.liaison.longueurEtat);
+  let attendue;
+  try {
+    attendue = liaisonDe(scellement, etatPresent, lu.liaison.longueurEtat);
+  } catch (cause) {
+    throw new Error(`Impossible d'établir l'état présent du volume « ${volume} ».`, { cause });
+  }
   confronterLiaison(lu.liaison, attendue, volume);
 
-  // **Il n'y a PAS de contrôle « la taille du fichier vaut celle que l'en-tête déclare » ici**, et
-  // son absence est un RÉSULTAT, pas un oubli : la campagne de mutation de #65 a montré qu'un tel
-  // contrôle SURVIVAIT à son retrait, c'est-à-dire qu'aucun état atteignable ne le distinguait de
-  // la marque de complétude. Un fichier plus COURT que sa déclaration ne rend pas sa marque — la
-  // lecture qui suit est courte, et le refus tombe deux lignes plus bas. Un fichier plus LONG porte
-  // une queue que personne ne lit : ni le corps, borné par la longueur déclarée, ni le sceau, qui
-  // ne couvre que lui. Garder une garde que rien ne peut faire échouer aurait donné une ligne de
-  // plus à lire et une confiance de plus à ne pas mériter.
-  const marque = await support.lire(offsetDeLaMarque(lu.liaison.longueurEtat), MARQUE_OCTETS);
+  // La taille distingue un fichier tronqué d'une lecture interrompue. La queue éventuelle
+  // reste ignorée, comme le reste de la lecture se borne à la longueur déclarée.
+  if (taille < tailleDeFichier(lu.liaison.longueurEtat)) {
+    throw incomplet("le fichier s'arrête avant la fin déclarée de l'instantané.", {
+      volume,
+      taille,
+    });
+  }
+  const marque = await lireExactement(
+    support,
+    offsetDeLaMarque(lu.liaison.longueurEtat),
+    MARQUE_OCTETS,
+    volume,
+  );
   if (!marqueCompleteEcrite(marque)) {
     throw incomplet("la marque de complétude n'est pas posée — la capture n'a pas abouti.", {
       volume,
@@ -312,14 +339,8 @@ async function lireInstantane({ scellement, volume, etatPresent, support }) {
   }
 
   const corps = await lireLeCorps(support, lu, volume);
-  return scellement.ouvrirInstantane(lu.liaison, lu.nonce, corps, { sel: lu.sel }).then(
-    (etat) => Object.freeze({ etat, liaison: lu.liaison }),
-    (cause) => {
-      // Le modèle rend déjà un `SCEAU_REFUSE` typé ; les autres causes sont des fautes de
-      // programmation ou des pannes, et les habiller en refus effacerait un bogue.
-      throw cause?.code === undefined ? sceauRefuse({ volume }) : cause;
-    },
-  );
+  const etat = await scellement.ouvrirInstantane(lu.liaison, lu.nonce, corps, { sel: lu.sel });
+  return Object.freeze({ etat, liaison: lu.liaison });
 }
 
 /** Retire l'instantané sans jamais masquer la raison qui a conduit là. */
@@ -333,7 +354,7 @@ async function retirerSansMasquer(support) {
 }
 
 /**
- * CONDUITE de l'ouverture : lire, et écarter en retirant dès qu'un écart apparaît.
+ * CONDUITE de l'ouverture : écarter tout refus et retirer seulement les fichiers inutilisables.
  *
  * @returns {Promise<{ utilise: boolean, etat: Uint8Array | null, liaison: object | null,
  *                     motif: string | null, message: string | null }>}
@@ -361,14 +382,17 @@ export async function ouvrirInstantaneDeReprise({ scellement, volume, etatPresen
       message: null,
     });
   } catch (refus) {
-    await retirerSansMasquer(support);
+    if (
+      (isInstantaneError(refus) && REFUS_DEFINITIFS.has(refus.code)) ||
+      isStorageError(refus, STORAGE_ERROR_CODES.domaineAbsentDuFormat)
+    ) {
+      await retirerSansMasquer(support);
+    }
     return Object.freeze({
       utilise: false,
       etat: null,
       liaison: null,
-      // Un refus sans code n'existe pas sur ce chemin : `lireInstantane` ne laisse passer que des
-      // états typés. S'il en passait un, le publier sous son nom vaut mieux que de le taire.
-      motif: refus?.code ?? refus?.name ?? "inconnu",
+      motif: typeof refus?.code === "string" ? refus.code : (refus?.name ?? "inconnu"),
       message: refus?.message ?? null,
     });
   }
