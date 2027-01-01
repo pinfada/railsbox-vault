@@ -14,18 +14,20 @@
 #              contourné, elle échoue bruyamment au lieu d'être repliée en silence ;
 #   cache      `:memory_store` (32 Mio), sauf un cache déjà local ;
 #   jobs       `:async`, dans le processus Puma, sauf `:inline`, `:async` ou `:test` ;
-#   courrier   `:file`, retenu sous /app/var/courrier, sauf `:test` ;
+#   courrier   boîte en mémoire sous /run/vault-courriels ;
 #   cable      `async` ;
 #   fichiers   ActiveStorage sur `Disk` sous /app/var/storage, si le service déclaré est distant
 #              ou absent.
 #   fuseaux    chargés à la demande, même si l'application a ajouté TZInfo au préchargement.
 #
-# Ce fichier ne charge rien lui-même : il attend que Rails définisse `Rails::Application`, puis
+require_relative "depot-courriels"
+
+# Ce fichier attend que Rails définisse `Rails::Application`, puis
 # déclare un Railtie. Un processus Ruby qui ne charge pas Rails n'en voit rien. Les décisions sont
 # des fonctions pures, éprouvées sans Rails (`tests/unit/environnement-hebergeur.test.mjs`).
 module VaultEnvironnement
   DONNEES = "/app/var"
-  COURRIER = File.join(DONNEES, "courrier")
+  COURRIER = "/run/vault-courriels"
   DONNEES_FUSEAUX = "/app/vendor/vault-tzinfo-data/lib"
   SERVICE_LOCAL = { "service" => "Disk", "root" => File.join(DONNEES, "storage") }.freeze
   NOM_DU_SERVICE_LOCAL = "vault"
@@ -44,7 +46,6 @@ module VaultEnvironnement
     ActiveJob::QueueAdapters::AsyncAdapter ActiveJob::QueueAdapters::InlineAdapter
     ActiveJob::QueueAdapters::TestAdapter
   ].freeze
-  COURRIERS_LOCAUX = %i[file test].freeze
   STOCKAGES_DISTANTS = %w[S3 GCS AzureStorage Mirror].freeze
 
   @repliees = {}.freeze
@@ -170,16 +171,44 @@ module VaultEnvironnement
     def inform_interceptors
       super
       return unless delivery_handler.is_a?(Class) && delivery_handler <= ActionMailer::Base
-      return if delivery_method.instance_of?(Mail::TestMailer)
-
-      delivery_method(Mail::FileDelivery, location: COURRIER)
+      test = delivery_method.instance_of?(Mail::TestMailer)
+      delivery_method(DepotCourriels, location: COURRIER, test: test)
       self.raise_delivery_errors = true
     end
   end
 
+  # Ces deux entrées sont communes aux courriels simples et paramétrés. On consulte
+  # le job au moment de l'envoi, même si le mailer redéfinit la méthode qui le choisit.
+  module MiseEnFileSansArguments
+    def deliver_later(...)
+      masquer_les_arguments
+      super
+    end
+
+    def deliver_later!(...)
+      masquer_les_arguments
+      super
+    end
+
+    private
+
+    def masquer_les_arguments
+      @mailer_class.delivery_job.log_arguments = false
+    end
+  end
+
+  module CourrierSansContenuDansLesJournaux
+    private
+
+    # L'instrumentation Rails encode sinon le MIME complet AVANT la livraison, y compris
+    # à un niveau de journal qui ne l'affiche pas. Elle pourrait échouer avant notre dépôt.
+    def set_payload_for_mail(payload, mail)
+      payload[:perform_deliveries] = mail.perform_deliveries
+    end
+  end
+
   def self.methode_de_courrier(declare)
-    nom = declare.is_a?(Symbol) || declare.is_a?(String) ? declare.to_sym : nil
-    COURRIERS_LOCAUX.include?(nom) ? nom : :file
+    declare == :test || declare == "test" ? :test : DepotCourriels
   end
 
   # Le service ActiveStorage déclaré doit-il être remplacé ? Oui s'il est distant, ou s'il n'est pas
@@ -199,9 +228,7 @@ module VaultEnvironnement
       config.active_job.queue_adapter = adaptateur_de_jobs(config.active_job.queue_adapter)
     end
     if config.respond_to?(:action_mailer)
-      methode = methode_de_courrier(config.action_mailer.delivery_method)
-      config.action_mailer.delivery_method = methode
-      config.action_mailer.file_settings = { location: COURRIER } if methode == :file
+      config.action_mailer.delivery_method = methode_de_courrier(config.action_mailer.delivery_method)
     end
     if config.respond_to?(:action_cable)
       config.action_cable.cable = ActiveSupport::HashWithIndifferentAccess.new(adapter: "async")
@@ -266,7 +293,11 @@ module VaultEnvironnement
 
     ActiveSupport.on_load(:active_record) { singleton_class.prepend(ConnexionsRepliees) }
     ActiveSupport.on_load(:active_job) { singleton_class.prepend(JobsLocaux) }
-    ActiveSupport.on_load(:action_mailer) { Mail::Message.prepend(CourrierLocal) }
+    ActiveSupport.on_load(:action_mailer) do
+      singleton_class.prepend(CourrierSansContenuDansLesJournaux)
+      ActionMailer::MessageDelivery.prepend(MiseEnFileSansArguments)
+      Mail::Message.prepend(CourrierLocal)
+    end
   end
 
   NOM = Module.instance_method(:name)

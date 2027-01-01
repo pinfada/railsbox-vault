@@ -173,3 +173,11 @@ ne reproduit pas l'infrastructure que l'application déclare.
   fabrication.
 - Une nouvelle image écarte les instantanés pris sous l'ancienne. C'est le comportement attendu de
   l'[ADR 0024](0024-instantane-de-reprise.md).
+
+## Note du 01/01/2027 — Première livraison de la boîte de l’ADR 0065
+
+La décision 3 évolue avec le ticket #591. Le transport retient le courrier dans le tmpfs
+`/run/vault-courriels`. Le guest retire à froid l’ancien dossier `/app/var/courrier`, y compris au
+démarrage sur une ancienne sauvegarde. Auparavant, la personne ne pouvait pas lire ces fichiers
+depuis le coffre. La lecture restera indisponible jusqu'au raccordement du canal de contrôle et de
+la coquille. L’effet de la refabrication sur la taille de l’image reste à mesurer.

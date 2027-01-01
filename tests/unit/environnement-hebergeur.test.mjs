@@ -251,16 +251,367 @@ test(
   },
 );
 
-test("le courrier SMTP devient :file ; :file et :test sont gardés", { skip: SANS_RUBY }, () => {
-  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:smtp)"), "file");
-  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(nil)"), "file");
-  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:sendmail)"), "file");
-  assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:test)"), "test");
+test(
+  "le courrier SMTP, fichier ou sendmail bascule dans la boîte du coffre",
+  { skip: SANS_RUBY },
+  () => {
+    for (const methode of [":smtp", ":file", ":sendmail", "nil"]) {
+      assert.equal(
+        ruby(`VaultEnvironnement.methode_de_courrier(${methode}).name`),
+        "VaultEnvironnement::DepotCourriels",
+      );
+    }
+    assert.equal(ruby("VaultEnvironnement.methode_de_courrier(:test)"), "test");
+  },
+);
+
+test("la boîte est sous le tmpfs /run", { skip: SANS_RUBY }, () => {
+  assert.equal(ruby("VaultEnvironnement::COURRIER"), "/run/vault-courriels");
+  const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
+  assert.match(init, /mount -t tmpfs tmpfs \/run/);
+  assert.match(init, /[ ]*\$2 == "\/run" && \$3 == "tmpfs"/);
+  assert.ok(init.indexOf("mkdir -m 0700 /run/vault-courriels") > init.indexOf(' $3 == "tmpfs"'));
+  assert.equal(
+    DOCKERFILE.match(/tools\/build-reference-image\/guest\/depot-courriels\.rb/g)?.length,
+    2,
+  );
 });
 
-test("le courrier est retenu sur le disque de données", { skip: SANS_RUBY }, () => {
-  assert.equal(ruby("VaultEnvironnement::COURRIER"), "/app/var/courrier");
+test("la préparation et le préchauffage fabriquent leurs courriels sur tmpfs", () => {
+  const monte = "RUN --mount=type=tmpfs,target=/run/vault-courriels";
+  const prepare = DOCKERFILE.indexOf("    linux32 ruby bin/rails db:prepare;");
+  assert.equal(
+    DOCKERFILE.slice(DOCKERFILE.lastIndexOf("\nRUN ", prepare) + 1, prepare).split("\n")[0],
+    `${monte} set -eu; \\`,
+  );
+  assert.ok(DOCKERFILE.includes(`${monte} <<'CACHE_BOOTSNAP'`));
 });
+
+const MESSAGE_TEMOIN = `
+  Message = Struct.new(:from, :to, :cc, :bcc, :subject, :contenu) do
+    def mime_type = "text/plain"
+    def charset = "UTF-8"
+    def decoded = contenu
+    def multipart? = false
+    def attachments = ["piece"]
+  end
+  message = Message.new(["a@exemple.invalid"], %w[b c d], %w[e f], ["g"], "objet", "é" * 8193)
+`;
+
+test(
+  "la projection borne et signale les destinataires, le texte et les pièces jointes",
+  { skip: SANS_RUBY },
+  () => {
+    const projection = ruby(
+      `${MESSAGE_TEMOIN}; VaultEnvironnement::DepotCourriels.projeter(message)`,
+    );
+    assert.equal(projection.expediteur, "a@exemple.invalid");
+    assert.equal(projection.objet, "objet");
+    assert.deepEqual(projection.destinataires, ["b", "c", "d", "e", "f"]);
+    assert.equal(projection.texte, "é".repeat(8192));
+    assert.deepEqual(projection.retraits.sort(), ["destinataires", "pieces_jointes", "texte"]);
+  },
+);
+
+const NOKOGIRI = spawnSync("ruby", ["-rnokogiri", "-e", ""], { encoding: "utf8" }).status === 0;
+test(
+  "un courriel HTML perd les balises et conserve les adresses des liens",
+  {
+    skip: !NOKOGIRI && "Nokogiri absent du poste",
+  },
+  () => {
+    const projection = ruby(`
+    ${MESSAGE_TEMOIN}
+    message.define_singleton_method(:mime_type) { "text/html" }
+    message.contenu = '<p>Bonjour <a href="https://exemple.invalid/a?b=1&amp;c=2">ici</a></p><script>secret</script>'
+    VaultEnvironnement::DepotCourriels.projeter(message)
+  `);
+    assert.equal(projection.texte.trim(), "Bonjour ici (https://exemple.invalid/a?b=1&c=2)");
+    assert.ok(projection.retraits.includes("html"));
+  },
+);
+
+test(
+  "la boîte garde vingt messages distincts et signale chaque retrait",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    Dir.mktmpdir do |dossier|
+      boite = VaultEnvironnement::DepotCourriels.new(location: dossier)
+      22.times { |rang| message.subject = rang.to_s; boite.deliver!(message) }
+      fichiers = Dir.glob(File.join(dossier, "*.json")).sort
+      messages = fichiers.map { |fichier| JSON.parse(File.read(fichier)) }
+      [messages.map { |courriel| courriel.fetch("objet").to_i },
+       messages.last.fetch("anciens_retires"),
+       Dir.children(dossier).size]
+    end
+  `),
+      [Array.from({ length: 20 }, (_, i) => i + 2), 1, 20],
+    );
+  },
+);
+
+test("le dépôt tient le verrou du dossier pendant l'encodage", { skip: SANS_RUBY }, () => {
+  assert.equal(
+    ruby(`
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    Dir.mktmpdir do |dossier|
+      classe = VaultEnvironnement::DepotCourriels
+      encodeur = classe.method(:encoder)
+      verrouille = false
+      classe.define_singleton_method(:encoder) do |courriel|
+        File.open(dossier) { |verrou| verrouille = !verrou.flock(File::LOCK_EX | File::LOCK_NB) }
+        encodeur.call(courriel)
+      end
+      classe.new(location: dossier).deliver!(message)
+      verrouille
+    end
+  `),
+    true,
+  );
+});
+
+test(
+  "la boîte borne le JSON après échappement et conserve un enregistrement mal formé",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    Dir.mktmpdir do |dossier|
+      boite = VaultEnvironnement::DepotCourriels.new(location: dossier)
+      message.contenu = 1.chr * 16_384
+      boite.deliver!(message)
+      message.define_singleton_method(:decoded) { raise ArgumentError, "secret" }
+      boite.deliver!(message)
+      grand, malforme = Dir.glob(File.join(dossier, "*.json")).sort.map { |fichier| File.read(fichier) }
+      [grand.bytesize <= 65_536,
+       JSON.parse(grand).fetch("retraits").include?("encodage"),
+       JSON.parse(malforme).fetch("retraits").include?("message_malforme"),
+       malforme.include?("secret")]
+    end
+  `),
+      [true, true, true, false],
+    );
+  },
+);
+
+test("au démarrage seul l'ancien courrier est retiré, sans suivre les liens", () => {
+  const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
+  const commande = init.match(/^rm -rf -- \/app\/var\/courrier$/m)?.[0];
+  assert.ok(commande, "le démarrage doit supprimer le chemin exact");
+  const montage = init.indexOf("mount -t ext4 -o barrier=1");
+  assert.ok(montage >= 0 && init.indexOf(commande) > montage);
+  const garde = init.indexOf("if [ -L /app/var ]; then");
+  assert.ok(garde >= 0 && garde < montage);
+  assert.ok(init.indexOf(commande) < init.indexOf("SECRET_KEY_BASE="));
+  const dossier = mkdtempSync(join(tmpdir(), "vault-anciens-courriels-"));
+  try {
+    const resultat = spawnSync(
+      "sh",
+      [
+        "-eu",
+        "-c",
+        `
+      cd "$1"
+      mkdir courrier courrier-voisin storage
+      printf intact > courrier-voisin/note
+      printf intact > storage/note
+      touch courrier/ancien
+      ln -s ../storage courrier/lien
+      ${commande.replace("/app/var/", "./")}
+      test ! -e courrier
+      ln -s courrier-voisin courrier
+      ${commande.replace("/app/var/", "./")}
+      test ! -L courrier
+      ln -s absent courrier
+      ${commande.replace("/app/var/", "./")}
+      test ! -L courrier
+      test "$(cat storage/note)" = intact
+      test "$(cat courrier-voisin/note)" = intact
+    `,
+        "epreuve",
+        dossier,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(resultat.status, 0, resultat.stderr);
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+});
+
+test("la sonde retrouve le corps dans la boîte et compte les messages", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(
+      `
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    module ActionMailer
+      Base = Class.new { def self.delivery_method = :smtp }
+    end
+    Dir.mktmpdir do |dossier|
+      VaultEnvironnement.send(:remove_const, :COURRIER)
+      VaultEnvironnement.const_set(:COURRIER, dossier)
+      boite = VaultEnvironnement::DepotCourriels.new(location: dossier)
+      message.contenu = "jeton"
+      boite.deliver!(message)
+      message.contenu = "jeton-2"
+      boite.deliver!(message)
+      sonde = VaultEnvironnement::Sonde
+      [sonde.courrier_retenu?("jeton"), sonde.courrier_retenu?("jet"), sonde.courrier.fetch(:retenus)]
+    end
+  `,
+      { VAULT_SONDE: "1" },
+    ),
+    [true, false, 2],
+  );
+});
+
+const GEMMES_COURRIEL =
+  'gem "mail", "2.9.1"; gem "actionmailer", "8.1.4.1"; gem "railties", "8.1.4.1"';
+const RAILS_COURRIEL = spawnSync("ruby", ["-e", GEMMES_COURRIEL]).status === 0;
+test(
+  "Rails livre les codes en mémoire, sans les journaliser même avec un job propre",
+  {
+    skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Rails 8.1.4.1 absent",
+  },
+  () => {
+    const constats = ruby(
+      `
+    ${GEMMES_COURRIEL}
+    require "action_mailer/railtie"
+    require "stringio"
+    require "timeout"
+    require "tmpdir"
+    journal = StringIO.new
+    Dir.mktmpdir do |racine|
+      dossier = File.join(racine, "courriels")
+      Dir.mkdir(dossier)
+      VaultEnvironnement.send(:remove_const, :COURRIER)
+      VaultEnvironnement.const_set(:COURRIER, dossier)
+      class ApplicationCourriels < Rails::Application; end
+      ApplicationCourriels.config.root = racine
+      ApplicationCourriels.config.eager_load = false
+      ApplicationCourriels.config.secret_key_base = "secret-de-l-epreuve"
+      ApplicationCourriels.config.logger = ActiveSupport::Logger.new(journal)
+      ApplicationCourriels.config.active_job.queue_adapter = :async
+      ApplicationCourriels.initialize!
+
+      class CourrierDeConnexion < ActionMailer::Base
+        def code(jeton = params.fetch(:jeton))
+          mail(from: "coffre@example.invalid", to: "lecteur@example.invalid",
+               subject: "Connexion", body: jeton)
+        end
+      end
+      class LivraisonDuLogiciel < ActiveJob::Base
+        self.log_arguments = true
+        def perform(mailer, action, livraison, params: nil, args:)
+          classe = mailer.constantize
+          (params ? classe.with(params) : classe).public_send(action, *args).public_send(livraison)
+        end
+      end
+      class TravailOrdinaire < ActiveJob::Base
+        def perform(argument); end
+      end
+      class CourrierDuLogiciel < CourrierDeConnexion
+        self.delivery_job = LivraisonDuLogiciel
+      end
+
+      class LivraisonParMethode < LivraisonDuLogiciel
+        self.log_arguments = true
+      end
+      class CourrierAvecJobParMethode < CourrierDeConnexion
+        def self.delivery_job = LivraisonParMethode
+      end
+
+      travaux = Queue.new
+      ActiveSupport::Notifications.subscribe("perform.active_job") do |*arguments|
+        travaux << arguments.last[:exception_object]
+      end
+
+      [Logger::INFO, Logger::DEBUG].map do |niveau|
+        Rails.logger.level = niveau
+        journal.truncate(0)
+        journal.rewind
+        codes = %w[code-direct-517691 code-rails-617291 code-application-528291 code-parametre-983127 code-methode-517624]
+        CourrierDeConnexion.code(codes[0]).deliver_now
+        CourrierDeConnexion.code(codes[1]).deliver_later
+        CourrierDuLogiciel.code(codes[2]).deliver_later
+        CourrierDuLogiciel.with(jeton: codes[3]).code.deliver_later
+        CourrierAvecJobParMethode.code(codes[4]).deliver_later
+        TravailOrdinaire.perform_later("argument-ordinaire-183256")
+        Timeout.timeout(5) do
+          5.times do
+            erreur = travaux.pop
+            raise erreur if erreur
+          end
+        end
+        textes = Dir.glob(File.join(dossier, "*.json")).map { |nom| JSON.parse(File.read(nom)).fetch("texte").strip }
+        [codes.none? { |code| journal.string.include?(code) },
+         codes.all? { |code| textes.include?(code) },
+         journal.string.include?("argument-ordinaire-183256"),
+         journal.string.include?("Performed LivraisonDuLogiciel")]
+      end
+    end
+  `,
+      { RAILS_ENV: "production" },
+    );
+    assert.deepEqual(constats, [
+      [true, true, true, true],
+      [true, true, true, true],
+    ]);
+  },
+);
+
+test(
+  "la boîte retient aussi les courriels quand le mailer choisit le transport :test",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    module Mail
+      class TestMailer
+        def self.deliveries = (@deliveries ||= [])
+      end
+    end
+    Dir.mktmpdir do |dossier|
+      boite = VaultEnvironnement::DepotCourriels.new(location: dossier, test: true)
+      boite.deliver!(message)
+      [Dir.glob(File.join(dossier, "*.json")).size, Mail::TestMailer.deliveries == [message]]
+    end
+  `),
+      [1, true],
+    );
+  },
+);
+
+test(
+  "Mail décode une partie texte avec le jeu de caractères déclaré",
+  {
+    skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Mail 2.9.1 absent",
+  },
+  () => {
+    assert.equal(
+      ruby(`
+    ${GEMMES_COURRIEL}
+    require "mail"
+    message = Mail.new
+    message.content_type = "text/plain; charset=ISO-8859-1"
+    message.body = [67, 97, 102, 233].pack("C*")
+    VaultEnvironnement::DepotCourriels.projeter(message).fetch(:texte)
+  `),
+      "Café",
+    );
+  },
+);
 
 const FAUX_RAILTIE = `
   module ActiveSupport
@@ -296,12 +647,51 @@ test("le setter hérité des jobs replie un adaptateur distant", { skip: SANS_RU
   );
 });
 
+test(
+  "la couture du mailer protège les arguments du job choisi et les données de livraison",
+  { skip: SANS_RUBY },
+  () => {
+    assert.deepEqual(
+      ruby(`
+    ${FAUX_RAILTIE}
+    module Mail
+      class Message; end
+    end
+    module ActionMailer
+      class MessageDelivery
+        def initialize(mailer) = (@mailer_class = mailer)
+        def deliver_later = nil
+      end
+      class Base
+        def self.delivery_job = const_get(:Job)
+        def self.set_payload_for_mail(payload, mail) = payload.merge!(mail: mail)
+      end
+    end
+    class Rails::Application; end
+    ActiveSupport.charger(:action_mailer, ActionMailer::Base)
+    travail = Class.new { class << self; attr_accessor :log_arguments; end }
+    travail.log_arguments = true
+    mailer = Class.new(ActionMailer::Base)
+    mailer.const_set(:Job, Class.new(travail))
+    mailer::Job.log_arguments = true
+    ActionMailer::MessageDelivery.new(mailer).deliver_later
+    payload = {}
+    message = Struct.new(:perform_deliveries).new(true)
+    mailer.send(:set_payload_for_mail, payload, message)
+    [mailer.delivery_job.log_arguments, travail.log_arguments, payload]
+  `),
+      [false, true, { perform_deliveries: true }],
+    );
+  },
+);
+
 test("le courrier prend le chemin du coffre après les intercepteurs", { skip: SANS_RUBY }, () => {
   assert.deepEqual(
     ruby(`
       ${FAUX_RAILTIE}
       module ActionMailer
         class Base; end
+        class MessageDelivery; end
       end
       module Mail
         FileDelivery = Struct.new(:settings)
@@ -332,8 +722,16 @@ test("le courrier prend le chemin du coffre après les intercepteurs", { skip: S
       end
     `),
     [
-      ["Mail::FileDelivery", { location: "/app/var/courrier" }, true],
-      ["Mail::TestMailer", false, false],
+      [
+        "VaultEnvironnement::DepotCourriels",
+        { location: "/run/vault-courriels", test: false },
+        true,
+      ],
+      [
+        "VaultEnvironnement::DepotCourriels",
+        { location: "/run/vault-courriels", test: true },
+        true,
+      ],
       ["Symbol", false, false],
     ],
   );
@@ -401,7 +799,10 @@ test("la couche est chargée par RUBYOPT dans tout processus Ruby du guest", () 
 
 test("db:prepare ne voit que la base primaire : la couche est chargée dans le même RUN", () => {
   const prepare = DOCKERFILE.indexOf("    linux32 ruby bin/rails db:prepare; \\\n");
-  const debut = DOCKERFILE.lastIndexOf("RUN set -eu;", prepare);
+  const debut = DOCKERFILE.lastIndexOf(
+    "RUN --mount=type=tmpfs,target=/run/vault-courriels set -eu;",
+    prepare,
+  );
   const charge = DOCKERFILE.indexOf(`    export RUBYOPT="${RUBYOPT}"; \\\n`, debut);
   assert.ok(prepare > 0, "db:prepare est joué");
   assert.ok(
