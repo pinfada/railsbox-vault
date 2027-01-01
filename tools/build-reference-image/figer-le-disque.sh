@@ -18,6 +18,37 @@
 # l'horloge ; elle se pose commande par commande, jamais pour tout le script.
 DATE_FIGEE=1767225600
 
+# Dimensionne d'après le contenu de l'arbre. Les répertoires ont au moins un bloc et chaque
+# nom réserve 512 octets pour les entrées de répertoire. On ne lit ni la taille des répertoires
+# ni les blocs occupés sur l'hôte. Le couple périphérique/inode sert seulement à dédupliquer
+# les données des liens durs. Les liens symboliques courts tiennent dans l'inode ext.
+mio_de_l_arbre() {
+  LC_ALL=C find "$1" -printf '%y %s %D %i %n\n' |
+    LC_ALL=C awk -v bloc="$2" '
+      { octets += 512 }
+      $1 == "d" { octets += bloc; next }
+      $1 == "f" || ($1 == "l" && $2 >= 60) {
+        if ($5 == 1 || !vus[$3 ":" $4]++) {
+          octets += int(($2 + bloc - 1) / bloc) * bloc
+        }
+      }
+      END { printf "%.0f\n", int((octets + 1048575) / 1048576) }'
+}
+
+# Relève aussi les blocs réservés, que le nombre de blocs libres inclut.
+relever_espace_libre() {
+  local image="$1"
+  LC_ALL=C dumpe2fs -h "$image" | awk -v image="${image##*/}" '
+    /^Block size:/ { bloc = $3 }
+    /^Free blocks:/ { libres = $3 }
+    /^Reserved block count:/ { reserves = $4 }
+    /^Free inodes:/ { inodes = $3 }
+    END {
+      printf "[espace libre] %s : %.0f octets libres, %.0f hors réserve, %.0f inodes libres\n",
+        image, libres * bloc, (libres - reserves) * bloc, inodes
+    }'
+}
+
 # sans_echec <sortie> <programme> <argument...> — écrit la sortie standard dans <sortie>, et échoue
 # si le programme rend un code non nul (tué compris) OU écrit sur l'erreur standard autre chose que
 # sa bannière de version : `debugfs` rend 0 quand l'un de ses ordres échoue.

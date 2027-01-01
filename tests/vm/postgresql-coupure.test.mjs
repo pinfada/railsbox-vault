@@ -57,13 +57,14 @@ function preparer() {
 }
 
 /** Boote le tampon de données ; `coupure.armee` arrête la machine sur la première trame RSB. */
-async function booter(manifeste, donnees, coupure) {
+async function booter(manifeste, donnees, coupure, sondeCourrier) {
   const journal = [];
   let serie = "";
   let vm = null;
   vm = await demarrerVm({
     manifeste,
     donnees,
+    cmdlineEnPlus: sondeCourrier ? "VAULT_SONDE=1 VAULT_SONDE_COURRIER=1" : "",
     surJournal: (ligne) => {
       journal.push(ligne);
       if (process.env.VAULT_VM_VERBEUX === "1") console.log(`[guest] ${ligne}`);
@@ -80,6 +81,18 @@ async function booter(manifeste, donnees, coupure) {
   return { vm, journal };
 }
 
+async function constaterCourrier(vm) {
+  const reponse = await vm.requete("GET", "/vault/environnement/courrier", { delaiMs: 60_000 });
+  assert.equal(reponse.statut, 200, "la sonde du courrier répond dans le guest");
+  const constat = JSON.parse(new TextDecoder().decode(reponse.corps));
+  assert.deepEqual(
+    constat,
+    { methode_initialisee: "smtp", direct: true, differe: true },
+    "les deux courriels sont relus sur disque malgré le réglage SMTP de l'initialiseur",
+  );
+  return constat;
+}
+
 const prepare = preparer();
 
 test(
@@ -93,11 +106,12 @@ test(
 
     for (let rang = 0; rang <= TOURS; rang += 1) {
       const coupure = { armee: false, faite: false };
-      const { vm, journal } = await booter(manifeste, donnees, coupure);
+      const { vm, journal } = await booter(manifeste, donnees, coupure, rang === 0);
       const ligne = { rang };
       let requeteCoupee;
       try {
         ligne.attenteMs = await attendreLesNotes(vm, { delaiMs: BUDGET_BOOT_MS, journal });
+        if (rang === 0) ligne.courrier = await constaterCourrier(vm);
         ligne.disque = journal.filter((texte) =>
           /disque de donnees : (erreurs|alertes)=/.test(texte),
         );

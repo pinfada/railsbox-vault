@@ -69,7 +69,7 @@ jobs:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Installation de Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -103,7 +103,7 @@ jobs:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Installation de Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -152,7 +152,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Installation de Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -278,7 +278,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Installation de Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -337,30 +337,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # « Campagnes de mutation » a été SCINDÉE en lots parallèles le 26 novembre 2026 (#328) : la
-  # séquence complète (16 campagnes, 859 s dans la PR #323, run 45771991219) a été annulée au plafond
-  # de 15 min sur `main`, deux fois (run 45778067983). Le plafond de chaque lot NE BOUGE PAS (15 min).
-  # La répartition (`LOTS` dans `tools/rejouer-les-campagnes.mjs`) est gardée par
+  # « Campagnes de mutation » a été SCINDÉE en lots parallèles le 26 novembre 2026 (#328), puis
+  # répartie en cinq lots le 31 décembre 2026 (#565) après que le lot 4 (15 campagnes, jusqu'à 870 s)
+  # a été annulé au plafond de 15 min sur `main` (run 53052019373). Le plafond de chaque lot NE BOUGE
+  # PAS (15 min). La répartition (`LOTS` dans `tools/rejouer-les-campagnes.mjs`) est gardée par
   # `tests/unit/campagnes-de-mutation-repartition.test.mjs` : chaque campagne et chaque tranche une
-  # seule fois. MESURE (run 45805649681) : lots 1 à 4 en 3 min 50 s, 4 min 05 s, 4 min 54 s, 4 min 03 s,
-  # soit moins de la moitié du plafond (7 min 30 s) ; « Campagnes de mutation » (agrégat) en 6 s.
+  # seule fois. MESURE (run 53056537379, 1 752 mutants) : lots 1 à 5 en 6 min 50 s (410 s),
+  # 6 min 12 s (372 s), 4 min 42 s (282 s), 4 min 41 s (281 s) et 5 min 33 s (333 s), tous sous la
+  # moitié du plafond (7 min 30 s / 450 s) ; « Campagnes de mutation » (agrégat) en 7 s.
   mutations-lot:
     name: Mutations (lot ${{ matrix.lot }})
     runs-on: ubuntu-latest
-    # Aucune image ni VM ici : chaque campagne ne joue que `node --test` sur des fonctions pures de
-    # `src/`. Quinze minutes pour un lot attendu à ≈ 3 à 4 min : le plafond mord encore, et chaque lot
-    # reste sous la moitié de ce plafond avec la mesure la plus lente observée.
+    # Les campagnes lancent leurs épreuves avec `node --test`. Le lot 3 joue aussi des épreuves
+    # avec Ruby et Rails. Tous les lots tournent hors machine virtuelle, avec une cible de 450 s
+    # et un plafond de 15 minutes.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lot: [1, 2, 3, 4]
+        lot: [1, 2, 3, 4, 5]
     steps:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Installation de Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -368,13 +369,31 @@ jobs:
       - name: Installation des dépendances
         run: npm ci
 
+      - name: Ruby pour les épreuves d'hébergement
+        if: matrix.lot == 3
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: "3.3.12"
+      - name: Gemmes pour les épreuves d'hébergement
+        if: matrix.lot == 3
+        run:
+          gem install --no-document mail:2.9.1 railties:8.1.4.1 actionmailer:8.1.4.1
+          activerecord:8.1.4.1 solid_queue:1.7.2 sqlite3:2.10.2
+      - name: Épreuves d'hébergement avec Rails
+        if: matrix.lot == 3
+        env:
+          VAULT_EXIGER_RAILS: "1"
+        run: node --test tests/unit/environnement-hebergeur-rails.test.mjs
+
       - name: Campagnes de mutation
+        env:
+          VAULT_EXIGER_RAILS: ${{ matrix.lot == 3 && '1' || '0' }}
         run:
           npm run check:mutations -- --lot=${{ matrix.lot }} --rapport=reports/mutations-lot-${{
           matrix.lot }}.json
 
       # Attestation du lot (relecture 2 de #329) : le rapport du lot est réécrit avec son numéro, ce qu'il a
-      # joué et ses comptes ; le job final exige les quatre, une fois chacune. Absente, l'envoi ÉCHOUE.
+      # joué et ses comptes ; le job final exige les cinq, une fois chacune. Absente, l'envoi ÉCHOUE.
       - name: Attestation du lot
         if: always()
         run:
@@ -388,6 +407,7 @@ jobs:
           name: campagnes-de-mutation-lot-${{ matrix.lot }}
           path: reports/mutations-lot-${{ matrix.lot }}.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
   mutations:
@@ -433,9 +453,10 @@ jobs:
         run: node tools/attestations-ci.mjs verifier mutations attestations/mutations
 
       # Un seul artefact `campagnes-de-mutation`, comme avant la scission : les tables des lots y sont
-      # fusionnées (`reports/mutations-lot-N.json`) et les artefacts de lot supprimés.
+      # fusionnées (`reports/mutations-lot-N.json`) et les artefacts de lot supprimés uniquement quand
+      # tous les lots et leur vérification ont réussi, afin de préserver les attestations lors d'une
+      # relance partielle des travaux échoués (#566).
       - name: Table des campagnes
-        if: always()
         uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: campagnes-de-mutation

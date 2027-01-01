@@ -2,7 +2,17 @@
 // (`image-reference.yml`) : ici, la comparaison, la datation des inodes et les options des disques.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +24,62 @@ const FIGER = fileURLToPath(
 );
 
 const COURANTE = "app-1.0.0-graine-11111111.ext4";
+
+function dimensionner(fabricant, travail) {
+  const script = lire(`tools/build-reference-image/fabriquer-${fabricant}.sh`);
+  const calcul = script.match(/^ *UTILISE_MIB=.*\n *TAILLE_(?:PAQUET_)?MIB=.*$/m);
+  assert.ok(calcul, "le fabricant calcule la taille après extraction");
+  const commandes = [
+    '. "$1"',
+    calcul[0],
+    'printf "%s\\n" "${TAILLE_PAQUET_MIB:-$TAILLE_MIB}"',
+  ].join("\n");
+  const resultat = spawnSync("bash", ["-euc", commandes, "bash", FIGER], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      TRAVAIL: travail,
+      ARBRE: join(travail, "racine/app"),
+      BLOC: "4096",
+      MARGE_POURCENT: "10",
+      MARGE_MIB: "64",
+      MARGE_PAQUET_POURCENT: "5",
+      MARGE_PAQUET_MIB: "16",
+    },
+  });
+  assert.equal(resultat.status, 0, resultat.stderr);
+  return Number(resultat.stdout.trim());
+}
+
+test(
+  "les fabricants gardent la même taille pour un arbre dense ou creux",
+  { skip: process.platform !== "linux" },
+  () => {
+    const dossier = mkdtempSync(join(tmpdir(), "vault-dimension-"));
+    try {
+      const dense = join(dossier, "dense");
+      const creux = join(dossier, "creux");
+      for (const travail of [dense, creux]) {
+        const app = join(travail, "racine/app");
+        mkdirSync(app, { recursive: true });
+        writeFileSync(join(app, "donnees"), travail === dense ? Buffer.alloc(2 * 1024 ** 2) : "");
+        truncateSync(join(app, "donnees"), 2 * 1024 ** 2);
+        linkSync(join(app, "donnees"), join(app, "lien dur"));
+        writeFileSync(join(app, "petit\nfichier"), "x");
+      }
+
+      for (const [fabricant, taille] of [
+        ["systeme-de-fichiers", 67],
+        ["paquet-et-graine", 19],
+      ]) {
+        assert.equal(dimensionner(fabricant, creux), dimensionner(fabricant, dense), fabricant);
+        assert.equal(dimensionner(fabricant, dense), taille, "le lien dur partage les mêmes blocs");
+      }
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  },
+);
 
 /** Un manifeste réduit : des artefacts, et les rôles que `boot` et `precedent` leur donnent. */
 const manifeste = (generatedAt, empreintes, { boot = {}, precedent } = {}) => ({
