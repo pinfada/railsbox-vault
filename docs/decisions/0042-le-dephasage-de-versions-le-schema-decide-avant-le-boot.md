@@ -277,3 +277,15 @@ adversaire. Il cesse d'être accepté avec la signature du jalon 6, qui devra bo
 
 Dès que l'origine RÉPOND — refus, erreur HTTP, descripteur différent —, la présente décision
 s'applique telle quelle : l'origine fait foi, et le descripteur rangé est ignoré.
+
+## Note du 2027-01-01 — la reprise atteint la version visée, et « Plus tard » tient le plancher (#563)
+
+La relecture de la PR #583 a montré deux démarrages que cette décision ne voulait pas permettre. Les
+deux gardes sont dans `src/coquille/dephasage.mjs`, avec leur mutant.
+
+- **La reprise.** La version servie devait dépasser celle du coffre et atteindre le schéma de la
+  cible. Un coffre 1.1.0 en cours de mise à jour vers 1.3.0 acceptait donc une 1.2.0 de même schéma,
+  alors que ses données étaient peut-être déjà passées sous 1.3.0. La version servie doit maintenant
+  être **au moins égale à la version visée**. La conduite affichée le disait déjà.
+- **« Plus tard ».** Le paquet précédent n'est plus offert s'il est sous le plus haut plancher signé
+  par l'éditeur épinglé (ADR 0059 § 4). Sans éditeur épinglé, rien ne change.

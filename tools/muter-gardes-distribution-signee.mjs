@@ -38,6 +38,7 @@ const LECTURE = "src/coquille/descripteur-applicatif.mjs";
 const HORS_CONNEXION = "src/coquille/hors-connexion.mjs";
 // La version installée démarre quand la version servie est refusée (#563).
 const BANDEAU = "src/coquille/bandeau-de-version-refusee.mjs";
+const MISE_A_JOUR = "src/coquille/mise-a-jour-applicative.mjs";
 const ACCUEIL = "src/coquille/accueil-de-la-mise-a-jour.mjs";
 const MAGASIN = "src/vm/magasin-d-artefacts.mjs";
 const MAGASIN_OPFS = "src/vm/magasin-opfs.mjs";
@@ -1886,8 +1887,8 @@ export const MUTATIONS = Object.freeze([
     "T155 · la version installée démarre sans être revérifiée",
     "lireLaServieOuLInstallee — distributionVerifiee",
     PREPARATION,
-    "    lu,\n    etat,\n    distribution,\n",
-    "    lu,\n    etat: null,\n    distribution,\n",
+    "    lu,\n    etat,\n    tagAttendu,\n    distribution,\n",
+    "    lu,\n    etat: null,\n    tagAttendu,\n    distribution,\n",
     [T.refusee],
   ),
   M(
@@ -1899,11 +1900,11 @@ export const MUTATIONS = Object.freeze([
     [T.refusee],
   ),
   M(
-    "T157 · l'étiquette du lien est exigée de la version installée",
-    "lireLaServieOuLInstallee — sans tag",
+    "T157 · l'étiquette du lien n'est pas exigée de la version installée",
+    "lireLaServieOuLInstallee — tagAttendu",
     PREPARATION,
+    "    lu,\n    etat,\n    tagAttendu,\n    distribution,\n",
     "    lu,\n    etat,\n    distribution,\n",
-    "    lu,\n    etat,\n    tagAttendu: fragmentEtTagEffectifs(entrees.fragment, etat).tagAttendu,\n    distribution,\n",
     [T.refusee],
   ),
   M(
@@ -2041,6 +2042,22 @@ export const MUTATIONS = Object.freeze([
     " &&\n    (rapport.application.distributionRefusee ?? null) === null",
     "",
     [T.bandeau],
+  ),
+  M(
+    "T175 · le plancher vérifié n'atteint pas la décision",
+    "distributionVerifiee — plancherSigne",
+    PREPARATION,
+    ", plancherSigne: nouveauPlancher }",
+    " }",
+    [T.refusee],
+  ),
+  M(
+    "T176 · la décision ignore le plancher vérifié",
+    "constaterLeDephasage — plancher",
+    MISE_A_JOUR,
+    "    plancher: lu.plancherSigne ?? null,\n",
+    "",
+    [T.refusee],
   ),
 ]);
 

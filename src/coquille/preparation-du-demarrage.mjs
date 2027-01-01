@@ -118,7 +118,11 @@ async function distributionVerifiee({
     cleDeVolume,
     persister,
   });
-  if (verdict.ok) return { lu: { ...lu, distribution: verdict.distribution } };
+  if (verdict.ok) {
+    // Le plancher EFFECTIF suit la lecture : la décision le tient sur le paquet qu'elle fait démarrer.
+    const { distribution: signee, nouveauPlancher } = verdict;
+    return { lu: { ...lu, distribution: signee, plancherSigne: nouveauPlancher } };
+  }
   if (lu.horsConnexion !== undefined) return { refus: verdict.code };
   const plancherSigne = verdict.plancherSigne ?? etat.plancherSigne;
   return { refus: verdict.code, installee: { etat: { ...etat, plancherSigne } } };
@@ -165,8 +169,8 @@ export async function lireLeDescripteurVerifie({
 /**
  * Lit la version SERVIE et, si la vérification la refuse, la version INSTALLÉE (#563, ADR 0059 § 3).
  *
- * L'étiquette demandée par un lien ne vaut que pour la version servie : la version installée est jugée
- * sur la sienne, que son certificat doit porter. Un lien vers un autre dépôt n'ouvre rien : le
+ * L'étiquette demandée par un lien est exigée de la version installée aussi, comme hors connexion : un
+ * lien qui nomme une version n'en ouvre pas une autre. Un lien vers un autre dépôt n'ouvre rien : le
  * descripteur scellé reste lié au préfixe demandé.
  */
 async function lireLaServieOuLInstallee(entrees) {
@@ -175,11 +179,12 @@ async function lireLaServieOuLInstallee(entrees) {
   const { etat } = servie.installee;
   const { cleDeVolume, distribution, persister } = entrees;
   const magasin = entrees.magasin ?? ouvrirLeMagasinOpfs();
-  const { fragmentEffectif } = fragmentEtTagEffectifs(entrees.fragment, etat);
+  const { fragmentEffectif, tagAttendu } = fragmentEtTagEffectifs(entrees.fragment, etat);
   const lu = await lireLeDescripteurInstalle({ cleDeVolume, magasin, fragment: fragmentEffectif });
   const installee = await distributionVerifiee({
     lu,
     etat,
+    tagAttendu,
     distribution,
     cleDeVolume,
     magasin,

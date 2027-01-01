@@ -21,12 +21,11 @@ const refusee = (autres = {}) => ({
   ...autres,
 });
 const dit = (rapport) => texteDeLaVersionRefusee(rapport, { fuseau: "UTC" });
-const UTILISEE =
-  " L'application utilise la version déjà installée : 1.1.0, vérifiée le 12 décembre 2026.";
+const UTILISEE = " Vous gardez la version déjà installée : 1.1.0, vérifiée le 12 décembre 2026.";
 
 const CODES = [
   [C.distributionNonSignee, /pas signée par l'éditeur/],
-  [C.editeurInattendu, /signée par un autre éditeur/],
+  [C.editeurInattendu, /l'éditeur ou le numéro de version n'est pas celui attendu/],
   [C.racineDeConfianceDepassee, /ne peut pas vérifier/],
   [C.applicationAnterieure, /son éditeur a retirée/],
 ];

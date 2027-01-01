@@ -139,6 +139,8 @@ export async function constaterLeDephasage({ lu, nom, lireManifeste = lireLeMani
   const decision = deciderLeDephasage({
     manifeste,
     descripteur: lu.present ? lu.descripteur : null,
+    // Le plancher signé, quand la distribution a été vérifiée : il juge aussi le paquet précédent.
+    plancher: lu.plancherSigne ?? null,
   });
   return { manifeste, decision };
 }

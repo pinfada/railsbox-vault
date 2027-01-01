@@ -30,10 +30,16 @@
 // l'ancien code lirait mal. Le Worker inscrit donc l'INTENTION (`app.migration` = la CIBLE, version et
 // schéma) avant le boot qui migre, et l'efface quand le manifeste a suivi. Présente, elle ne laisse
 // qu'une issue : la REPRISE de la mise à jour, par une version servie STRICTEMENT plus récente que celle
-// du coffre ET d'un schéma au moins égal à celui de la cible — ni « Plus tard », ni le paquet précédent,
-// ni un retour arrière déguisé en reprise (revue de sécurité de la PR #249, constat 1). Tout autre cas
-// est refusé sous `MISE_A_JOUR_INTERROMPUE`. L'intention est lue AVANT la déduction du schéma d'un
+// du coffre, au moins égale à la VERSION de la cible (relecture de la PR #583 : à schéma égal, des données
+// déjà passées sous 1.3.0 ne se rouvrent pas avec une 1.2.0) ET d'un schéma au moins égal au sien — ni
+// « Plus tard », ni le paquet précédent, ni un retour arrière déguisé en reprise (revue de sécurité de la
+// PR #249, constat 1). Tout autre cas est refusé sous `MISE_A_JOUR_INTERROMPUE`. L'intention est lue AVANT la déduction du schéma d'un
 // coffre de T1 : sa reprise ne dépend pas du paquet précédent (constat 5).
+//
+// ## Le PLANCHER signé (ADR 0059 § 4) porte sur le paquet DÉMARRÉ
+//
+// La vérification de la distribution juge le paquet COURANT. « Plus tard » démarre le PRÉCÉDENT : il est
+// jugé ici, contre le même plancher. Retiré par son éditeur, il n'est plus offert ; la mise à jour le reste.
 //
 // ## Un coffre installé avant ce champ (T1) : la règle, écrite une fois
 //
@@ -153,11 +159,12 @@ function refus(code, contexte) {
  *
  * @param {{ manifeste: { app: { id: string, version: string, schema?: string,
  *                                migration?: string } } | null,
- *           descripteur: object | null }} entrees
+ *           descripteur: object | null, plancher?: string | null }} entrees
  *   `manifeste` est le manifeste PARSÉ du volume `application`, ou `null` s'il n'existe pas encore ;
- *   `descripteur` est le descripteur servi et ADMIS (`formeDuDescripteur`), ou `null`.
+ *   `descripteur` est le descripteur servi et ADMIS (`formeDuDescripteur`), ou `null` ;
+ *   `plancher` est le plus haut plancher signé par l'éditeur épinglé, ou `null`.
  */
-export function deciderLeDephasage({ manifeste, descripteur }) {
+export function deciderLeDephasage({ manifeste, descripteur, plancher = null }) {
   if (manifeste === null) {
     // La version SERVIE est dite dès l'installation : l'accueil l'affiche (recette QA de #249, Q3).
     // Son IDENTITÉ aussi : le relevé montrait `servie.id: null` à l'installation (#351).
@@ -179,14 +186,14 @@ export function deciderLeDephasage({ manifeste, descripteur }) {
   const connu = schemaDuCoffre(app, paquetsServis(descripteur));
   if (connu === null) return refus(C.schemaDuCoffreInconnu, { coffre, servie });
   const constat = { ...coffre, schema: connu.schema, schemaDeduit: connu.deduit };
-  return deciderSurLaTable({ constat, servie, servis: paquetsServis(descripteur) });
+  return deciderSurLaTable({ constat, servie, servis: paquetsServis(descripteur), plancher });
 }
 
 /**
  * La TABLE version × schéma, une fois l'identité admise. Extraite de `deciderLeDephasage` pour rester
  * sous le plafond de fonction (#93).
  */
-function deciderSurLaTable({ constat, servie, servis }) {
+function deciderSurLaTable({ constat, servie, servis, plancher }) {
   const version = comparerVersions(servie.version, constat.version);
   const schema = comparerSchemas(servie.schema, constat.schema);
   if (version < 0 || (version > 0 && schema < 0)) {
@@ -203,12 +210,13 @@ function deciderSurLaTable({ constat, servie, servis }) {
   }
   // Le coffre peut-il s'ouvrir SUR SA VERSION ? Seulement si l'origine sert encore un paquet de
   // cette version exacte ET de ce schéma exact : « Plus tard » ne doit pas devenir une mise à jour
-  // déguisée, ni un retour arrière.
+  // déguisée, ni un retour arrière — ni ouvrir une version que son éditeur a retirée.
   const actuel = servis.find(
     (servi) =>
       servi.paquet === PAQUETS_SERVIS.precedent &&
       servi.version === constat.version &&
-      comparerSchemas(servi.schema, constat.schema) === 0,
+      comparerSchemas(servi.schema, constat.schema) === 0 &&
+      (plancher === null || comparerVersions(servi.version, plancher) >= 0),
   );
   return Object.freeze({
     issue: ISSUES_DU_DEPHASAGE.miseAJour,
@@ -222,12 +230,15 @@ function deciderSurLaTable({ constat, servie, servis }) {
 
 /**
  * Une migration INTERROMPUE : la seule issue est de la REPRENDRE, par une version servie STRICTEMENT
- * plus récente que celle du coffre ET d'un schéma au moins égal à celui de la cible. Ni « Plus tard »,
- * ni le précédent, ni une version égale ou plus ancienne : refus `MISE_A_JOUR_INTERROMPUE`.
+ * plus récente que celle du coffre, et au moins égale à la cible, en VERSION comme en schéma. Ni « Plus
+ * tard », ni le précédent, ni une version plus ancienne que celle qui a commencé à migrer : refus `MISE_A_JOUR_INTERROMPUE`.
  */
 function deciderLaReprise({ constat, servie, cible }) {
   const plusRecente = comparerVersions(servie.version, constat.version) > 0;
-  if (!plusRecente || comparerSchemas(servie.schema, cible.schema) < 0) {
+  const atteintLaCible =
+    comparerVersions(servie.version, cible.version) >= 0 &&
+    comparerSchemas(servie.schema, cible.schema) >= 0;
+  if (!plusRecente || !atteintLaCible) {
     return refus(C.miseAJourInterrompue, { coffre: { ...constat, migration: cible }, servie });
   }
   return Object.freeze({

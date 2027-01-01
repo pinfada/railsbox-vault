@@ -45,17 +45,24 @@ const EPINGLAGE = Object.freeze({
 const LIEN = "#ouvrir=github.com/owner/appli";
 const PREFIXE = "/distributions/github.com/owner/appli/";
 const SCHEMA = "20260815120000";
+const SCHEMA_PRECEDENT = "20260101000000";
 const RANGE_LE = Date.UTC(2026, 11, 12, 12);
 const MANIFESTE_V86 = { artifacts: [{ name: "v86.wasm", bytes: 10, sha256: "8".repeat(64) }] };
 const cleDeVolume = async () => new Uint8Array(32).fill(7);
 
 /** Une version de l'éditeur : descripteur, octets signés, et un bundle qui dit ce que la signature vaut. */
-function version(numero, { plancher, idDepot = EPINGLAGE.idDepot, refus = null } = {}) {
+function version(numero, { plancher, idDepot = EPINGLAGE.idDepot, refus = null, precedent } = {}) {
   const descripteur = descripteurDEpreuve();
   descripteur.application = { ...descripteur.application, version: numero };
   descripteur.paquet = { ...descripteur.paquet, nom: `paquet-${numero}.ext4` };
   descripteur.prefixeDesArtefacts = PREFIXE;
   if (plancher !== undefined) descripteur.plancher = plancher;
+  if (precedent !== undefined) {
+    descripteur.precedent = {
+      application: { ...descripteur.application, version: precedent, schema: SCHEMA_PRECEDENT },
+      paquet: { ...descripteur.paquet, nom: `paquet-${precedent}.ext4` },
+    };
+  }
   const octets = new TextEncoder().encode(JSON.stringify(descripteur));
   const sha256 = createHash("sha256").update(octets).digest("hex");
   return {
@@ -139,6 +146,19 @@ const constater = (banc, options) =>
 
 const plancherVu = async ({ magasin }) =>
   (await lireLEtatDEpinglage({ magasin, cleDeVolume })).plancherSigne;
+
+/** Les TROIS chemins qui lisent une version vérifiée : servie, rangée sous une refusée, hors connexion. */
+function chemins(banc, lu) {
+  const range = { ...lu, horsConnexion: { rangeLe: RANGE_LE, manifesteV86: MANIFESTE_V86 } };
+  range.distribution = { octets: lu.octets, bundle: lu.bundle };
+  delete range.octets;
+  delete range.bundle;
+  return [
+    ["servie", lu],
+    ["rangée, sous une version refusée", NON_SIGNEE],
+    ["hors connexion", range],
+  ].map(([nom, servi]) => ({ nom, options: { lu: servi } }));
+}
 
 /** Rien ne démarre, et c'est le refus de la version SERVIE qui est dit, au démarrage comme à la page. */
 async function exigerLeSeulRefus(banc, options, code) {
@@ -263,15 +283,6 @@ test("un lien vers un AUTRE dépôt n'ouvre pas la version installée", async ()
   );
 });
 
-test("l'étiquette d'un lien vaut pour la version servie, pas pour la version installée", async () => {
-  const { rendu, lu } = await demarrer(await coffre(), {
-    lu: NON_SIGNEE,
-    fragment: `${LIEN}&tag=v1.2.0`,
-  });
-  assert.equal(rendu, undefined);
-  assert.equal(lu.descripteur.application.version, "1.1.0");
-});
-
 test("épinglage illisible, lien mal formé, origine en erreur : aucun repli n'est ouvert", async () => {
   const illisible = await coffre();
   illisible.primitives.fichiers.set("epinglage.scelle", Uint8Array.of(1, 2, 3));
@@ -379,5 +390,74 @@ test("hors connexion, le descripteur d'un dépôt du relais s'ouvre sous SON pr�
   assert.equal(lu.descripteur.prefixeDesArtefacts, PREFIXE);
   for (const autre of ["", "#ouvrir=github.com/acme/autre"]) {
     assert.equal((await lire(autre)).present, false, autre);
+  }
+});
+
+// --- Le paquet RÉELLEMENT démarré (relecture de la PR #583) -------------------------------------------
+
+test("« Plus tard » n'ouvre jamais un paquet précédent sous le PLANCHER signé, par aucun chemin", async () => {
+  const installee = version("1.2.0", { precedent: "1.1.0" });
+  const volume = { volume: "1.1.0", app: { schema: SCHEMA_PRECEDENT } };
+  for (const plancher of ["1.2.0", "1.1.5"]) {
+    const banc = await coffre({ installee, plancher });
+    for (const { nom, options } of chemins(banc, installee)) {
+      const constat = await constater(banc, { ...options, ...volume });
+      assert.equal(constat.issue, "mettre-a-jour", nom);
+      assert.equal(constat.plusTard, false, `${nom} : « Plus tard » n'est pas offert`);
+      const { rendu } = await demarrer(banc, { ...options, ...volume });
+      assert.equal(rendu?.demarree, false, `${nom} : le précédent ne démarre pas`);
+      // La mise à jour, elle, reste possible : le courant est au-dessus du plancher.
+      const { prepare } = await demarrer(banc, { ...options, ...volume, miseAJour: true });
+      assert.equal(prepare.descripteur.application.version, "1.2.0", nom);
+    }
+  }
+});
+
+test("le plancher que le descripteur PORTE vaut aussitôt pour son propre précédent", async () => {
+  const installee = version("1.2.0", { precedent: "1.1.0", plancher: "1.2.0" });
+  const volume = { volume: "1.1.0", app: { schema: SCHEMA_PRECEDENT } };
+  const banc = await coffre({ installee });
+  for (const { nom, options } of chemins(banc, installee)) {
+    assert.equal((await constater(banc, { ...options, ...volume })).plusTard, false, nom);
+  }
+});
+
+test("« Plus tard » reste offert pour un précédent AU plancher, ou sans plancher", async () => {
+  const installee = version("1.2.0", { precedent: "1.1.0" });
+  const volume = { volume: "1.1.0", app: { schema: SCHEMA_PRECEDENT } };
+  for (const plancher of ["1.1.0", null]) {
+    const banc = await coffre({ installee, plancher });
+    for (const { nom, options } of chemins(banc, installee)) {
+      const { rendu, prepare } = await demarrer(banc, { ...options, ...volume });
+      assert.equal(rendu, undefined, nom);
+      assert.equal(prepare.descripteur.application.version, "1.1.0", nom);
+    }
+  }
+});
+
+test("une REPRISE ne se fait jamais avec une version plus ancienne que la cible inscrite", async () => {
+  const installee = version("1.2.0");
+  const volume = {
+    volume: "1.1.0",
+    app: { schema: SCHEMA_PRECEDENT, migration: { version: "1.3.0", schema: SCHEMA } },
+    miseAJour: true,
+  };
+  const banc = await coffre({ installee });
+  for (const { nom, options } of chemins(banc, installee)) {
+    const { rendu } = await demarrer(banc, { ...options, ...volume });
+    assert.equal(rendu?.code, C.miseAJourInterrompue, nom);
+    assert.equal((await constater(banc, { ...options, ...volume })).issue, "refus", nom);
+  }
+});
+
+test("l'étiquette d'un lien est exigée de la version installée, comme hors connexion", async () => {
+  const installee = version("1.1.0");
+  const banc = await coffre({ installee });
+  const [, refusee, horsLigne] = chemins(banc, installee);
+  for (const { nom, options } of [refusee, horsLigne]) {
+    const demandee = await demarrer(banc, { ...options, fragment: `${LIEN}&tag=v1.1.0` });
+    assert.equal(demandee.rendu, undefined, `${nom} : l'étiquette est la sienne`);
+    const autre = await demarrer(banc, { ...options, fragment: `${LIEN}&tag=v1.2.0` });
+    assert.equal(autre.rendu?.demarree, false, `${nom} : une autre version était demandée`);
   }
 });
