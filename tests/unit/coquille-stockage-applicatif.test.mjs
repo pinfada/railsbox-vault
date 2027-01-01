@@ -163,9 +163,14 @@ async function restaurationRefusee({ depart, code, pendant = () => {} }) {
 }
 
 test("restauration refusée parce qu'un coffre EST LÀ : son repère est rendu, il ne perdra rien", async () => {
-  const code = CODES_REFUS_COQUILLE.emplacementOccupe;
-  for (const depart of [undefined, "application:app:a", "a-vider"]) {
-    assert.equal(await restaurationRefusee({ depart, code }), depart ?? null);
+  // « Enveloppe manquante » : les fichiers d'un coffre sont là, et la restauration n'a rien écrit (#585).
+  for (const code of [
+    CODES_REFUS_COQUILLE.emplacementOccupe,
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  ]) {
+    for (const depart of [undefined, "application:app:a", "a-vider"]) {
+      assert.equal(await restaurationRefusee({ depart, code }), depart ?? null);
+    }
   }
 });
 

@@ -86,10 +86,9 @@ Lien affiché sous la liste :
 
 ### Écran : Ce coffre ne peut pas être ouvert ici
 
-> RailsBox Vault a trouvé sur cet appareil un coffre qu'il ne peut pas ouvrir. Rien n'a été modifié.
-> Lisez le message ci-dessous : il dit quoi faire.
+> RailsBox Vault a trouvé sur cet appareil un coffre qu'il ne peut pas ouvrir.
 >
-> Ce que vous avez à faire : Suivez les indications du message.
+> Ce que vous avez à faire : Suivez les indications du message ci-dessous.
 
 ### Écran : Le stockage du navigateur ne répond pas pour l'instant
 
@@ -1321,6 +1320,12 @@ faire.
 - Les données de ce coffre sur cet appareil ont été abîmées ou modifiées : rien n'en a été lu. Ne
   l'utilisez pas. N'effacez rien. Si vous avez une sauvegarde, restaurez-la dans un autre navigateur
   ou à une autre adresse.
+- Le fichier des clés de ce coffre manque. Sans sauvegarde, ce coffre ne peut plus être ouvert.
+  N'effacez pas les données de ce site. Une restauration rend l'état de la sauvegarde. Ce que vous
+  avez écrit depuis n'y figure pas. Pour restaurer, ouvrez cette page dans un autre navigateur
+  compatible. Choisissez « J'ai déjà une sauvegarde ». Sélectionnez le fichier, puis ouvrez le
+  coffre avec votre code de récupération. Vous pouvez aussi créer un nouveau coffre dans un autre
+  navigateur.
 - Ce navigateur n'offre pas tout ce dont le coffre a besoin. Essayez un autre navigateur récent :
   Chrome ou Edge.
 - Les données de ce coffre sur cet appareil n'ont pas la taille attendue : rien n'a été modifié.

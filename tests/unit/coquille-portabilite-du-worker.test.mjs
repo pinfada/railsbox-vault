@@ -26,7 +26,7 @@ registerHooks({
   },
 });
 
-const { brancherLaPortabilite, ouvrirLeDisque } =
+const { brancherLaPortabilite, ouvrirLeDisque, PRIMITIVES_OPFS } =
   await import("../../public/portabilite-du-worker.mjs");
 const { TYPES_PRIVILEGIES } = await import("../../src/coquille/contrat-de-messages.mjs");
 const { CODES_REFUS_COQUILLE } = await import("../../src/coquille/refus-de-coquille.mjs");
@@ -39,6 +39,7 @@ const { manifestSidecarName } = await import("../../src/vm/opfs-sync-access.mjs"
 const { manifesteAvecIntention, parseManifest, serializeManifest } =
   await import("../../src/vm/volume-manifest.mjs");
 const { ARCHIVE_ERROR_CODES } = await import("../../src/vm/archive-errors.mjs");
+const { STORAGE_ERROR_CODES } = await import("../../src/vm/storage-errors.mjs");
 const { SECTOR_SIZE } = await import("../../src/vm/block-geometry.mjs");
 const { derivateurRecuperation } =
   await import("../../src/vm/derivation/derivateur-recuperation.mjs");
@@ -99,6 +100,13 @@ function workerSur(
   });
   return { portabilite, interne, reponses, arrets };
 }
+
+test("une lecture refusée par le support remonte son erreur sans se faire passer pour une absence", async () => {
+  for (const lire of [PRIMITIVES_OPFS.lireEnTete, PRIMITIVES_OPFS.lireVoisin]) {
+    // Ces primitives refusent hors d'un Worker. Leur appelant doit recevoir ce refus typé.
+    await assert.rejects(lire("application.manifest"), { code: STORAGE_ERROR_CODES.unsupported });
+  }
+});
 
 /** Une COUPURE : ce qu'une fermeture d'onglet fait d'un geste, au rang choisi. */
 function coupure() {

@@ -67,7 +67,11 @@ import {
   statOpfsVolume,
   voisinsDunVolume,
 } from "/src/vm/opfs-sync-access.mjs";
-import { readSidecarBytes, writeSidecarBytes } from "/src/vm/opfs-volume-open.mjs";
+import {
+  readSidecarBytes,
+  readVolumeManifest,
+  writeSidecarBytes,
+} from "/src/vm/opfs-volume-open.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "/src/vm/storage-budget.mjs";
 import { budgetQuiCedeLeMagasin } from "/src/vm/magasin-opfs.mjs";
 import {
@@ -132,24 +136,24 @@ export async function ouvrirLeDisque({ name, cle, openHandle }) {
 /** Plafond de l'en-tête lu pour le refus anticipé : celui que `readArchive` admet. */
 const EN_TETE_D_ARCHIVE_MAX = 1024 * 1024;
 
+/** Lit un fichier observé sans le créer ni prendre son handle d'écriture. */
+async function lireLesPremiersOctets(nom, longueur) {
+  const fichier = await openOpfsVolumeFile(nom);
+  return new Uint8Array(await fichier.slice(0, longueur).arrayBuffer());
+}
+
+function lireVoisinSansCreer(nom) {
+  const primitives = { readFile: lireLesPremiersOctets };
+  return nom === manifestSidecarName(NOM_DU_VOLUME_APPLICATIF)
+    ? readVolumeManifest(NOM_DU_VOLUME_APPLICATIF, primitives)
+    : readSidecarBytes(nom, primitives);
+}
+
 /** Les primitives du SUPPORT réel. Une épreuve sous Node les remplace par un magasin double. */
 export const PRIMITIVES_OPFS = Object.freeze({
   observer: statOpfsVolume,
-  async lireEnTete(nom) {
-    try {
-      const fichier = await openOpfsVolumeFile(nom);
-      return new Uint8Array(await fichier.slice(0, EN_TETE_OCTETS).arrayBuffer());
-    } catch {
-      return null;
-    }
-  },
-  async lireVoisin(nom) {
-    try {
-      return await readSidecarBytes(nom);
-    } catch {
-      return null;
-    }
-  },
+  lireEnTete: (nom) => lireLesPremiersOctets(nom, EN_TETE_OCTETS),
+  lireVoisin: lireVoisinSansCreer,
   retirer: removeOpfsVolume,
   /**
    * Le VERROU du volume `coquille` : le handle exclusif que l'ouverture prend, pris par une restauration

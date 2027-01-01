@@ -48,12 +48,17 @@ test("[coffre] fermé et lu (FC) : verrouillé s'il porte des moyens, absent sin
     observationDeLEtat({ etat: vide({ present: false }), pointeur: null }).coffre,
     COFFRE.absent,
   );
-  const refus = observationDeLEtat({
-    etat: vide({ refus: { code: CODES_REFUS_COQUILLE.coffreAnterieur }, present: true }),
-    pointeur: null,
-  });
-  assert.equal(refus.refus, CODES_REFUS_COQUILLE.coffreAnterieur);
-  assert.equal(refus.coffre, COFFRE.refuse);
+  for (const code of [
+    CODES_REFUS_COQUILLE.coffreAnterieur,
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  ]) {
+    const refus = observationDeLEtat({
+      etat: vide({ refus: { code }, present: false }),
+      pointeur: null,
+    });
+    assert.equal(refus.refus, code);
+    assert.equal(refus.coffre, COFFRE.refuse);
+  }
   // Un refus de GESTE n'est pas un refus d'inventaire : sans moyen proposé, le coffre est « absent ».
   const geste = observationDeLEtat({
     etat: vide({ refus: { code: "VAULT_ENVELOPPE_CLE_REFUSEE" }, present: true }),

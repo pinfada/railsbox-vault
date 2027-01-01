@@ -270,8 +270,11 @@ PR) et #172 (absorbée par l'ADR 0033) sont closes.
 **#347 (critique) : la coquille n'est authentifiée par rien.** Une coquille piégée publiée par
 l'hébergeur, son compte ou la CI reçoit la phrase au prochain déverrouillage, et **ce risque n'a
 aujourd'hui aucune défense**. `SECURITY.md` renvoyait sa réponse à « la signature des paquets
-(jalon 6) » : aucune issue ne la portait, et le jalon 6 ne la contient pas. #347 la porte ; sa
-conception attend une décision du mainteneur. Elle bloque le gate « données sensibles ».
+(jalon 6) » : aucune issue ne la portait, et le jalon 6 ne la contient pas. #347 suit ce risque.
+**Décidé le 01/01/2027** ([ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)) :
+un site web ordinaire ne peut pas refuser une coquille non signée ; le risque est accepté pour des
+données réelles non sensibles, et le gate « données sensibles » reste fermé. Après le MVP, la cible
+est la coquille installée.
 
 **Ce qui ferme l'épique #195 reste inchangé et vous revient** : une personne non technique, que vous
 désignez, suit les neuf écrans et leurs trois échecs sans aide (`docs/parcours/relecture-p2.md`) ;
@@ -323,8 +326,9 @@ la suspension de #357 ne couvre pas.
 
 Deux utilisateurs peuvent échanger des paquets confidentiels, authentifiés et résistants au rejeu
 sans confier leurs données au relais. RailsBox Vault fournit les primitives ; chaque application
-conserve ses règles de fusion métier. La signature des versions de la coquille et du paquet
-applicatif n'en fait pas partie (#347).
+conserve ses règles de fusion métier. L'authentification de la coquille
+([ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)) et la signature du paquet
+applicatif (ADR 0059) n'en font pas partie.
 
 ## Règle de passage
 

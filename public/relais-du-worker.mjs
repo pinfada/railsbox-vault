@@ -59,16 +59,13 @@ export const ENTETES_POSES_PAR_LE_RELAIS = Object.freeze([
 ]);
 
 /**
- * Requêtes relayées EN VOL au plus.
+ * Même plafond qu'à la frontière applicative (ADR 0038). La coquille garde la file. Le Worker
+ * continue de refuser toute requête au-delà de sa propre limite de requêtes en cours.
  *
- * Seize : cinq fois ce qu'une page de l'application de référence demande à la fois (un document et
- * trois sous-ressources), et assez peu pour qu'un cadre en boucle ne noie ni le pont série, ni la
- * mémoire du Worker. La mesure du 12 septembre 2026 dit d'ailleurs que le parallélisme n'achète
- * rien — trois actifs demandés ensemble coûtent 186,9 ms, contre 189,5 ms en série — puisque le fil
- * série les sérialise de toute façon. La borne n'est donc pas un réglage de performance : c'est une
- * borne de mémoire.
+ * Ce plafond limite la mémoire utilisée par les demandes simultanées. Le fil série traite les
+ * requêtes une par une. La mesure du 12 septembre 2026 donnait 186,9 ms pour trois actifs demandés ensemble et 189,5 ms en série.
  */
-export const RELAIS_EN_VOL_MAXIMUM = 16;
+export const RELAIS_EN_VOL_MAXIMUM = 32;
 
 /**
  * BRANCHE le relais sur son port.

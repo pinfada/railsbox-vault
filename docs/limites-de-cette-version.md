@@ -3,8 +3,9 @@
 Cette page détaille les sept limites que l'écran d'entrée de RailsBox Vault dit à la personne (« Ce
 que cette version ne promet pas », `src/coquille/limites-de-cette-version.mjs`). Elle **déclare** :
 elle ne corrige rien, et ne redéfinit aucun palier. Le palier « usage sur données non sensibles »
-est celui de [`docs/vision.md`](vision.md) et de [`SECURITY.md`](../SECURITY.md) (§ « Gates
-d'utilisation »), qui font foi.
+est celui de la [feuille de route](roadmap.md), de
+l'[ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md) et de
+[`SECURITY.md`](../SECURITY.md) (§ « Gates d'utilisation »), qui font foi.
 
 Un chiffre dit à l'écran doit se retrouver ici : une épreuve
 (`tests/unit/coquille-limites-de-l-entree.test.mjs`) le vérifie. L'écran écrit « Mo » et « Go » pour
@@ -81,6 +82,11 @@ n'ôte rien à l'ordre de grandeur.
 - **Fondement** : `SECURITY.md`, § « Gates d'utilisation » : le gate « données sensibles » est
   **fermé**, et « une démonstration réussie ne lève jamais seule un gate ». Le parcours le dit aussi
   à l'écran de création : « utilisez uniquement des données d'essai ».
+- **Ce qui est décidé pour la fin du MVP**
+  ([ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : des données réelles
+  **non sensibles**. Jamais de mots de passe, de papiers d'identité, de données bancaires ou
+  médicales. Jusque-là, l'écran a raison : des données d'essai. Ses textes seront à reprendre quand
+  ce palier s'ouvrira (#593).
 
 ## 6. Signature de l'application et de la coquille
 
@@ -92,6 +98,17 @@ n'ôte rien à l'ordre de grandeur.
 - **Fondement** : la distribution officielle `v1.1.0` (`pinfada/railsbox-vault`) est publiée et
   vérifiée hors ligne contre la racine Sigstore embarquée (#347, ADR 0059). La coquille servie par
   l'hébergeur reste non signée (`docs/release-policy.md`, `SECURITY.md`).
+- **Ce que cela veut dire pour vous** : la page du coffre vient du site, à la première visite comme
+  ensuite. **Si ce site est piraté, une fausse page peut prendre votre phrase secrète et lire votre
+  coffre, sans que vous le remarquiez.** Le site piraté peut aussi effacer votre coffre : gardez une
+  sauvegarde à jour. L'adresse du site ne change pas, elle ne vous préviendra donc pas.
+- **Pourquoi ce n'est pas empêché** : un site web ordinaire ne peut pas refuser une page non signée,
+  car c'est le navigateur qui la remplace
+  ([essais du 01/01/2027](mesures/2027-01-01-coquille-authentifiee-voie-1.md)). Le risque est
+  accepté pour des données non sensibles seulement
+  ([ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)).
+- **Ce que l'écran ne dit pas** : ce risque précis, par décision du propriétaire pour le MVP. Il est
+  écrit ici et dans [`SECURITY.md`](../SECURITY.md).
 
 ## 7. Hors connexion, après un premier démarrage
 

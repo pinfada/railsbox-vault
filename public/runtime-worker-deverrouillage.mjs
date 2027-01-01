@@ -14,7 +14,7 @@ import {
 } from "/src/coquille/identites-du-coffre.mjs";
 import { TYPES_PRIVILEGIES } from "/src/coquille/contrat-de-messages.mjs";
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
-import { refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
+import { ETATS_DE_L_EMPLACEMENT, refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
 import { exigerMoyenAbsent, exigerRequeteDAjout } from "/src/coquille/ajout-de-moyen.mjs";
 import {
   ancreDeVersion,
@@ -198,11 +198,11 @@ export async function deverrouiller(message, correlation) {
   if (refusDuCoffre !== null)
     throw Object.assign(new Error(refusDuCoffre), { code: refusDuCoffre });
   const versionMinimale = ancreDeVersion(message.versionMinimale);
-  const observe = await support().etat();
 
-  const ouverte = observe.present
-    ? await ouvrirLExistante(moyen, message, versionMinimale)
-    : await creerLeCoffre(moyen, message, etatConstate);
+  const ouverte =
+    etatConstate === ETATS_DE_L_EMPLACEMENT.vide
+      ? await creerLeCoffre(moyen, message)
+      : await ouvrirLExistante(moyen, message, versionMinimale);
 
   // La DEK (celle de la passe 1) est effacée QUOI QU'IL ARRIVE, et c'est un `finally` parce que le
   // chemin d'ÉCHEC est celui qui compte : `openOpfsVolume` lève quand un volume est déjà ouvert
@@ -250,7 +250,7 @@ export async function deverrouiller(message, correlation) {
     enveloppeMigree: ouverte.migree === true,
     feuilleEprouvee: feuille.eprouvee,
     // La page exige alors un vidage de l'adresse applicative (#603, ADR 0068).
-    coffreCree: !observe.present,
+    coffreCree: etatConstate === ETATS_DE_L_EMPLACEMENT.vide,
   });
 }
 
@@ -369,7 +369,7 @@ async function ouvrirSousLeCode(moyen, message, versionMinimale) {
  * naître ni s'ouvrir : le refus de `creerEnveloppe` est enfin un constat, et le volume naît sous CE
  * handle, sans trou. Un autre détenteur fait refuser la création `VAULT_STORAGE_BUSY`.
  */
-async function creerLeCoffre(moyen, message, etatConstate) {
+async function creerLeCoffre(moyen, message) {
   if (moyen.derivePar !== "page") {
     const erreur = new Error(
       "Aucun coffre n'existe encore : un code de récupération secourt, il ne crée pas.",
@@ -390,19 +390,14 @@ async function creerLeCoffre(moyen, message, etatConstate) {
   // `try` commence donc AVANT l'attente (revue de la PR #314, constat 3).
   try {
     verrou = await ouvrirLeHandle(volume);
-    // L'emplacement est CONSTATÉ À NOUVEAU sous le verrou, en entier — le même constat que la restauration
-    // et que le début de `deverrouiller` : le premier date d'avant l'attente du handle, et pendant elle
-    // une restauration a pu s'interrompre après le disque, ou le disque d'un autre coffre apparaître
-    // (revue de la PR #314, constat 1). Tout ce que `refusDOuverture` refuse l'est ici, avant toute
-    // écriture ; et l'emplacement ne doit pas avoir CHANGÉ depuis le constat qui a décidé de créer — il
-    // s'agit de ne pas créer sur un état que cette décision n'a pas vu, non de réinterpréter un état
-    // qu'elle a admis (un manifeste sans enveloppe l'était déjà). Une enveloppe déjà là reste le refus de
-    // `creerEnveloppe` (`VAULT_ENVELOPPE_PRESENTE`), qui la juge sur le support.
+    // Le premier constat précède l'attente du handle. Sous le même verrou que la restauration,
+    // on exige de nouveau un emplacement vide, puis on garde le handle jusqu'à la naissance du
+    // volume. Entre les deux constats, un autre onglet a pu créer un coffre ou verser un disque.
     const etat = await constaterLaPortabilite();
     const refusDuCoffre = refusDOuverture(etat);
     if (refusDuCoffre !== null)
       throw Object.assign(new Error(refusDuCoffre), { code: refusDuCoffre });
-    if (etat !== etatConstate) {
+    if (etat !== ETATS_DE_L_EMPLACEMENT.vide) {
       const code = CODES_REFUS_COQUILLE.emplacementOccupe;
       throw Object.assign(new Error(code), { code });
     }

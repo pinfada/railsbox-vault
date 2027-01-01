@@ -76,8 +76,16 @@ function manifesteDuCoffre(app) {
   );
 }
 
+async function deverrouillerParPhrase(page) {
+  await page.fill("#saisie-phrase", "une phrase de scenario assez longue pour la calibration");
+  await page.click("#ouvrir-par-phrase");
+  await expect
+    .poll(async () => (await releve(page)).etat, { timeout: DELAI })
+    .toBe(ETATS_DU_VOLUME.ouvert);
+}
+
 /**
- * Sert le descripteur, pose le manifeste, ouvre la coquille, et déverrouille par la phrase.
+ * Sert le descripteur, crée et verrouille le coffre, pose le manifeste, puis rouvre par la phrase.
  *
  * WebKit n'offre pas l'OPFS synchrone dans un Worker : la coquille y publie `indisponible` et rien ne
  * s'y ouvre (`coquille-portabilite.spec.mjs`, même règle). Ces épreuves ne s'y jouent donc pas ;
@@ -95,6 +103,11 @@ async function ouvrirSur(page, { servi, app }) {
     );
   await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  await deverrouillerParPhrase(page);
+  const recharge = page.waitForNavigation({ waitUntil: "commit", timeout: DELAI });
+  await page.click("#verrouiller-le-coffre");
+  await recharge;
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   await page.evaluate(async (texte) => {
     const racine = await navigator.storage.getDirectory();
     const dossier = await racine.getDirectoryHandle("vault-volumes", { create: true });
@@ -103,11 +116,7 @@ async function ouvrirSur(page, { servi, app }) {
     await flux.write(texte);
     await flux.close();
   }, manifesteDuCoffre(app));
-  await page.fill("#saisie-phrase", "une phrase de scenario assez longue pour la calibration");
-  await page.click("#ouvrir-par-phrase");
-  await expect
-    .poll(async () => (await releve(page)).etat, { timeout: DELAI })
-    .toBe(ETATS_DU_VOLUME.ouvert);
+  await deverrouillerParPhrase(page);
   await expect
     .poll(async () => (await releve(page)).dephasage?.issue ?? null, { timeout: DELAI })
     .not.toBeNull();

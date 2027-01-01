@@ -126,6 +126,11 @@ test("coffre A ouvert par `#ouvrir=app-b` : refus « application étrangère »,
 
   await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete#ouvrir=app-b`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  await deverrouillerParPhrase(page);
+  const recharge = page.waitForNavigation({ waitUntil: "commit", timeout: DELAI });
+  await page.click("#verrouiller-le-coffre");
+  await recharge;
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
 
   const appA = { id: "app-a", version: "1.0.0", schema: SCHEMA };
   await poserManifeste(page, appA);

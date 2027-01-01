@@ -15,6 +15,10 @@ chaîne de publication, pas une signature : rien n'authentifie la coquille servi
 désormais #347, dont la conception attend une décision du mainteneur. **Ce risque n'a aujourd'hui
 aucune défense.** Le reste de cette décision ne change pas.
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée.
+
 ## Note datée du 01/01/2027 — le cadre est créé au démarrage de l'application (#603)
 
 La coquille ne crée plus le cadre applicatif au chargement, mais quand la personne démarre son

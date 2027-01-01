@@ -271,6 +271,8 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
    * après elle. Sa réparation demande une décision (revue de la PR #208, constat 6).
    */
   coffreServiSansManifeste: "VAULT_COQUILLE_COFFRE_SERVI_SANS_MANIFESTE",
+  /** Des fichiers du coffre sont présents alors que son enveloppe manque. */
+  enveloppeManquante: "VAULT_COQUILLE_ENVELOPPE_MANQUANTE",
   /** Une restauration a été demandée sur un emplacement qui porte déjà un coffre. */
   emplacementOccupe: "VAULT_COQUILLE_EMPLACEMENT_OCCUPE",
   /**
@@ -480,6 +482,11 @@ const MESSAGES = Object.freeze({
     "Cette archive n'est pas la sauvegarde d'un coffre de la coquille : elle décrit un autre volume. Rien n'a été écrit ; choisissez le fichier produit par « Sauvegarder le coffre ».",
   [CODES_REFUS_COQUILLE.coffreServiSansManifeste]:
     "Ce coffre a servi depuis sa restauration, et son manifeste a disparu. Le réparer effacerait ce qui a été écrit depuis : rien n'a été touché, et il ne s'ouvre pas en attendant. Sa réparation demande une décision — n'effacez pas les données de ce site, gardez votre archive, et demandez de l'aide.",
+  [CODES_REFUS_COQUILLE.enveloppeManquante]:
+    "Le fichier des clés de ce coffre manque. Sans sauvegarde, ce coffre ne peut plus être ouvert. " +
+    "N'effacez pas les données de ce site. Une restauration rend l'état de la sauvegarde. Ce que vous avez écrit depuis n'y figure pas. " +
+    "Pour restaurer, ouvrez cette page dans un autre navigateur compatible. Choisissez « J'ai déjà une sauvegarde ». " +
+    "Sélectionnez le fichier, puis ouvrez le coffre avec votre code de récupération. Vous pouvez aussi créer un nouveau coffre dans un autre navigateur.",
   [CODES_REFUS_COQUILLE.emplacementOccupe]:
     "Restauration refusée : cet appareil porte déjà un coffre. On ne restaure jamais par-dessus ; restaurez sur un emplacement vide.",
   [CODES_REFUS_COQUILLE.restaurationInterrompue]:

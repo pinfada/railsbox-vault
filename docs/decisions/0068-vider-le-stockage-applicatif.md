@@ -50,7 +50,8 @@ qu'un coffre est déjà là, le repère d'avant est remis. Dans le doute, « à 
 
 - Si un vidage est nécessaire, la coquille ferme le port de ce cadre, le retire, vide, puis crée un
   cadre neuf. Deux ports ne vivent jamais ensemble, et chaque cadre n'en obtient qu'un : la garde de
-  l'ADR 0028 reste entière.
+  l'ADR 0028 reste entière. Les demandes que l'ancien cadre avait en attente sont abandonnées avant
+  le vidage, et celles déjà parties n'occupent aucune place du nouveau.
 - Un lien ne fait charger **aucun chemin réservé** de l'adresse applicative, dont
   `/cadre/vider.txt`. Seul le courtier fait exception, avec les bancs d'essai, qui ne sont pas
   publiés.

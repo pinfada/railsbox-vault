@@ -237,6 +237,11 @@ test("#252 : un refus pendant la visite, à l'étape 4, OFFRE « Sauvegarder » 
   await servirLeDescripteur(page, descripteurDEpreuve(8 * 4096));
   await ouvrirLeParcours(page);
   await expect(ecran(page, "Créer votre coffre")).toBeVisible({ timeout: DELAI });
+  await jusquALEtape4(page);
+  // Le bouton est masqué à l'étape 4 avant le refus. Son geste verrouille le coffre sans avancer la visite.
+  const fermeture = page.waitForEvent("load", { timeout: DELAI });
+  await page.locator("#verrouiller-le-coffre").evaluate((bouton) => bouton.click());
+  await fermeture;
   // Le coffre portera les données d'une AUTRE application : le refus tient dès l'ouverture.
   await page.evaluate(async (texte) => {
     const racine = await navigator.storage.getDirectory();
@@ -246,7 +251,10 @@ test("#252 : un refus pendant la visite, à l'étape 4, OFFRE « Sauvegarder » 
     await flux.write(texte);
     await flux.close();
   }, manifesteDUneAutreApplication());
-  await jusquALEtape4(page);
+  await expect(ecran(page, "Rouvrir votre coffre")).toBeVisible({ timeout: DELAI });
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Ouvrir mon coffre").click();
+  await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
 
   await expect(page.locator("#parcours-attendu")).toContainText(
     "vous pouvez le sauvegarder ou le verrouiller",

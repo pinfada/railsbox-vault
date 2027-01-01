@@ -126,6 +126,13 @@
     "correction": "Fermer le navigateur avant d’arrêter les serveurs et de supprimer le dossier temporaire dans tests/browser/reserve-demarrage.spec.mjs ; dans tools/publier-servir.mjs, ouvrir explicitement le fichier par ouvrir (par défaut open de node:fs/promises) sans catch avant d’écrire 200, attendre la fin des lectures en cours dans arreter() via Promise.all(requetesEnCours), et laisser toute erreur de lecture remonter sans la rattraper (comme sur main). Couvert dans tests/unit/publier-servir-arret.test.mjs (ordre forcé par beforeExit sans attente fixe, et suppression avant ouverture hors arrêt et pendant l’arrêt)."
   },
   {
+    "spec": "vm-paquet-a-la-demande",
+    "contient": "lecture OPFS suspendue",
+    "ticket": 606,
+    "cause": "Sur main 2b80b2f, quatre processus pendant 60 s : 67 passages rouges sur 163, dont 66 échecs de l'échéance E/S et 2 de la lecture suspendue ; Lecture OPFS hors délai pendant une ouverture normale soumise aux mêmes 10 ms que la lecture bloquée. La CI #608 constate aussi l’échec de l’échéance E/S ; le nom de celle de la campagne initiale n'était pas journalisé.",
+    "correction": "Garder le délai normal à l'ouverture, puis poser 10 ms pour la lecture suspendue dans les deux épreuves ; le moteur de mutation conserve la sortie de l'enfant quand l'épreuve échoue avant mutation. Après correction : 0 échec sur 500 passages sous quatre processus, Node 24, en 190,8 s."
+  },
+  {
     "spec": "coquille-stockage-applicatif",
     "contient": "vidage REFUSÉ",
     "ticket": 603,

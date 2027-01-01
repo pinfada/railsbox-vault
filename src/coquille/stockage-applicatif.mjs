@@ -84,6 +84,7 @@ const REFUS_SANS_ECRITURE = Object.freeze(
     CODES_REFUS_COQUILLE.coffreAnterieur,
     CODES_REFUS_COQUILLE.disqueDUnAutreCoffre,
     CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+    CODES_REFUS_COQUILLE.enveloppeManquante,
     CODES_REFUS_COQUILLE.gesteEnCours,
     CODES_REFUS_COQUILLE.messageMalforme,
   ]),

@@ -32,6 +32,7 @@ const T = Object.freeze({
   admission: "tests/unit/coquille-admission.test.mjs",
   controleur: "tests/unit/coquille-controleur-du-cadre.test.mjs",
   reveil: "tests/unit/coquille-reveil-du-cadre.test.mjs",
+  frontiere: "tests/unit/coquille-frontiere-applicative.test.mjs",
   publication: "tests/unit/publication-arborescences.test.mjs",
 });
 
@@ -348,6 +349,38 @@ export const MUTATIONS = Object.freeze([
     "    if (annonceEnSuspens && courtier.resteAReveiller()) reveiller();\n",
     "    if (annonceEnSuspens) reveiller();\n",
     T.reveil,
+  ),
+  mutant(
+    "retirer le cadre d'avance ne ferme pas le relais pour de bon",
+    "retirerLeCadreAvantVidage — l'observateur",
+    "public/coquille/frontiere-applicative.mjs",
+    "  function retirerLeCadreAvantVidage() {\n    observerLeCadre?.disconnect();\n",
+    "  function retirerLeCadreAvantVidage() {\n",
+    T.frontiere,
+  ),
+  mutant(
+    "aucune demande en attente ne survit au vidage",
+    "retirerLeCadreAvantVidage — la file",
+    "public/coquille/frontiere-applicative.mjs",
+    "    for (const correlation of [...enAttente.keys()]) {\n",
+    "    for (const correlation of []) {\n",
+    T.frontiere,
+  ),
+  mutant(
+    "l'ancien cadre ne garde aucune place",
+    "retirerLeCadreAvantVidage — les places",
+    "public/coquille/frontiere-applicative.mjs",
+    "    correlationsEnVol.clear();\n",
+    "",
+    T.frontiere,
+  ),
+  mutant(
+    "la fin d'une demande de l'ancien cadre ne touche pas au nouveau",
+    "terminerLeService — le port",
+    "public/coquille/frontiere-applicative.mjs",
+    "    if (correlationsEnVol.get(correlation) !== port) return;\n",
+    "",
+    T.frontiere,
   ),
 ]);
 

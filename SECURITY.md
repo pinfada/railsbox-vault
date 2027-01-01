@@ -98,10 +98,15 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
 **Ce qu'elle ne défend pas**, et qui compte autant :
 
 - **une publication compromise de la coquille elle-même** (`SEC-UPDATE-001`, #347). La frontière
-  suppose que la coquille servie est celle qu'on a écrite. **Ce risque n'a aujourd'hui aucune
-  défense** : #45 (fermée) a livré la chaîne de publication, pas une signature ; rien n'authentifie
-  la coquille servie, ni au premier chargement ni à la mise à jour. #347 porte cette signature, et
-  sa conception attend une décision du mainteneur ;
+  suppose que la coquille servie est celle qu'on a écrite. **Rien ne le vérifie, ni à la première
+  visite, ni ensuite.** En mots simples : la page du coffre vient du site. Si ce site est piraté,
+  une fausse page peut prendre la phrase secrète et lire le coffre, sans que la personne le
+  remarque. Le site piraté peut aussi effacer le coffre. Un site web ordinaire ne peut pas refuser
+  une page non signée : c'est le navigateur qui la remplace, sans demander l'avis de l'ancienne
+  ([#571](docs/mesures/2027-01-01-coquille-authentifiee-voie-1.md)). La signature de la distribution
+  (ADR 0059) protège l'application, pas la coquille. **Le propriétaire accepte ce risque pour des
+  données réelles non sensibles, et pour elles seules**
+  ([ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)) ;
 - **un navigateur ou une extension compromis.** Tout ce qui précède s'appuie sur la partition
   d'origine du moteur ;
 - **l'adversaire qui ÉCRIT dans l'OPFS de l'origine de confiance** — celui de l'ADR 0019 § 6.9, qui
@@ -1113,8 +1118,9 @@ gate**.
 
 Ce que la frontière d'origine ne couvre pas :
 
-- une publication compromise de la coquille elle-même (`SEC-UPDATE-001`, #347) : **aucune défense
-  aujourd'hui** (voir plus haut) ;
+- une publication compromise de la coquille elle-même (`SEC-UPDATE-001`, #347) : **aucune défense**,
+  et un risque accepté pour des données non sensibles seulement (voir plus haut, et
+  l'[ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)) ;
 - deux applications partageant l'origine applicative **au même moment**, qui se lisent — et
   s'effacent — mutuellement (l'une après l'autre, le coffre vide entre les deux : ADR 0068). Le
   point est désormais **mesuré et tranché** par
@@ -1261,10 +1267,13 @@ connexion, après fermeture du navigateur.
   script que l'origine contrôle ; un SW altéré s'installe comme une mise à jour. **Rien n'y répond
   aujourd'hui.** Ce document renvoyait à « la signature des paquets (jalon 6) » : aucune issue ne la
   portait (#26 est l'enveloppe des échanges entre coffres, #27 et #28 l'export et GenealogyApp, #45
-  ne la citait que comme travail futur). #347 la porte désormais, et sa conception attend une
-  décision du mainteneur. Scénario : l'hébergeur, son compte ou la CI de publication est compromis
-  APRÈS la création du coffre ; une coquille piégée est publiée, et elle reçoit la phrase au
-  prochain déverrouillage. La liaison est _relative_ à la liste du SW ;
+  ne la citait que comme travail futur). #347 suit ce risque ; l'exploration #571 a montré qu'un
+  Service Worker installé ne peut pas refuser son remplaçant, signé ou non. Le risque est accepté
+  pour des données non sensibles
+  ([ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)). Scénario :
+  l'hébergeur, son compte ou la CI de publication est compromis APRÈS la création du coffre ; une
+  coquille piégée est publiée, et elle reçoit la phrase au prochain déverrouillage. La liaison est
+  _relative_ à la liste du SW ;
 - la **première visite** et toute page **sans contrôleur** : confiance à la première utilisation, le
   bootstrap (`index.html`, `main.mjs` et ses imports) n'est pas vérifié ; la garantie commence au
   premier client **contrôlé** ;
@@ -1272,9 +1281,9 @@ connexion, après fermeture du navigateur.
   indéfiniment si l'origine disparaît ; une origine peut publier une version plus ancienne (elle est
   **dite**, pas empêchée) ; aucune durée maximale hors connexion ;
 - **la persistance d'un SW altéré** : il reste actif jusqu'à ce que le navigateur voie un script
-  différent (une navigation le redemande ici, la spécification n'exige que 24 h, et le comportement
-  n'est pas garanti : mesuré variable sur Chromium). Il peut servir du code hostile pendant
-  l'intervalle ;
+  différent (une navigation le redemande ici ; les 24 h de la spécification contournent le cache
+  HTTP, elles ne sont pas une minuterie ; le comportement n'est pas garanti : mesuré variable sur
+  Chromium). Il peut servir du code hostile pendant l'intervalle ;
 - une **fenêtre ouverte depuis longtemps**, qui reste sur sa version : elle l'affiche, avec son
   statut de vérification ;
 - `v86.wasm` et ce que porte `/artifacts/` : liés par le magasin d'artefacts (ADR 0044/0046), pas
@@ -1377,7 +1386,8 @@ la réserve (ADR 0038, hors périmètre) ; la **séquence** de publication est, 
 commits de l'historique (un dépôt superficiel ou une publication de production sans `--sequence <n>`
 retombe sur 1 avec un avertissement : une séquence trop basse est annoncée « version différente ou
 plus ancienne ») ; **TOFU / origine hostile, sans défense aujourd'hui** : le bootstrap n'est pas
-vérifié, et aucune signature des versions n'existe (#347, à décider).
+vérifié, et aucune signature des versions de la coquille n'existe (#347 ; risque accepté pour des
+données non sensibles, [ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)).
 
 ## Gates d'utilisation
 
@@ -1417,6 +1427,12 @@ vérifié, et aucune signature des versions n'existe (#347, à décider).
    la revue tierce exigée par #20, sans la qualifier d'audit humain ou de cabinet. Cette décision
    ferme #20 ; elle ne contredit ni le verdict reçu — ne pas ouvrir ce gate — ni les réserves
    `SEC-*` qui subsistent. **Une correction ne lève jamais seule un gate.**
+
+   **Une raison de plus de le garder fermé, écrite le 1er janvier 2027**
+   ([ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)). La page du coffre
+   n'est authentifiée par rien, et un site web ordinaire ne peut pas y remédier. Ce risque est
+   accepté pour des données réelles non sensibles. Il ne l'est pas pour des données sensibles. Après
+   le MVP, la cible est une coquille installée, qui ne viendrait plus du site.
 
 3. **Qualification produit interdite** jusqu'à la revue externe, la résolution des constats
    critiques et élevés et la publication de la matrice navigateur. **Au 12 septembre 2026, DEUX des
@@ -1739,12 +1755,13 @@ vivent seules sur `/dev/sdb`, monté sur `/app/var`, avec les options de durabil
   et `tmp/` de la plupart des applications.
 - **Le paquet n'est pas signé par son auteur, et aucune issue ne porte cette signature.** Ce
   document la disait « du jalon 6 (#26–#28) » : #26 est l'enveloppe des échanges entre coffres, #27
-  et #28 l'export et GenealogyApp. #347 porte la signature des versions de la coquille, qui installe
-  et vérifie le paquet ; sa conception attend une décision du mainteneur. **Aujourd'hui, la seule
-  garantie est l'empreinte servie par l'origine de confiance**, et rien ne défend contre une origine
-  compromise : qui contrôle l'origine contrôle ce que la coquille installe et boote. Le descripteur
-  v2 ne rend pas cette origine moins critique ; il rend seulement détectable un artefact altéré
-  APRÈS que l'origine l'a décrit.
+  et #28 l'export et GenealogyApp. La coquille, qui installe et vérifie le paquet, n'est pas signée
+  non plus, et ne le sera pas tant qu'elle vient d'un site
+  ([ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)). **Aujourd'hui, la
+  seule garantie est l'empreinte servie par l'origine de confiance**, et rien ne défend contre une
+  origine compromise : qui contrôle l'origine contrôle ce que la coquille installe et boote. Le
+  descripteur v2 ne rend pas cette origine moins critique ; il rend seulement détectable un artefact
+  altéré APRÈS que l'origine l'a décrit.
 - **Un paquet n'isole pas l'application du volume.** Le code du paquet s'exécute avec un accès plein
   aux données montées sur `/app/var` : le paquet décide ce que le coffre contient.
 
