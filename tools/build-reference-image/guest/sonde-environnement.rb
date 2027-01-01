@@ -73,13 +73,20 @@ module VaultEnvironnement
       Courrier.sonde(direct).deliver_now
       retenu_direct = courrier_retenu?(direct)
       Courrier.sonde(differe).deliver_later
-      { methode_initialisee: methode.to_s, direct: retenu_direct,
-        differe: !!attendre { courrier_retenu?(differe) } }
+      retenu_differe = !!attendre { courrier_retenu?(differe) }
+      memoire = File.readlines("/proc/mounts").any? { |ligne| ligne.split[1, 2] == %w[/run tmpfs] }
+      ancien = "/app/var/courrier"
+      local = memoire && !File.exist?(ancien) && !File.symlink?(ancien)
+      { methode_initialisee: methode.to_s, direct: retenu_direct && local, differe: retenu_differe && local }
     end
 
     def self.courrier_retenu?(jeton)
-      fichier = File.join(VaultEnvironnement::COURRIER, ADRESSE)
-      File.file?(fichier) && File.binread(fichier).include?("\r\n\r\n#{jeton}\r\n\r\n")
+      fichiers_du_courrier.any? do |fichier|
+        JSON.parse(File.read(fichier)).fetch("texte").strip == jeton
+      rescue Errno::ENOENT
+        # Un dépôt concurrent a pu retirer le plus ancien message.
+        false
+      end
     end
 
     def self.constat
@@ -125,7 +132,11 @@ module VaultEnvironnement
       return nil unless defined?(ActionMailer)
 
       { methode: ActionMailer::Base.delivery_method.to_s,
-        retenus: Dir.glob(File.join(VaultEnvironnement::COURRIER, "*")).size }
+        retenus: fichiers_du_courrier.size }
+    end
+
+    def self.fichiers_du_courrier
+      Dir.glob(File.join(VaultEnvironnement::COURRIER, "*.json"))
     end
   end
 end

@@ -34,6 +34,7 @@ function jouerRails({
 }) {
   const dossier = mkdtempSync(join(tmpdir(), "vault-rails-"));
   try {
+    mkdirSync(join(dossier, "run", "vault-courriels"), { recursive: true });
     mkdirSync(join(dossier, "config", "environments"), { recursive: true });
     mkdirSync(join(dossier, "config", "initializers"));
     writeFileSync(
@@ -49,9 +50,10 @@ function jouerRails({
           ${GEMMES_RAILS}
           ${railties}
           require "timeout"
+          require "json"
 
           VaultEnvironnement.send(:remove_const, :COURRIER)
-          VaultEnvironnement.const_set(:COURRIER, File.expand_path("courrier"))
+          VaultEnvironnement.const_set(:COURRIER, File.expand_path("run/vault-courriels"))
 
           class ApplicationTemoin < Rails::Application
             config.root = Dir.pwd
@@ -74,6 +76,14 @@ function jouerRails({
             end
           end
 
+          def courriel_retenu?(jeton)
+            Dir.glob(File.join(VaultEnvironnement::COURRIER, "*.json")).any? do |chemin|
+              courriel = JSON.parse(File.read(chemin))
+              courriel.fetch("destinataires").include?("lecteur@example.invalid") &&
+                courriel.fetch("texte").strip == jeton
+            end
+          end
+
           def verifier_envois(erreur_attendue: nil, modes: %i[deliver_now deliver_later])
             erreurs = []
             travaux = Queue.new
@@ -90,8 +100,7 @@ function jouerRails({
                   raise erreur if erreur
                 end
                 raise "l'écriture a échoué sans erreur visible" if erreur_attendue
-                chemin = File.join(VaultEnvironnement::COURRIER, "lecteur@example.invalid")
-                unless File.exist?(chemin) && File.read(chemin).include?(jeton)
+                unless courriel_retenu?(jeton)
                   raise "courriel #{jeton} absent du coffre"
                 end
               rescue StandardError => erreur
@@ -135,6 +144,7 @@ test("Rails signale un échec d'écriture du courrier configuré en production",
       config.action_mailer.raise_delivery_errors = false
     `,
     code: `
+      Dir.rmdir(VaultEnvironnement::COURRIER)
       File.write(VaultEnvironnement::COURRIER, "le dossier est occupé par un fichier")
       verifier_envois(erreur_attendue: SystemCallError)
     `,
@@ -206,7 +216,8 @@ test("Rails garde :test et fixe le chemin d'une livraison :file sur le message",
     code: `
       CourrierTemoin.sonde("essai local").deliver_now
       abort "le courrier de test n'a pas été livré" unless ActionMailer::Base.deliveries.size == 1
-      abort "le courrier de test a été écrit sur disque" if Dir.exist?(VaultEnvironnement::COURRIER)
+      abort "le courrier de test manque dans la boîte" unless courriel_retenu?("essai local")
+      abort "l'ancien dossier de courrier a été créé" if File.exist?("courrier")
 
       class CourrierTemoin
         def sonde(jeton)
@@ -237,6 +248,42 @@ test("Rails conserve les adaptateurs de jobs :inline et :test", RAILS_REEL, () =
       File.delete("fil")
       TravailTemoin.perform_later
       abort "le job de test a quitté sa file" if File.exist?("fil") || adaptateur.enqueued_jobs.size != 1
+    `,
+  });
+});
+
+test("ActionMailer::Base.mail masque le code dès le premier envoi différé", RAILS_REEL, () => {
+  jouerRails({
+    code: `
+      require "stringio"
+      journal = StringIO.new
+      ActiveJob::Base.logger = ActiveSupport::Logger.new(journal)
+      ActionMailer::MailDeliveryJob.queue_adapter = :inline
+      code = "temoin-envoi-direct-584916"
+      ActionMailer::Base.mail(from: "coffre@example.invalid", to: "lecteur@example.invalid",
+                              subject: "Connexion", body: code).deliver_later
+      abort "le courriel est absent" unless courriel_retenu?(code)
+      abort "le job de livraison n’est pas journalisé" unless journal.string.include?("Performing ActionMailer::MailDeliveryJob")
+      abort "le code est dans le journal" if journal.string.include?(code)
+    `,
+  });
+});
+
+test("un abonné à deliver.action_mailer reçoit les clés usuelles sans contenu", RAILS_REEL, () => {
+  jouerRails({
+    code: `
+      evenements = []
+      ActiveSupport::Notifications.subscribe("deliver.action_mailer") do |*arguments|
+        charge = arguments.last
+        charge[:to].first.downcase
+        charge[:date].utc
+        evenements << charge
+      end
+      CourrierTemoin.sonde("essai abonné").deliver_now
+      abort "le courriel est absent" unless courriel_retenu?("essai abonné")
+      attendu = { mail: "", mailer: "", message_id: "", subject: "", to: ["courrier@coffre.invalid"], from: [],
+                  cc: [], bcc: [], date: Time.utc(1970), perform_deliveries: true }
+      abort "notification inattendue" unless evenements == [attendu]
     `,
   });
 });
