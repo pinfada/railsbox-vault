@@ -1,11 +1,7 @@
 // Les CONDUITES du parcours guidé (#193, ADR 0040) : ce qu'une personne lit quand un geste est refusé.
 //
-// Les conduites de `interface-de-deverrouillage.mjs` et les messages de `refus-de-coquille.mjs`
-// parlent à un exploitant : ils nomment l'enveloppe, le plancher de rejeu, le Worker de confiance. Ils
-// RESTENT — sous « détails techniques », et dans les épreuves qui les lisent. Ce module ajoute une
-// seconde table, écrite pour quelqu'un qui ne connaît ni le vocabulaire du dépôt ni la cryptographie :
-// ce qui s'est passé, si quelque chose a été perdu, et ce qu'il peut faire maintenant.
-//
+// Le détail technique reste disponible. La conduite dit ce qui s'est passé, ce qui a été perdu
+// et ce que la personne peut faire maintenant.
 // ## Le cliquet, PAR CONSTRUCTION (revue de la PR #213, constat 4)
 //
 // `tests/unit/coquille-parcours-conduites.test.mjs` énumère les codes depuis les tables EXPORTÉES des
@@ -19,7 +15,7 @@ import { ENVELOPPE_ERROR_CODES } from "../vm/enveloppe/enveloppe-errors.mjs";
 import { IMPORT_ERROR_CODES } from "../vm/import-errors.mjs";
 import { STORAGE_ERROR_CODES as S } from "../vm/storage-errors.mjs";
 import { CODE_PHRASE_FAIBLE, LONGUEUR_MINIMALE_PHRASE } from "./politique-de-phrase.mjs";
-import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
+import { CODES_REFUS_COQUILLE as C, messageDeRefus } from "./refus-de-coquille.mjs";
 import { CODES_DU_DEPHASAGE, conduitesDuDephasage } from "./conduites-du-dephasage.mjs";
 import { conduitesDeLInstallation } from "./conduites-de-l-installation.mjs";
 
@@ -80,6 +76,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.coffreAnterieur,
     C.disqueDUnAutreCoffre,
     C.coffreServiSansManifeste,
+    C.enveloppeManquante,
     C.restaurationInterrompue,
     C.capaciteManquante,
     C.messageMalforme,
@@ -148,6 +145,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.applicationNonInstallee,
     C.gesteEnCours,
     C.disqueDUnAutreCoffre,
+    C.enveloppeManquante,
     S.quotaExceeded,
     C.workerMort,
     C.gesteRompu,
@@ -158,6 +156,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.archiveSansRecuperation,
     C.restaurationInterrompue,
     C.coffreServiSansManifeste,
+    C.enveloppeManquante,
     C.gesteEnCours,
     C.messageMalforme,
     A.malformed,
@@ -446,6 +445,7 @@ const TABLE = Object.freeze({
       "Le réparer effacerait ce que vous y avez écrit depuis : rien n'a été touché. N'effacez pas les " +
       "données de ce site, gardez votre sauvegarde, et demandez de l'aide.",
   ],
+  [C.enveloppeManquante]: [K.autreAppareil, messageDeRefus(C.enveloppeManquante)],
   [C.restaurationInterrompue]: [
     K.recommencer,
     "Une restauration a été interrompue avant la fin : le coffre n'est pas prêt. Choisissez de " +

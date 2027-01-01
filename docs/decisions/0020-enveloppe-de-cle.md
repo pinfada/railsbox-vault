@@ -235,8 +235,10 @@ lisible dans la queue de la page — ne serait pas une révocation.
 > par `openVolumeForWrite`, qui vérifie son manifeste. Les épreuves du Worker, de la revalidation et
 > de l'ouvreur sont respectivement `coquille-worker-deverrouillage.test.mjs`,
 > `coquille-revalidation-sous-le-handle.test.mjs` et `vm-opfs-volume-open.test.mjs`. Le tableau de
-> mutation ci-dessous décrit la campagne historique, dont les gardes des ouvreurs retirés ont été
-> remplacées par des mutations du Worker servi.
+> mutation ci-dessous décrit la campagne historique. Les gardes des ouvreurs retirés sont gardées
+> par les épreuves citées ci-dessus. Sur le Worker servi, seule la transmission de l'ancre avait un
+> mutant au retrait des ouvreurs. La PR #499 (#486) a ajouté un mutant du refus initial d'un coffre
+> servi sans manifeste.
 
 `src/vm/ouverture-par-enveloppe.mjs` lit le manifeste, en retient l'identifiant de volume, ouvre
 l'enveloppe sous cet identifiant, puis appelle `openVolumeForWrite` INCHANGÉ avec la clé développée.
@@ -254,10 +256,57 @@ moteur peut avoir copié le tampon — c'est une fenêtre refermée, et elle est
 garanti est ailleurs : aucune fonction de cette couche ne RETOURNE la clé de volume, aucune ne la
 journalise, et aucune ne la met dans un message vers l'origine applicative.
 
-**Compatibilité.** Un volume v3 sans fichier d'enveloppes reste ouvrable par le harnais, sous jeton,
-comme avant. Dans le produit il est refusé par `VAULT_ENVELOPPE_ABSENTE` — un code DISTINCT de
-`VAULT_ENVELOPPE_CLE_REFUSEE`. Dire « clé invalide » à qui n'a jamais eu d'enveloppe envoie chercher
-une clé qui n'existe pas au lieu d'en créer une.
+**Compatibilité.** Le harnais peut encore ouvrir un volume v3 sans fichier d'enveloppes, sous jeton.
+La coquille ne crée un coffre que sur un emplacement vide. Un coffre auquel ce fichier manque rend
+`VAULT_COQUILLE_ENVELOPPE_MANQUANTE`, par phrase comme par code. Le refus conserve les fichiers et
+indique comment restaurer dans un autre navigateur compatible. Une sauvegarde intacte peut être
+restaurée sur place lorsque le fichier des clés est absent et qu'il ne reste que le verrou ou des
+voisins de zéro octet. Cela vaut après un refus ou une coupure pendant la vérification de l'archive.
+Le retrait des fichiers avant cette vérification reste suivi dans #584.
+
+### État de l'emplacement dans la coquille (#487)
+
+Les lignes sont lues dans l'ordre. « Sans manifeste lisible » couvre son absence et les octets qu'on
+a pu lire mais qui ne forment pas un manifeste. Un manifeste au-delà du plafond est aussi classé
+comme illisible. Un refus de lecture du stockage arrête le constat. Les traces de service du disque
+sont le journal de génération, le témoin et l'instantané. La prise du verrou peut laisser un fichier
+`coquille` vide. Un manifeste, un journal ou un autre fichier résiduel de zéro octet ne suffit pas à
+lui seul à refuser. Lorsqu'un disque sans manifeste lisible subsiste sans fichier des clés ou avec
+une enveloppe de récupération intacte, une trace de service le protège de la réparation, même si
+elle est vide. Le fichier des clés, même vide, est confié à son lecteur.
+
+| Fichiers constatés                                                                                                                                                   | Déverrouillage                                                                                                             | Restauration                                                                    | Épreuve                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| La lecture d'un fichier ou le constat de sa présence échoue.                                                                                                         | Refus de lecture.                                                                                                          | Refus de lecture.                                                               | Portabilité, lecture refusée sur le support et dans le Worker.                                                                   |
+| Le petit volume porte l'ancienne identité.                                                                                                                           | Refus du coffre antérieur.                                                                                                 | Refus sur place.                                                                | Portabilité, coffre d'avant.                                                                                                     |
+| Le manifeste lisible désigne un autre coffre ou format.                                                                                                              | Refus du disque étranger.                                                                                                  | Refus sur place.                                                                | Portabilité, autre identifiant et autre format.                                                                                  |
+| Le manifeste lisible et l'enveloppe sont présents. Le disque ou le petit volume peut encore manquer.                                                                 | Ouverture sous l'enveloppe existante si elle se lit. Le démarrage contrôle son propre disque.                              | Refus sur place.                                                                | Portabilité, coffre courant et restauration avant sa première ouverture.                                                         |
+| Le manifeste lisible est présent sans enveloppe, avec ou sans disque.                                                                                                | Refus d'enveloppe manquante.                                                                                               | Restauration ailleurs.                                                          | Portabilité, manifeste avec et sans disque. Worker par phrase et par code, puis Chromium jusqu'à la réouverture ailleurs.        |
+| Aucun manifeste lisible. L'enveloppe ordinaire est présente. Le petit volume peut manquer ou le disque être inachevé.                                                | Ouverture. Si le petit volume manque, il naît sous la clé existante. Le geste de reprise de l'installation garde son rôle. | Refus sur place.                                                                | Worker, création interrompue après l'enveloppe. Portabilité, installation coupée.                                                |
+| Aucun manifeste lisible. L'enveloppe de récupération restaurée et le disque sont présents avec un petit volume non vide ou une trace de service, même vide.          | Refus du coffre servi sans manifeste.                                                                                      | Refus sur place.                                                                | Portabilité, chaque trace séparément.                                                                                            |
+| Le manifeste manque ou son fichier est encore vide. L'enveloppe de récupération restaurée et le disque sont présents sans trace de service ni petit volume non vide. | Refus de restauration interrompue.                                                                                         | Reprise sur place.                                                              | Portabilité et Chromium, coupure avant le manifeste.                                                                             |
+| Le fichier du manifeste est malformé et non vide. L'enveloppe de récupération restaurée et le disque sont présents sans trace de service ni petit volume non vide.   | Refus de restauration interrompue.                                                                                         | La cible refuse la reprise sur place. La sauvegarde reste restaurable ailleurs. | Reproduction documentée dans #584.                                                                                               |
+| L’enveloppe de récupération est présente sans disque ni manifeste lisible.                                                                                           | Ouverture par code sous l’enveloppe existante.                                                                             | Refus sur place.                                                                | Portabilité, enveloppe de récupération seule.                                                                                    |
+| L'enveloppe est présente mais illisible.                                                                                                                             | Refus du lecteur de l'enveloppe à l'ouverture.                                                                             | Refus sur place.                                                                | Worker, enveloppe illisible conservée. Le cas d'une écriture de restauration interrompue est suivi dans #587.                    |
+| Un fichier de manifeste non vide et illisible existe sans enveloppe.                                                                                                 | Refus d'enveloppe manquante.                                                                                               | Restauration ailleurs.                                                          | Portabilité, manifeste malformé ou trop grand.                                                                                   |
+| Sans enveloppe ni manifeste non vide, une trace de service non vide existe ou les deux volumes sont présents.                                                        | Refus d'enveloppe manquante.                                                                                               | Restauration ailleurs.                                                          | Portabilité, traces prises seules, avec le disque, et avec les deux volumes.                                                     |
+| Sans enveloppe ni manifeste non vide, le disque subsiste avec une trace de service vide.                                                                             | Refus du coffre servi sans manifeste.                                                                                      | Refus sur place.                                                                | Portabilité, journal de génération, témoin et instantané de taille nulle.                                                        |
+| Sans enveloppe ni manifeste non vide, et sans trace de service, seul le disque est présent, ou seul le petit volume non vide subsiste.                               | Refus de restauration interrompue.                                                                                         | Reprise sur place.                                                              | Chromium, coupure avant l'enveloppe. Portabilité, disque de taille nulle. Course de portabilité, petit volume résiduel.          |
+| Sans les fichiers ci-dessus, un voisin non vide subsiste, par exemple un journal de migration ou un fichier de sauvegarde.                                           | Refus d'enveloppe manquante.                                                                                               | Restauration ailleurs.                                                          | Portabilité, chaque voisin isolé.                                                                                                |
+| Aucun fichier du coffre, sauf éventuellement le fichier vide du verrou ou des voisins de zéro octet.                                                                 | Création par la phrase ou la passkey.                                                                                      | Restauration sur place.                                                         | Worker, création sous verrou. Chromium, refus de la première sauvegarde ou coupure, puis réouverture depuis la bonne sauvegarde. |
+
+Le Worker vérifie une seconde fois que l'emplacement est vide après avoir pris le même verrou que la
+restauration. Il garde ce verrou pendant l'écriture du fichier des clés et la naissance du petit
+volume.
+
+Avant le correctif, la reproduction de #487 sous Chromium part d'un coffre sauvegardé, dont seule
+l'enveloppe a été retirée pour l'épreuve. L'inventaire affiche « Aucun coffre sur cet appareil » et
+le parcours affiche « Créer votre coffre ». La phrase fait réapparaître `coquille.cles`, puis
+l'ouverture affiche `VAULT_STORAGE_SCEAU_REFUSE`. Le code rendait le refus de récupération de la
+coquille. La restauration de la sauvegarde sur place rend `VAULT_COQUILLE_EMPLACEMENT_OCCUPE` avant
+et après le geste. Sur un emplacement vide, la même sauvegarde se restaure et le code rouvre le
+coffre. L'épreuve établit les conséquences de la disparition du fichier. La cause de sa disparition
+en usage courant reste inconnue.
 
 ## Décision 6 — L'archive n'emporte pas l'enveloppe
 

@@ -360,3 +360,276 @@ test("un coffre créé par la coquille d'AVANT est refusé dès l'inventaire, sa
     { timeout: DELAI },
   );
 });
+
+async function ouvrirLeParcours(page, origine = SHELL_ORIGIN) {
+  await page.goto(new URL("/index.html", origine).toString(), { waitUntil: "commit" });
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+}
+
+async function retirerLesFichiersDEpreuve(page, noms) {
+  await page.evaluate(async (aRetirer) => {
+    const racine = await navigator.storage.getDirectory();
+    const volumes = await racine.getDirectoryHandle("vault-volumes");
+    for (const nom of aRetirer) await volumes.removeEntry(nom);
+  }, noms);
+}
+
+async function empreintesDesFichiers(page) {
+  return page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const volumes = await racine.getDirectoryHandle("vault-volumes");
+    const empreintes = {};
+    for await (const [nom, poignee] of volumes.entries()) {
+      const fichier = await poignee.getFile();
+      const octets = await fichier.arrayBuffer();
+      empreintes[nom] = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", octets)));
+    }
+    return empreintes;
+  });
+}
+
+test("#487 un coffre privé de son enveloppe est conservé et sa sauvegarde rouvre ailleurs", async ({
+  page,
+  context,
+  browser,
+}, info) => {
+  test.setTimeout(180_000);
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) return;
+  const { chemin, feuille } = await coffreSauvegarde(page);
+
+  // Deux onglets ont déjà appris les moyens du coffre quand le fichier des clés disparaît.
+  await ouvrirLaCoquille(page);
+  const autreOnglet = await context.newPage();
+  await ouvrirLaCoquille(autreOnglet);
+  for (const onglet of [page, autreOnglet]) {
+    await expect(onglet.locator("#deverrouillage-moyens")).toContainText("code de récupération");
+  }
+  await retirerLesFichiersDEpreuve(page, ["coquille.cles"]);
+  const avant = await empreintesDesFichiers(page);
+  await Promise.all([ouvrirParLaPhrase(page), ouvrirParLeCode(autreOnglet, feuille)]);
+  for (const onglet of [page, autreOnglet]) {
+    await expect(onglet.locator("#deverrouillage-refus")).toContainText(
+      CODES_REFUS_COQUILLE.enveloppeManquante,
+      { timeout: DELAI },
+    );
+    await expect(onglet.locator("#deverrouillage-refus")).toContainText(
+      "N'effacez pas les données de ce site.",
+    );
+    expect((await releve(onglet)).etat).toBe(ETATS_DU_VOLUME.verrouille);
+  }
+  expect(await empreintesDesFichiers(page), "Aucun fichier n'est ajouté ni modifié.").toEqual(
+    avant,
+  );
+
+  // Même un geste de restauration explicite ne remplace pas le coffre de départ.
+  await restaurer(page, chemin);
+  await expect(page.locator("#portabilite-refus")).toContainText(
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  );
+  await expect(page.locator("#portabilite-refus")).toContainText("J'ai déjà une sauvegarde");
+  expect(await empreintesDesFichiers(page)).toEqual(avant);
+
+  await ouvrirLeParcours(page);
+  await expect(page.locator("#parcours-titre")).toHaveText("Ce coffre ne peut pas être ouvert ici");
+  const conduite = page.locator("#parcours-refus");
+  await expect(conduite).toContainText("Le fichier des clés de ce coffre manque.");
+  await expect(conduite).toContainText("N'effacez pas les données de ce site.");
+  await expect(conduite).toContainText("Sans sauvegarde, ce coffre ne peut plus être ouvert.");
+  await expect(conduite).toContainText("Ce que vous avez écrit depuis n'y figure pas.");
+  await expect(conduite).toContainText("J'ai déjà une sauvegarde");
+  await expect(conduite).toContainText("créer un nouveau coffre dans un autre navigateur");
+  await expect(page.locator("#parcours-suivante")).toBeEmpty();
+  await expect(page.locator("#parcours-commencer")).toBeHidden();
+  const capture = info.outputPath("enveloppe-manquante.png");
+  await page.locator("#parcours").screenshot({ path: capture });
+  await info.attach("enveloppe-manquante.png", { path: capture, contentType: "image/png" });
+
+  // Comme indiqué à l'écran, la même adresse dans un autre profil de navigateur.
+  const autreProfil = await browser.newContext();
+  try {
+    await servirLApplication(autreProfil);
+    const ailleurs = await autreProfil.newPage();
+    await ouvrirLeParcours(ailleurs, new URL(page.url()).origin);
+    await ailleurs.getByRole("button", { name: "J'ai déjà une sauvegarde" }).click();
+    await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+    await restaurer(ailleurs, chemin);
+    await expect(ailleurs.locator("#parcours-titre")).toHaveText(
+      "Récupérer votre coffre avec le code",
+    );
+    await ouvrirParLeCode(ailleurs, feuille);
+    await attendreLEtat(ailleurs, ETATS_DU_VOLUME.ouvert);
+    expect(await empreintesDesFichiers(page)).toEqual(avant);
+  } finally {
+    await autreProfil.close();
+  }
+});
+
+test("#487 les restaurations coupées avant l'enveloppe ou avant le manifeste se reprennent sur place", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) return;
+  const { chemin, feuille } = await coffreSauvegarde(page);
+
+  const ailleurs = await context.newPage();
+  await ouvrirLaCoquille(ailleurs, AUTRE_ORIGINE);
+  await restaurer(ailleurs, chemin);
+  await expect(ailleurs.locator("#portabilite-etat")).toContainText("portabilite:restauree");
+  for (const interruption of [
+    ["application.manifest", "coquille.cles"],
+    ["application.manifest"],
+  ]) {
+    await retirerLesFichiersDEpreuve(ailleurs, interruption);
+    await ouvrirLeParcours(ailleurs, AUTRE_ORIGINE);
+    await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+    await restaurer(ailleurs, chemin);
+    await expect(ailleurs.locator("#portabilite-etat")).toContainText("portabilite:restauree");
+    expect((await releve(ailleurs)).portabilite.restauration.reparee).toBe(true);
+  }
+  await ouvrirParLeCode(ailleurs, feuille);
+  await attendreLEtat(ailleurs, ETATS_DU_VOLUME.ouvert);
+});
+
+async function poserUnManifesteDEpreuve(page, taille) {
+  await page.evaluate(async (octets) => {
+    const racine = await navigator.storage.getDirectory();
+    const volumes = await racine.getDirectoryHandle("vault-volumes", { create: true });
+    const manifeste = await volumes.getFileHandle("application.manifest", { create: true });
+    const ecrivain = await manifeste.createWritable();
+    await ecrivain.truncate(octets);
+    await ecrivain.close();
+  }, taille);
+}
+
+async function tailleDuFichierDEpreuve(page, nom) {
+  return page.evaluate(async (nomDuFichier) => {
+    const racine = await navigator.storage.getDirectory();
+    const volumes = await racine.getDirectoryHandle("vault-volumes");
+    const fichier = await volumes.getFileHandle(nomDuFichier);
+    return (await fichier.getFile()).size;
+  }, nom);
+}
+
+async function reprendreAvecLaBonneSauvegarde(page, chemin, feuille) {
+  await ouvrirLeParcours(page, AUTRE_ORIGINE);
+  await page.getByRole("button", { name: "J'ai déjà une sauvegarde" }).click({ timeout: 5000 });
+  await restaurer(page, chemin);
+  await expect(page.locator("#parcours-titre")).toHaveText("Récupérer votre coffre avec le code");
+  await ouvrirParLeCode(page, feuille);
+  await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
+}
+
+for (const interruption of ["petit volume seul", "manifeste de restauration vide"]) {
+  test(`#487 après une reprise refusée, la bonne sauvegarde rouvre le coffre (${interruption})`, async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    await ouvrirLaCoquille(page);
+    if (await exigerLaLimiteDuMoteur(page)) return;
+    const { chemin, feuille } = await coffreSauvegarde(page);
+    const alteree = await readFile(chemin);
+    alteree[12 + alteree.readUInt32BE(8) + 700] ^= 0x01;
+    const fichierAbime = {
+      name: "sauvegarde-abimee.rbvault",
+      mimeType: "application/octet-stream",
+      buffer: alteree,
+    };
+
+    const ailleurs = await context.newPage();
+    await ouvrirLaCoquille(ailleurs, AUTRE_ORIGINE);
+    if (interruption === "petit volume seul") {
+      await ouvrirParLaPhrase(ailleurs);
+      await attendreLEtat(ailleurs, ETATS_DU_VOLUME.ouvert);
+      await creerLaFeuille(ailleurs);
+      await ouvrirLaCoquille(ailleurs, AUTRE_ORIGINE);
+      await retirerLesFichiersDEpreuve(ailleurs, ["coquille.cles"]);
+    } else {
+      await restaurer(ailleurs, chemin);
+      await expect(ailleurs.locator("#portabilite-etat")).toContainText("portabilite:restauree");
+      await poserUnManifesteDEpreuve(ailleurs, 0);
+    }
+    await ouvrirLeParcours(ailleurs, AUTRE_ORIGINE);
+    await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+    await restaurer(ailleurs, fichierAbime);
+    await expect(ailleurs.locator("#portabilite-refus")).toContainText(
+      ARCHIVE_ERROR_CODES.digestMismatch,
+    );
+    const residu =
+      interruption === "petit volume seul" ? "coquille.migration" : "application.manifest";
+    expect(await tailleDuFichierDEpreuve(ailleurs, residu)).toBe(0);
+    await reprendreAvecLaBonneSauvegarde(ailleurs, chemin, feuille);
+  });
+}
+
+test("#487 un manifeste au-delà du plafond reste présent et donne le refus typé", async ({
+  page,
+}) => {
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) return;
+  await poserUnManifesteDEpreuve(page, 1024 * 1024 + 1);
+  const avant = await empreintesDesFichiers(page);
+  await ouvrirParLaPhrase(page);
+  await expect(page.locator("#deverrouillage-refus")).toContainText(
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  );
+  await ouvrirLeParcours(page);
+  await expect(page.locator("#parcours-titre")).toHaveText("Ce coffre ne peut pas être ouvert ici");
+  expect(await empreintesDesFichiers(page)).toEqual(avant);
+});
+
+test("#487 fermer l'onglet pendant la vérification laisse la bonne sauvegarde restaurable", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) return;
+  const { chemin, feuille } = await coffreSauvegarde(page);
+
+  let ailleurs = await context.newPage();
+  await ouvrirLaCoquille(ailleurs, AUTRE_ORIGINE);
+  await restaurer(ailleurs, chemin);
+  await expect(ailleurs.locator("#portabilite-etat")).toContainText("portabilite:restauree");
+  await poserUnManifesteDEpreuve(ailleurs, 0);
+
+  // Le Worker s'arrête après la première lecture de la vérification, avant le verdict.
+  const module = "**/src/vm/volume-import.mjs";
+  const source = await readFile(new URL("../../src/vm/volume-import.mjs", import.meta.url), "utf8");
+  const point = "const verdict = await verifierArchiveEtIdentite({\n    read,";
+  const suspendu = source.replace(
+    point,
+    `const verdict = await verifierArchiveEtIdentite({
+    read: async (...argumentsDeLecture) => {
+      await read(...argumentsDeLecture);
+      const signal = new BroadcastChannel("epreuve-487-verification");
+      signal.postMessage("lecture");
+      signal.close();
+      await new Promise(() => {});
+    },`,
+  );
+  expect(suspendu).not.toBe(source);
+  const servir = (route) => route.fulfill({ contentType: "text/javascript", body: suspendu });
+  await context.route(module, servir);
+  await ouvrirLeParcours(ailleurs, AUTRE_ORIGINE);
+  await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+  await ailleurs.evaluate(() => {
+    const signal = new BroadcastChannel("epreuve-487-verification");
+    signal.onmessage = () => {
+      document.documentElement.dataset.verification = "lecture";
+      signal.close();
+    };
+  });
+  await ailleurs.setInputFiles("#archive-a-restaurer", chemin);
+  await ailleurs.click("#restaurer-le-coffre");
+  await expect(ailleurs.locator("html")).toHaveAttribute("data-verification", "lecture");
+  expect(await tailleDuFichierDEpreuve(ailleurs, "application.manifest")).toBe(0);
+  await ailleurs.close();
+  await context.unroute(module, servir);
+
+  ailleurs = await context.newPage();
+  await reprendreAvecLaBonneSauvegarde(ailleurs, chemin, feuille);
+});
