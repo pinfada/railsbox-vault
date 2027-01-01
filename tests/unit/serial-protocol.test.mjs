@@ -100,15 +100,16 @@ test("une tranche qui déborde de la taille annoncée est refusée", () => {
   assert.equal(evenement.libelle, "reponse-plus-longue-qu-annoncee");
 });
 
-test("une trame ERR du guest est remontée avec son code et son libellé", () => {
+test("une trame ERR du guest reçoit le libellé local de son code", () => {
   const assembleur = creerAssembleurReponses();
 
-  const evenement = assembleur.traiterLigne(`${MAGIC} ERR 6 7 application-injoignable`);
+  const evenement = assembleur.traiterLigne(`${MAGIC} ERR 6 7 texte-du-guest`);
   assert.deepEqual(evenement, {
     type: "erreur",
     id: "6",
     code: 7,
     libelle: "application-injoignable",
+    refusDuPont: true,
   });
 });
 
@@ -138,4 +139,43 @@ test("une réponse sans séparation d'en-tête est refusée explicitement", () =
     () => decouperReponseHttp(encodeur.encode("HTTP/1.1 200 OK")),
     /sans séparation en-tête\/corps/,
   );
+});
+
+test("une ligne trop longue est oubliée jusqu'au retour à la ligne, puis le flux reprend", () => {
+  const lignes = [];
+  const assembleur = creerAssembleurLignes((ligne) => lignes.push(ligne));
+  // Une tranche bridge.CHUNK avec le plus long identifiant généré par le client.
+  const trame = `${MAGIC} DAT r${Number.MAX_SAFE_INTEGER} ${"A".repeat(8000)}`;
+  assembleur.ajouter(trame + "\r\n");
+  assembleur.ajouter("x".repeat(100_000));
+  assert.equal(assembleur.reste().length, 0);
+  assembleur.ajouter("suffixe à jeter\r\n" + "retour\r\n" + "y".repeat(100_000) + "\nfin\n");
+  assert.deepEqual(lignes, [trame, "retour", "fin"]);
+});
+
+test("le découpeur HTTP refuse une ligne de statut avec un message local fixe", () => {
+  assert.throws(() => decouperReponseHttp(encodeur.encode("Texte du guest\r\n\r\n")), {
+    code: "VAULT_SERIE_HTTP_INVALIDE",
+    message: "ligne de statut HTTP illisible",
+  });
+});
+
+test("le découpeur admet 100 lignes d'en-tête puis refuse la suivante", () => {
+  const reponse = (nombre) =>
+    encodeur.encode("HTTP/1.1 200 OK\r\n" + "X-Test: a\r\n".repeat(nombre) + "\r\n");
+  assert.equal(decouperReponseHttp(reponse(100)).entetesRepetees.length, 100);
+  assert.throws(() => decouperReponseHttp(reponse(101)), { code: "VAULT_SERIE_HTTP_INVALIDE" });
+});
+
+test("les refus de transport gardent leur catégorie sans recopier le détail", () => {
+  const assembleur = creerAssembleurReponses();
+  for (const [trame, code, libelle] of [
+    ["75 texte-prive", 75, "requete-avant-reensemencement"],
+    ["56 corps-incomplet-10-sur-20", 56, "corps-incomplet"],
+    ["56 echec-texte-prive", 56, "echec-http"],
+  ]) {
+    const evenement = assembleur.traiterLigne(`@VLT1 ERR 1 ${trame}`);
+    assert.equal(evenement.code, code);
+    assert.equal(evenement.libelle, libelle);
+  }
 });

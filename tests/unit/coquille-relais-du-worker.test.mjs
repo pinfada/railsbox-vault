@@ -24,6 +24,12 @@ const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 registerHooks({
   resolve(specifier, context, suivant) {
+    if (
+      specifier.startsWith("./src/") &&
+      context.parentURL?.endsWith("/public/service-worker-du-cadre.mjs")
+    ) {
+      return suivant(pathToFileURL(join(RACINE, specifier)).href, context);
+    }
     if (specifier.startsWith("/src/")) {
       return suivant(pathToFileURL(join(RACINE, specifier)).href, context);
     }
@@ -36,7 +42,10 @@ const { RELAIS_EN_VOL_MAXIMUM, brancherLeRelaisDuWorker } =
 const { TYPES_RELAIS, enveloppeDeMessage } =
   await import("../../src/coquille/contrat-de-messages.mjs");
 const { CODES_REFUS_COQUILLE } = await import("../../src/coquille/refus-de-coquille.mjs");
-const { PLAFOND_CORPS_DE_REPONSE_OCTETS } = await import("../../src/coquille/relais-http.mjs");
+const { CHEMIN_DU_COURTIER, PLAFOND_CORPS_DE_REPONSE_OCTETS } =
+  await import("../../src/coquille/relais-http.mjs");
+const { TYPES_DU_CADRE } = await import("../../public/cadre/contrat-du-cadre.mjs");
+const { createSerialHttpClient } = await import("../../src/vm/serial-http-client.mjs");
 
 /** Un PORT double : il retient ce que le relais poste, et livre ce qu'on lui envoie. */
 function portDouble() {
@@ -187,4 +196,133 @@ test("une rafale au-delà de la borne en vol reçoit TROP_DE_REQUETES, et le gue
   await apresLesPromesses();
   const apres = port.postes.find(({ correlation }) => correlation === "apres-la-rafale");
   assert.equal(apres?.type, TYPES_RELAIS.reponse);
+});
+
+function emettreReponseDuPont(client, id, tete, corps) {
+  const brut = Buffer.concat([Buffer.from(tete), corps]);
+  const charge = brut.toString("base64");
+  client.ingest(`@VLT1 RSB ${id} ${brut.length}\n`);
+  for (let debut = 0; debut < charge.length; debut += 8000) {
+    client.ingest(`@VLT1 DAT ${id} ${charge.slice(debut, debut + 8000)}\n`);
+  }
+  client.ingest(`@VLT1 END ${id}\n`);
+}
+
+/** Exécute la lecture de la page avec le vrai Service Worker et un courtier double. */
+async function monterLeCadre(t, reponses) {
+  const origine = "https://application.example";
+  const ecouteurs = new Map();
+  const courtier = {
+    id: "courtier",
+    url: origine + CHEMIN_DU_COURTIER,
+    postMessage(demande, [port]) {
+      if (demande.type === TYPES_DU_CADRE.presence) {
+        port.postMessage({ type: TYPES_DU_CADRE.presenceReponse, porte: true });
+      } else {
+        const rendu = reponses.get(demande.chemin.slice(1));
+        const type =
+          rendu?.type === TYPES_RELAIS.reponse ? TYPES_DU_CADRE.reponse : TYPES_DU_CADRE.refus;
+        port.postMessage({ ...rendu, type });
+      }
+      port.close();
+    },
+  };
+  const ancienSelf = globalThis.self;
+  globalThis.self = {
+    location: { origin: origine },
+    clients: { matchAll: async () => [courtier], get: async () => courtier },
+    addEventListener: (type, ecouter) => ecouteurs.set(type, ecouter),
+  };
+  t.after(() => {
+    if (ancienSelf === undefined) delete globalThis.self;
+    else globalThis.self = ancienSelf;
+  });
+  await import("../../public/service-worker-du-cadre.mjs");
+
+  return (chemin) =>
+    new Promise((respondWith) =>
+      ecouteurs.get("fetch")({
+        respondWith,
+        request: {
+          url: origine + chemin,
+          method: "GET",
+          mode: "navigate",
+          destination: "iframe",
+          headers: new Headers(),
+        },
+      }),
+    );
+}
+
+test("les 8 Mio du corps passent à l'octet près avec les en-têtes du pont", async (t) => {
+  const port = portDouble();
+  const client = createSerialHttpClient({ send() {} });
+  brancherLeRelaisDuWorker({ port, sessionCourante: () => ({ requeteHttp: client.request }) });
+  const corps = Buffer.alloc(PLAFOND_CORPS_DE_REPONSE_OCTETS, 0x7a);
+  corps[0] = 0;
+  corps[corps.length - 1] = 255;
+  // 100 lignes HTTP valides de 64 Kio au plus, lues en latin-1 et réencodées en UTF-8 par le pont.
+  const tete =
+    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+    `X-Ignore: ${"é".repeat(65_500)}\r\n`.repeat(98) +
+    "\r\n";
+  port.livrer(requete("exact"));
+  emettreReponseDuPont(client, "r1", tete, corps);
+  port.livrer(requete("octet-en-plus"));
+  emettreReponseDuPont(client, "r2", tete, Buffer.concat([corps, Buffer.of(1)]));
+  port.livrer(requete("annonce-excessive"));
+  client.ingest("@VLT1 RSB r3 33554432\n");
+  client.ingest("@VLT1 END r3\n");
+  await apresLesPromesses();
+  const rendus = new Map(port.postes.map((message) => [message.correlation, message]));
+  const lireLaPage = await monterLeCadre(t, rendus);
+  const page = await lireLaPage("/exact");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("content-type"), "application/octet-stream");
+  assert.ok(Buffer.from(await page.arrayBuffer()).equals(corps));
+  for (const id of ["octet-en-plus", "annonce-excessive"]) {
+    assert.equal(rendus.get(id)?.type, TYPES_RELAIS.refus);
+    assert.equal(rendus.get(id)?.code, CODES_REFUS_COQUILLE.reponseHttpTropGrande);
+    const refus = await lireLaPage(`/${id}`);
+    assert.equal(refus.status, 504);
+    assert.ok((await refus.text()).includes(CODES_REFUS_COQUILLE.reponseHttpTropGrande));
+  }
+});
+
+test("une taille refusée, un délai ou une trame mal formée libère une des 32 places", async () => {
+  for (const [motif, trames, code] of [
+    ["taille", "@VLT1 RSB r1 33554432\n", CODES_REFUS_COQUILLE.reponseHttpTropGrande],
+    ["délai", "", CODES_REFUS_COQUILLE.gesteRompu],
+    ["trame", "@VLT1 RSB r1 9\n@VLT1 DAT r1 $\n", CODES_REFUS_COQUILLE.gesteRompu],
+  ]) {
+    const port = portDouble();
+    const client = createSerialHttpClient({ send() {} });
+    let demandes = 0;
+    brancherLeRelaisDuWorker({
+      port,
+      sessionCourante: () => ({
+        requeteHttp(methode, chemin, reglages) {
+          demandes += 1;
+          return client.request(methode, chemin, {
+            ...reglages,
+            timeoutMs: demandes === 1 && motif === "délai" ? 5 : 500,
+          });
+        },
+      }),
+    });
+    try {
+      for (let rang = 1; rang <= RELAIS_EN_VOL_MAXIMUM; rang += 1) port.livrer(requete(`q${rang}`));
+      port.livrer(requete("plein"));
+      assert.equal(port.postes[0]?.code, CODES_REFUS_COQUILLE.tropDeRequetes, motif);
+      assert.doesNotThrow(() => client.ingest(trames), motif);
+      await apresLesPromesses();
+      assert.equal(port.postes.find(({ correlation }) => correlation === "q1")?.code, code, motif);
+      port.livrer(requete("admis"));
+      assert.equal(demandes, RELAIS_EN_VOL_MAXIMUM + 1, motif);
+      port.livrer(requete("de-nouveau-plein"));
+      assert.equal(port.postes.at(-1)?.code, CODES_REFUS_COQUILLE.tropDeRequetes, motif);
+    } finally {
+      for (let rang = 1; rang <= demandes; rang += 1) client.ingest(`@VLT1 ERR r${rang} 7 arrêt\n`);
+    }
+  }
 });

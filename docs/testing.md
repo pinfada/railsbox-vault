@@ -233,7 +233,9 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
   courtier et le vrai Service Worker, sous une coquille simulée. Un Worker partagé est refusé, le
   Worker dédié né du même script démarre, et un navigateur tenu par l'ancien Service Worker n'ouvre
   l'application que sous le nouveau. Une application ouverte dans un autre onglet garde son service
-  pendant la mise à jour, et une inscription qui n'aboutit pas se dit au bout de 60 secondes.
+  pendant la mise à jour, et une inscription qui n'aboutit pas se dit au bout de 60 secondes. Sous
+  Chromium, le refus est lu dans le Service Worker lui-même : le navigateur perd parfois l'événement
+  `error` dû à la page.
 - **`tests/unit/coquille-controleur-du-cadre.test.mjs`** : sous quel contrôleur le courtier attend,
   ouvre ou refuse. Sept mutants de la campagne `coquille` tiennent ces gardes.
 

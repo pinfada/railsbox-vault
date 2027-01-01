@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
-import { TYPES_APPLICATIFS, enveloppeDeMessage } from "../../src/coquille/contrat-de-messages.mjs";
+import {
+  TYPES_APPLICATIFS,
+  TYPES_RELAIS,
+  enveloppeDeMessage,
+} from "../../src/coquille/contrat-de-messages.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { DELAI_RELAIS_COQUILLE_MS } from "../../src/coquille/relais-http.mjs";
+import { createSerialHttpClient } from "../../src/vm/serial-http-client.mjs";
 
 registerHooks({
   resolve(specifier, contexte, suivant) {
@@ -18,7 +23,8 @@ registerHooks({
 const { creerFrontiereApplicative } =
   await import("../../public/coquille/frontiere-applicative.mjs");
 
-const { RELAIS_EN_VOL_MAXIMUM } = await import("../../public/relais-du-worker.mjs");
+const { RELAIS_EN_VOL_MAXIMUM, brancherLeRelaisDuWorker } =
+  await import("../../public/relais-du-worker.mjs");
 
 const ORIGINE = "https://application.example";
 const REPONSE = { statut: 200, entetes: {}, corps: "" };
@@ -27,7 +33,7 @@ function emettre(cible, type, champs = {}) {
   cible.dispatchEvent(Object.assign(new Event(type), champs));
 }
 
-function monterLaFrontiere(t, onglet = { sessionAVider: false }) {
+function monterLaFrontiere(t, { relayerRequete, onglet = { sessionAVider: false } } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let maintenant = 0;
   t.mock.method(performance, "now", () => maintenant);
@@ -104,8 +110,12 @@ function monterLaFrontiere(t, onglet = { sessionAVider: false }) {
     pont: {
       canal: {
         demanderLEtat: () => new Promise((repondre) => demandesDEtat.push(repondre)),
-        relayerRequete: (requete) =>
-          new Promise((repondre, echouer) => transmissions.push({ ...requete, repondre, echouer })),
+        relayerRequete:
+          relayerRequete ??
+          ((requete) =>
+            new Promise((repondre, echouer) =>
+              transmissions.push({ ...requete, repondre, echouer }),
+            )),
       },
       cycle: { estMort: () => workerMort },
       verrouillage: { signalerActivite() {} },
@@ -433,9 +443,9 @@ test("les en-têtes gardés en file respectent la liste et les variantes de cass
 });
 
 test("un onglet à EFFACER n'obtient le port qu'après l'avoir dit ; l'onglet n'est retenu qu'alors", (t) => {
-  // `undefined` : une décision absente fait effacer.
-  for (const onglet of [{ sessionAVider: true }, undefined, {}]) {
-    const f = monterLaFrontiere(t, onglet === undefined ? null : onglet);
+  // `null` : une décision absente fait effacer.
+  for (const onglet of [{ sessionAVider: true }, null, {}]) {
+    const f = monterLaFrontiere(t, { onglet });
     f.annoncer();
     f.annoncer(ORIGINE, { sessionVide: "oui" });
     assert.deepEqual(f.adresses, Array(2).fill(TYPES_APPLICATIFS.sessionAVider));
@@ -457,3 +467,63 @@ test("un onglet déjà effacé pour ce coffre reçoit le port à la première an
   assert.deepEqual(f.adresses, [TYPES_APPLICATIFS.octroi]);
   assert.equal(f.retenues(), 0);
 });
+
+for (const [motif, trames, code] of [
+  ["taille", "@VLT1 RSB r1 33554432\n", C.reponseHttpTropGrande],
+  ["délai", "", C.gesteRompu],
+  ["trame", "@VLT1 RSB r1 42\n@VLT1 DAT r1 $\n", C.gesteRompu],
+]) {
+  test(`la file libère une place après un refus du pont (${motif})`, async (t) => {
+    let ecouter;
+    const reglements = new Map();
+    const chemins = [];
+    const client = createSerialHttpClient({ send() {} });
+    brancherLeRelaisDuWorker({
+      port: {
+        addEventListener: (_type, rappel) => {
+          ecouter = rappel;
+        },
+        start() {},
+        postMessage({ correlation, type, ...reponse }) {
+          const { resolve, reject } = reglements.get(correlation);
+          reglements.delete(correlation);
+          if (type === TYPES_RELAIS.refus) reject(reponse);
+          else resolve(reponse);
+        },
+      },
+      sessionCourante: () => ({
+        requeteHttp(methode, chemin, reglages) {
+          chemins.push(chemin);
+          return client.request(methode, chemin, {
+            ...reglages,
+            timeoutMs: chemin === "/active-0" ? 5 : 500,
+          });
+        },
+      }),
+    });
+    const banc = monterLaFrontiere(t, {
+      relayerRequete: (requete) =>
+        new Promise((resolve, reject) => {
+          const correlation = requete.chemin.slice(1);
+          reglements.set(correlation, { resolve, reject });
+          ecouter({ data: enveloppeDeMessage(TYPES_RELAIS.requete, { ...requete, correlation }) });
+        }),
+    });
+    banc.annoncer();
+    for (let rang = 0; rang < RELAIS_EN_VOL_MAXIMUM; rang += 1) banc.demander(`active-${rang}`);
+    banc.demander("premiere-attente");
+    banc.demander("seconde-attente");
+    assert.equal(chemins.length, RELAIS_EN_VOL_MAXIMUM);
+
+    if (motif === "délai") banc.avancer(5);
+    else client.ingest(trames);
+    await laisserRepondre();
+
+    assert.deepEqual(
+      banc.postes.map(({ correlation, code }) => [correlation, code]),
+      [["active-0", code]],
+    );
+    assert.deepEqual(chemins.slice(RELAIS_EN_VOL_MAXIMUM), ["/premiere-attente"]);
+    assert.equal(client.pendingCount(), RELAIS_EN_VOL_MAXIMUM);
+  });
+}

@@ -82,9 +82,76 @@ export function serieDeDiagnostic(
   if (serie.length <= plafond) return serie;
   const gardeEnTete = Math.min(tete, plafond);
   const gardeEnFin = plafond - gardeEnTete;
-  const omis = serie.length - plafond;
   const fin = gardeEnFin === 0 ? "" : serie.slice(serie.length - gardeEnFin);
-  return `${serie.slice(0, gardeEnTete)}\n[… ${omis} caractères omis : la série pesait ${serie.length} caractères, le plafond en garde ${plafond} …]\n${fin}`;
+  return encadrerLaCoupure(serie.slice(0, gardeEnTete), fin, serie.length, plafond);
+}
+
+function encadrerLaCoupure(tete, fin, total, plafond) {
+  return `${tete}\n[… ${total - plafond} caractères omis : la série pesait ${total} caractères, le plafond en garde ${plafond} …]\n${fin}`;
+}
+
+function lireLesCaracteres(tampon, debut, fin) {
+  let texte = "";
+  for (let index = debut; index < fin; index += 4096) {
+    texte += String.fromCharCode(...tampon.subarray(index, Math.min(fin, index + 4096)));
+  }
+  return texte;
+}
+
+/** Garde le début et fait tourner la fin, sans recopier la transcription à chaque octet. */
+function creerTranscriptDeDemarrage() {
+  const tampon = new Uint16Array(PLAFOND_SERIE_DU_GUEST);
+  let total = 0;
+  let position = 0;
+
+  return {
+    ajouter(fragment) {
+      for (let index = 0; index < fragment.length; index += 1) {
+        tampon[position] = fragment.charCodeAt(index);
+        position += 1;
+        if (position === PLAFOND_SERIE_DU_GUEST) position = TETE_SERIE_DU_GUEST;
+      }
+      total += fragment.length;
+    },
+    lire() {
+      if (total <= PLAFOND_SERIE_DU_GUEST) return lireLesCaracteres(tampon, 0, total);
+      const tete = lireLesCaracteres(tampon, 0, TETE_SERIE_DU_GUEST);
+      const fin =
+        lireLesCaracteres(tampon, position, PLAFOND_SERIE_DU_GUEST) +
+        lireLesCaracteres(tampon, TETE_SERIE_DU_GUEST, position);
+      return encadrerLaCoupure(tete, fin, total, PLAFOND_SERIE_DU_GUEST);
+    },
+  };
+}
+
+/** Garde les observateurs et leurs données jusqu'à la première réponse de Rails. */
+function creerObservateursDuDemarrage({ onSerial, onJournal, activite }) {
+  const transcript = creerTranscriptDeDemarrage();
+  let pontPret = false;
+  let lignesRecentes = [];
+  let observateurs = { onSerial, onJournal };
+
+  return {
+    serie(fragment) {
+      if (observateurs === null) return;
+      transcript.ajouter(fragment);
+      observateurs.onSerial(fragment);
+    },
+    journal(texte) {
+      if (observateurs === null) return;
+      if (texte === "pont serie pret") pontPret = true;
+      lignesRecentes = [...lignesRecentes.slice(1 - LIGNES_RECENTES_GARDEES), texte];
+      activite.ligne(texte);
+      observateurs.onJournal(texte);
+    },
+    detacher() {
+      observateurs = null;
+      lignesRecentes = [];
+    },
+    pontPret: () => pontPret,
+    lignes: () => lignesRecentes,
+    transcript: transcript.lire,
+  };
 }
 
 /** Erreur de démarrage portant le journal série pour diagnostic — jamais un échec muet. */
@@ -156,15 +223,17 @@ function construireEmulateur({ V86, artifacts, wasm, rootfs, appAdapter, cmdline
  * applicatives relayées par le pont. Le banc de reprise s'en sert pour horodater les jalons de boot
  * et décomposer le temps de reprise. Aucun effet sur le démarrage.
  */
-function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscript, filtrer }) {
+function brancherLaSerie(emulator, { decoder, onSerial, client, filtrer }) {
   emulator.add_listener("serial0-output-byte", (byte) => {
     const fragment = filtrer(decoder.decode(new Uint8Array([byte]), { stream: true }));
     if (fragment === "") return;
-    ajouterAuTranscript(fragment);
     onSerial(fragment);
     client.ingest(fragment);
   });
 }
+
+/** Signale un échec dans restore_state, après la lecture et avant le premier run. */
+export class RestaurationInstantaneRefusee extends Error {}
 
 /**
  * RESTAURE un instantané, s'il y en a un à restaurer. Appelée APRÈS le pont et AVANT `run()`.
@@ -180,7 +249,14 @@ function brancherLaSerie(emulator, { decoder, onSerial, client, ajouterAuTranscr
  */
 async function restaurerSiDemande(emulator, journal, etat) {
   if (etat === null) return;
-  await emulator.restore_state(etat.buffer ?? etat);
+  try {
+    await emulator.restore_state(etat.buffer ?? etat);
+  } catch (cause) {
+    throw new RestaurationInstantaneRefusee(
+      "La restauration a échoué. Rouvrez le coffre pour démarrer à froid.",
+      { cause },
+    );
+  }
   journal.record(JOURNAL_OPERATIONS.mark, { label: "instantane-restaure" });
 }
 
@@ -288,28 +364,21 @@ export function createReferenceGuestSession({
   let bridge = null;
   // L'état du disque système ne capture que son delta (ADR 0024).
   let disqueSysteme = null;
-  let transcript = "";
-  /** Les DERNIÈRES lignes du journal de l'application, dont la cause d'un échec se lit (#351). */
-  let lignesRecentes = [];
   // Le SIGNE DE VIE du guest (#351) : un chargement muet de Rails reste vivant.
   const activite = suiviDuGuest(() => emulator, journal);
+  const demarrage = creerObservateursDuDemarrage({ onSerial, onJournal, activite });
   const decoder = new TextDecoder("utf-8", { fatal: false });
   let canalParametres = null;
-  let pontPret = false;
   let requetesEnCours = 0;
   const attentesDeRepos = new Set();
   const estAuRepos = () => client.pendingCount() === 0 && requetesEnCours === 0;
   const client = createSerialHttpClient({
     send: (ligne) => emulator.serial0_send(ligne),
-    onLog: (texte) => {
-      if (texte === "pont serie pret") pontPret = true;
-      lignesRecentes = [...lignesRecentes.slice(1 - LIGNES_RECENTES_GARDEES), texte];
-      activite.ligne(texte);
-      onJournal(texte);
-    },
+    onHttpResponse: demarrage.detacher,
+    onLog: demarrage.journal,
   });
 
-  const wait = creerAttenteCadencee({ cadence, lireTranscript: () => transcript });
+  const wait = creerAttenteCadencee({ cadence, lireTranscript: demarrage.transcript });
 
   const proteger = (operation) => disqueSysteme?.proteger?.(operation) ?? operation;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -340,10 +409,9 @@ export function createReferenceGuestSession({
 
       brancherLaSerie(emulator, {
         decoder,
-        onSerial,
+        onSerial: demarrage.serie,
         client,
         filtrer: (fragment) => canalParametres?.filtrer(fragment) ?? fragment,
-        ajouterAuTranscript: (fragment) => (transcript += fragment),
       });
       await wait(
         () => Boolean(emulator.v86?.cpu?.devices?.ide),
@@ -415,7 +483,7 @@ export function createReferenceGuestSession({
         const pret = await proteger(
           attendreQueRailsReponde({
             requete: (methode, chemin, reglages) => client.request(methode, chemin, reglages),
-            lignes: () => lignesRecentes,
+            lignes: demarrage.lignes,
             derniereActivite: () => activite.derniereActivite(),
             totalTimeoutMs,
             probeTimeoutMs,
@@ -434,7 +502,7 @@ export function createReferenceGuestSession({
         };
       } catch (erreur) {
         if (!(erreur instanceof DemarrageSansReponse)) throw erreur;
-        const delai = new BootTimeout(erreur.message, serieDeDiagnostic(transcript));
+        const delai = new BootTimeout(erreur.message, demarrage.transcript());
         // La cause EN CLAIR voyage avec le délai : la coquille la montre à la personne (#351).
         delai.causeEnClair = erreur.causeEnClair;
         throw delai;
@@ -443,7 +511,7 @@ export function createReferenceGuestSession({
 
     async echangerParametres({ distribue = false, bootTimeoutMs } = {}) {
       if (parametres === null) return;
-      if (!distribue) await wait(() => pontPret, bootTimeoutMs, "pont des paramètres");
+      if (!distribue) await wait(demarrage.pontPret, bootTimeoutMs, "pont des paramètres");
       canalParametres = creerCanalParametres({
         ...parametres,
         envoyer: (ligne) => emulator.serial0_send(ligne),
@@ -480,7 +548,7 @@ export function createReferenceGuestSession({
     request(methode, chemin, reglages = {}) {
       return proteger(
         (async () => {
-          // L'envoi du corps peut encore attendre un ACK après l'expiration de la réponse.
+          // Compte la requête jusqu'au règlement de la réponse et de son envoi.
           requetesEnCours += 1;
           try {
             return await client.request(methode, chemin, reglages);
@@ -503,7 +571,7 @@ export function createReferenceGuestSession({
     },
 
     transcript() {
-      return transcript;
+      return demarrage.transcript();
     },
 
     /** Compteur de tours de v86 utilisé pour surveiller le démarrage (#52). */
