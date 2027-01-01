@@ -309,6 +309,24 @@ test("l'installation sur un cache de même identité ne le supprime PAS : les en
   );
 });
 
+test("un cache de même identité mais VIDE est recréé avant d'être rempli : WebKit en session privée y perd les écritures (#561)", async () => {
+  const config = configurer(FICHIERS);
+  const sw = instancier(config, {
+    reseau: reseauDe(FICHIERS),
+    caches: { [`reserve-${config.identite}`]: {}, "reserve-autre": {} },
+  });
+  assert.equal(await sw.installer(), null);
+  assert.deepEqual(
+    sw.operations.filter(([operation]) => operation === "delete"),
+    [["delete", sw.nomDuCache]],
+    "lui seul est recréé",
+  );
+  const premierAjout = sw.operations.findIndex(([operation]) => operation === "put");
+  const suppression = sw.operations.findIndex(([operation]) => operation === "delete");
+  assert.ok(suppression < premierAjout, "recréé AVANT la première écriture");
+  assert.equal(sw.caches.get(sw.nomDuCache).size, Object.keys(FICHIERS).length);
+});
+
 test("l'ACTIVATION supprime les caches `reserve-*` d'une AUTRE identité, et rien d'autre (garde 10)", async () => {
   const config = configurer(FICHIERS);
   const sw = instancier(config, {
