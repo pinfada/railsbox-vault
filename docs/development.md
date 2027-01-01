@@ -551,10 +551,10 @@ l'application, puis — pour la référence seule — de `vault-invariant.json` 
 - **une seule base : le coffre est l'hébergeur** (#360, ADR 0057). `guest/environnement-vault.rb`,
   chargé par `RUBYOPT`, garde la base primaire et retire les bases `cache`, `queue` et `cable` de
   Rails 8 (et les répliques). Il remplace le cache Solid ou Redis par `:memory_store`, les jobs par
-  `:async`, le courrier par `:file` sous `/app/var/courrier`, le cable par `async`, et un stockage
-  distant par `Disk` sous `/app/var/storage`. Ce qui est déjà local dans l'application est gardé.
-  Une base secondaire qui porte de vraies données (`analytics`…) est refusée avant le premier
-  `docker build` (`tools/paquet/bases-secondaires.mjs`). Le banc
+  `:async`, le courrier par une boîte en mémoire sous `/run/vault-courriels`, le cable par `async`,
+  et un stockage distant par `Disk` sous `/app/var/storage`. Ce qui est déjà local dans
+  l'application est gardé. Une base secondaire qui porte de vraies données (`analytics`…) est
+  refusée avant le premier `docker build` (`tools/paquet/bases-secondaires.mjs`). Le banc
   `node tools/vm/banc-environnement-hebergeur.mjs [--connexion-upkeep] [--redemarrer]` boote le
   paquet servi sous Node et constate une base, un cache et un job exécuté ;
 - **toute écriture durable sous `/app/var`, et nulle part ailleurs.** Ce qui est écrit dans `/app`

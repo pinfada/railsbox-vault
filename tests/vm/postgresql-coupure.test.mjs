@@ -88,7 +88,7 @@ async function constaterCourrier(vm) {
   assert.deepEqual(
     constat,
     { methode_initialisee: "smtp", direct: true, differe: true },
-    "les deux courriels sont relus sur disque malgré le réglage SMTP de l'initialiseur",
+    "les deux courriels sont relus dans la boîte en mémoire malgré le réglage SMTP de l'initialiseur",
   );
   return constat;
 }
