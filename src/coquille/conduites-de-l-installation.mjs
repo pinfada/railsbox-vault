@@ -17,11 +17,7 @@ import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
  */
 export function conduitesDeLInstallation(K) {
   return {
-    [C.instantaneLocalEcarte]: [
-      K.recommencer,
-      "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre " +
-        "coffre. Votre application redémarrera sans reprendre sa session précédente : ce sera plus long cette fois.",
-    ],
+    ...conduiteDeRepriseLocale(K),
     // L'installation RECONNUE : la signature tient (graine) ou le volume n'a jamais démarré (boot).
     [C.installationInachevee]: [
       K.recommencer,
@@ -66,6 +62,16 @@ export function conduitesDeLInstallation(K) {
       "Votre coffre contient déjà un disque d'application dont l'état ne peut pas être vérifié ici. " +
         "Rien n'a été effacé ni modifié. N'effacez rien : verrouillez votre coffre, puis demandez " +
         "de l'aide.",
+    ],
+  };
+}
+
+function conduiteDeRepriseLocale(K) {
+  return {
+    [C.instantaneLocalEcarte]: [
+      K.recommencer,
+      "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre " +
+        "coffre. Votre application redémarrera depuis le début : ce sera plus long cette fois.",
     ],
   };
 }

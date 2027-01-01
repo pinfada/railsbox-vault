@@ -483,22 +483,12 @@ export function bootEtVerifier(options) {
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouiller(page);
   await ouvrirParLaPhrase(page);
-  if (process.env.PREUVE_ROUGE_635 === "1") {
-    await expect(page.locator("#cycle-etat")).toHaveText(
-      "cycle:demarrage-refuse:VAULT_COQUILLE_GESTE_ROMPU",
-      { timeout: DELAI },
-    );
-    await expect(page.locator("#parcours-refus")).toContainText("sans cause identifiée", {
-      timeout: DELAI,
-    });
-    return;
-  }
   await expect(page.locator("#cycle-etat")).toHaveText(
     "cycle:demarrage-refuse:VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE",
     { timeout: DELAI },
   );
   await expect(page.locator("#parcours-refus")).toContainText(
-    "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre. Votre application redémarrera sans reprendre sa session précédente : ce sera plus long cette fois.",
+    "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre. Votre application redémarrera depuis le début : ce sera plus long cette fois.",
   );
   await page.reload();
   await ouvrirParLaPhrase(page);
