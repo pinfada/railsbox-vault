@@ -1,0 +1,216 @@
+{
+  "date": "2026-11-28T20:45:44.911Z",
+  "application": {
+    "id": "upkeep",
+    "version": "1.0.0",
+    "schema": "20260216235646"
+  },
+  "environnement": {
+    "navigateur": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "plateforme": "win32 x64",
+    "cpu": "Intel(R) Core(TM) i7-14700HX",
+    "memoireOctets": 34049155072,
+    "profilPersistant": true
+  },
+  "dureeMs": 142928.74850000002,
+  "preparationDuCoffreMs": 2356.2565,
+  "boot": {
+    "contrat": "railsbox-vault-coquille",
+    "version": 1,
+    "type": "vault.coquille.demarrer-application-reponse",
+    "demarree": true,
+    "installation": {
+      "installee": true,
+      "volume": "application",
+      "octets": 536870912,
+      "ecrits": 536870912
+    },
+    "etat": "ouvert",
+    "barrieres": 57,
+    "volume": "application",
+    "volumeOctets": 536870912,
+    "bootMs": 90870.7,
+    "santeMs": 90700,
+    "instantaneUtilise": false,
+    "instantane": {
+      "utilise": false,
+      "liaison": null,
+      "motif": "absent",
+      "message": null,
+      "millisecondes": 1.8,
+      "sequence": 1,
+      "generation": 0,
+      "empreinteRegion": "ff7e5db7882e2de78ccc57e76b09347c2adb3f4d553753d8f563036837cd24f5"
+    },
+    "decomposition": {
+      "acquisitionRuntimeMs": 10268,
+      "empreintesV86Ms": 3.2,
+      "initEmulateurMs": 401,
+      "premierOctetSerieMs": 3378,
+      "noyauVersMontageMs": 15704,
+      "montageVersLancementMs": 5225,
+      "lancementVersPontMs": 2,
+      "pontVersSanteMs": 66392,
+      "healthMs": 90700,
+      "invariantMs": 127,
+      "noyauDmesgDernierSec": 16.292566
+    },
+    "counts": {
+      "mark": 7,
+      "ata": 507,
+      "read": 327,
+      "write": 117,
+      "flush": 56,
+      "flush-ack": 56
+    },
+    "generation": {
+      "deposeeMaxOctets": 2041562,
+      "valideeMaxOctets": 2041562
+    },
+    "recuperation": {
+      "volume": "application",
+      "etat": "aucune",
+      "code": null,
+      "generation": 0,
+      "sequence": 1,
+      "racineOffset": 4096,
+      "prochaineRacineOffset": 0,
+      "octetsEcartes": 0,
+      "enregistrementsRejoues": 0,
+      "octetsRejoues": 0,
+      "journalFormatAnnonce": 5,
+      "racineInitiale": false,
+      "motifDeLaRacine": null,
+      "voisinIgnore": false,
+      "surmemoireMaxOctets": 512,
+      "fraicheurRegion": "verifiee",
+      "temoinSequence": 0
+    },
+    "invariantStatut": 404,
+    "invariantVerdict": {
+      "status": 404,
+      "error": "Not Found"
+    },
+    "enregistrementObserve": null,
+    "pieceJointeObservee": null,
+    "boucleOrdonnancement": {
+      "source": "vault-sur-native",
+      "natifPresent": true,
+      "appels": 55970
+    },
+    "rythme": {
+      "ticks": 55970,
+      "fenetreMs": 90744,
+      "ticksParSeconde": 616.8
+    },
+    "pannes": 0,
+    "miseAJour": {
+      "issue": "installer",
+      "geste": false,
+      "versionDuCoffre": null,
+      "schemaDuCoffre": null,
+      "versionServie": "1.0.0",
+      "schemaServi": "20260216235646",
+      "constatDuGuest": true,
+      "schemaDesDonnees": "20260216235646",
+      "migrationJouee": false,
+      "migrationDe": null,
+      "migrationVers": null,
+      "migrationMs": null,
+      "manifesteEcrit": false
+    },
+    "horsConnexion": null,
+    "correlation": "c8"
+  },
+  "jalons": [
+    {
+      "nom": "installation-debut",
+      "ms": 468.2000000476837
+    },
+    {
+      "nom": "ouverture-debut",
+      "ms": 471.60000002384186
+    },
+    {
+      "nom": "versement-debut",
+      "ms": 21310.100000023842
+    },
+    {
+      "nom": "versement-fin",
+      "ms": 35908.60000002384
+    },
+    {
+      "nom": "installation-fin",
+      "ms": 41337.39999997616
+    },
+    {
+      "nom": "secret-debut",
+      "ms": 71954
+    },
+    {
+      "nom": "secret-fin",
+      "ms": 72177.80000007153
+    },
+    {
+      "nom": "postgresql-debut",
+      "ms": 72215.60000002384
+    },
+    {
+      "nom": "journal",
+      "ligne": "[postgresql] pret en 1629 ms, rss=46996 Kio",
+      "ms": 74357.20000004768
+    },
+    {
+      "nom": "postgresql-fin",
+      "ms": 76124.30000007153
+    },
+    {
+      "nom": "schema-debut",
+      "ms": 76125.30000007153
+    },
+    {
+      "nom": "schema-fin",
+      "ms": 76362.30000007153
+    },
+    {
+      "nom": "journal",
+      "ligne": "[vault] secret_key_base tire pour ce coffre",
+      "ms": 81818.60000002384
+    },
+    {
+      "nom": "journal",
+      "ligne": "Puma starting in single mode...",
+      "ms": 99934.60000002384
+    },
+    {
+      "nom": "journal",
+      "ligne": "*          PID: 282",
+      "ms": 99937
+    },
+    {
+      "nom": "journal",
+      "ligne": "* Listening on http://127.0.0.1:3000",
+      "ms": 141120.80000007153
+    },
+    {
+      "nom": "journal",
+      "ligne": "Use Ctrl-C to stop",
+      "ms": 141121.20000004768
+    }
+  ],
+  "phases": [
+    {
+      "phase": "préparation",
+      "ms": 1627.8000000715256
+    },
+    {
+      "phase": "démarrage",
+      "ms": 52623.10000002384
+    }
+  ],
+  "rootfsInstrumente": {
+    "sha256": "eeb43d50efc987ae4d9f4f54f3717541c6754b3cd17fbd8e13d3606e6b26d030",
+    "racine": "c61f6539376f678334f39625d644617f555813fdb0faba52c37ff218180ca696",
+    "octets": 534773760
+  }
+}
