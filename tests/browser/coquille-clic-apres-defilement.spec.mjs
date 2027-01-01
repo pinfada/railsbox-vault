@@ -84,7 +84,9 @@ async function auRalenti(context, coquille, geste) {
 const cliquerSansAttendreLImage = (lien) => lien.click({ force: true });
 
 async function ouvrirEnVueComplete(coquille, lien) {
-  await coquille.goto(`${SHELL_ORIGIN}/index.html?vue=complete`);
+  // Le cadre est demandé dès le chargement : aucune application ne démarre ici (#603, ADR 0068).
+  const cadre = "document-applicatif=/document-applicatif.html";
+  await coquille.goto(`${SHELL_ORIGIN}/index.html?vue=complete&${cadre}`);
   await expect(coquille.locator("html")).toHaveAttribute("data-coquille", "prete");
   await expect(lien).toHaveCount(1);
 }

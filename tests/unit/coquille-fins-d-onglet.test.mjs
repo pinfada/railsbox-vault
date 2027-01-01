@@ -442,6 +442,7 @@ function coquilleFeinte({ delaiMs = 60_000, bootQuiEchoue = false } = {}) {
     rapport: {},
     publier: () => {},
     accepteLeVerrouillage: () => true,
+    preparerLeStockage: async () => "app:epreuve",
     avantVerrouillage: () => {},
     // La conduite de `public/main.mjs`, recopiée à l'identique : c'est elle qui est éprouvée.
     apresRefusDOrdre: (code, declencheur) => {

@@ -15,6 +15,14 @@ chaîne de publication, pas une signature : rien n'authentifie la coquille servi
 désormais #347, dont la conception attend une décision du mainteneur. **Ce risque n'a aujourd'hui
 aucune défense.** Le reste de cette décision ne change pas.
 
+## Note datée du 01/01/2027 — le cadre est créé au démarrage de l'application (#603)
+
+La coquille ne crée plus le cadre applicatif au chargement, mais quand la personne démarre son
+application : elle doit d'abord savoir laquelle, et vider au besoin ce que la précédente a laissé
+([ADR 0068](0068-vider-le-stockage-applicatif.md)). Le canal privilégié est toujours établi avant le
+cadre. Une adresse qui nomme le chemin encadré (`?document-applicatif=…`) l'obtient encore dès le
+chargement ; un vidage devenu nécessaire y est refusé.
+
 ## Contexte
 
 La frontière était **décidée** depuis l'ADR 0002 — document applicatif sur une origine distincte,

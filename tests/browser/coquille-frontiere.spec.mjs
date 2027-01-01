@@ -263,10 +263,13 @@ async function lireLeTemoin(context, origine) {
   return servi;
 }
 
+/** Le courtier du produit, encadré dès le chargement : sans ce choix, il attend le démarrage (#603, ADR 0068). */
+const COURTIER = "/document-applicatif.html";
+
 // --- L'ordre du cycle de vie ----------------------------------------------------------------------
 
 test("le canal privilégié est établi AVANT que le cadre applicatif existe", async ({ page }) => {
-  const releve = await ouvrirLaCoquille(page);
+  const releve = await ouvrirLaCoquille(page, { documentApplicatif: COURTIER });
 
   // Le journal est une SUITE observée, pas une affirmation. La garde qui la tient est
   // `evaluerAnnonce`, dont la première condition est l'existence du canal — et la campagne de
@@ -279,7 +282,7 @@ test("le canal privilégié est établi AVANT que le cadre applicatif existe", a
 test("le document applicatif LOYAL obtient son port et l'état : la coquille SERT ce qu'elle admet", async ({
   page,
 }) => {
-  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, { documentApplicatif: COURTIER });
   const cadre = page.frameLocator("#document-applicatif");
   await expect(cadre.locator("html")).toHaveAttribute("data-document-applicatif", "servi", {
     timeout: 30000,
@@ -321,7 +324,7 @@ test("l'assemblage publie ce qu'il COÛTE : canal privilégié, puis cadre appli
 }, info) => {
   // Une MESURE, pas une assertion de performance : rien ici ne rougit sur un seuil. L'ADR 0028
   // publie les trois relevés, et un seuil posé sur un exécutant partagé mesurerait la machine.
-  const releve = await ouvrirLaCoquille(page);
+  const releve = await ouvrirLaCoquille(page, { documentApplicatif: COURTIER });
   // « Prête » dit que le cadre est CRÉÉ ; sa mesure n'existe qu'une fois qu'il est CHARGÉ. Attendre
   // l'attribut plutôt que la clé : la clé est là dès le départ, avec la valeur `null`.
   await expect

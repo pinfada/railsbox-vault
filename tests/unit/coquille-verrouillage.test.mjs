@@ -442,6 +442,7 @@ function liaisonFeinte(journal, { rendu = {}, demander = null } = {}) {
       publier: () => {},
       // La table de la révocation n'est pas l'objet de ces épreuves : elle laisse passer (#265).
       accepteLeVerrouillage: () => true,
+      preparerLeStockage: async () => "app:epreuve",
       avantVerrouillage: (declencheur) => journal.push(`avant:${declencheur}`),
       apresRefusDOrdre: (code) => journal.push(`refus-d-ordre:${code}`),
       apresRefusDeVerrouillage: (code, declencheur) => journal.push(`refus:${code}:${declencheur}`),
@@ -567,8 +568,10 @@ test("#215 : un second démarrage ne part pas et ne remplace pas le rapport du p
   const bouton = racine.querySelector("#demarrer-application");
   assert.equal(bouton.disabled, true);
   const second = gestes.demarrerLApplication();
-  assert.equal(demandes, 1);
   assert.deepEqual(await second, { demarree: false, code: CODES_REFUS_COQUILLE.gesteEnCours });
+  // Le stockage applicatif est préparé avant la demande (#603) : elle part un tour plus tard.
+  await new Promise((suite) => setImmediate(suite));
+  assert.equal(demandes, 1);
   assert.equal(liaison.rapport.application, undefined);
   assert.equal(bouton.disabled, true);
   liberer({ demarree: true, counts: {}, installation: {} });

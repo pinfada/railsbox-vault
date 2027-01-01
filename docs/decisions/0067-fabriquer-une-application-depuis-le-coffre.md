@@ -125,6 +125,10 @@ L'ADR 0018 demande une adresse par application dès la deuxième. Le propriétai
 Le lien direct d'un auteur quelconque s'affiche déjà depuis cette adresse. Ce défaut antérieur est
 tranché à part, dans le MVP : voir #603.
 
+**Note datée du 01/01/2027 (#603)** : le coffre vide désormais le stockage de cette adresse avant
+d'ouvrir une autre application ([ADR 0068](0068-vider-le-stockage-applicatif.md)). Le brouillon et
+le piège décrits plus haut ne passent plus à la suivante. La dérogation et sa fin ne changent pas.
+
 ## Décision 6 — Après le MVP : l'auteur qui n'a rien demandé
 
 - **Licence.** Les licences permissives (MIT, BSD, Apache, ISC) seront admises d'abord. Leur texte

@@ -45,7 +45,9 @@ async function jusquALAccueil(page, browserName) {
     await flux.close();
   });
   recharge = page.waitForEvent("load");
-  await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
+  // Le démarrage est joué sur la ligne du cycle : le cadre est donc demandé dès le chargement (ADR 0068).
+  const accueil = "/index.html?document-applicatif=/document-applicatif.html";
+  await page.goto(new URL(accueil, SHELL_ORIGIN).toString(), { waitUntil: "commit" });
   await recharge;
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE, { timeout: DELAI });
   await bouton(page, "Ouvrir mon coffre").click();

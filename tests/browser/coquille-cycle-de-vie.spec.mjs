@@ -47,7 +47,9 @@ async function releve(page) {
  * — la ligne suivante. Le couplage a produit des expirations sur Firefox (revue de la PR #177).
  */
 async function ouvrirLaCoquille(page) {
-  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
+  // Le cadre est demandé dès le chargement, sans quoi il attend le démarrage (#603, ADR 0068).
+  const cadre = "document-applicatif=/document-applicatif.html";
+  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete&${cadre}`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
 }
 
@@ -130,6 +132,10 @@ self.addEventListener("message", (event) => {
         emplacements: [],
         correlation,
       });
+      return;
+    }
+    if (recu.type === TYPES_PRIVILEGIES.dephasage) {
+      repondre(TYPES_PRIVILEGIES.dephasageReponse, { application: null, correlation });
       return;
     }
     if (recu.type === TYPES_PRIVILEGIES.application) {

@@ -111,7 +111,12 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
   l'appareil par un chemin que le produit ne maîtrise pas ;
 - **deux applications partageant l'origine applicative** : mesuré par #46 (quatorze sondes sur
   dix-sept aboutissent, effacement des données et désinscription du Service Worker compris), accepté
-  tant qu'une seule application est publiée (ADR 0018 décision 3) ;
+  tant qu'une seule application est publiée (ADR 0018 décision 3). Deux applications ouvertes l'une
+  APRÈS l'autre ne se lisent plus : le coffre vide le stockage de l'adresse applicative avant d'en
+  ouvrir une autre, le relit vide, et sinon ne l'ouvre pas
+  ([ADR 0068](docs/decisions/0068-vider-le-stockage-applicatif.md)). Éprouvé sous Chromium et
+  Firefox ; pas dans Safari. Un coffre créé avant ce changement n'est pas vidé. Les Workers
+  partagés, qui pourraient réécrire après le vidage, sont refusés aux applications ;
 - **le TEMPS de la coquille.** Un document applicatif hostile peut poster autant de messages qu'il
   veut, et chacun est décodé et compté : le fil d'exécution que la coquille partage avec lui n'est
   pas défendu, et ne peut pas l'être — un document encadré occupe de toute façon le processus qui
@@ -1102,8 +1107,9 @@ Ce que la frontière d'origine ne couvre pas :
 
 - une publication compromise de la coquille elle-même (`SEC-UPDATE-001`, #347) : **aucune défense
   aujourd'hui** (voir plus haut) ;
-- deux applications partageant l'origine applicative, qui se lisent — et s'effacent — mutuellement.
-  Le point est désormais **mesuré et tranché** par
+- deux applications partageant l'origine applicative **au même moment**, qui se lisent — et
+  s'effacent — mutuellement (l'une après l'autre, le coffre vide entre les deux : ADR 0068). Le
+  point est désormais **mesuré et tranché** par
   l'[ADR 0018](docs/decisions/0018-isolation-entre-applications.md) : sur une même origine, quatorze
   sondes sur dix-sept aboutissent d'une application à l'autre sur les trois moteurs, y compris
   l'effacement du répertoire OPFS et la désinscription du Service Worker. Aucun partitionnement par

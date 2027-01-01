@@ -270,23 +270,13 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
 
   const contrat = JSON.parse(readFileSync(CHEMIN_CONTRAT, "utf8"));
 
-  // --- 1. La coquille se monte, et encadre le document applicatif sur l'AUTRE origine -------------
+  // --- 1. La coquille se monte ; le document applicatif viendra de l'AUTRE origine ----------------
   let session = await ouvrirLaCoquille(context);
-  // « Prête » dit que le cadre est CRÉÉ. Ce qui suit — le chargement du document, son annonce, le
-  // port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux origines,
-  // et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare `servi`
-  // quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
-  await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
-    "data-document-applicatif",
-    "servi",
-    { timeout: 30_000 },
-  );
   const initial = await releve(session.page);
   expect(initial.origineApplicative, "la coquille encadre l'origine distincte de l'ADR 0002").toBe(
     E2E_ORIGIN_COQUILLE_APP,
   );
-  expect(initial.cadreApplicatif).toBe("charge");
-  expect(initial.portOctroye).toBe(true);
+  expect(initial.cadreApplicatif, "aucun cadre avant le démarrage (ADR 0068)").toBe("non-cree");
   expect(initial.cycle.map(({ etape }) => etape)).toEqual([
     "identites",
     "exclusiviteEtCanal",
@@ -297,6 +287,18 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
   // --- 2 et 3. Un geste ouvre le coffre, un second démarre l'application --------------------------
   await ouvrirParLaPhrase(session.page);
   const premier = await demarrerLApplication(session.page);
+  // Le geste de démarrage CRÉE le cadre (#603, ADR 0068). Ce qui suit — le chargement du document, son annonce, le
+  // port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux origines,
+  // et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare `servi`
+  // quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
+  await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
+    "data-document-applicatif",
+    "servi",
+    { timeout: 30_000 },
+  );
+  const encadree = await releve(session.page);
+  expect(encadree.cadreApplicatif).toBe("charge");
+  expect(encadree.portOctroye).toBe(true);
   await testInfo.attach("premier-demarrage.json", {
     body: JSON.stringify(premier, null, 2),
     contentType: "application/json",

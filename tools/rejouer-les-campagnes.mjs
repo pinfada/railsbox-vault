@@ -68,6 +68,7 @@ export const CAMPAGNES = Object.freeze([
   { nom: "recuperation", script: "tools/muter-gardes-recuperation.mjs" },
   { nom: "reserve", script: "tools/muter-gardes-reserve.mjs" },
   { nom: "revocation-urgence", script: "tools/muter-gardes-revocation-urgence.mjs" },
+  { nom: "stockage-applicatif", script: "tools/muter-gardes-stockage-applicatif.mjs" },
   { nom: "verrouillage", script: "tools/muter-gardes-verrouillage.mjs" },
 ]);
 
@@ -100,6 +101,7 @@ export const LOTS = Object.freeze([
     "cycle-de-vie",
     "revocation-urgence",
     "postgresql",
+    "stockage-applicatif",
   ]),
   Object.freeze([
     "distribution-signee",

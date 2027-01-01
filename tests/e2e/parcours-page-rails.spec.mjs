@@ -133,9 +133,10 @@ async function ouvrirParLaPhrase(page) {
     .toBe("ouvert");
 }
 
-/** DÉMARRE l'application, et rend ce que la coquille en publie. */
-async function demarrerLApplication(page) {
+/** DÉMARRE l'application, et rend ce que la coquille en publie. `pendantLeBoot` : le cadre est déjà là. */
+async function demarrerLApplication(page, pendantLeBoot = async () => {}) {
   await page.click("#demarrer-application");
+  await pendantLeBoot();
   // Le verdict est attendu, QUEL QU'IL SOIT : un refus de démarrage est définitif, et l'attendre
   // dix minutes de plus n'apprendrait rien. L'égalité exigée ensuite dit lequel est arrivé.
   await expect(page.locator("#cycle-etat")).toHaveText(
@@ -276,33 +277,40 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   // --- 1 à 3. La coquille, le coffre, l'application, puis la PAGE ---------------------------------
   let session = await ouvrirLaCoquille(context, journal);
   coquillesParEpreuve.set(testInfo.testId, () => session);
-  await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
-    "data-document-applicatif",
-    "servi",
-    { timeout: 30_000 },
-  );
   const initial = await releve(session.page);
   expect(initial.origineApplicative).toBe(E2E_ORIGIN_COQUILLE_APP);
+  // Aucun cadre avant le geste : le démarrage prépare d'abord l'adresse applicative (#603, ADR 0068).
+  await expect(session.page.locator("#document-applicatif")).toHaveCount(0);
 
-  // La COQUILLE DE CADRE s'est installée, et son Service Worker est ACTIF. C'est le mécanisme que
-  // l'ADR 0038 retient, et il ne s'installe que là où la frontière existe vraiment.
-  await expect
-    .poll(async () => (await releveDuCourtier(session.page)).coquilleDeCadre?.serviceWorker, {
-      timeout: 60_000,
-    })
-    .toBe("actif");
-  const courtierInitial = await releveDuCourtier(session.page);
-  expect(courtierInitial.coquilleDeCadre.installee).toBe(true);
-  expect(courtierInitial.coquilleDeCadre.cadreServi).toBe("/");
-
-  // AVANT le démarrage, le cadre montre une page d'ATTENTE lisible — jamais un 504 en texte brut,
-  // jamais une page blanche (revue d'intégration de la PR #203, constat 1).
-  await expect(pageServie(session.page).locator("html")).toHaveAttribute("data-cadre", "attente", {
-    timeout: 60_000,
-  });
   await session.page.getByRole("button", { name: "Commencer", exact: true }).click();
   await ouvrirParLaPhrase(session.page);
-  const demarrage = await demarrerLApplication(session.page);
+  const demarrage = await demarrerLApplication(session.page, async () => {
+    await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
+      "data-document-applicatif",
+      "servi",
+      { timeout: 30_000 },
+    );
+    // La COQUILLE DE CADRE s'est installée, et son Service Worker est ACTIF. C'est le mécanisme que
+    // l'ADR 0038 retient, et il ne s'installe que là où la frontière existe vraiment.
+    await expect
+      .poll(async () => (await releveDuCourtier(session.page)).coquilleDeCadre?.serviceWorker, {
+        timeout: 60_000,
+      })
+      .toBe("actif");
+    const courtierInitial = await releveDuCourtier(session.page);
+    expect(courtierInitial.coquilleDeCadre.installee).toBe(true);
+    expect(courtierInitial.coquilleDeCadre.cadreServi).toBe("/");
+
+    // AVANT le démarrage, le cadre montre une page d'ATTENTE lisible — jamais un 504 en texte brut,
+    // jamais une page blanche (revue d'intégration de la PR #203, constat 1).
+    await expect(pageServie(session.page).locator("html")).toHaveAttribute(
+      "data-cadre",
+      "attente",
+      {
+        timeout: 60_000,
+      },
+    );
+  });
   expect(demarrage.demarree).toBe(true);
   mesures.bootMs = demarrage.bootMs;
   // Le BATTEMENT relevé À LA FIN DU PREMIER BOOT, et non à la fin du scénario (#192, correction I1).
@@ -444,15 +452,8 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   const rechargee = await releve(session.page);
   expect(rechargee.etat).toBe("verrouille");
   // Et le cadre ne revient pas tout seul : la coquille rouverte est VERROUILLÉE, sans application.
-  await expect(session.page.locator("#document-applicatif")).toHaveCount(1, { timeout: 60_000 });
-  // Et la coquille rouverte NE SERT PLUS RIEN : le cadre redemande, et le relais lui répond que
-  // l'application n'est pas démarrée. C'est la preuve par le produit que le verrouillage a bien
-  // coupé le service, et non seulement retiré des pixels.
-  await expect
-    .poll(async () => (await releveDuCourtier(session.page)).coquilleDeCadre.attente, {
-      timeout: 60_000,
-    })
-    .toMatch(/^application-non-demarree/);
+  // Elle ne sert donc plus rien : c'est la preuve par le produit que le verrouillage a coupé le service.
+  await expect(session.page.locator("#document-applicatif")).toHaveCount(0);
 
   await session.page.close();
   expect(session.erreurs, "aucune erreur de page pendant la première session").toEqual([]);

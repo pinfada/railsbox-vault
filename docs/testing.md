@@ -211,6 +211,22 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
 `tools/moteur-de-mutation.mjs` recopie désormais `apps/reference` dans l'atelier, car
 `fabriquer-paquet.mjs` lit l'identité de la référence au chargement.
 
+### Le stockage applicatif, d'une application à l'autre (#603, ADR 0068)
+
+- **`tests/browser/coquille-stockage-applicatif.spec.mjs`** (projets `stockage-applicatif-*`) : le
+  parcours d'une personne, avec le coffre réel et le **cloisonnement du stockage d'un navigateur
+  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Sept épreuves sous
+  Chromium et Firefox. Sous WebKit, seule la page de vidage est jouée, dans un profil sur disque :
+  aucun coffre ne s'y ouvre.
+- **Trois suites Node** : `coquille-stockage-applicatif` (quand vider, pour quelle application),
+  `coquille-page-de-vidage` (ce qui fait répondre « non vide »), `coquille-application-preparee` (le
+  Worker ne démarre que l'application préparée).
+- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 27 gardes, 27
+  tuées.
+
+Une épreuve qui ne démarre pas d'application, mais qui a besoin du cadre, le demande dans l'adresse
+: `?document-applicatif=/document-applicatif.html`.
+
 ### Le hors ligne du magasin d'artefacts (#247, lot D1g ; ADR 0044 § 6, ADR 0046)
 
 Deux campagnes tiennent le magasin, rejouées par `tools/rejouer-les-campagnes.mjs` et donc par le

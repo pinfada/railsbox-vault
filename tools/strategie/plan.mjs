@@ -16,6 +16,11 @@ const domaines = [
     "coquille-service-applicatif",
   ],
   [
+    /stockage-applicatif|vidage|identite-de-l-application|application-de-reference/,
+    "coquille-stockage-applicatif coquille-page-de-vidage coquille-application-preparee",
+    "coquille-stockage-applicatif",
+  ],
+  [
     /opfs|stockage|volume|chiffre|enveloppe|generation|barriere/,
     "vm-opfs-backend vm-volume-v4-vecteurs",
     "opfs-volume-v5 opfs-block-backend",

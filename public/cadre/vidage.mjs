@@ -167,18 +167,15 @@ async function attendreQue(vrai, delaiMs) {
  * peut lire : un hébergeur qui l'aurait perdu en route ne se verrait pas. Un TÉMOIN posé juste avant doit
  * donc avoir disparu, avant tout effacement par script.
  */
-async function effacerParEnTete(monde) {
+async function effacerParEnTete(monde, delaiMs) {
   try {
     await monde.caches.open(TEMOIN);
     const reponse = await monde.fetch(CHEMIN_DE_L_EFFACEMENT, {
       cache: "no-store",
-      signal: AbortSignal.timeout(DELAI_DE_L_EFFACEMENT_MS),
+      signal: AbortSignal.timeout(delaiMs),
     });
     if (!reponse.ok) return false;
-    return await attendreQue(
-      async () => !(await monde.caches.has(TEMOIN)),
-      DELAI_DE_L_EFFACEMENT_MS,
-    );
+    return await attendreQue(async () => !(await monde.caches.has(TEMOIN)), delaiMs);
   } catch {
     return false;
   }
@@ -188,8 +185,15 @@ async function effacerParEnTete(monde) {
  * @param {typeof globalThis} monde
  * @returns {Promise<{ vide: boolean, motif?: string, reste?: string[] }>}
  */
-export async function viderPuisRelire(monde, { delaiDeRelectureMs = DELAI_DE_RELECTURE_MS } = {}) {
-  if (!(await effacerParEnTete(monde))) return { vide: false, motif: "effacement-refuse" };
+export async function viderPuisRelire(
+  monde,
+  {
+    delaiDeLEffacementMs = DELAI_DE_L_EFFACEMENT_MS,
+    delaiDeRelectureMs = DELAI_DE_RELECTURE_MS,
+  } = {},
+) {
+  if (!(await effacerParEnTete(monde, delaiDeLEffacementMs)))
+    return { vide: false, motif: "effacement-refuse" };
   const liste = mecanismes(monde);
   await Promise.all(
     liste.map(async ({ lister, vider }) => {

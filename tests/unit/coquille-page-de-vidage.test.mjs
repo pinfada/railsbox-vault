@@ -1,0 +1,186 @@
+/**
+ * La PAGE DE VIDAGE et la coquille qui l'encadre (#603, ADR 0068), dans un monde feint. L'effacement réel
+ * est éprouvé dans les trois moteurs par `tests/browser/coquille-stockage-applicatif.spec.mjs` ; ici, ce qui
+ * doit faire répondre « non vide ».
+ */
+
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test from "node:test";
+
+// Les adresses absolues du navigateur, ramenées au dépôt.
+const RACINE = new URL("../../", import.meta.url);
+registerHooks({
+  resolve: (cible, contexte, suite) =>
+    suite(cible.startsWith("/src/") ? new URL(cible.slice(1), RACINE).href : cible, contexte),
+});
+
+const { ecouterLaCoquille, viderPuisRelire } = await import("../../public/cadre/vidage.mjs");
+const { viderLAdresseApplicative } = await import("../../public/coquille/vidage-applicatif.mjs");
+const { TYPES_DU_VIDAGE } = await import("../../src/coquille/contrat-du-vidage.mjs");
+
+/** Un navigateur feint : `localStorage`, un cache et une base, et une réponse qui efface les caches. */
+function monde({ effacement = "efface", retenu = false, illisible = false } = {}) {
+  const caches = new Set(["pages"]);
+  const bases = new Set(["brouillons"]);
+  const textes = (depart) => {
+    const valeurs = new Map(Object.entries(depart));
+    return {
+      get length() {
+        return valeurs.size;
+      },
+      clear: () => valeurs.clear(),
+    };
+  };
+  return {
+    document: { cookie: "" },
+    localStorage: textes({ getItem: "secret" }),
+    sessionStorage: textes({}),
+    fetch: async () => {
+      if (effacement === "injoignable") throw new TypeError("réseau");
+      if (effacement === "efface") caches.clear();
+      return { ok: effacement !== "refuse" };
+    },
+    caches: {
+      open: async (nom) => caches.add(nom),
+      has: async (nom) => caches.has(nom),
+      keys: async () => {
+        if (illisible) throw new Error("UnknownError");
+        return [...caches];
+      },
+      delete: async (nom) => caches.delete(nom),
+    },
+    indexedDB: {
+      databases: async () => [...bases].map((name) => ({ name })),
+      deleteDatabase: (nom) => {
+        const requete = {};
+        queueMicrotask(() => {
+          if (retenu) return requete.onblocked();
+          bases.delete(nom);
+          return requete.onsuccess();
+        });
+        return requete;
+      },
+    },
+    navigator: { serviceWorker: { getRegistrations: async () => [] } },
+  };
+}
+
+const VITE = { delaiDeRelectureMs: 60, delaiDeLEffacementMs: 60 };
+
+test("tout est effacé, puis relu : « vide »", async () => {
+  const navigateur = monde();
+  assert.deepEqual(await viderPuisRelire(navigateur, VITE), { vide: true });
+  assert.equal(navigateur.localStorage.length, 0);
+});
+
+test("la réponse qui efface est REFUSÉE, injoignable, ou arrive sans son en-tête : « non »", async () => {
+  // « muette » : l'hébergeur répond 200 et a perdu `Clear-Site-Data`. Chromium ne le montre pas à un
+  // script : seul le témoin, toujours là, le dit.
+  for (const effacement of ["refuse", "injoignable", "muette"]) {
+    assert.deepEqual(
+      await viderPuisRelire(monde({ effacement }), VITE),
+      { vide: false, motif: "effacement-refuse" },
+      effacement,
+    );
+  }
+});
+
+test("une base RETENUE par une connexion ouverte est nommée : la promesse ne suffit pas", async () => {
+  assert.deepEqual(await viderPuisRelire(monde({ retenu: true }), VITE), {
+    vide: false,
+    motif: "reste",
+    reste: ["indexedDB"],
+  });
+});
+
+test("un mécanisme ILLISIBLE est une présence possible, jamais un zéro", async () => {
+  const rendu = await viderPuisRelire(monde({ illisible: true }), VITE);
+  assert.deepEqual(rendu, { vide: false, motif: "reste", reste: ["cacheStorage"] });
+});
+
+test("la page n'obéit qu'au document qui l'ENCADRE, sur un port, et pour la bonne demande", async () => {
+  const fenetre = new EventTarget();
+  fenetre.parent = { nom: "coquille" };
+  let vidages = 0;
+  ecouterLaCoquille(fenetre, async () => {
+    vidages += 1;
+    return { vide: true };
+  });
+  const recus = [];
+  const port = { postMessage: (message) => recus.push(message) };
+  const envoyer = async (corps) => {
+    const message = {
+      data: { type: TYPES_DU_VIDAGE.demande },
+      source: fenetre.parent,
+      ports: [port],
+      ...corps,
+    };
+    fenetre.dispatchEvent(Object.assign(new Event("message"), message));
+    await new Promise((suite) => setImmediate(suite));
+  };
+  await envoyer({ source: { nom: "autre" } });
+  await envoyer({ source: null });
+  await envoyer({ data: { type: "autre" } });
+  await envoyer({ data: null });
+  await envoyer({ ports: [] });
+  assert.equal(vidages, 0);
+  await envoyer({});
+  assert.deepEqual(recus, [{ type: TYPES_DU_VIDAGE.rendu, vide: true }]);
+  // Ouverte à la main, la page est son propre parent : elle ne vide rien.
+  fenetre.parent = fenetre;
+  await envoyer({ source: fenetre });
+  assert.equal(vidages, 1);
+});
+
+/** Un document feint : le cadre « charge » dès qu'il est posé, et `repondre` joue la page. */
+function documentFeint(repondre) {
+  const cadre = Object.assign(new EventTarget(), {
+    attributs: {},
+    retire: false,
+    setAttribute: (nom, valeur) => (cadre.attributs[nom] = valeur),
+    remove: () => (cadre.retire = true),
+    contentWindow: { postMessage: (message, origine, [port]) => repondre(port, origine, message) },
+  });
+  return {
+    cadre,
+    document: { createElement: () => cadre },
+    emplacement: { append: () => queueMicrotask(() => cadre.dispatchEvent(new Event("load"))) },
+  };
+}
+
+const ORIGINE = "https://app.exemple";
+
+test("la coquille encadre la page, lui parle à SA seule origine, puis retire le cadre", async () => {
+  let origineVisee = null;
+  const feint = documentFeint((port, origine) => {
+    origineVisee = origine;
+    port.postMessage({ type: "bruit", vide: false });
+    port.postMessage({ type: TYPES_DU_VIDAGE.rendu, vide: true });
+  });
+  const rendu = await viderLAdresseApplicative({ origineApplicative: ORIGINE, ...feint });
+  assert.equal(rendu.vide, true);
+  assert.equal(origineVisee, ORIGINE);
+  assert.equal(feint.cadre.src, `${ORIGINE}/cadre/vidage.html`);
+  assert.equal(feint.cadre.attributs.sandbox, "allow-scripts allow-same-origin");
+  assert.equal(feint.cadre.retire, true);
+});
+
+test("une page MUETTE : la borne de la coquille conclut « non », et retire le cadre", async () => {
+  const feint = documentFeint(() => {});
+  const rendu = await viderLAdresseApplicative({
+    origineApplicative: ORIGINE,
+    delaiMs: 30,
+    ...feint,
+  });
+  assert.deepEqual(rendu, { vide: false, motif: "sans-reponse" });
+  assert.equal(feint.cadre.retire, true);
+});
+
+test("seul un `true` franc vaut « vide »", async () => {
+  for (const vide of [1, "true", undefined]) {
+    const feint = documentFeint((port) => port.postMessage({ type: TYPES_DU_VIDAGE.rendu, vide }));
+    const rendu = await viderLAdresseApplicative({ origineApplicative: ORIGINE, ...feint });
+    assert.equal(rendu.vide, false, String(vide));
+  }
+});

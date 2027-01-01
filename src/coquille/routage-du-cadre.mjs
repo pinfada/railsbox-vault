@@ -160,6 +160,11 @@ export function routerLaRequete({
   }
 
   if (destination !== "iframe") return { issue: ISSUES_DU_ROUTAGE.reseau };
+  return routerUneNavigationDeCadre(courtiers, incertains);
+}
+
+/** Une navigation de CADRE : au seul courtier, à personne, ou refusée dès que le choix est ambigu. */
+function routerUneNavigationDeCadre(courtiers, incertains) {
   if (courtiers.length + incertains === 0) return { issue: ISSUES_DU_ROUTAGE.reseau };
   if (courtiers.length + incertains > 1) {
     return {

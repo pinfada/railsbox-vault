@@ -25,6 +25,7 @@ function liaison() {
       cycle: { issueDe: () => null, conclure: () => {}, releve: () => [] },
       rapport: {},
       publier: () => {},
+      preparerLeStockage: async () => "app:epreuve",
       avantVerrouillage: () => {},
       apresRefusDOrdre: () => {},
       apresRefusDeVerrouillage: () => {},
@@ -41,6 +42,19 @@ test("[obligatoire] sans décision de la table, le cycle REFUSE de se brancher (
   assert.throws(
     () => brancherLesGestesDuCycle({ ...l, accepteLeVerrouillage: undefined }),
     TypeError,
+  );
+});
+
+test("[obligatoire] sans préparation du stockage applicatif, le cycle REFUSE de se brancher (#603)", () => {
+  const { liaison: l } = liaison();
+  assert.throws(
+    () =>
+      brancherLesGestesDuCycle({
+        ...l,
+        accepteLeVerrouillage: () => true,
+        preparerLeStockage: undefined,
+      }),
+    /preparerLeStockage/u,
   );
 });
 

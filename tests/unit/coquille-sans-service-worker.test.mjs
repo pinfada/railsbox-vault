@@ -151,6 +151,8 @@ const COQUILLE_DE_CADRE = [
   "public/service-worker-du-cadre.mjs",
   "public/cadre/courtier-du-cadre.mjs",
   "public/cadre/contrat-du-cadre.mjs",
+  // Elle DÉSINSCRIT ceux de son origine, et n'en installe aucun (#603, ADR 0068).
+  "public/cadre/vidage.mjs",
 ];
 
 /** Les fichiers de code d'un répertoire, SANS descendre : ses sous-répertoires sont nommés à part. */

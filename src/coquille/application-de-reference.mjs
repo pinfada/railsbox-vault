@@ -597,10 +597,16 @@ export async function demarrerLaVm({
  * ADR 0068) : ce que l'adresse sert a pu changer entre les deux, et le stockage serait celui d'une autre.
  * `undefined` est un banc sans page ; le Worker de confiance, lui, passe toujours une valeur.
  */
-async function refusSansPreparation({ applicationPreparee, nom, cleDeVolume, prepare }) {
+export async function refusSansPreparation({
+  applicationPreparee,
+  nom,
+  cleDeVolume,
+  prepare,
+  lireLIdentite = lireLIdentiteDeLApplication,
+}) {
   if (applicationPreparee === undefined) return null;
   const servie = prepare.descripteur.application;
-  const { identite } = await lireLIdentiteDeLApplication({ nom, cleDeVolume, servie });
+  const { identite } = await lireLIdentite({ nom, cleDeVolume, servie });
   if (identite !== null && identite === applicationPreparee) return null;
   return refusDeDemarrage(CODES_REFUS_COQUILLE.stockageApplicatifNonVide, prepare);
 }

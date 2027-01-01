@@ -106,7 +106,11 @@ test("PUBLICATION : le courtier reçoit le port sur l’origine applicative déc
     }
     navigateur = await ouvrirUnNavigateur(browserName);
     const page = await navigateur.page();
-    const releve = await visiter(page, { origine: origineCoquille }, "/?vue=complete");
+    const releve = await visiter(
+      page,
+      { origine: origineCoquille },
+      "/?vue=complete&document-applicatif=/document-applicatif.html",
+    );
     expect(releve.rapport.origineApplicative).toBe(origineApplication);
     const cadre = page.locator("#document-applicatif");
     await expect(cadre).toHaveAttribute("src", `${origineApplication}/document-applicatif.html`);

@@ -135,6 +135,7 @@ function liaisonFeinte(journal, demander) {
     rapport: { etat: ETATS_DU_VOLUME.ouvert },
     publier: () => {},
     accepteLeVerrouillage: () => true,
+    preparerLeStockage: async () => "app:epreuve",
     avantDemarrage: () => journal.push("avant-demarrage"),
     apresDemarrage: () => journal.push("apres-demarrage"),
     apresVerrouillage: () => {},
@@ -195,6 +196,7 @@ function coquilleFeinte({ bootQuiEchoue = false } = {}) {
     rapport,
     publier: () => {},
     accepteLeVerrouillage: () => true,
+    preparerLeStockage: async () => "app:epreuve",
     apresRefusDOrdre: (code, declencheur) => {
       journal.push(`refus-d-ordre:${declencheur}`);
       if (declencheur === DECLENCHEURS.inactivite) surveillance.noterUnVerrouillageDu();
