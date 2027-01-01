@@ -29,6 +29,7 @@ const BASES = "tools/paquet/bases-secondaires.mjs";
 const FABRIQUE = "tools/paquet/fabriquer-paquet.mjs";
 
 const EPREUVE_COUCHE = "tests/unit/environnement-hebergeur.test.mjs";
+const EPREUVE_RAILS = "tests/unit/environnement-hebergeur-rails.test.mjs";
 const EPREUVE_BASES = "tests/unit/paquet-bases-secondaires.test.mjs";
 
 const REPLI = [
@@ -169,6 +170,30 @@ const COUTURES = [
     avant: "    JOBS_LOCAUX.include?(nom) ? nom : :async\n",
     apres: "    :async\n",
     epreuves: [EPREUVE_COUCHE],
+  },
+  {
+    nom: "une affectation tardive de l'adaptateur de jobs reste locale",
+    garde: "active_job — installation de JobsLocaux",
+    fichier: COUCHE,
+    avant: "    ActiveSupport.on_load(:active_job) { singleton_class.prepend(JobsLocaux) }\n",
+    apres: "",
+    epreuves: [EPREUVE_COUCHE, EPREUVE_RAILS],
+  },
+  {
+    nom: "un intercepteur de courrier ne peut pas rétablir SMTP",
+    garde: "CourrierLocal — choix du transport après les intercepteurs",
+    fichier: COUCHE,
+    avant: "      super\n      return unless delivery_handler.is_a?(Class)",
+    apres: "      return unless delivery_handler.is_a?(Class)",
+    epreuves: [EPREUVE_COUCHE, EPREUVE_RAILS],
+  },
+  {
+    nom: "un échec d'écriture du courrier remonte à Rails",
+    garde: "CourrierLocal — raise_delivery_errors",
+    fichier: COUCHE,
+    avant: "      self.raise_delivery_errors = true\n",
+    apres: "",
+    epreuves: [EPREUVE_COUCHE, EPREUVE_RAILS],
   },
   {
     nom: "un stockage distant est remplacé",

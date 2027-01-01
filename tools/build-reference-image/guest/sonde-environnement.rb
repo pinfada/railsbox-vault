@@ -2,9 +2,9 @@
 
 # La SONDE du banc de l'environnement d'hébergement (#360, ADR 0057). Hors du produit.
 #
-# `environnement-vault.rb` ne charge ce fichier que si `VAULT_SONDE=1` : seul le banc
-# `tools/vm/banc-environnement-hebergeur.mjs` le pose, sur la ligne de commande du noyau. La ligne de
-# commande publiée ne le porte pas (`tests/unit/environnement-hebergeur.test.mjs`).
+# `environnement-vault.rb` charge ce fichier sous `VAULT_SONDE=1`. Le banc v86 et le
+# premier démarrage de l'épreuve PostgreSQL E2 posent ce paramètre sur la ligne de commande du noyau.
+# E2 ajoute `VAULT_SONDE_COURRIER=1` pour éprouver le courrier après un réglage tardif de SMTP.
 #
 # `GET /vault/environnement` CONSTATE ce que l'application a reçu : adaptateurs, bases, un
 # aller-retour de cache, un job exécuté, un courrier retenu. Le fichier se charge sans Rails ; tout
@@ -12,7 +12,18 @@
 module VaultEnvironnement
   class Sonde
     CHEMIN = "/vault/environnement"
+    CHEMIN_COURRIER = "#{CHEMIN}/courrier"
+    ADRESSE = "sonde@coffre.invalid"
     DELAI_DU_JOB_S = 20
+
+    def self.enregistrer_initialiseur(railtie)
+      return unless ENV["VAULT_SONDE_COURRIER"] == "1"
+
+      railtie.initializer "vault.sonde.smtp", after: :load_config_initializers do
+        ActionMailer::Base.smtp_settings = { address: "127.0.0.1", port: 1 }
+        ActionMailer::Base.delivery_method = :smtp
+      end
+    end
 
     def self.armer(application)
       application.config.middleware.unshift(self)
@@ -31,7 +42,7 @@ module VaultEnvironnement
     def self.definir_le_courrier
       const_set(:Courrier, Class.new(ActionMailer::Base) do
         def sonde(jeton)
-          mail(from: "sonde@coffre.invalid", to: "sonde@coffre.invalid", subject: "sonde #{jeton}", body: jeton)
+          mail(from: ADRESSE, to: ADRESSE, subject: "sonde #{jeton}", body: jeton)
         end
       end)
     end
@@ -41,9 +52,34 @@ module VaultEnvironnement
     end
 
     def call(env)
-      return @application.call(env) unless env["PATH_INFO"] == CHEMIN
+      constat = case env["PATH_INFO"]
+                when CHEMIN
+                  Sonde.constat
+                when CHEMIN_COURRIER
+                  return @application.call(env) unless ENV["VAULT_SONDE_COURRIER"] == "1"
 
-      [200, { "content-type" => "application/json" }, [JSON.generate(Sonde.constat)]]
+                  Sonde.constat_courrier
+                else
+                  return @application.call(env)
+                end
+
+      [200, { "content-type" => "application/json" }, [JSON.generate(constat)]]
+    end
+
+    def self.constat_courrier
+      direct = SecureRandom.hex(8)
+      differe = SecureRandom.hex(8)
+      methode = ActionMailer::Base.delivery_method
+      Courrier.sonde(direct).deliver_now
+      retenu_direct = courrier_retenu?(direct)
+      Courrier.sonde(differe).deliver_later
+      { methode_initialisee: methode.to_s, direct: retenu_direct,
+        differe: !!attendre { courrier_retenu?(differe) } }
+    end
+
+    def self.courrier_retenu?(jeton)
+      fichier = File.join(VaultEnvironnement::COURRIER, ADRESSE)
+      File.file?(fichier) && File.binread(fichier).include?("\r\n\r\n#{jeton}\r\n\r\n")
     end
 
     def self.constat

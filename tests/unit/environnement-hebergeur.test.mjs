@@ -262,6 +262,83 @@ test("le courrier est retenu sur le disque de données", { skip: SANS_RUBY }, ()
   assert.equal(ruby("VaultEnvironnement::COURRIER"), "/app/var/courrier");
 });
 
+const FAUX_RAILTIE = `
+  module ActiveSupport
+    def self.on_load(nom, &bloc)
+      (@crochets ||= {})[nom] = bloc
+    end
+    def self.charger(nom, base)
+      base.class_exec(&@crochets.fetch(nom))
+    end
+  end
+  module Rails
+    class Railtie
+      def self.config = self
+      def self.before_configuration(*) = nil
+      def self.initializer(*) = nil
+    end
+  end
+`;
+
+test("le setter hérité des jobs replie un adaptateur distant", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`
+      ${FAUX_RAILTIE}
+      class Rails::Application; end
+      base = Class.new { class << self; attr_accessor :queue_adapter; end }
+      ActiveSupport.charger(:active_job, base)
+      job = Class.new(base)
+      base.queue_adapter = :solid_queue
+      job.queue_adapter = "test"
+      [base.queue_adapter, job.queue_adapter]
+    `),
+    ["async", "test"],
+  );
+});
+
+test("le courrier prend le chemin du coffre après les intercepteurs", { skip: SANS_RUBY }, () => {
+  assert.deepEqual(
+    ruby(`
+      ${FAUX_RAILTIE}
+      module ActionMailer
+        class Base; end
+      end
+      module Mail
+        FileDelivery = Struct.new(:settings)
+        class TestMailer; end
+        class Message
+          attr_accessor :raise_delivery_errors
+          def initialize(test:, rails:)
+            @test, @rails = test, rails
+          end
+          def delivery_handler = (@rails ? ActionMailer::Base : nil)
+          def inform_interceptors
+            @methode = @test ? TestMailer.new : :smtp
+            self.raise_delivery_errors = false
+          end
+          def delivery_method(classe = nil, options = {})
+            @methode = classe.new(options) if classe
+            @methode
+          end
+        end
+      end
+      class Rails::Application; end
+      ActiveSupport.charger(:action_mailer, ActionMailer::Base)
+      [[false, true], [true, true], [false, false]].map do |test, rails|
+        message = Mail::Message.new(test: test, rails: rails)
+        message.inform_interceptors
+        methode = message.delivery_method
+        [methode.class.name, methode.respond_to?(:settings) && methode.settings, message.raise_delivery_errors]
+      end
+    `),
+    [
+      ["Mail::FileDelivery", { location: "/app/var/courrier" }, true],
+      ["Mail::TestMailer", false, false],
+      ["Symbol", false, false],
+    ],
+  );
+});
+
 test(
   "un stockage distant devient Disk sous /app/var/storage ; un service local est gardé",
   { skip: SANS_RUBY },
