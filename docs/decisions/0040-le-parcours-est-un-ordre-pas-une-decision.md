@@ -408,22 +408,18 @@ Le bloc `retirer-codes` (« Retirer les autres codes de récupération ») vit �
 visite, ordre des 9 étapes inchangé), visible uniquement dès que le coffre porte au moins deux
 codes. Voir l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).
 
-### Note datée — 2027-01-01 (#609) : la sauvegarde mène au code, puis reprend
+### Note datée — 2027-01-01 (#609) : la sauvegarde mène au code, puis la personne clique
 
 « Sauvegarder mon coffre » sans code vérifié mène aux écrans existants de l'étape 3, quel que soit
 le chemin : étape 6, accueil, menu « Coffre », « Sauvegarder d'abord » avant une mise à jour, refus
-de démarrer. Une phrase y dit pourquoi et annonce que la sauvegarde se fera ensuite. L'ordre des
-neuf étapes ne change pas, et aucun écran n'est ajouté.
+de démarrer. Une phrase y dit pourquoi. L'ordre des neuf étapes ne change pas, et aucun écran n'est
+ajouté.
 
-La demande appartient à l'ONGLET où la personne a cliqué (relecture de la PR #634) :
-`parcours.json`, partagé par tous les onglets, ne la porte pas. `sessionStorage` la garde pendant le
-rechargement du verrouillage, sous un identifiant aléatoire sans secret. Un onglet dupliqué copie ce
-stockage : un verrou du navigateur, au nom de la demande, désigne le seul onglet qui la fera.
-Falsifiée, elle fait recliquer une fois sur « Sauvegarder mon coffre », que le Worker juge de
-nouveau.
+Le code vérifié, la personne arrive sur « Sauvegarder votre coffre », qui le dit, et elle CLIQUE :
+chaque fichier correspond à un clic. L'onglet ne retient que l'écran où revenir, dans son historique
+; `parcours.json` ne change pas. Un départ automatique a été essayé, puis retiré (relectures de la
+PR #634) : il fallait garder une demande entre deux chargements, et un autre onglet pouvait la
+rejouer.
 
-Rien n'est promis quand la demande ne peut pas être gardée : l'écran dit de cliquer après la
-vérification, et l'ouverture par le code mène au bouton. Revenir à l'application annule la demande.
-Ouvrir par un autre moyen que le code l'abandonne, et l'écran le dit. La vue complète ne conduit pas
-: elle affiche le refus et sa conduite. Voir
+La vue complète ne conduit pas : elle affiche le refus et sa conduite. Voir
 l'[ADR 0039](0039-sauvegarder-restaurer-revoquer-depuis-la-coquille.md).

@@ -7,7 +7,8 @@
 //  1. rouvrir : le bloc « Mettre à jour l'application » est proposé à l'accueil, AVANT tout boot ;
 //     « Plus tard » laisse l'accueil tel quel, et le coffre s'ouvre en 1.0.0 (la colonne n'existe pas) ;
 //  2. rouvrir : « Sauvegarder d'abord » ne remet RIEN tant que le code n'est pas ressaisi (#609), puis
-//     la sauvegarde se fait d'elle-même ; « Mettre à jour » boote 1.1.0, joue les migrations, fait suivre le manifeste ; la note et sa pièce sont relues, la colonne est là ;
+//     un clic rend une archive ; « Mettre à jour » boote 1.1.0, joue les migrations, fait suivre le
+//     manifeste ; la note et sa pièce sont relues, la colonne est là ;
 //  3. rouvrir après la page fermée : plus rien à proposer, aucune migration rejouée, données relues ;
 //  4. l'origine revient à 1.0.0 seul : REFUS `APPLICATION_ANTERIEURE`, sans boot ;
 //     une origine qui sert une autre application : `APPLICATION_ETRANGERE` ;
@@ -333,6 +334,11 @@ test("un coffre 1.0.0 se met à jour en 1.1.0 sans rien perdre ; « Plus tard »
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   expect(fichiers, "aucun fichier avant la vérification du code").toHaveLength(0);
   await bouton("Ouvrir mon coffre avec le code").click();
+  await expect(
+    page.getByRole("heading", { name: "Sauvegarder votre coffre", exact: true }),
+  ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+  expect(fichiers, "aucun fichier sans clic").toHaveLength(0);
+  await bouton("Sauvegarder mon coffre").click();
   await expect.poll(() => fichiers.length, { timeout: BUDGET_PORTABILITE_MS }).toBe(1);
   const [fichier] = fichiers;
   await expect(page.locator("#portabilite-etat")).toContainText("portabilite:sauvegarde-prete", {

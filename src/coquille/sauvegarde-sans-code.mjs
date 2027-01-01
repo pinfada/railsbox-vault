@@ -20,22 +20,14 @@ export function conduitesDeLaSauvegarde(K) {
   };
 }
 
-/** Comment la sauvegarde demandée suivra la vérification : d'elle-même, ou par un nouveau clic. */
-export const SUITES_DE_LA_SAUVEGARDE = Object.freeze({
-  automatique: "automatique",
-  manuelle: "manuelle",
-});
-
 export const TEXTES_DE_LA_SAUVEGARDE_SANS_CODE = Object.freeze({
   recevoir:
     "Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : sur un autre " +
     "appareil, la sauvegarde s'ouvre avec un code.",
-  verifier: "Avant de sauvegarder, vérifiez le code noté sur votre feuille.",
-  automatique: "La sauvegarde se fera ensuite d'elle-même.",
-  manuelle: "Après la vérification, cliquez sur « Sauvegarder mon coffre ».",
-  abandonnee:
-    "Votre coffre est ouvert. La sauvegarde n'a pas été faite : votre code de récupération n'est pas " +
-    "encore vérifié.",
+  verifier:
+    "Avant de sauvegarder, vérifiez le code noté sur votre feuille. Vous pourrez ensuite cliquer sur " +
+    "« Sauvegarder mon coffre ».",
+  verifie: "Votre code est vérifié. Cliquez sur « Sauvegarder mon coffre ».",
 });
 
 const ECRANS_DE_LA_FEUILLE = [
@@ -45,10 +37,10 @@ const ECRANS_DE_LA_FEUILLE = [
   "code-verifier",
 ];
 
-/** Ce qu'un écran du code dit de la sauvegarde qui attend ; vide partout ailleurs. */
-export function texteDeLaSauvegardeEnAttente(suite, ecran) {
-  const T = TEXTES_DE_LA_SAUVEGARDE_SANS_CODE;
-  if (!Object.hasOwn(SUITES_DE_LA_SAUVEGARDE, suite ?? "")) return "";
-  if (ecran === "code-annonce") return `${T.recevoir} ${T[suite]}`;
-  return ECRANS_DE_LA_FEUILLE.includes(ecran) ? `${T.verifier} ${T[suite]}` : "";
+/** Ce qu'un écran du code, puis celui de la sauvegarde, dit de celle qui attend ; vide ailleurs. */
+export function texteDeLaSauvegardeEnAttente(ecran, codeVerifie) {
+  const { recevoir, verifier, verifie } = TEXTES_DE_LA_SAUVEGARDE_SANS_CODE;
+  if (ecran === "code-annonce") return recevoir;
+  if (ecran === "sauvegarder" && codeVerifie === true) return verifie;
+  return ECRANS_DE_LA_FEUILLE.includes(ecran) ? verifier : "";
 }

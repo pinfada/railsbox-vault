@@ -491,14 +491,10 @@ Quand une sauvegarde a été demandée sans code vérifié, ces écrans disent a
 > Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : sur un autre appareil,
 > la sauvegarde s'ouvre avec un code.
 >
-> Avant de sauvegarder, vérifiez le code noté sur votre feuille.
+> Avant de sauvegarder, vérifiez le code noté sur votre feuille. Vous pourrez ensuite cliquer sur «
+> Sauvegarder mon coffre ».
 >
-> La sauvegarde se fera ensuite d'elle-même.
->
-> Après la vérification, cliquez sur « Sauvegarder mon coffre ».
->
-> Votre coffre est ouvert. La sauvegarde n'a pas été faite : votre code de récupération n'est pas
-> encore vérifié.
+> Votre code est vérifié. Cliquez sur « Sauvegarder mon coffre ».
 
 ### Écran : Recevoir votre code de récupération
 

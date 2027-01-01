@@ -29,7 +29,7 @@ import {
   refusDeRelaisAAnnoncer,
 } from "/src/coquille/parcours.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
-import { TEXTES_DE_LA_SAUVEGARDE_SANS_CODE as TEXTES_SANS_CODE } from "/src/coquille/sauvegarde-sans-code.mjs";
+import { creerLeRetourALaSauvegarde } from "./sauvegarde-apres-le-code.mjs";
 
 /** Les lignes d'un démarrage refusé, dont la conduite se lit dans la réponse publiée (#250). */
 const DEMARRAGES_REFUSES = Object.freeze([
@@ -52,7 +52,7 @@ const SONDE_DE_LA_PHASE_MS = 1_000;
  *           dire: (id: string, texte: string) => void, lireJson: (id: string) => object,
  *           pas: (evenement: string, valeur?: unknown) => void,
  *           allerA: (etape: number | null) => void, rendre: () => void,
- *           noterLaPremiereReponse: () => void, sauvegardeApresLeCode: object }} page
+ *           noterLaPremiereReponse: () => void }} page
  */
 export function brancherLesObservateurs({
   noeud,
@@ -64,8 +64,9 @@ export function brancherLesObservateurs({
   rendre,
   revocation,
   noterLaPremiereReponse,
-  sauvegardeApresLeCode,
 }) {
+  const sauvegarde = creerLeRetourALaSauvegarde({ noeud, etat, allerA, revocation });
+
   function conduiteDuRefus(code, rapport) {
     if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
       const id = rapport?.dephasage?.coffre?.id ?? rapport?.application?.dephasage?.coffre?.id;
@@ -105,13 +106,10 @@ export function brancherLesObservateurs({
     if (depuis === "choisir") pas("coffre-cree");
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
-    const parLeCode = eprouvee || depuis === "code-verifier" || depuis === "recuperer";
-    const sauvegarde = sauvegardeApresLeCode.surOuverture(parLeCode);
-    if (sauvegarde !== "suite" && (!etat.nouveauCodeDemande || eprouvee)) {
+    if (!(eprouvee && sauvegarde.revenir()) && (!etat.nouveauCodeDemande || eprouvee)) {
       allerA(etapeApres(depuis, "ouverture", etat.pointeur));
     }
     dire("parcours-attente", "");
-    if (sauvegarde === "abandonnee") return reussir(TEXTES_SANS_CODE.abandonnee);
     reussir(
       eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert,
     );
@@ -172,8 +170,7 @@ export function brancherLesObservateurs({
     }
     dire("parcours-attente", "");
     // Sans code vérifié, la sauvegarde n'est pas refusée à la personne : elle mène au code (#609).
-    if (ligne.code === CODES_REFUS_COQUILLE.sauvegardeSansCode && sauvegardeApresLeCode.demander())
-      return;
+    if (ligne.code === CODES_REFUS_COQUILLE.sauvegardeSansCode && sauvegarde.menerAuCode()) return;
     if (ligne.evenement.endsWith("-refusee")) return refuser(ligne.code);
     if (ligne.evenement === "sauvegarde-prete") {
       etat.applicationArretee = true;

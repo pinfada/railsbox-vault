@@ -217,10 +217,10 @@ for (const theme of ["light", "dark"]) {
     await bouton(page, "Ouvrir mon coffre").click();
     await bouton(page, "Sauvegarder mon coffre").click(LONG);
 
-    const annonce = page.getByText(/La sauvegarde se fera ensuite/);
+    const annonce = page.locator("#parcours-conseil-recuperation");
     await expect(titre(page, "Recevoir votre code de récupération")).toBeVisible(LONG);
     await expect(titre(page, "Recevoir votre code de récupération")).toBeFocused();
-    await expect(annonce).toBeVisible();
+    await expect(annonce).toHaveText(/^Avant de sauvegarder,/);
     await aucunGroupeSansNom(page, "sauvegarde, recevoir le code");
     await verifierAux(page, testInfo, `sauvegarde-recevoir-le-code-${theme}`, DEUX_LARGEURS);
     await bouton(page, "Afficher mon code de récupération").click();
@@ -233,11 +233,15 @@ for (const theme of ["light", "dark"]) {
     await verrouillerEtRecharger(page);
     const champ = page.getByLabel("Code de récupération", { exact: true });
     await expect(champ).toBeVisible(LONG);
-    await expect(annonce).toBeVisible();
+    await expect(annonce).toHaveText(/^Avant de sauvegarder,/);
     await verifierAux(page, testInfo, `sauvegarde-ressaisir-le-code-${theme}`, DEUX_LARGEURS);
     await champ.fill(code);
     await bouton(page, "Ouvrir mon coffre avec le code").click();
-    await expect(page.locator("#parcours-reussite")).toContainText("Sauvegarde", LONG);
+    await expect(titre(page, "Sauvegarder votre coffre")).toBeVisible(LONG);
+    await expect(annonce).toHaveText(/^Votre code est vérifié/);
+    await verifierAux(page, testInfo, `sauvegarde-a-cliquer-${theme}`, DEUX_LARGEURS);
+    await bouton(page, "Sauvegarder mon coffre").click();
+    await expect(page.locator("#portabilite-etat")).toContainText("sauvegarde-prete", LONG);
     await verifierAux(page, testInfo, `sauvegarde-faite-${theme}`, DEUX_LARGEURS);
   });
 }

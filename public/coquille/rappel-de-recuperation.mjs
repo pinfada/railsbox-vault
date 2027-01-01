@@ -2,6 +2,7 @@
 // peut donc ni effacer ce rappel ni tenir lieu de preuve du Worker.
 import { COFFRE, rappelDuCodeEstDu } from "/src/coquille/parcours.mjs";
 import { texteDeLaSauvegardeEnAttente } from "/src/coquille/sauvegarde-sans-code.mjs";
+import { retourALaSauvegarde } from "./sauvegarde-apres-le-code.mjs";
 import { TEXTES_DE_RECUPERATION as TEXTES } from "/src/coquille/textes-du-parcours.mjs";
 
 const MARQUEUR = "premiere-reponse-rails";
@@ -119,10 +120,10 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
         : feuilleEprouvee === null && (ouvert || verrouille) && !eprouveeAvantOuverture;
     const proposer = ouvert && rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee });
     const conseil = aProuver ? moyenSansFeuille(observation.moyens) : "";
-    // Une sauvegarde demandée dit, sur les écrans du code, pourquoi elle attend (#609).
+    // Une sauvegarde demandée dit, pourquoi elle attend, puis quand cliquer (#609).
     const sauvegardeEnAttente =
-      !enModeTravail || menu.open
-        ? texteDeLaSauvegardeEnAttente(etat.suiteDeLaSauvegarde, etat.ecran)
+      (!enModeTravail || menu.open) && retourALaSauvegarde()
+        ? texteDeLaSauvegardeEnAttente(etat.ecran, feuilleEprouvee)
         : "";
     const message = sauvegardeEnAttente || conseil || (proposer ? TEXTES.rappelDuCode : "");
     rappel.hidden = message === "" && !proposer;

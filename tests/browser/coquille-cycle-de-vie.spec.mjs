@@ -155,7 +155,7 @@ self.addEventListener("message", (event) => {
 
 /**
  * La CLÉ sous laquelle l'épreuve range le relevé qu'elle a capturé avant le rechargement. Elle
- * appartient à l'ÉPREUVE — le produit n'y écrit qu'une sauvegarde en attente (#609), et la sonde
+ * appartient à l'ÉPREUVE — le produit n'écrit rien dans `sessionStorage`, et la sonde
  * d'exfiltration de `coquille-deverrouillage.spec.mjs` le mesure.
  */
 const CLE_DE_CAPTURE = "epreuve-verrouillage-169";
