@@ -326,7 +326,7 @@ test("le relevé publie les étapes du cycle, datées et dans l'ordre du dossier
 test("l'étape 3 est CONCLUE avant que le cadre existe, et son issue dit ce qui n'a pas eu lieu", async ({
   page,
 }) => {
-  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, { encadree: true });
   const rapport = await releve(page);
   const parEtape = new Map(rapport.cycle.map((inscrite) => [inscrite.etape, inscrite]));
 

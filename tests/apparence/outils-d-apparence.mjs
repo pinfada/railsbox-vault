@@ -134,8 +134,10 @@ export const RAISON_WEBKIT_EPHEMERE =
   "WebKit éphémère : getDirectory() rejette UnknownError (mesuré), l'écran de création n'existe pas ; l'écran inaccessible a ses épreuves";
 
 /** Ouvre la coquille et attend l'écran de création. Il ÉCHOUE si l'écran est autre chose. */
-export async function ouvrir(page) {
-  await page.goto(`${ORIGINE_A}/index.html`);
+export async function ouvrir(page, { encadree = false } = {}) {
+  // `encadree` : le cadre dès le chargement, sans quoi il attend le démarrage (#603, ADR 0068).
+  const cadre = encadree ? "?document-applicatif=/document-applicatif.html" : "";
+  await page.goto(`${ORIGINE_A}/index.html${cadre}`);
   await expect(titre(page, "Créer votre coffre")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#parcours-attente-annoncee")).not.toHaveText(/calibration/, {
     timeout: 60_000,
@@ -220,8 +222,8 @@ export const FORME_DU_CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/;
 export const LONG = { timeout: 180_000 };
 
 /** Crée un coffre et affiche sa feuille après le premier service simulé. */
-export async function afficherLeCode(page) {
-  await ouvrir(page);
+export async function afficherLeCode(page, options) {
+  await ouvrir(page, options);
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
@@ -256,8 +258,8 @@ export async function eprouverLaFeuille(page, code) {
   await expect(titre(page, "Travailler dans l'application")).toBeVisible({ timeout: 60_000 });
 }
 
-export async function jusquAuTravail(page) {
-  const feuille = await afficherLeCode(page);
+export async function jusquAuTravail(page, options) {
+  const feuille = await afficherLeCode(page, options);
   await eprouverLaFeuille(page, feuille.code);
   return feuille;
 }

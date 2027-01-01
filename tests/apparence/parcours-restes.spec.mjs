@@ -247,7 +247,7 @@ test("#370 : barre compacte, gestes accessibles au clavier dans le panneau aux d
   page,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  await jusquAuTravail(page);
+  await jusquAuTravail(page, { encadree: true });
   await simulerLigneDuCycle(page, "cycle:application-demarree");
   await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
 
