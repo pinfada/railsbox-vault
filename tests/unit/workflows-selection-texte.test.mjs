@@ -98,6 +98,43 @@ test("seuls les événements ordinaires de PR autorisent la suite texte", async 
   }
 });
 
+for (const fichier of ["docs/testing.md", "README.md", "docs/decisions/9999-nouvel-adr.md"]) {
+  for (const draft of [true, false]) {
+    const action = draft ? "synchronize" : "ready_for_review";
+    test(`le Markdown hors liste garde la qualification de main (${fichier}, ${action})`, async (t) => {
+      const cwd = await mkdtemp(join(tmpdir(), "plan-markdown-"));
+      t.after(() => rm(cwd, { force: true, recursive: true }));
+      const dossier = fichier.split("/").slice(0, -1).join("/");
+      await mkdir(join(cwd, dossier), { recursive: true });
+      await writeFile(join(cwd, fichier), "# Texte");
+      const outil = fileURLToPath(new URL("../../tools/strategie/selection.mjs", import.meta.url));
+      const lancement = spawnSync(process.execPath, [outil, "plan", fichier], {
+        cwd,
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: "",
+          GITHUB_STEP_SUMMARY: "",
+          VAULT_ACTION: action,
+          VAULT_BROUILLON: String(draft),
+          VAULT_RECETTE: "false",
+        },
+        encoding: "utf8",
+      });
+      assert.equal(lancement.status, 0, lancement.stderr);
+      const plan = JSON.parse(await readFile(join(cwd, "reports/strategie/plan.json"), "utf8"));
+      assert.deepEqual(
+        {
+          texteSeul: plan.texteSeul,
+          court: plan.court,
+          complet: plan.complet,
+          inconnus: plan.inconnus,
+        },
+        { texteSeul: false, court: false, complet: false, inconnus: [] },
+      );
+    });
+  }
+}
+
 test("le vérificateur de liens locaux refuse une destination absente", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "liens-texte-"));
   t.after(() => rm(cwd, { force: true, recursive: true }));
