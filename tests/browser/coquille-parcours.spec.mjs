@@ -281,6 +281,13 @@ test("la première ouverture mène directement à l'application et la phrase rou
   browserName,
 }) => {
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  await page.addInitScript(() => {
+    const creer = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return creer.apply(this, args);
+    };
+  });
   await ouvrirLaCoquille(page);
   await expect(page.getByRole("link", { name: /vue complète/ })).toHaveCount(0);
   // La création et le premier démarrage partagent le document du préchargement (#348).
