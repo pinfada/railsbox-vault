@@ -144,9 +144,24 @@ export const MUTATIONS_PAQUET_DIFFERE = [
     nom: "reprise : retirer l'instantané scellé refusé par restore_state",
     garde: "demarrerLaSession — retrait avant de rendre la main à l'ouverture suivante",
     fichier: "src/vm/instantane-du-boot.mjs",
-    avant:
-      "      // L'appelant ferme ce montage. La prochaine ouverture acquiert une image neuve.\n      await support.retirer();",
+    avant: "        await support.retirer();",
     apres: "",
+    epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
+  },
+  {
+    nom: "reprise : attendre le retrait avant de rendre le verrou du volume",
+    garde: "demarrerLaSession — attendre la fin du retrait de l'instantané",
+    fichier: "src/vm/instantane-du-boot.mjs",
+    avant: "        await support.retirer();",
+    apres: "        void support.retirer().catch(() => {});",
+    epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
+  },
+  {
+    nom: "reprise : remonter le refus du retrait",
+    garde: "demarrerLaSession — signaler le refus du stockage pendant le retrait",
+    fichier: "src/vm/instantane-du-boot.mjs",
+    avant: "        await support.retirer();",
+    apres: "        await support.retirer().catch(() => {});",
     epreuves: ["tests/unit/vm-session-paquet-differe.test.mjs"],
   },
   {

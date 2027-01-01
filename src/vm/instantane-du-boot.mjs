@@ -362,7 +362,11 @@ export async function demarrerLaSession(session, instantane, volume) {
     if (cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND) {
       // Le HDA adopte son image sans copie. Une restauration peut l'avoir déjà modifiée.
       // L'appelant ferme ce montage. La prochaine ouverture acquiert une image neuve.
-      await support.retirer();
+      try {
+        await support.retirer();
+      } catch (refusDuRetrait) {
+        throw Object.assign(refusDuRetrait, { cause });
+      }
       throw erreur;
     }
     Object.assign(instantane, {

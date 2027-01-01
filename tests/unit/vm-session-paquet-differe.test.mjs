@@ -127,7 +127,10 @@ const VOLUME = "lecture-differee";
 const EMPREINTE = new Uint8Array(32).fill(3);
 const VOISIN = `${VOLUME}.instantane`;
 
-function installerOpfs(t, { fichiers = new Map(), quota = Infinity, retraits = [] } = {}) {
+function installerOpfs(
+  t,
+  { fichiers = new Map(), quota = Infinity, retraits = [], avantRetrait = async () => {} } = {},
+) {
   const store = createSyncAccessStore();
   const dossier = {
     async getFileHandle(nom, { create }) {
@@ -139,6 +142,7 @@ function installerOpfs(t, { fichiers = new Map(), quota = Infinity, retraits = [
     },
     async removeEntry(nom) {
       retraits.push(nom);
+      await avantRetrait(nom);
       store.resize(nom, 0);
     },
     async getDirectoryHandle(nom) {
@@ -381,6 +385,42 @@ test("un refus de restore_state sur un instantané scellé ne bloque pas les ré
   } finally {
     await backend.close();
   }
+});
+
+test("un retrait lent conserve le verrou, puis son refus ferme le volume et garde la cause v86", async (t) => {
+  const retraitCommence = Promise.withResolvers();
+  const libererRetrait = Promise.withResolvers();
+  const store = installerOpfs(t, {
+    async avantRetrait(nom) {
+      retraitCommence.resolve(nom);
+      await libererRetrait.promise;
+      throw new DOMException("Retrait refusé par le support", "NoModificationAllowedError");
+    },
+  });
+  await rangerAncienInstantane(store);
+  const voisinAvant = store.snapshot(VOISIN);
+  const gestes = [];
+  const octets = 2 * PAGE;
+  const refus = new Error("Échec de restore_state");
+  const V86 = ancienEmulateur(gestes, octets, () => {
+    throw refus;
+  });
+  const ouverture = bootEtVerifier(optionsDeReprise(store, V86, octets)).catch((erreur) => erreur);
+
+  const voisinRetire = await Promise.race([retraitCommence.promise, ouverture.then(() => null)]);
+  await new Promise((suite) => setImmediate(suite));
+  const verrouPendantRetrait = store.isOpen(VOLUME);
+  libererRetrait.resolve();
+
+  const erreur = await ouverture;
+  assert.equal(voisinRetire, VOISIN);
+  assert.equal(verrouPendantRetrait, true);
+  assert.equal(erreur.code, "VAULT_STORAGE_BUSY");
+  assert.match(erreur.message, /Retrait refusé par le support/);
+  assert.equal(erreur.cause, refus);
+  assert.equal(store.isOpen(VOLUME), false);
+  assert.deepEqual(store.snapshot(VOISIN), voisinAvant);
+  assert.deepEqual(gestes, ["restaurer"]);
 });
 
 test("même avec un refus de budget, un HDA déjà modifié interdit le repli immédiat", async (t) => {

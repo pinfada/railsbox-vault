@@ -275,7 +275,10 @@ démarre à froid avec une nouvelle VM et une image système neuve, car v86 peut
 une partie du delta à l'image en RAM. Seul le refus du budget du delta, avant mutation du disque
 système, permet déjà un repli immédiat sur une VM neuve. Le retrait du fichier ne touche ni les
 données ni les clés du volume. Seule la reprise rapide est perdue. Si le stockage refuse le retrait,
-son erreur est signalée et la session est tout de même fermée.
+son erreur est signalée avec le refus de v86 pour cause et la session est tout de même fermée. Tant
+que le stockage refuse durablement le retrait, le coffre reste impossible à ouvrir. Quand le retrait
+aboutit, l'ouverture suivante démarre à froid. Un manque de mémoire pendant `restore_state` peut
+faire écarter un instantané valide, sans perte de données.
 
 ## Décision 5 — La QUIESCENCE : un nouvel état de l'adaptateur (ADR 0003 amendé)
 
