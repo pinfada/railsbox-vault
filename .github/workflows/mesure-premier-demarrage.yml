@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       essais:
-        description: "Nombre d'essais après l'échauffement"
+        description: "Nombre d'essais après l'échauffement, ou home-hq pour un contrôle unique"
         required: false
         default: "10"
         type: string
@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   fabrication-reference:
+    if: ${{ inputs.essais != 'home-hq' }}
     name: Fabrication de l'application de référence
     # PROVISOIRE (#295) : ubuntu-24.04, voir `mesure-reprise.yml`.
     runs-on: ubuntu-24.04
@@ -92,14 +93,18 @@ jobs:
           retention-days: 1
 
   mesure:
-    name: Série (${{ matrix.application }})
+    name:
+      ${{ inputs.essais == 'home-hq' && 'Contrôle unique (home-hq)' || format('Série ({0})',
+      matrix.application) }}
     needs: [fabrication-reference, fabrication-exterieure]
     # Une fabrication en échec ne prive pas l'autre application de sa série.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        application: [reference, exterieur]
+        application:
+          ${{ fromJSON(inputs.essais == 'home-hq' && '["exterieur"]' || '["reference",
+          "exterieur"]') }}
     # PROVISOIRE (#295) : ubuntu-24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -129,8 +134,13 @@ jobs:
           free -g
           df -h .
           uptime
-      - name: Échauffement puis série
-        run: node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais "$ESSAIS"
+      - name: Contrôle unique ou série de mesures
+        run: |
+          if [ "$ESSAIS" = home-hq ]; then
+            node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais 1 --sans-echauffement
+          else
+            node tools/mesurer-premier-demarrage.mjs --etiquette "$APPLICATION" --essais "$ESSAIS"
+          fi
       - name: Relevé
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -212,7 +212,7 @@ export const CODES_HORS_DU_CHEMIN = Object.freeze({
   [C.annonceUnique]: `${INATTEIGNABLE}il juge l'annonce du cadre, pas un geste de la personne`,
   [C.correlationAbsente]: `${INATTEIGNABLE}c'est un défaut de programmation du contrat, compté au relevé`,
   [C.correlationDupliquee]: `${INATTEIGNABLE}c'est un défaut de programmation du contrat, compté au relevé`,
-  [C.tropDeRequetes]: `${INATTEIGNABLE}c'est l'application qui inonde la coquille, sur le port restreint`,
+  [C.tropDeRequetes]: `${INATTEIGNABLE}la file des requêtes de l'application a atteint une de ses limites`,
   [C.capaciteDansUnMessage]: `${INATTEIGNABLE}la capacité est refusée avant l'envoi, par le contrat`,
   [C.canalDeRelaisRefuse]: `${INATTEIGNABLE}c'est l'application qui vise le canal de relais`,
   [I.consentementRequis]: `${INATTEIGNABLE}la restauration sans feuille (ADR 0027) n'est pas offerte par la coquille`,

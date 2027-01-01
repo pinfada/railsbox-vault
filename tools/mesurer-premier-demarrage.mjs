@@ -27,6 +27,9 @@ const DECALAGE_AMONT = 100;
 /** Adresse écrite : l'écoute et la connexion peuvent résoudre localhost différemment. */
 const AMONT = "127.0.0.1";
 const COQUILLE = `http://127.0.0.1:${PORT_COQUILLE}`;
+const ORIGINE_APPLICATION = `http://localhost:${PORT_APPLICATION}`;
+const CALME_DU_CADRE_MS = 1_000;
+const DELAI_DU_CALME_MS = 180_000;
 const PHRASE = "une phrase du banc de mesure du premier démarrage assez longue";
 const BUDGET_DEMARRAGE_MS = 1_200_000;
 
@@ -217,6 +220,45 @@ async function lirePageServie(page) {
   return { affichee, texte };
 }
 
+/**
+ * Suit les requêtes de l'origine applicative dès l'ouverture. La période de calme commence au
+ * plus tôt à l'affichage. Une requête en cours ou une nouvelle demande repousse le relevé.
+ */
+export function observerLeReseauDuCadre(page) {
+  const enCours = new Set();
+  let derniereActivite = 0;
+  page.on("request", (requete) => {
+    if (!requete.url().startsWith(`${ORIGINE_APPLICATION}/`)) return;
+    enCours.add(requete);
+    derniereActivite = performance.now();
+  });
+  const finir = (requete) => {
+    if (enCours.delete(requete)) derniereActivite = performance.now();
+  };
+  page.on("requestfinished", finir);
+  page.on("requestfailed", finir);
+
+  return async () => {
+    const debut = performance.now();
+    while (performance.now() - debut < DELAI_DU_CALME_MS) {
+      const calmeDepuis = Math.max(debut, derniereActivite);
+      if (enCours.size === 0 && performance.now() - calmeDepuis >= CALME_DU_CADRE_MS) return;
+      await pause(100);
+    }
+    throw new Error("Le réseau du cadre n'est pas resté calme pendant une seconde.");
+  };
+}
+
+async function lireLesRefus(page) {
+  const { requetesRefusees, refusDeRequete } = JSON.parse(
+    await page.locator("#coquille-rapport").textContent(),
+  );
+  if (!Number.isSafeInteger(requetesRefusees) || !refusDeRequete) {
+    throw new Error("Le relevé des refus est absent du rapport de la coquille.");
+  }
+  return { requetesRefusees, refusDeRequete };
+}
+
 async function unEssai({
   lien,
   chromium,
@@ -237,9 +279,11 @@ async function unEssai({
   try {
     page = contexte.pages()[0] ?? (await contexte.newPage());
     const lireObservation = observer?.(page);
+    const attendreLeCalme = jusquaSante ? null : observerLeReseauDuCadre(page);
     const ouverture = performance.now();
     const { demarrer, creation } = await parcoursJusquAuDemarrage(page);
     const charge = await chargeMachine();
+    const refusAvantDemarrage = jusquaSante ? null : await lireLesRefus(page);
     const clic = performance.now();
     await demarrer.click();
     await page.waitForFunction(
@@ -275,6 +319,8 @@ async function unEssai({
     }
     const { affichee, texte } = await lirePageServie(page);
     const totalMs = Math.round(affichee - clic);
+    await attendreLeCalme();
+    const refus = await lireLesRefus(page);
     return {
       charge,
       delaiAvantClicMs: Math.round(clic - ouverture),
@@ -286,6 +332,8 @@ async function unEssai({
       jalons,
       santeMs: compte.santeMs ?? null,
       pageServie: texte,
+      refusAvantDemarrage,
+      ...refus,
       ...((await lireObservation?.()) ?? {}),
     };
   } catch (erreur) {
@@ -353,6 +401,7 @@ async function principal() {
     return rang === -1 ? defaut : process.argv[rang + 1];
   };
   const etiquette = lire("--etiquette", "reference");
+  const sansEchauffement = process.argv.includes("--sans-echauffement");
   const nombre = Number(lire("--essais", "10"));
   if (!Number.isInteger(nombre) || nombre < 1) throw new Error("--essais : entier positif attendu");
   const banc = await ouvrirBanc();
@@ -379,11 +428,13 @@ async function principal() {
   ecrire();
   try {
     rapport.navigateur = await banc.preparer();
-    // L'échauffement échoue FRANCHEMENT : une série qui ne peut pas aboutir ne se joue pas.
-    rapport.echauffement = await banc.essayer().catch((erreur) => ({ echec: erreur.message }));
-    ecrire();
-    process.stderr.write(`échauffement ${JSON.stringify(rapport.echauffement)}\n`);
-    if (rapport.echauffement.echec !== undefined) throw new Error(rapport.echauffement.echec);
+    if (!sansEchauffement) {
+      // Un échauffement en échec interrompt la série.
+      rapport.echauffement = await banc.essayer().catch((erreur) => ({ echec: erreur.message }));
+      ecrire();
+      process.stderr.write(`échauffement ${JSON.stringify(rapport.echauffement)}\n`);
+      if (rapport.echauffement.echec !== undefined) throw new Error(rapport.echauffement.echec);
+    }
     for (let essai = 1; essai <= nombre; essai += 1) {
       const mesure = await banc.essayer().catch((erreur) => ({ echec: erreur.message }));
       rapport.essais.push(mesure);
