@@ -1,0 +1,91 @@
+{
+  "descripteurVersion": 3,
+  "application": {
+    "id": "demo",
+    "version": "0.1.1",
+    "schema": "20261128130928"
+  },
+  "runtime": {
+    "version": "0.1.0"
+  },
+  "rootfs": {
+    "nom": "reference-rootfs-206d4820.ext4.gz",
+    "octets": 534773760,
+    "sha256": "206d4820c66152c6f27f36367b7e3a9f08dcc404c8d46018b462f83c8b72dd92",
+    "racine": "1524d33f279a712ff93c7aaf26b34a5b56e8774f369477cd1cfbc58dc74e0cca",
+    "compression": "gzip",
+    "transfertOctets": 173176016
+  },
+  "paquet": {
+    "nom": "demo-0.1.1-8f237ec9.ext4.gz",
+    "octets": 126877696,
+    "sha256": "8f237ec97246b69b852955c7ef186313838fb6a2c7ec21b632466d0ca38a1f8c",
+    "racine": "9c0338fbc9bb4cc03ed2532d043a0edcd857ed25e4781d20b4dec0dc0b59d5e5",
+    "compression": "gzip",
+    "transfertOctets": 29653861
+  },
+  "graine": {
+    "nom": "demo-0.1.1-graine-7c8d2f23.ext4.gz",
+    "octets": 536870912,
+    "sha256": "7c8d2f235692bd65b42c0588c7db6d75ae84f3905b026137e8c2db83a37131fb",
+    "compression": "gzip",
+    "transfertOctets": 524616,
+    "disqueOctets": 536870912
+  },
+  "boot": {
+    "cmdline": "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh net.ifnames=0 quiet loglevel=4",
+    "memoireOctets": 536870912,
+    "kernel": "reference-rootfs-vmlinuz",
+    "initrd": "reference-rootfs-initrd",
+    "bios": "seabios.bin",
+    "vgaBios": "vgabios.bin",
+    "empreintes": {
+      "kernel": {
+        "sha256": "353db8d46f74e9a3b5ad7b2ebb2faab18352f1eae0f118d454f1b57933e62e6a",
+        "octets": 5740480
+      },
+      "initrd": {
+        "sha256": "a4291a42d5eb76a8fcd4f2e0a1bdc3e2c0cd80cd2323b6427dcf179b0e2df149",
+        "octets": 25371941
+      },
+      "bios": {
+        "sha256": "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98",
+        "octets": 131072
+      },
+      "vgaBios": {
+        "sha256": "a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880",
+        "octets": 36352
+      }
+    }
+  },
+  "prefixeDesArtefacts": "/distributions/github.com/pinfada/railsbox-vault-essai-distribution/",
+  "instantane": {
+    "etat": {
+      "nom": "demo-0.1.1-instantane-19ff6e07.v86.gz",
+      "octets": 252809020,
+      "sha256": "19ff6e07de18cc711617ded23c1349d02c8a2ce7aa04b242a5e7575a9be7fb25",
+      "compression": "gzip",
+      "transfertOctets": 89008729
+    },
+    "delta": {
+      "nom": "demo-0.1.1-instantane-delta-247fd61c.bin.gz",
+      "octets": 143528,
+      "sha256": "247fd61c282e900db56b2083415ff50412b9fc2c5d97198c3bd3d46856e4a835",
+      "compression": "gzip",
+      "transfertOctets": 3024
+    },
+    "liaison": {
+      "rootfs": "206d4820c66152c6f27f36367b7e3a9f08dcc404c8d46018b462f83c8b72dd92",
+      "paquet": "8f237ec97246b69b852955c7ef186313838fb6a2c7ec21b632466d0ca38a1f8c",
+      "graine": "7c8d2f235692bd65b42c0588c7db6d75ae84f3905b026137e8c2db83a37131fb",
+      "libv86": "408b0969f943dfd4d0350f6196404fc99fe676e853c36dc09a1959a0f9f751c2",
+      "wasm": "8a969d64cf8f64b8183fdcc3a2ccdb31ae5ae6db7c9fba49949106f574640a7b",
+      "kernel": "353db8d46f74e9a3b5ad7b2ebb2faab18352f1eae0f118d454f1b57933e62e6a",
+      "initrd": "a4291a42d5eb76a8fcd4f2e0a1bdc3e2c0cd80cd2323b6427dcf179b0e2df149",
+      "bios": "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98",
+      "vgaBios": "a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880",
+      "memoireOctets": 536870912,
+      "cmdline": "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh net.ifnames=0 quiet loglevel=4"
+    }
+  }
+}

@@ -9,6 +9,9 @@
 //  3. à la création du coffre, le Worker de confiance scelle `epinglage.scelle` avec cette identité
 //     exacte et le plancher signé initial.
 //
+// Pour un projet de la liste de la coquille (`projets-proposes.mjs`, ADR 0067), le numéro de dépôt attendu
+// vient de la liste, et non du certificat. Hors liste, l'étape 2 reste telle quelle.
+//
 // Sans lien de distribution, ce module rend `{ present: false }` et n'écrit rien : rétrocompatibilité
 // 100 % préservée pour les coffres locaux et le catalogue `#ouvrir=<id>` (#368).
 
@@ -25,6 +28,12 @@ import {
   WORKFLOWS_ADMIS,
 } from "./identite-editeur.mjs";
 import { estUnDepotDeDistribution, resoudreFragment } from "./lien-distribution.mjs";
+import {
+  PROJETS_PROPOSES,
+  REFUS_DE_PROJET,
+  fragmentDuProjet,
+  projetPropose,
+} from "./projets-proposes.mjs";
 import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
 import { verifierBundleSigstore } from "./verificateur-sigstore.mjs";
 import { estUneVersion } from "./dephasage.mjs";
@@ -32,11 +41,17 @@ import { estUneVersion } from "./dephasage.mjs";
 /** Champ du message `inventaireReponse` qui porte l'identité vérifiée (ou le refus) à la création. */
 export const CHAMP_DISTRIBUTION_CREATION = "distributionCreation";
 
-const RAISONS_REFUS_CREATION = Object.freeze(["indisponible", "lien-invalide", "non-signee"]);
+const RAISONS_REFUS_CREATION = Object.freeze([
+  "indisponible",
+  "lien-invalide",
+  "non-signee",
+  REFUS_DE_PROJET.momentanementInjoignable,
+]);
 
 function raisonPubliee(raison) {
   if (raison === "lien-invalide") return "lien-invalide";
   if (raison === "descripteur-indisponible") return "indisponible";
+  if (raison === REFUS_DE_PROJET.momentanementInjoignable) return raison;
   return "non-signee";
 }
 
@@ -54,19 +69,36 @@ async function chargerRacine(racine) {
   }
 }
 
-async function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu, racine }) {
+/**
+ * Ce que le lien désigne. Un projet de la liste est lu sous le nom de la liste, quelles que soient les
+ * majuscules du lien ; un dépôt hors liste est lu tel que le lien l'écrit.
+ */
+function designer(fragment, projets) {
+  const resolu = resoudreFragment(fragment);
+  const projet = resolu.mode === "distribution" ? projetPropose(resolu.lien.depot, projets) : null;
+  if (projet === null) return { resolu, projet, fragmentLu: fragment };
+  const fragmentLu = fragmentDuProjet(projet, resolu.lien.tag);
+  return { resolu: resoudreFragment(fragmentLu), projet, fragmentLu };
+}
+
+/** Le numéro de dépôt exigé : celui de la référence, celui de la liste, ou celui du certificat vérifié. */
+function numeroAttendu(depot, projet, certificat) {
+  if (depot === IDENTITE_REFERENCE.depot) return IDENTITE_REFERENCE.idDepot;
+  return projet === null ? certificat?.idDepot : projet.idDepot;
+}
+
+async function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu, projet, racine }) {
   const { depot, workflow } = resolu.lien;
   const epinglage = Object.freeze({
     depot,
-    idDepot:
-      depot === IDENTITE_REFERENCE.depot ? IDENTITE_REFERENCE.idDepot : crypto.certificat?.idDepot,
+    idDepot: numeroAttendu(depot, projet, crypto.certificat),
     workflow,
     emetteur: EMETTEUR_GITHUB_ACTIONS,
     runner: RUNNER_GITHUB_HEBERGE,
   });
   const verdict = await verifierDistributionSignee(
     { bundle: lu.bundle, octets: lu.octets, racine, epinglage, tag: lu.tag },
-    // L'identifiant du dépôt tiers vient du certificat que cet appel vient de vérifier.
+    // Hors liste, l'identifiant du dépôt tiers vient du certificat que cet appel vient de vérifier.
     { verifierBundle: async () => crypto },
   );
   if (!verdict.ok) {
@@ -90,7 +122,9 @@ async function verifierIdentiteEtPlancherCreation({ crypto, lu, resolu, racine }
  * @param {{ fragment?: string, recuperer?: typeof fetch,
  *           racine?: object | (() => Promise<object>),
  *           verifierBundle?: typeof verifierBundleSigstore,
- *           origine?: string | null }} [options]
+ *           origine?: string | null,
+ *           projets?: readonly { depot: string, idDepot: string }[] }} [options]
+ *   `projets` est injecté par les épreuves ; le produit n'en passe aucun.
  */
 export async function verifierDistributionPourCreation(options = {}) {
   const { creation, lu } = await lireLaDistributionPourCreation(options);
@@ -100,15 +134,21 @@ export async function verifierDistributionPourCreation(options = {}) {
   return creation;
 }
 
-/** Lecture et vérification indépendantes, y compris dans le Worker de préchargement. */
+/**
+ * Lecture et vérification indépendantes, y compris dans le Worker de préchargement.
+ *
+ * Un projet de la liste qui n'a pas pu être lu est dit « momentanément injoignable », quel que soit le
+ * fichier manquant : la lecture ne sépare pas une panne d'un fichier absent. Rien d'autre n'est essayé.
+ */
 export async function lireLaDistributionPourCreation({
   fragment = "",
   recuperer = globalThis.fetch,
   racine = chargerLaRacine,
   verifierBundle = verifierBundleSigstore,
   origine = globalThis.location?.origin ?? null,
+  projets = PROJETS_PROPOSES,
 } = {}) {
-  const resolu = resoudreFragment(fragment);
+  const { resolu, projet, fragmentLu } = designer(fragment, projets);
   if (resolu.mode === "defaut" || resolu.mode === "catalogue") {
     return { creation: Object.freeze({ present: false }) };
   }
@@ -116,23 +156,32 @@ export async function lireLaDistributionPourCreation({
     return { creation: refusCreation(C.distributionNonSignee, "lien-invalide") };
   }
   const depot = resolu.lien.depot;
-  const lu = await lireLeDescripteur({ recuperer, fragment, distribution: true, origine });
-  if (!lu.present) {
-    return { creation: refusCreation(C.distributionNonSignee, "descripteur-indisponible", depot) };
-  }
+  const refusDeLecture = (raison) => ({
+    creation: refusCreation(
+      C.distributionNonSignee,
+      projet === null ? raison : REFUS_DE_PROJET.momentanementInjoignable,
+      depot,
+    ),
+  });
+  const lu = await lireLeDescripteur({
+    recuperer,
+    fragment: fragmentLu,
+    distribution: true,
+    origine,
+  });
+  if (!lu.present) return refusDeLecture("descripteur-indisponible");
   if (!(lu.octets instanceof Uint8Array) || lu.bundle === null || typeof lu.bundle !== "object") {
-    return { creation: refusCreation(C.distributionNonSignee, "bundle-absent", depot) };
+    return refusDeLecture("bundle-absent");
   }
   const racineChargee = await chargerRacine(racine);
-  if (racineChargee === null) {
-    return { creation: refusCreation(C.distributionNonSignee, "racine-illisible", depot) };
-  }
+  if (racineChargee === null) return refusDeLecture("racine-illisible");
   const crypto = await verifierBundle({ bundle: lu.bundle, racine: racineChargee });
   if (!crypto.ok) return { creation: refusCreation(crypto.code, crypto.raison, depot) };
   const creation = await verifierIdentiteEtPlancherCreation({
     crypto,
     lu,
     resolu,
+    projet,
     racine: racineChargee,
   });
   return creation.ok ? { creation, lu } : { creation };
@@ -334,6 +383,17 @@ function blocProprietaireIndisponible(depot, nom, raison) {
   });
 }
 
+/** Un projet de la liste que le coffre n'a pas pu lire : on dit d'attendre, jamais qu'il n'existe pas. */
+const textesProjetInjoignable = (nom) =>
+  Object.freeze({
+    titre: "Ce projet est momentanément injoignable",
+    ceQuiVaSePasser:
+      `Le projet ${nom} est proposé par ce coffre, mais il n'a pas pu être lu pour l'instant. ` +
+      "Aucun coffre n'a été créé et aucune autre adresse n'a été essayée.",
+    attendu: "Vérifiez votre connexion, puis ouvrez de nouveau ce projet dans quelques minutes.",
+    proprietaire: null,
+  });
+
 /**
  * Les textes de l'écran bloquant lorsqu'un lien `#ouvrir=github.com/…` ne mène à aucune
  * distribution vérifiable. Ne recopie jamais une valeur qui n'a pas passé `estUnDepotDeDistribution`.
@@ -342,6 +402,9 @@ function blocProprietaireIndisponible(depot, nom, raison) {
  */
 export function textesApplicationIndisponible({ depot = null, raison = null } = {}) {
   const nom = estUnDepotDeDistribution(depot) ? `github.com/${depot}` : null;
+  if (nom !== null && raison === REFUS_DE_PROJET.momentanementInjoignable) {
+    return textesProjetInjoignable(nom);
+  }
   let ceQuiVaSePasser;
   if (nom !== null && raison === "indisponible") {
     ceQuiVaSePasser =
