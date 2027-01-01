@@ -342,8 +342,9 @@ jobs:
   # a été annulé au plafond de 15 min sur `main` (run 53052019373). Le plafond de chaque lot NE BOUGE
   # PAS (15 min). La répartition (`LOTS` dans `tools/rejouer-les-campagnes.mjs`) est gardée par
   # `tests/unit/campagnes-de-mutation-repartition.test.mjs` : chaque campagne et chaque tranche une
-  # seule fois. Cible mesurée sur les runs `main` 53033528052, 53041191237 et 53048657933 : cinq lots
-  # de ≈ 331 à 371 s en moyenne (sous la moitié du plafond, 450 s).
+  # seule fois. MESURE (run 53056537379, 1 752 mutants) : lots 1 à 5 en 6 min 50 s (410 s),
+  # 6 min 12 s (372 s), 4 min 42 s (282 s), 4 min 41 s (281 s) et 5 min 33 s (333 s), tous sous la
+  # moitié du plafond (7 min 30 s / 450 s) ; « Campagnes de mutation » (agrégat) en 7 s.
   mutations-lot:
     name: Mutations (lot ${{ matrix.lot }})
     runs-on: ubuntu-latest

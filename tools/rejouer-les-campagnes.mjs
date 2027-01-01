@@ -72,11 +72,15 @@ export const CAMPAGNES = Object.freeze([
 ]);
 
 /**
- * Les lots de la CI, répartis en cinq lots d'après les durées MESURÉES sur `main` (runs
- * 53033528052, 53041191237 et 53048657933 : 22 campagnes, 1 752 mutants, ≈ 1 784 s en moyenne et
- * 1 890 s au maximum cumulé, soit trop pour quatre lots sous 450 s).
- * Chaque lot pèse ≈ 331 à 371 s en moyenne (374 à 382 s au pire mesuré), sous la moitié (450 s) du
- * plafond de 15 min d'un job (#565).
+ * Les lots de la CI, répartis en cinq lots (#565) d'après les calculs sur les quatre anciens lots
+ * des runs `main` 53033528052, 53041191237 (1 749 mutants chacun) et 53048657933 (1 752 mutants) :
+ * ≈ 1 784 s cumulés en moyenne, 1 876,4 s pour le plus long cumul réellement observé sur une seule
+ * exécution (1 890 s en somme des maxima par entrée), trop pour tenir en quatre lots sous 450 s.
+ * Projections par nouveau lot : 331 à 371 s en moyenne (374 à 382 s en somme de maxima).
+ * MESURE en cinq lots sur la PR #570 (run 53056537379, 22 campagnes, 1 752 mutants) :
+ * lots 1 à 5 en 397,1 s, 362,5 s, 272,6 s, 271,4 s et 321,6 s de lanceur (jobs complets :
+ * 6 min 50 s, 6 min 12 s, 4 min 42 s, 4 min 41 s et 5 min 33 s), tous sous la moitié (450 s) du
+ * plafond de 15 min.
  * Une entrée est `nom` (toute la campagne) ou `nom@i/n` (la tranche i d'une table coupée en n).
  */
 export const LOTS = Object.freeze([

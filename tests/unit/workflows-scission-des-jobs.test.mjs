@@ -85,7 +85,7 @@ test("une relance partielle conserve les attestations des lots réussis (#566)",
   assert.ok(etapeFusion, "l'étape de fusion `Table des campagnes` doit exister");
   assert.doesNotMatch(
     etapeFusion,
-    /^\s*if:\s*always\(\)/mu,
+    /^\s*if:.*\b(?:always|failure)\s*\(/mu,
     "la fusion avec delete-merged ne doit pas tourner après un échec, sinon les artefacts des lots réussis sont supprimés avant une relance partielle",
   );
 
