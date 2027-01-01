@@ -8,7 +8,7 @@ module VaultEnvironnement
     TEXTE_MAX = 16 * 1024
     CHAMP_MAX = 1024
     ENCODAGE_MAX = 64 * 1024
-    NOM_DE_MESSAGE = /\A[0-9]{20}\.json\z/
+    NOM_DE_MESSAGE = /\A[0-9]{20}-[0-9a-f]{32}\.json\z/
 
     attr_reader :settings
 
@@ -17,6 +17,8 @@ module VaultEnvironnement
     end
 
     def deliver!(message)
+      require "securerandom"
+
       courriel = self.class.projeter(message)
       dossier = settings.fetch(:location, VaultEnvironnement::COURRIER)
 
@@ -36,7 +38,7 @@ module VaultEnvironnement
           fichier.write(self.class.encoder(courriel))
         end
         noms.first(retires).each { |nom| File.unlink(File.join(dossier, nom)) }
-        File.rename(provisoire, File.join(dossier, format("%020d.json", numero)))
+        File.rename(provisoire, File.join(dossier, format("%020d-%s.json", numero, SecureRandom.hex(16))))
       end
       Mail::TestMailer.deliveries << message if settings[:test]
     end

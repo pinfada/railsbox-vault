@@ -27,10 +27,13 @@
 # `sonde` releve l'alea et des condensats de cles, pour les epreuves d'unicite. Rien
 # de secret ne sort : un condensat tronque, jamais une cle.
 import base64
+import errno
 import gc
 import hashlib
 import json
 import os
+import re
+import stat
 import signal
 import struct
 import subprocess
@@ -236,6 +239,90 @@ def ctl_liberer(_args):
     return {"retenues": False}
 
 
+# courriels-lister rend {"ids": [...]}, du plus récent au plus ancien.
+# courriels-lire prend {"id": ...} et rend {"message": null} si cet identifiant
+# a disparu. Le vidage rend {"vide": true} sous verrou après constat du dossier vide.
+# Un refus ne contient que son code fixe, jamais un extrait du fichier ou du chemin.
+DOSSIER_COURRIELS = "/run/vault-courriels"
+IDENTIFIANT_COURRIEL = re.compile(r"[0-9]{20}-[0-9a-f]{32}")
+TAILLE_COURRIEL = 64 * 1024
+
+
+def _fichier_courriel(etat):
+    return stat.S_ISREG(etat.st_mode) and etat.st_nlink == 1
+
+
+def _lister_courriels(dossier):
+    ids = []
+    for nom in sorted(os.listdir(dossier), reverse=True):
+        identifiant, extension = os.path.splitext(nom)
+        if extension == ".json" and IDENTIFIANT_COURRIEL.fullmatch(identifiant):
+            if _fichier_courriel(os.stat(nom, dir_fd=dossier, follow_symlinks=False)):
+                ids.append(identifiant)
+                if len(ids) == 20:
+                    break
+    return 200, json.dumps({"ids": ids}).encode("ascii")
+
+
+def _lire_courriel(dossier, identifiant):
+    try:
+        # NONBLOCK évite d'attendre un tube substitué au fichier avant fstat.
+        fd = os.open(identifiant + ".json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=dossier)
+    except FileNotFoundError:
+        return 200, b'{"message":null}'
+    except OSError as erreur:
+        if erreur.errno != errno.ELOOP:
+            raise
+        return 200, b'{"message":null}'
+    with os.fdopen(fd, "rb") as fichier:
+        if not _fichier_courriel(os.fstat(fichier.fileno())):
+            return 200, b'{"message":null}'
+        message = fichier.read(TAILLE_COURRIEL + 1)
+    if len(message) > TAILLE_COURRIEL:
+        return 422, b'{"erreur": "message-hors-bornes"}'
+    try:
+        if not isinstance(json.loads(message.decode("utf-8")), dict):
+            raise ValueError()
+    except (ValueError, RecursionError):
+        return 422, b'{"erreur":"message-illisible"}'
+    # Conserve les octets du dépôt. L'enveloppe et les en-têtes HTTP passent en DAT par tranches.
+    return 200, b'{"message":' + message + b'}'
+
+
+def _executer_controle_courriels(args):
+    import fcntl
+
+    op = args["op"]
+    identifiant = args.get("id")
+    if op == "courriels-lire" and (
+        not isinstance(identifiant, str) or not IDENTIFIANT_COURRIEL.fullmatch(identifiant)
+    ):
+        return 400, b'{"erreur":"identifiant-invalide"}'
+    try:
+        dossier = os.open(DOSSIER_COURRIELS, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            # Le transport Ruby prend le même verrou avant de publier ou de retirer un message.
+            verrou = fcntl.LOCK_EX if op == "courriels-vider" else fcntl.LOCK_SH
+            fcntl.flock(dossier, verrou | fcntl.LOCK_NB)
+            if op == "courriels-lister":
+                return _lister_courriels(dossier)
+            if op == "courriels-lire":
+                return _lire_courriel(dossier, identifiant)
+            for nom in os.listdir(dossier):
+                os.unlink(nom, dir_fd=dossier)
+            if not os.listdir(dossier):
+                return 200, b'{"vide":true}'
+        finally:
+            os.close(dossier)
+    except OSError:
+        pass
+    return 409, b'{"erreur":"boite-indisponible"}'
+
+
+CONTROLES_COURRIELS = ("courriels-lister", "courriels-lire", "courriels-vider")
+
+
 OPERATIONS = {
     "horloge": ctl_horloge,
     "entropie": ctl_entropie,
@@ -251,6 +338,8 @@ def executer(encode, operations=None):
     table = OPERATIONS if operations is None else operations
     try:
         args = json.loads(base64.b64decode(encode, validate=True))
+        if operations is None and isinstance(args, dict) and args.get("op") in CONTROLES_COURRIELS:
+            return _executer_controle_courriels(args)
         if not isinstance(args, dict) or args.get("op") not in table:
             raise ValueError("operation inconnue")
         return 200, json.dumps(table[args["op"]](args)).encode("utf-8")

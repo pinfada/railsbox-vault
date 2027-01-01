@@ -13,6 +13,8 @@ module VaultEnvironnement
   class Sonde
     CHEMIN = "/vault/environnement"
     CHEMIN_COURRIER = "#{CHEMIN}/courrier"
+    CHEMIN_CONTROLE = "#{CHEMIN}/controle-courriels"
+    TEMOIN_JOB = "temoin-courriel-en-attente"
     ADRESSE = "sonde@coffre.invalid"
     DELAI_DU_JOB_S = 20
 
@@ -39,6 +41,53 @@ module VaultEnvironnement
       end)
     end
 
+    # Le témoin de reprise dépend d'Active Job seulement : l'application de référence
+    # n'a pas Action Mailer. Un seul fil assure que le second job est encore en file.
+    def self.definir_le_job_en_attente
+      const_set(:JobEnAttente, Class.new(ActiveJob::Base) do
+        self.queue_adapter = ActiveJob::QueueAdapters::AsyncAdapter.new(min_threads: 1, max_threads: 1)
+        self.log_arguments = false
+
+        def perform(action)
+          if action == "barriere"
+            Sonde.attendre_la_reprise
+          else
+            Sonde.ecrire_temoin(3, TEMOIN_JOB)
+          end
+        end
+      end)
+    end
+
+    def self.attendre_la_reprise
+      @barriere_atteinte = true
+      @porte.pop
+    end
+
+    def self.ecrire_temoin(numero, texte, taille: nil)
+      contenu = JSON.generate(texte: texte)
+      contenu = contenu.ljust(taille) if taille
+      nom = format("%020d-%032x.json", numero, numero)
+      File.binwrite(File.join(VaultEnvironnement::COURRIER, nom), contenu)
+    end
+
+    def self.constat_controle(chemin)
+      case chemin
+      when "#{CHEMIN_CONTROLE}/preparer"
+        ecrire_temoin(1, "temoin-courriel-64-kio", taille: 65_536)
+        { pret: true }
+      when "#{CHEMIN_CONTROLE}/ajouter"
+        ecrire_temoin(2, "temoin-autre-courriel")
+        definir_le_job_en_attente
+        @porte = Queue.new
+        JobEnAttente.perform_later("barriere")
+        JobEnAttente.perform_later("deposer")
+        { en_attente: !!attendre { @barriere_atteinte } && !courrier_retenu?(TEMOIN_JOB) }
+      when "#{CHEMIN_CONTROLE}/reprendre"
+        @porte << true
+        { repris: !!attendre { courrier_retenu?(TEMOIN_JOB) } }
+      end
+    end
+
     def self.definir_le_courrier
       const_set(:Courrier, Class.new(ActionMailer::Base) do
         def sonde(jeton)
@@ -59,6 +108,10 @@ module VaultEnvironnement
                   return @application.call(env) unless ENV["VAULT_SONDE_COURRIER"] == "1"
 
                   Sonde.constat_courrier
+                when %r{\A#{CHEMIN_CONTROLE}/(preparer|ajouter|reprendre)\z}
+                  return @application.call(env) unless ENV["VAULT_SONDE_CONTROLE_COURRIELS"] == "1"
+
+                  Sonde.constat_controle(env["PATH_INFO"])
                 else
                   return @application.call(env)
                 end

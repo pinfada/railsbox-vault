@@ -1108,3 +1108,54 @@ test("la fabrication refuse une entrée réellement absente ou périmée", { ski
     assert.match(resultat.stderr, /absente|périmée/);
   }
 });
+
+test(
+  "vider puis redéposer ne réutilise pas l’identifiant d’un message",
+  { skip: SANS_RUBY },
+  () => {
+    assert.equal(
+      ruby(`
+    ${MESSAGE_TEMOIN}
+    require "tmpdir"
+    Dir.mktmpdir do |racine|
+      boite = VaultEnvironnement::DepotCourriels.new(location: racine)
+      boite.deliver!(message)
+      ancien = Dir.children(racine).fetch(0)
+      File.unlink(File.join(racine, ancien))
+      boite.deliver!(message)
+      ancien != Dir.children(racine).fetch(0)
+    end
+  `),
+      true,
+    );
+  },
+);
+
+test(
+  "la sonde laisse un job en file jusqu’à la levée de sa barrière",
+  {
+    skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Rails 8.1.4.1 absent",
+  },
+  () => {
+    assert.deepEqual(
+      ruby(
+        `
+    ${GEMMES_COURRIEL}
+    require "active_job"
+    require "tmpdir"
+    require "securerandom"
+    Dir.mktmpdir do |racine|
+      VaultEnvironnement.send(:remove_const, :COURRIER)
+      VaultEnvironnement.const_set(:COURRIER, racine)
+      sonde = VaultEnvironnement::Sonde
+      avant = sonde.constat_controle(sonde::CHEMIN_CONTROLE + "/ajouter")
+      apres = sonde.constat_controle(sonde::CHEMIN_CONTROLE + "/reprendre")
+      [avant, apres]
+    end
+  `,
+        { VAULT_SONDE: "1" },
+      ),
+      [{ en_attente: true }, { repris: true }],
+    );
+  },
+);
