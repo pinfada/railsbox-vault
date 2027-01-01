@@ -187,23 +187,27 @@ test("la même signature, plus UNE trace de service, est un coffre servi : jamai
   });
 });
 
-test("un disque sans manifeste ni enveloppe reste protégé si une trace de service est vide", async () => {
-  const banc = magasin();
-  await disqueRestaureSansManifeste(banc);
-  for (const trace of ["application.gen", "application.temoin", "application.instantane"]) {
-    const etat = await constaterLEmplacement({
-      ...primitives(banc),
-      observer: (nom) => (nom === trace ? { present: true, size: 0 } : banc.stat(nom)),
-    });
-    assert.equal(refusDOuverture(etat), CODES_REFUS_COQUILLE.coffreServiSansManifeste, trace);
-    assert.deepEqual(
-      decisionDeRestauration(etat),
-      {
-        code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
-        reparer: false,
-      },
-      trace,
-    );
+test("un disque sans manifeste reste protégé si une trace de service est vide", async () => {
+  for (const avecLaPage of [false, true]) {
+    const banc = magasin();
+    await disqueRestaureSansManifeste(banc);
+    if (avecLaPage) await poserLaPageDeRecuperation(banc);
+    for (const trace of ["application.gen", "application.temoin", "application.instantane"]) {
+      const etat = await constaterLEmplacement({
+        ...primitives(banc),
+        observer: (nom) => (nom === trace ? { present: true, size: 0 } : banc.stat(nom)),
+      });
+      const cas = `${trace}, ${avecLaPage ? "avec la page de récupération" : "sans enveloppe"}`;
+      assert.equal(refusDOuverture(etat), CODES_REFUS_COQUILLE.coffreServiSansManifeste, cas);
+      assert.deepEqual(
+        decisionDeRestauration(etat),
+        {
+          code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+          reparer: false,
+        },
+        cas,
+      );
+    }
   }
 });
 

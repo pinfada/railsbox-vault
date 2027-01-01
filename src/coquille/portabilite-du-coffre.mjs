@@ -125,7 +125,7 @@ export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }
     if (!disque || !(await enveloppeRestaureeIntacte(lireVoisin))) {
       return ETATS_DE_L_EMPLACEMENT.coffre;
     }
-    return coquille || (await unFichierNonVide(observer, TRACES_DE_SERVICE))
+    return coquille || (await uneTraceDeServiceEstPresente(observer))
       ? ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste
       : ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
   }
@@ -145,10 +145,8 @@ async function constaterSansEnveloppe({ observer, disque, coquille }) {
   if (disque && coquille) return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   // À côté d'un disque, la présence d'une trace de service suffisait déjà à protéger
   // le volume de la réparation. Un journal ou un témoin vide ne lève pas ce refus.
-  if (disque) {
-    for (const trace of TRACES_DE_SERVICE) {
-      if ((await observer(trace)).present) return ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste;
-    }
+  if (disque && (await uneTraceDeServiceEstPresente(observer))) {
+    return ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste;
   }
   // La restauration écrit le disque en premier. Son absence d'enveloppe peut donc être normale
   // jusqu'à la reprise. La réparation du petit volume seul est aussi disponible depuis l'ADR 0039.
@@ -156,6 +154,13 @@ async function constaterSansEnveloppe({ observer, disque, coquille }) {
   return (await unFichierNonVide(observer, VOISINS_RESTANTS))
     ? ETATS_DE_L_EMPLACEMENT.enveloppeManquante
     : ETATS_DE_L_EMPLACEMENT.vide;
+}
+
+async function uneTraceDeServiceEstPresente(observer) {
+  for (const trace of TRACES_DE_SERVICE) {
+    if ((await observer(trace)).present) return true;
+  }
+  return false;
 }
 
 async function unFichierNonVide(observer, noms) {
