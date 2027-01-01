@@ -296,6 +296,7 @@ test("la première ouverture mène directement à l'application et la phrase rou
   browserName,
 }) => {
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  // Le retard permanent conserve la preuve de la course sur une écriture lente.
   await page.addInitScript(() => {
     const creer = FileSystemFileHandle.prototype.createWritable;
     FileSystemFileHandle.prototype.createWritable = async function (...args) {
@@ -333,6 +334,15 @@ test("#239 : la feuille s'éprouve UNE fois ; ensuite la phrase rouvre, l'étape
   browserName,
 }) => {
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  if (process.env.RETARD_PROGRESSION) {
+    await page.addInitScript(() => {
+      const creer = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...args) {
+        if (this.name === "parcours.json") await new Promise((resolve) => setTimeout(resolve, 400));
+        return creer.apply(this, args);
+      };
+    });
+  }
   await ouvrirLaCoquille(page);
   const code = await creerEtAfficherLeCode(page);
   await eprouverLaFeuille(page, code);
@@ -362,6 +372,7 @@ test("#239 : la feuille s'éprouve UNE fois ; ensuite la phrase rouvre, l'étape
   await expect(bouton(page, "Continuer : Sauvegarder votre coffre")).toBeVisible();
 
   // Une ouverture de ROUTINE, de n'importe quelle étape : l'application.
+  await attendreLaProgression(page, (progression) => progression?.etapeAtteinte >= 6);
   await ouvrirLaCoquille(page, "?etape=6");
   await rouvrirParLaPhrase(page);
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });

@@ -150,8 +150,26 @@ test("Chromium et Firefox : une panne de LECTURE après une sonde RÉUSSIE (inve
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
   const etat = { rejeter: false };
   await poserLeRejetDansLeWorker(context, etat);
+  if (process.env.RETARD_PROGRESSION) {
+    await page.addInitScript(() => {
+      const creer = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...args) {
+        if (this.name === "parcours.json") await new Promise((resolve) => setTimeout(resolve, 400));
+        return creer.apply(this, args);
+      };
+    });
+  }
   await ouvrirLaCoquille(page);
   const code = await creerEtAfficherLeCode(page);
+
+  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite", {
+    timeout: DELAI,
+  });
+  await expect
+    .poll(async () => (await lireLaProgression(page).catch(() => null))?.code?.rendu, {
+      timeout: DELAI,
+    })
+    .toBe(true);
 
   // La sonde du prochain Worker réussit (un appel passe), puis toute lecture rejette `UnknownError`.
   etat.laisserPasser = 1;
