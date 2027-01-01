@@ -226,6 +226,7 @@ function cloturerReponse(enCours, identifiant) {
 const REFUS_DU_PONT = new Map([
   ["7", { code: 7, libelle: "application-injoignable" }],
   ["28", { code: 28, libelle: "delai-depasse" }],
+  ["75", { code: 75, libelle: "requete-avant-reensemencement" }],
 ]);
 
 /**
@@ -238,8 +239,18 @@ const REFUS_DU_PONT = new Map([
  */
 function signalerErreurGuest(enCours, identifiant, reste) {
   enCours.delete(identifiant);
-  const motif = REFUS_DU_PONT.get(reste[0]) ?? { code: 56, libelle: "refus-du-pont" };
+  const [code, detail = ""] = reste;
+  const motif = REFUS_DU_PONT.get(code) ?? {
+    code: 56,
+    libelle: motifDuRefusHttp(code, detail),
+  };
   return { type: "erreur", id: identifiant, ...motif, refusDuPont: true };
+}
+
+function motifDuRefusHttp(code, detail) {
+  if (code === "56" && /^corps-incomplet-\d+-sur-\d+$/.test(detail)) return "corps-incomplet";
+  if (code === "56" && detail.startsWith("echec-")) return "echec-http";
+  return "refus-du-pont";
 }
 
 /**
@@ -297,6 +308,8 @@ export function creerAssembleurReponses(plafondPour = () => PLAFOND_TRAME_HTTP_O
   };
 }
 
+const MAX_LIGNES_ENTETES_HTTP = 100;
+
 /**
  * Sépare une réponse HTTP brute en statut, en-têtes et corps.
  *
@@ -323,7 +336,12 @@ export function decouperReponseHttp(octets) {
   }
 
   const tete = new TextDecoder("utf-8").decode(octets.subarray(0, separation));
-  const [ligneStatut, ...lignesEntetes] = tete.split("\r\n");
+  const [ligneStatut, ...lignesEntetes] = tete.split("\r\n", MAX_LIGNES_ENTETES_HTTP + 2);
+  if (lignesEntetes.length > MAX_LIGNES_ENTETES_HTTP) {
+    throw Object.assign(new Error("La réponse HTTP contient trop de lignes d'en-tête."), {
+      code: CODE_HTTP_SERIE_INVALIDE,
+    });
+  }
   const correspondance = ligneStatut.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})\s*(.*)$/);
   if (correspondance === null) {
     throw Object.assign(new Error("ligne de statut HTTP illisible"), {

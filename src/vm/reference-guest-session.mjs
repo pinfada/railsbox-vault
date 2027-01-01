@@ -538,7 +538,7 @@ export function createReferenceGuestSession({
     request(methode, chemin, reglages = {}) {
       return proteger(
         (async () => {
-          // L'envoi du corps peut encore attendre un ACK après l'expiration de la réponse.
+          // Compte la requête jusqu'au règlement de la réponse et de son envoi.
           requetesEnCours += 1;
           try {
             return await client.request(methode, chemin, reglages);

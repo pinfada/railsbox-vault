@@ -159,3 +159,23 @@ test("le découpeur HTTP refuse une ligne de statut avec un message local fixe",
     message: "ligne de statut HTTP illisible",
   });
 });
+
+test("le découpeur admet 100 lignes d'en-tête puis refuse la suivante", () => {
+  const reponse = (nombre) =>
+    encodeur.encode("HTTP/1.1 200 OK\r\n" + "X-Test: a\r\n".repeat(nombre) + "\r\n");
+  assert.equal(decouperReponseHttp(reponse(100)).entetesRepetees.length, 100);
+  assert.throws(() => decouperReponseHttp(reponse(101)), { code: "VAULT_SERIE_HTTP_INVALIDE" });
+});
+
+test("les refus de transport gardent leur catégorie sans recopier le détail", () => {
+  const assembleur = creerAssembleurReponses();
+  for (const [trame, code, libelle] of [
+    ["75 texte-prive", 75, "requete-avant-reensemencement"],
+    ["56 corps-incomplet-10-sur-20", 56, "corps-incomplet"],
+    ["56 echec-texte-prive", 56, "echec-http"],
+  ]) {
+    const evenement = assembleur.traiterLigne(`@VLT1 ERR 1 ${trame}`);
+    assert.equal(evenement.code, code);
+    assert.equal(evenement.libelle, libelle);
+  }
+});
