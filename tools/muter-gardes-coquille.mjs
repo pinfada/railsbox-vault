@@ -799,12 +799,37 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_CONTROLEUR],
   },
   {
-    nom: "un Service Worker à jour qui ne vient jamais se dit, au lieu de laisser un cadre vide",
-    garde: "attendreLeControle — le rejet au bout du délai",
+    nom: "un Service Worker qui ne s'inscrit pas ou ne vient pas se dit, au lieu de laisser un cadre vide",
+    garde: "prendreLeControle — la borne, posée AVANT l'inscription",
     fichier: "public/cadre/courtier-du-cadre.mjs",
-    avant: '      rejete(new DOMException("aucun contrôleur à jour", "TimeoutError"));\n',
-    apres: "      resolu();\n",
+    avant:
+      '      () => conclure(rejete, new DOMException("aucun contrôleur à jour", "TimeoutError")),\n',
+    apres: "      () => {},\n",
     epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "un autre onglet en service est NOMMÉ, sans attendre la borne",
+    garde: "demanderLaMain — la relève refusée",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant: "      if (data?.type === TYPES_DU_CADRE.releveRefusee) surRefus();\n",
+    apres: "",
+    epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "la mise à jour ne coupe pas l'application ouverte dans un autre onglet",
+    garde: "releveAdmise — les autres courtiers",
+    fichier: ROUTAGE,
+    avant: "id === demandeur || porte === false",
+    apres: "true",
+    epreuves: [EPREUVE_ROUTAGE],
+  },
+  {
+    nom: "un courtier muet compte comme en service",
+    garde: "releveAdmise — la présence incertaine",
+    fichier: ROUTAGE,
+    avant: "id === demandeur || porte === false",
+    apres: "id === demandeur || porte !== true",
+    epreuves: [EPREUVE_ROUTAGE],
   },
   // --- Le relais côté WORKER DE CONFIANCE (revues de la PR #203 : sécurité 3, intégration 7) ------
   //

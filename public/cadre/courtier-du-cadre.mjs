@@ -54,6 +54,9 @@ const CHEMIN_INITIAL_PAR_DEFAUT = "/";
 /** Paramètre par lequel une épreuve demande un autre chemin d'entrée. Jamais une autre ORIGINE. */
 const PARAMETRE_CHEMIN = "chemin";
 
+/** Le nom de l'erreur quand un autre onglet sert encore l'application sous l'ancien Service Worker. */
+const AUTRE_ONGLET = "AutreOngletError";
+
 /** Les trois états de l'application, vus du courtier. */
 const APPLICATION = Object.freeze({
   /** On ne sait pas : la prochaine requête est relayée, et son sort le dira. */
@@ -235,25 +238,28 @@ function brancherLeCourtier(port, publier) {
  */
 async function installerPuisEncadrer({ document, emplacement, publier, courtier }) {
   try {
-    const enregistrement = await navigator.serviceWorker.register(ADRESSE_DU_SERVICE_WORKER, {
-      type: "module",
-      scope: "/",
-    });
-    await attendreLeControle(enregistrement);
+    await prendreLeControle();
   } catch (erreur) {
     publier({ serviceWorker: `refuse:${erreur?.name ?? "inconnu"}` });
-    const stockageBloque =
-      erreur?.name === "NotSupportedError" &&
-      erreur.message?.includes("The user denied permission to use Service Worker");
-    const message = stockageBloque
-      ? "Le navigateur a bloqué le service qui affiche l’application dans ce cadre. Vérifiez les réglages de stockage de ce site, puis rechargez le coffre."
-      : "Le service qui affiche l’application n’a pas pu démarrer. Rechargez le coffre pour réessayer.";
-    afficherRefusDuServiceWorker(document, emplacement, message);
+    afficherRefusDuServiceWorker(document, emplacement, messageDuRefus(erreur));
     return;
   }
   publier({ serviceWorker: "actif" });
   const { cadre, chemin } = encadrerLApplication({ document, emplacement, publier });
   courtier.surDemarrage(() => redemander(cadre, chemin));
+}
+
+/** Ce que la personne lit quand le Service Worker du cadre n'a pas pris la main. */
+function messageDuRefus(erreur) {
+  if (erreur?.name === AUTRE_ONGLET) {
+    return "Le coffre est ouvert dans un autre onglet, avec la version précédente. Fermez l’autre onglet, puis rechargez celui-ci.";
+  }
+  const stockageBloque =
+    erreur?.name === "NotSupportedError" &&
+    erreur.message?.includes("The user denied permission to use Service Worker");
+  return stockageBloque
+    ? "Le navigateur a bloqué le service qui affiche l’application dans ce cadre. Vérifiez les réglages de stockage de ce site, puis rechargez le coffre."
+    : "Le service qui affiche l’application n’a pas pu démarrer. Rechargez le coffre pour réessayer.";
 }
 
 function afficherRefusDuServiceWorker(document, emplacement, message) {
@@ -272,32 +278,61 @@ function porteLesGardes(serviceWorker) {
 }
 
 /**
- * Attend que ce document soit contrôlé par le Service Worker qui PORTE LES GARDES, et non par un ancien
- * (#616, ADR 0068). `controllerchange` suffit ; `ready` ne le garantit pas. Rejette au bout du délai.
+ * INSCRIT le Service Worker et attend qu'il contrôle ce document — celui qui PORTE LES GARDES, et non un
+ * ancien (#616, ADR 0068). Une seule borne couvre l'inscription et la prise de contrôle : l'une comme l'autre
+ * peut ne jamais aboutir. `controllerchange` suffit ; `ready` ne garantit pas le contrôle.
  */
-export function attendreLeControle(
-  enregistrement,
-  { serviceWorker = navigator.serviceWorker, delaiMs = DELAI_DU_CONTROLE_MS } = {},
-) {
-  if (porteLesGardes(serviceWorker.controller)) return Promise.resolve();
-  const controle = new Promise((resolu, rejete) => {
-    const minuterie = setTimeout(() => {
-      serviceWorker.removeEventListener("controllerchange", juger);
-      rejete(new DOMException("aucun contrôleur à jour", "TimeoutError"));
-    }, delaiMs);
-    function juger() {
-      if (!porteLesGardes(serviceWorker.controller)) return;
+export function prendreLeControle({
+  serviceWorker = navigator.serviceWorker,
+  delaiMs = DELAI_DU_CONTROLE_MS,
+} = {}) {
+  return new Promise((resolu, rejete) => {
+    const conclure = (issue, valeur) => {
       clearTimeout(minuterie);
       serviceWorker.removeEventListener("controllerchange", juger);
-      resolu();
+      issue(valeur);
+    };
+    const minuterie = setTimeout(
+      () => conclure(rejete, new DOMException("aucun contrôleur à jour", "TimeoutError")),
+      delaiMs,
+    );
+    function juger() {
+      if (porteLesGardes(serviceWorker.controller)) conclure(resolu);
     }
     serviceWorker.addEventListener("controllerchange", juger);
+    serviceWorker.register(ADRESSE_DU_SERVICE_WORKER, { type: "module", scope: "/" }).then(
+      (enregistrement) => {
+        demanderLaMain(enregistrement, () =>
+          conclure(rejete, new DOMException("un autre onglet est en service", AUTRE_ONGLET)),
+        );
+        juger();
+      },
+      (erreur) => conclure(rejete, erreur),
+    );
   });
-  // Un Service Worker DÉJÀ actif — un autre coffre l'a enregistré — ne réclame pas ce document de
-  // lui-même : on le lui demande. Un Service Worker encore en installation le fera à son activation.
-  const actif = enregistrement?.active;
-  if (porteLesGardes(actif)) actif.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.reclamer));
-  return controle;
+}
+
+/**
+ * Demande à ce Service Worker de prendre ce document sous contrôle.
+ *
+ * DÉJÀ actif — un autre coffre l'a inscrit —, il ne réclame pas ce document de lui-même. Derrière un ANCIEN,
+ * il attend : la relève lui est demandée une fois installé, et il la refuse si un autre onglet est en
+ * service. Sans ancien, le navigateur l'active seul, et il réclame ses clients.
+ */
+function demanderLaMain({ active, waiting, installing }, surRefus) {
+  if (!active) return;
+  if (porteLesGardes(active)) return active.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.reclamer));
+  const suivant = [installing, waiting].find(porteLesGardes);
+  const demander = () => {
+    const canal = new MessageChannel();
+    canal.port1.onmessage = ({ data }) => {
+      canal.port1.close();
+      if (data?.type === TYPES_DU_CADRE.releveRefusee) surRefus();
+    };
+    suivant.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.releve), [canal.port2]);
+  };
+  if (suivant?.state !== "installing") return suivant && demander();
+  suivant.addEventListener("statechange", () => suivant.state === "installed" && demander());
 }
 
 /** CRÉE le cadre imbriqué qui portera ce que le guest rend. */

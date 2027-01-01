@@ -10,6 +10,7 @@ import {
   CODES_DU_ROUTAGE,
   ISSUES_DU_ROUTAGE,
   elaguerLesLiaisons,
+  releveAdmise,
   routerLaRequete,
 } from "../../src/coquille/routage-du-cadre.mjs";
 
@@ -279,4 +280,12 @@ test("un Worker PARTAGÉ est refusé partout : lié ou non, réservé ou non, av
     presences: [A],
   });
   assert.deepEqual(dedie, { issue: ISSUES_DU_ROUTAGE.relayer, courtier: A.id });
+});
+
+test("la RELÈVE n'est admise que si aucun AUTRE courtier n'est en service (#616)", () => {
+  assert.equal(releveAdmise([A], A.id), true, "le demandeur ne se bloque pas lui-même");
+  assert.equal(releveAdmise([], "inconnu"), true);
+  assert.equal(releveAdmise([A, B], A.id), false, "l'application de B perdrait son service");
+  assert.equal(releveAdmise([A, MUET], A.id), false, "un muet sert peut-être");
+  assert.equal(releveAdmise([A, { id: "sans-port", porte: false }], A.id), true);
 });

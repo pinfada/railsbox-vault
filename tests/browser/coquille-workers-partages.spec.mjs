@@ -39,8 +39,8 @@ const PAGE_DE_L_APPLICATION = `<!doctype html><html lang="fr"><head><meta charse
   });
 </script></body></html>`;
 
-/** Ouvre l'application d'épreuve dans le cadre, et rend ce qu'elle a constaté. */
-async function constater(page) {
+/** Ouvre l'application d'épreuve dans le cadre, sans rien en attendre. */
+async function ouvrir(page) {
   await page.route(`${SHELL_ORIGIN}/coquille-epreuve/sorties-hostiles.html`, (route) =>
     route.fulfill({ contentType: "text/html; charset=utf-8", body: PAGE_DE_L_APPLICATION }),
   );
@@ -48,12 +48,23 @@ async function constater(page) {
     route.fulfill({ contentType: "text/javascript", body: SCRIPT_DU_WORKER }),
   );
   await page.goto(`${SHELL_ORIGIN}/coquille-epreuve/coquille-simulee.html?mode=relais`);
-  const constat = page
-    .frameLocator("#document-applicatif")
-    .frameLocator("#application-servie")
-    .locator("#constat");
+}
+
+const applicationDe = (page) =>
+  page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+const alerteDe = (page) => page.frameLocator("#document-applicatif").getByRole("alert");
+
+/** Ce que l'application ouverte dans cet onglet a constaté. */
+async function constatDe(page) {
+  const constat = applicationDe(page).locator("#constat");
   await expect(constat).not.toBeEmpty({ timeout: DELAI });
   return JSON.parse(await constat.textContent());
+}
+
+/** Ouvre l'application d'épreuve, et rend ce qu'elle a constaté. */
+async function constater(page) {
+  await ouvrir(page);
+  return constatDe(page);
 }
 
 const ATTENDU = {
@@ -69,26 +80,103 @@ test("un Worker partagé est refusé dans le cadre, par son adresse comme par un
   expect(await constater(page)).toEqual(ATTENDU);
 });
 
+/**
+ * Après une première ouverture dans le même navigateur, Chromium refuse parfois le Worker partagé SANS le dire
+ * à la page (5 fois sur 32, même sans mise à jour). La propriété tenue est qu'il ne démarre pas.
+ */
+function verifierLaReouverture({ partage, ...reste }) {
+  expect(partage).toMatch(/^(refuse|sans-reponse)$/);
+  expect({ ...reste, partage: "refuse" }).toEqual(ATTENDU);
+}
+
+/** L'onglet d'AVANT la mise à jour : son courtier inscrit et attend l'ancienne adresse. */
+async function avecLAncienCourtier(page) {
+  await page.route(`${APP_ORIGIN}/cadre/contrat-du-cadre.mjs`, async (route) => {
+    const reponse = await route.fetch();
+    const ancien = (await reponse.text()).replace("mjs?gardes=2", "mjs");
+    await route.fulfill({ response: reponse, body: ancien });
+  });
+}
+
 test("un navigateur tenu par l'ANCIEN Service Worker n'ouvre l'application que sous le nouveau", async ({
+  context,
+}) => {
+  const avant = await context.newPage();
+  await avecLAncienCourtier(avant);
+  expect((await constater(avant)).controleur).toBe(`${APP_ORIGIN}/service-worker-du-cadre.mjs`);
+  await avant.close();
+  verifierLaReouverture(await constater(await context.newPage()));
+});
+
+test("une inscription du Service Worker qui n'aboutit pas se dit au bout de 60 secondes", async ({
   page,
 }) => {
-  await constater(page);
-  const courtier = await (
-    await page.locator("#document-applicatif").elementHandle()
-  ).contentFrame();
-  // L'ancienne adresse reprend la main, comme dans un profil d'avant ce changement.
-  const ancien = await courtier.evaluate(async () => {
-    const adresse = "/service-worker-du-cadre.mjs";
-    const tenu = () => navigator.serviceWorker.controller?.scriptURL.endsWith(adresse);
-    const pris = new Promise((suite) => {
-      const juger = () => tenu() && suite();
-      navigator.serviceWorker.addEventListener("controllerchange", juger);
-      juger();
-    });
-    await navigator.serviceWorker.register(adresse, { type: "module", scope: "/" });
-    await pris;
-    return navigator.serviceWorker.controller.scriptURL;
+  await page.clock.install();
+  // Le script du Service Worker ne répond jamais : le navigateur laisse l'inscription en suspens.
+  await page.addInitScript(() => {
+    ServiceWorkerContainer.prototype.register = () => {
+      document.documentElement.dataset.inscription = "demandee";
+      return new Promise(() => {});
+    };
   });
-  expect(ancien).toBe(`${APP_ORIGIN}/service-worker-du-cadre.mjs`);
-  expect(await constater(page)).toEqual(ATTENDU);
+  await ouvrir(page);
+  await expect(page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
+    "data-inscription",
+    "demandee",
+  );
+  await page.clock.runFor(59_000);
+  await expect(alerteDe(page)).toHaveCount(0);
+  await page.clock.runFor(2_000);
+  await expect(alerteDe(page)).toContainText("n’a pas pu démarrer");
+});
+
+test("le script du Service Worker est injoignable : la personne lit quoi faire, et rien ne s'ouvre", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    ServiceWorkerContainer.prototype.register = () =>
+      Promise.reject(new TypeError("script injoignable"));
+  });
+  await ouvrir(page);
+  await expect(alerteDe(page)).toContainText("Rechargez le coffre pour réessayer");
+  await expect(
+    page.frameLocator("#document-applicatif").locator("#application-servie"),
+  ).toHaveCount(0);
+});
+
+test("la mise à jour ne coupe JAMAIS l'application ouverte dans un autre onglet", async ({
+  context,
+}) => {
+  // A est l'onglet d'AVANT.
+  const a = await context.newPage();
+  await avecLAncienCourtier(a);
+  expect((await constater(a)).controleur).toBe(`${APP_ORIGIN}/service-worker-du-cadre.mjs`);
+  const servie = () =>
+    applicationDe(a)
+      .locator("body")
+      .evaluate(async () => (await fetch("/sorties-du-cadre.mjs")).status);
+  expect(await servie()).toBe(200);
+  await applicationDe(a)
+    .locator("body")
+    .evaluate((corps) => corps.append(Object.assign(document.createElement("input"), { id: "s" })));
+  await applicationDe(a).locator("#s").fill("travail en cours");
+
+  // B arrive avec le nouveau code : il dit quoi faire, et A continue.
+  const b = await context.newPage();
+  await ouvrir(b);
+  // Souple : l'échec d'origine montre ainsi AUSSI que A tombe à 504.
+  await expect.soft(alerteDe(b)).toContainText("Fermez l’autre onglet", { timeout: 10_000 });
+  expect.soft(await servie(), "A a perdu son service").toBe(200);
+  await expect(b.frameLocator("#document-applicatif").locator("#application-servie")).toHaveCount(
+    0,
+  );
+  await b.reload();
+  await expect(alerteDe(b)).toContainText("Fermez l’autre onglet", { timeout: 10_000 });
+  expect(await servie()).toBe(200);
+  await expect(applicationDe(a).locator("#s")).toHaveValue("travail en cours");
+
+  // A fermé, B rechargé : l'application s'ouvre, sous le nouveau.
+  await a.close();
+  await b.reload();
+  verifierLaReouverture(await constatDe(b));
 });

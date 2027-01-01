@@ -30,14 +30,45 @@ changer d'application, repose sur ce retrait.
    épreuve et un mutant le tiennent désormais pour cette raison-là.
 3. **L'application ne s'ouvre que sous un Service Worker qui porte ce refus.** Un navigateur déjà
    servi garde l'ancien un moment. Le nouveau a donc une adresse à lui,
-   `/service-worker-du-cadre.mjs?gardes=2`, et le courtier attend d'être contrôlé par celui-là. S'il
-   ne prend pas la main en 60 secondes, l'écran le dit et l'application ne s'ouvre pas.
+   `/service-worker-du-cadre.mjs?gardes=2`, et le courtier attend d'être contrôlé par celui-là. Une
+   seule borne de 60 secondes couvre l'inscription et la prise de contrôle. Au-delà, l'écran le dit
+   et l'application ne s'ouvre pas.
+4. **La mise à jour ne coupe jamais une application ouverte dans un autre onglet.** Le nouveau
+   Service Worker ne prend plus la main d'office. Le courtier lui demande la relève, et il la refuse
+   tant qu'un autre courtier détient un port, ou ne répond pas. L'onglet où la personne travaille
+   garde l'ancien Service Worker et son service. Le nouvel onglet affiche aussitôt : « Le coffre est
+   ouvert dans un autre onglet, avec la version précédente. Fermez l'autre onglet, puis rechargez
+   celui-ci. » Ce second onglet ne pouvait déjà pas servir l'application : deux coffres ouverts
+   ensemble étaient refusés (`CADRE_COURTIERS_MULTIPLES`).
 
 ## Ce que cela coûte
 
-Une application qui emploie `SharedWorker` reçoit une erreur à sa création et perd cette fonction,
-par exemple une connexion commune à plusieurs onglets. L'application de référence n'en crée aucun.
-Les Workers dédiés marchent : ils meurent avec leur page.
+Une application qui emploie `SharedWorker` reçoit une erreur et perd cette fonction, par exemple une
+connexion commune à plusieurs onglets. Sous Chromium, cette erreur manque parfois quand le coffre
+est rouvert juste après (5 fois sur 32) : le Worker ne démarre pas, mais la page n'en est pas
+avertie.
+
+Une correction du Service Worker du cadre qui ne change pas ce nombre n'arrive plus que lorsque tous
+les onglets du coffre sont fermés. L'application de référence n'en crée aucun. Les Workers dédiés
+marchent : ils meurent avec leur page.
+
+## Ce que voit la personne hors connexion
+
+Mesuré le 01/01/2027 sur la coquille de ce dépôt, profil tenu par l'ancien Service Worker, sous
+Chromium, Firefox et WebKit.
+
+- **L'adresse applicative ne répond pas du tout.** Le nouveau script n'entre pas en jeu : c'est le
+  document du courtier lui-même qui ne se charge pas, car la réserve de la coquille ne contient rien
+  de cette adresse. Le coffre se dit prêt et n'affiche aucun message. Le cadre, caché jusqu'au
+  démarrage, contient sous Chromium la page d'erreur du navigateur. Ce défaut ne dépend pas de la
+  version du Service Worker.
+- **Le courtier se charge, mais pas le nouveau script.** L'écran dit : « Le service qui affiche
+  l'application n'a pas pu démarrer. Rechargez le coffre pour réessayer. » L'application ne s'ouvre
+  pas, même si l'ancien Service Worker est encore là. Une épreuve navigateur le tient en faisant
+  échouer l'inscription.
+
+Le démarrage complet d'une application hors connexion, machine virtuelle comprise, n'est pas éprouvé
+ici.
 
 ## Limites
 

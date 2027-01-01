@@ -28,7 +28,7 @@ export const CONTRAT_DU_CADRE = Object.freeze({
  */
 export const ADRESSE_DU_SERVICE_WORKER = "/service-worker-du-cadre.mjs?gardes=2";
 
-/** Le temps laissé à ce Service Worker pour prendre la main. Au-delà, le cadre dit son refus. */
+/** Le temps laissé à ce Service Worker pour s'INSCRIRE et prendre la main. Au-delà, le cadre dit son refus. */
 export const DELAI_DU_CONTROLE_MS = 60_000;
 
 export const TYPES_DU_CADRE = Object.freeze({
@@ -53,6 +53,13 @@ export const TYPES_DU_CADRE = Object.freeze({
    * s'ouvre jamais (mesuré le 13 septembre 2026, `tests/browser/coquille-deux-coffres.spec.mjs`).
    */
   reclamer: "cadre.reclamer",
+  /**
+   * Le courtier demande au Service Worker EN ATTENTE de remplacer l'ancien. Il ne le fait que si aucun
+   * autre onglet ne sert une application : il lui couperait son service (relecture de la PR #636).
+   */
+  releve: "cadre.releve",
+  /** Un autre onglet est en service : l'ancien Service Worker reste en place. */
+  releveRefusee: "cadre.releve-refusee",
 });
 
 /**

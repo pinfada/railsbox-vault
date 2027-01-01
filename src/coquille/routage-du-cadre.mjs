@@ -163,6 +163,18 @@ export function routerLaRequete({
   return routerUneNavigationDeCadre(courtiers, incertains);
 }
 
+/**
+ * Un Service Worker en attente peut-il remplacer l'ancien ? Seulement si aucun AUTRE courtier n'est en
+ * service : il prendrait la main sur lui sans connaître ses liaisons, et l'application ouverte là-bas ne
+ * recevrait plus que des refus (#616). Un candidat muet compte comme en service.
+ *
+ * @param {readonly Presence[]} presences
+ * @param {string} demandeur l'identifiant du courtier qui demande la relève
+ */
+export function releveAdmise(presences, demandeur) {
+  return presences.every(({ id, porte }) => id === demandeur || porte === false);
+}
+
 /** Une navigation de CADRE : au seul courtier, à personne, ou refusée dès que le choix est ambigu. */
 function routerUneNavigationDeCadre(courtiers, incertains) {
   if (courtiers.length + incertains === 0) return { issue: ISSUES_DU_ROUTAGE.reseau };
