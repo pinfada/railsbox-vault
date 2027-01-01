@@ -30,8 +30,8 @@ chaque exécution et jamais gardé.
   (`pages/sonde.mjs`), la page de vidage (`pages/vidage.mjs`).
 - **Réglages** : Playwright coupe le cloisonnement du stockage par site dans Chromium et Firefox.
   `mesurer.mjs` le remet. Le cas `onglet-direct` le vérifie. Il coupe aussi l'isolation des sites
-  par processus dans Firefox : les cas `gel-*` la remettent, sauf `gel-playwright`. Ces cas ne
-  jouent que si on les demande par leur préfixe.
+  par processus dans Firefox : les cas `gel-*` la remettent, sauf `gel-playwright` et
+  `gel-parade-sans-isolation`. Ces cas ne jouent que si on les demande par leur préfixe.
 
 Le WebKit de Playwright n'est pas Safari.
 

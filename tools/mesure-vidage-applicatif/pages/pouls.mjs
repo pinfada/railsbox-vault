@@ -22,7 +22,23 @@ addEventListener("message", ({ data }) => {
   if (data.gel === "relu") clearTimeout(minuterie);
 });
 
+let gardien = null;
+
+/** Prend le volume comme le fait un déverrouillage : « tenu », ou le code du refus. */
+export function prendreLeVolume() {
+  gardien ??= new Worker("/mesure/tenir-le-volume.mjs", { type: "module" });
+  return new Promise((rendre) => {
+    gardien.addEventListener("message", ({ data }) => rendre(data), { once: true });
+    gardien.postMessage("prendre");
+  });
+}
+
 const ORDRES = {
+  async prendre() {
+    etat.volume = null;
+    etat.volume = await prendreLeVolume();
+  },
+  rendre: () => gardien?.postMessage("rendre"),
   /** Charge la page de vidage sans vider encore : aucun courtier ne tient de port à cet instant. */
   armer({ origine }) {
     element?.remove();

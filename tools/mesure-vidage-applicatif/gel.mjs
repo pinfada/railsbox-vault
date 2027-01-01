@@ -181,6 +181,55 @@ function gel({ voie = "deux", vivre, prefs, armerAvant = true }) {
   return jouer;
 }
 
+/**
+ * La PARADE : vider en tenant le volume. Un autre onglet insiste pour ouvrir l'application, sans
+ * relâche, pendant tout le vidage. Puis les rôles s'inversent : A vit ailleurs et tient le volume, la
+ * coquille ne l'obtient pas, et ne demande donc jamais l'en-tête.
+ */
+function parade({ vivre, prefs, tours = 4 }) {
+  const jouer = async ({ page, contexte, banc, releve }) => {
+    const { pouls, ordonner } = banc;
+    contexte.setDefaultNavigationTimeout(8000);
+    const prendre = async () => {
+      const depuis = Date.now();
+      ordonner("coquille", { geste: "prendre" });
+      await jusqua(() => {
+        const etat = dernier(pouls, "coquille");
+        return etat.recuA > depuis + 300 && typeof etat.volume === "string";
+      }, 4000);
+      return dernier(pouls, "coquille").volume;
+    };
+    await page.goto(`${PAGE_TEMOIN}?qui=coquille`);
+    await jusqua(() => dernier(pouls, "coquille"), 4000);
+    releve.tours = [];
+    for (let tour = 0; tour < tours; tour += 1) {
+      const fait = { pris: await prendre() };
+      releve.tours.push(fait);
+      const second = await contexte.newPage();
+      await second.goto(`${PAGE_DE_LA_COQUILLE}?qui=ecrivain`);
+      await second.waitForFunction(() => document.documentElement.dataset.banc === "pret");
+      await second.evaluate((o) => void globalThis.banc.insister(o), vivre);
+      // Le vidage, pendant que l'autre onglet insiste.
+      fait.vidage = await essayer(banc, "coquille", "deux");
+      fait.insistance = await second.evaluate(() => globalThis.banc.tentatives);
+      // La coquille rend le volume : A s'ouvre ailleurs et réécrit. La coquille le redemande.
+      ordonner("coquille", { geste: "rendre" });
+      fait.aOuverte = await jusqua(() => dernier(pouls, "ecrivain")?.etapes["a-vivante"], 8000);
+      fait.coquillePendantA = await prendre();
+      const t0 = Date.now();
+      await attendre(1000);
+      fait.silenceDeLaCoquille = silence(pouls, "coquille", t0, Date.now()).plusLongSilenceMs;
+      fait.fermeture = await borner(second.close(), 3000);
+      pouls.length = 0;
+      await jusqua(() => dernier(pouls, "coquille"), 4000);
+    }
+    return releve;
+  };
+  jouer.borneMs = 90000;
+  jouer.prefs = prefs;
+  return jouer;
+}
+
 /** Firefox livré isole chaque site dans son processus ; Playwright met cette préférence à 0. */
 const ISOLE = { "fission.webContentIsolationStrategy": 1 };
 const TOUT = { recrire: true };
@@ -192,6 +241,8 @@ const ecrit = (ecritures) =>
 export const CAS_DU_GEL = {
   "gel-livre": gel({ vivre: TOUT, prefs: ISOLE }),
   "gel-playwright": gel({ vivre: TOUT }),
+  "gel-parade": parade({ vivre: TOUT, prefs: ISOLE }),
+  "gel-parade-sans-isolation": parade({ vivre: TOUT }),
   "gel-apres-l-ouverture": gel({ vivre: TOUT, prefs: ISOLE, armerAvant: false }),
   "gel-sans-reecriture": gel({ vivre: { recrire: false }, prefs: ISOLE }),
   "gel-script-seul": gel({ vivre: TOUT, prefs: ISOLE, voie: "script" }),

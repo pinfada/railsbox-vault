@@ -5,7 +5,8 @@ Date : 1er janvier 2027. Ticket : [#603](https://github.com/pinfada/railsbox-vau
 [deux séries complètes et les répétitions](2027-01-01-vidage-stockage-applicatif.json), condensé des
 sorties brutes (les lectures « absent » et le détail des dépôts sont omis).
 
-Cette page est une mesure et une proposition. Aucun fichier du produit n'a été modifié.
+Cette page est une mesure. La décision et le produit sont dans l'
+[ADR 0068](../decisions/0068-vider-le-stockage-applicatif.md).
 
 ## Réponse
 
@@ -23,7 +24,8 @@ Cette page est une mesure et une proposition. Aucun fichier du produit n'a été
 **Firefox** : si l'application écrit dans un autre onglet pendant l'en-tête, tout ce qui vient de
 l'adresse applicative se fige jusqu'au redémarrage du navigateur. La coquille reste utilisable et
 affiche son refus avec l'isolation des sites d'un Firefox de bureau ; **sans cette isolation, elle
-se fige aussi et sa borne ne se déclenche pas**. L'ordre normal du produit n'y conduit pas.
+se fige aussi et sa borne ne se déclenche pas**. L'ordre normal du produit n'y conduit pas, et vider
+en tenant le volume ferme la course qui restait.
 
 « Oui » porte sur les moteurs de Playwright. **Son WebKit n'est pas Safari** : Safari n'est pas
 mesuré.
@@ -170,8 +172,26 @@ la page.
 page de vidage n'est pas atteinte (`CADRE_CHEMIN_RESERVE`), donc l'en-tête n'est jamais demandé : 6
 essais sur 6 sans blocage, borne déclenchée, et nouvel essai réussi après la fermeture de l'onglet.
 Le risque est une course : A s'ouvre dans un autre onglet après le chargement de la page de vidage.
-Le produit refuse déjà un volume tenu par un autre onglet (`VAULT_STORAGE_BUSY`, lu dans le code) :
-vider **en tenant le volume** devrait fermer cette course. À éprouver à l'étape 2.
+
+### La parade : vider en tenant le volume (constaté, étape 2)
+
+Le produit tient le volume du coffre avec une poignée exclusive, du déverrouillage à la fermeture.
+Essai : la coquille prend cette poignée par le vrai module du produit, puis vide. Pendant ce temps,
+un second onglet redemande le volume en boucle, et n'ouvre A que s'il l'obtient.
+
+| Question                                                   | Isolation d'un Firefox de bureau | Sans isolation |
+| ---------------------------------------------------------- | -------------------------------- | -------------- |
+| Le vidage aboutit, relecture vide                          | 16 sur 16                        | 16 sur 16      |
+| Le second onglet obtient le volume pendant le vidage       | 0 sur 16                         | 0 sur 16       |
+| A tient le volume : la coquille est refusée avant de vider | 16 sur 16                        | 16 sur 16      |
+| Le navigateur se ferme normalement                         | 16 sur 16                        | 16 sur 16      |
+
+Le vidage a pris de 42 à 1 044 ms. Le second onglet a été refusé 49 à 155 fois par essai
+(`VAULT_STORAGE_BUSY`). La coquille n'est jamais restée muette plus de 398 ms. **Aucun blocage en 32
+essais.** Cela n'établit pas la cause du blocage : cela retire la situation qui le provoque.
+
+Un cas échappe à la poignée : le Worker de l'autre onglet est mort, mais son cadre vit encore. La
+page de vidage n'est alors pas atteinte, comme ci-dessus : la borne se déclenche, sans blocage.
 
 ### Un défaut du banc, trouvé et corrigé
 
@@ -244,44 +264,6 @@ publication de préversion.
 - Ce que « Effacer les données du site » retire dans les réglages du navigateur : Playwright ne
   pilote pas ce geste.
 
-## Proposition de conception (étape 2, en attente de feu vert)
+## Suite
 
-**Quand vider.** À la création et à la restauration d'un coffre, toujours. À l'ouverture, seulement
-si l'application n'est pas celle du dernier passage. L'ordre : déverrouiller, connaître
-l'application, vider, relire, puis seulement créer le cadre et démarrer. La création du cadre recule
-donc du chargement de la page au démarrage de l'application. Le port reste accordé une seule fois.
-
-**Ce qui identifie « une autre application ».** Le numéro du dépôt GitHub et le fichier de
-fabrication, lus dans l'épinglage scellé du coffre ; `app.id` pour un coffre sans épinglage.
-`app.id` seul ne suffit pas : chaque auteur choisit le sien. L'identifiant du coffre ne convient pas
-non plus : il est constant. La coquille garde cette identité **de son côté**, hors de portée de
-l'application, et l'écrit après une relecture vide. Absente ou illisible, elle vaut « autre
-application » : on vide.
-
-**Si le vidage échoue.** Pas de réponse à temps, ou relecture non vide : l'application n'est pas
-ouverte, rien n'est démarré, le coffre reste intact. L'écran le dit et demande de fermer les autres
-onglets du coffre, puis de réessayer. Si le second essai échoue aussi, il demande de relancer le
-navigateur : sous Firefox, un blocage ne se lève pas autrement. Le vidage se fait volume tenu, pour
-qu'aucun autre onglet n'ouvre l'application pendant ce temps.
-
-**Le Worker partagé : question posée au propriétaire.** Le Service Worker du cadre refuse la
-destination `sharedworker`. Sans cette garde, la décision du propriétaire n'est pas tenue sous
-Chromium. Coût : une application qui emploie un Worker partagé perd cette fonction dans le coffre.
-Je la recommande.
-
-**Fichiers à modifier**, et la PR qui tient déjà chacun :
-
-| Fichier                                                                     | Tenu par   |
-| --------------------------------------------------------------------------- | ---------- |
-| `public/coquille/frontiere-applicative.mjs`                                 | #569       |
-| `src/coquille/refus-de-coquille.mjs`, `src/coquille/textes-du-parcours.mjs` | #583, #585 |
-| `SECURITY.md`, ADR 0028 (ordre de création du cadre)                        | #594       |
-| `docs/format-de-volume-v3.md` (registre des refus)                          | #583, #585 |
-| `public/coquille/cycle-de-la-page.mjs`, `src/coquille/gestes-du-cycle.mjs`  | libre      |
-| `public/service-worker-du-cadre.mjs`, `src/coquille/routage-du-cadre.mjs`   | libre      |
-| `public/cadre/` : page et module de vidage, neufs                           | libre      |
-| `tools/publier-en-tetes.mjs`, `tools/serve-headers.mjs`                     | libre      |
-| ADR neuf (en-tête par chemin, règle du vidage), note à l'ADR 0018           | libre      |
-
-Les épreuves qui exigent le cadre avant le déverrouillage changent aussi (`coquille-cycle-de-vie`,
-`reprise-coquille-boot-froid`).
+La conception retenue est dans l'[ADR 0068](../decisions/0068-vider-le-stockage-applicatif.md).

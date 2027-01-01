@@ -93,8 +93,15 @@ async function serviceWorkerQuiRefuse() {
 
 async function surcharges({ refuserLesWorkersPartages = false }) {
   const lire = (nom) => readFile(join(PAGES, nom), "utf8");
-  const [coquille, sonde, vidage, partage, pouls] = await Promise.all(
-    ["coquille.mjs", "sonde.mjs", "vidage.mjs", "worker-partage.js", "pouls.mjs"].map(lire),
+  const [coquille, sonde, vidage, partage, pouls, tenir] = await Promise.all(
+    [
+      "coquille.mjs",
+      "sonde.mjs",
+      "vidage.mjs",
+      "worker-partage.js",
+      "pouls.mjs",
+      "tenir-le-volume.mjs",
+    ].map(lire),
   );
   const servir = (type, corps, entetes) => ({ statut: 200, type, corps, entetes });
   const origines = `export const ORIGINE_APPLICATION = ${JSON.stringify(ORIGINE_APPLICATION)};\n`;
@@ -102,6 +109,7 @@ async function surcharges({ refuserLesWorkersPartages = false }) {
     coquille: new Map([
       ["/mesure/coquille.html", servir(HTML, page("/mesure/coquille.mjs"))],
       ["/mesure/coquille.mjs", servir(JS, coquille)],
+      ["/mesure/tenir-le-volume.mjs", servir(JS, tenir)],
       ["/mesure/pouls.mjs", servir(JS, pouls)],
       ["/mesure/temoin.html", servir(HTML, page("/mesure/pouls.mjs"))],
       ["/mesure/origines.mjs", servir(JS, origines)],

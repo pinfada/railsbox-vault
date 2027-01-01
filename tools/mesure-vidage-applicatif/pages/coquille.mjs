@@ -11,7 +11,7 @@ import {
 } from "/src/coquille/contrat-de-messages.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
 import { ORIGINE_APPLICATION } from "./origines.mjs";
-import "./pouls.mjs";
+import { prendreLeVolume } from "./pouls.mjs";
 
 const SANDBOX_DU_PRODUIT = "allow-scripts allow-same-origin allow-forms";
 
@@ -98,6 +98,21 @@ function monter({ dejaDemarree = true, vivre = null } = {}) {
   cadre = encadrer("/document-applicatif.html", "document-applicatif");
 }
 
+/** Un autre onglet qui INSISTE : il redemande le volume sans relâche, et n'ouvre A que s'il l'obtient. */
+async function insister(vivre) {
+  const tentatives = { refus: 0, codes: [], obtenu: false };
+  globalThis.banc.tentatives = tentatives;
+  for (;;) {
+    const rendu = await prendreLeVolume();
+    if (rendu === "tenu") break;
+    tentatives.refus += 1;
+    if (!tentatives.codes.includes(rendu)) tentatives.codes.push(rendu);
+    await new Promise((suite) => setTimeout(suite, 10));
+  }
+  tentatives.obtenu = true;
+  monter({ vivre });
+}
+
 /** Encadre le document du courtier sans jamais lui accorder de port. */
 function encadrerSansPort() {
   encadrer("/document-applicatif.html", "atelier");
@@ -139,5 +154,14 @@ function retirerPuisVider(chemin) {
   return vider(chemin);
 }
 
-globalThis.banc = { relayes, encadrerSansPort, monter, demarrer, retirer, vider, retirerPuisVider };
+globalThis.banc = {
+  relayes,
+  encadrerSansPort,
+  monter,
+  insister,
+  demarrer,
+  retirer,
+  vider,
+  retirerPuisVider,
+};
 document.documentElement.dataset.banc = "pret";

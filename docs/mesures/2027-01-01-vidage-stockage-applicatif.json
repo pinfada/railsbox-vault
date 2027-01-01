@@ -17002,5 +17002,419 @@
     },
     "apresVidageMs": null,
     "dureeMs": 306801
-  }
+  },
+  "paradeVolumeTenu": [
+    {
+      "date": "2027-01-01T11:37:31.270Z",
+      "dureeMs": 38201,
+      "cas": {
+        "gel-parade": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 51,
+            "reste": {},
+            "refusPendantLeVidage": 62,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 200,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 1044,
+            "reste": {},
+            "refusPendantLeVidage": 155,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 202,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 59,
+            "reste": {},
+            "refusPendantLeVidage": 66,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 212,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 63,
+            "reste": {},
+            "refusPendantLeVidage": 68,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 213,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade-sans-isolation": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 42,
+            "reste": {},
+            "refusPendantLeVidage": 68,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 200,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 97,
+            "reste": {},
+            "refusPendantLeVidage": 72,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 206,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 80,
+            "reste": {},
+            "refusPendantLeVidage": 73,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 201,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 63,
+            "reste": {},
+            "refusPendantLeVidage": 72,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 201,
+            "fermeture": "fait"
+          }
+        ]
+      }
+    },
+    {
+      "date": "2027-01-01T11:38:32.430Z",
+      "dureeMs": 37075,
+      "cas": {
+        "gel-parade#1": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 76,
+            "reste": {},
+            "refusPendantLeVidage": 55,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 202,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 144,
+            "reste": {},
+            "refusPendantLeVidage": 67,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 202,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 149,
+            "reste": {},
+            "refusPendantLeVidage": 52,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 218,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 163,
+            "reste": {},
+            "refusPendantLeVidage": 49,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 214,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade-sans-isolation#1": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 83,
+            "reste": {},
+            "refusPendantLeVidage": 58,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 211,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 79,
+            "reste": {},
+            "refusPendantLeVidage": 66,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 206,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 95,
+            "reste": {},
+            "refusPendantLeVidage": 69,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 205,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 106,
+            "reste": {},
+            "refusPendantLeVidage": 54,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 201,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade#2": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 79,
+            "reste": {},
+            "refusPendantLeVidage": 56,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 200,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 119,
+            "reste": {},
+            "refusPendantLeVidage": 64,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 210,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 116,
+            "reste": {},
+            "refusPendantLeVidage": 57,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 208,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 110,
+            "reste": {},
+            "refusPendantLeVidage": 53,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 398,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade-sans-isolation#2": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 107,
+            "reste": {},
+            "refusPendantLeVidage": 64,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 202,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 116,
+            "reste": {},
+            "refusPendantLeVidage": 61,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 219,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 109,
+            "reste": {},
+            "refusPendantLeVidage": 60,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 220,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 123,
+            "reste": {},
+            "refusPendantLeVidage": 54,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 208,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade#3": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 75,
+            "reste": {},
+            "refusPendantLeVidage": 61,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 202,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 110,
+            "reste": {},
+            "refusPendantLeVidage": 66,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 224,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 114,
+            "reste": {},
+            "refusPendantLeVidage": 65,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 215,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 153,
+            "reste": {},
+            "refusPendantLeVidage": 62,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 201,
+            "fermeture": "fait"
+          }
+        ],
+        "gel-parade-sans-isolation#3": [
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 115,
+            "reste": {},
+            "refusPendantLeVidage": 56,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 206,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 155,
+            "reste": {},
+            "refusPendantLeVidage": 54,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 206,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 162,
+            "reste": {},
+            "refusPendantLeVidage": 64,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 204,
+            "fermeture": "fait"
+          },
+          {
+            "pris": "tenu",
+            "abouti": true,
+            "vidageMs": 121,
+            "reste": {},
+            "refusPendantLeVidage": 60,
+            "codes": ["VAULT_STORAGE_BUSY"],
+            "volumeObtenu": false,
+            "coquillePendantA": "VAULT_STORAGE_BUSY",
+            "silenceDeLaCoquilleMs": 204,
+            "fermeture": "fait"
+          }
+        ]
+      }
+    }
+  ]
 }
