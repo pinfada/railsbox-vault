@@ -12,6 +12,7 @@ import { readdirSync } from "node:fs";
 import test from "node:test";
 
 import { CAMPAGNES, LOTS, selectionner } from "../../tools/rejouer-les-campagnes.mjs";
+import { MUTATIONS as MUTATIONS_HEBERGEUR } from "../../tools/muter-gardes-environnement-hebergeur.mjs";
 import { filtrerParTranche } from "../../tools/moteur-de-mutation.mjs";
 
 const analyser = (entree) => {
@@ -120,4 +121,18 @@ test("une tranche valide mais vide, ou une table vide, est refusée par le moteu
   assert.throws(() => filtrerParTranche([{ nom: "x" }, { nom: "y" }], "3/4"), /vide/u);
   assert.throws(() => filtrerParTranche([], undefined), /vide/u);
   assert.throws(() => filtrerParTranche([], "1/2"), /vide/u);
+});
+
+test("les tranches d'hébergement répartissent tous les mutants, y compris les épreuves Rails", () => {
+  const entrees = LOTS.flat().filter((e) => e.startsWith("environnement-hebergeur@"));
+  const morceaux = entrees.map((e) => filtrerParTranche(MUTATIONS_HEBERGEUR, e.split("@")[1]));
+  assert.equal(morceaux.flat().length, MUTATIONS_HEBERGEUR.length);
+  assert.equal(new Set(morceaux.flat()).size, MUTATIONS_HEBERGEUR.length);
+  assert.ok(
+    morceaux.every((m) =>
+      m.some(({ epreuves }) =>
+        epreuves.some((e) => e.endsWith("environnement-hebergeur-rails.test.mjs")),
+      ),
+    ),
+  );
 });

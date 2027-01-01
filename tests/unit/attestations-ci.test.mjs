@@ -37,6 +37,10 @@ test("un lot manquant, en double ou inattendu fait échouer la vérification", (
     /inattendu/u,
   );
   assert.match(verifierMutations([]).join("\n"), /lot 1.*absent/u);
+  assert.match(
+    verifierMutations(a.slice(0, -1)).join("\n"),
+    new RegExp(`lot ${LOTS.length}.*absent`, "u"),
+  );
 });
 
 test("un compte vide, un survivant, un lot en échec ou des entrées différentes sont refusés", () => {
