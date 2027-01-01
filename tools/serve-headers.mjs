@@ -2,6 +2,7 @@
 // `serve.mjs` pour être vérifiable sous Node sans démarrer de socket : la CSP de la coquille et
 // la frontière « territoire applicatif » sont des règles de sécurité, pas de la plomberie HTTP.
 
+import { CHEMIN_DE_L_EFFACEMENT, EFFACEMENT_DEMANDE } from "../src/coquille/contrat-du-vidage.mjs";
 import { PREFIXE_ADRESSES_V86 } from "../src/v86-adresses.mjs";
 import {
   APPLICATION_TERRITORY_PREFIX,
@@ -271,6 +272,12 @@ export function securityHeaders({
     // à CORP ; l'ADR 0010 (§ « Ce qui reste servi ») a relevé l'erreur, corrigée ici.
     "Cross-Origin-Resource-Policy": role === "app" ? "cross-origin" : "same-origin",
   };
+
+  // Le vidage de l'adresse applicative (#603, ADR 0068) : UN chemin, sur la seule origine applicative. Sur
+  // la coquille, cet en-tête effacerait le coffre.
+  if (role === "app" && pathname === CHEMIN_DE_L_EFFACEMENT) {
+    headers["Clear-Site-Data"] = EFFACEMENT_DEMANDE;
+  }
 
   if (role === "shell" && isShellDocument(pathname)) {
     headers["Content-Security-Policy"] = shellContentSecurityPolicy(appOrigin, { workerSrcBlob });

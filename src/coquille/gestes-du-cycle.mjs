@@ -51,6 +51,7 @@ import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
  *           rapport: Record<string, unknown>, publier: () => void,
  *           avantVerrouillage?: (declencheur: string) => void,
  *           accepteLeVerrouillage: () => boolean,
+ *           preparerLeStockage: () => Promise<string | null>,
  *           apresRefusDOrdre?: (code: string) => void,
  *           apresRefusDeVerrouillage?: (code: string | null, declencheur: string) => void,
  *           apresVerrouillage: (declencheur: string) => void,
@@ -63,6 +64,10 @@ export function brancherLesGestesDuCycle(liaison) {
     throw new TypeError(
       "« accepteLeVerrouillage » est obligatoire : une fonction qui rend un booléen.",
     );
+  }
+  // Même règle : sans la préparation, une application démarrerait sur le stockage d'une autre (#603, ADR 0068).
+  if (typeof liaison.preparerLeStockage !== "function") {
+    throw new TypeError("« preparerLeStockage » est obligatoire : elle rend l'identité préparée.");
   }
   // Un DÉMARRAGE EN VOL est retenu ici, et nulle part ailleurs : c'est ce module qui sait qu'un
   // geste est parti et que sa réponse n'est pas revenue. Il refuse un second démarrage (#215) et
@@ -189,6 +194,9 @@ function inscrireLeDemarrage(contexte, rendu) {
 /**
  * ÉTAPE 3 — le geste qui démarre l'application : installation si besoin, backend, puis VM.
  *
+ * Le stockage de l'adresse applicative est préparé d'abord, et c'est cette préparation qui crée le cadre
+ * (#603, ADR 0068). Le Worker reçoit l'application préparée, et refuse d'en démarrer une autre.
+ *
  * `corps` ne porte qu'une chose, et seulement depuis le bloc de mise à jour (#236 T2) : `miseAJour`,
  * le geste sans lequel le Worker ne joue aucune migration.
  */
@@ -205,10 +213,11 @@ async function demarrer(contexte, corps = {}) {
   // le reprend, avec un délai plein.
   contexte.avantDemarrage?.();
   try {
-    const rendu = await demander(
-      "application",
-      corps.miseAJour === true ? { miseAJour: true } : {},
-    );
+    const applicationPreparee = await contexte.preparerLeStockage();
+    const rendu = await demander("application", {
+      applicationPreparee,
+      ...(corps.miseAJour === true ? { miseAJour: true } : {}),
+    });
     rapport.application = rendu;
     if (rendu.barrieres !== undefined) rapport.barrieres = rendu.barrieres;
     if (rendu.etat !== undefined) rapport.etat = rendu.etat;

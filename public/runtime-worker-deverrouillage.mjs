@@ -249,6 +249,8 @@ export async function deverrouiller(message, correlation) {
     versionEnveloppe: interne.version,
     enveloppeMigree: ouverte.migree === true,
     feuilleEprouvee: feuille.eprouvee,
+    // La page exige alors un vidage de l'adresse applicative (#603, ADR 0068).
+    coffreCree: !observe.present,
   });
 }
 

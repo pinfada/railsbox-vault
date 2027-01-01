@@ -186,6 +186,26 @@ const SERVICE_APPLICATIF = [
 ];
 
 /**
+ * Le STOCKAGE DE L'ADRESSE APPLICATIVE, d'une application à l'autre (#603, ADR 0068). Playwright coupe le
+ * cloisonnement du stockage par site sous Chromium et Firefox (#615) : ces projets le remettent, sans quoi
+ * l'épreuve décrirait un navigateur que personne n'utilise.
+ */
+const STOCKAGE_APPLICATIF = ["**/coquille-stockage-applicatif.spec.mjs"];
+const AVEC_CLOISONNEMENT = Object.freeze({
+  chromium: CHROMIUM_COMPLET,
+  firefox: {
+    browserName: "firefox",
+    launchOptions: {
+      firefoxUserPrefs: {
+        "network.cookie.cookieBehavior": 5,
+        "network.cookie.CHIPS.enabled": true,
+      },
+    },
+  },
+  webkit: { browserName: "webkit" },
+});
+
+/**
  * PERSISTANCE de stockage : le budget (#9) et la conduite (#42), sur les trois moteurs et sur les
  * TROIS réponses possibles de l'invite Firefox (#168, ADR 0006).
  *
@@ -331,6 +351,7 @@ export default defineConfig({
         ...DEVERROUILLAGE_COQUILLE,
         ...CYCLE_DE_VIE,
         ...SERVICE_APPLICATIF,
+        ...STOCKAGE_APPLICATIF,
         ...PERSISTANCE,
         ...RESERVE,
       ],
@@ -394,6 +415,11 @@ export default defineConfig({
       name: `service-applicatif-${nom}`,
       use: { browserName: nom },
       testMatch: SERVICE_APPLICATIF,
+    })),
+    ...MOTEURS_CONNUS.map((nom) => ({
+      name: `stockage-applicatif-${nom}`,
+      use: AVEC_CLOISONNEMENT[nom],
+      testMatch: STOCKAGE_APPLICATIF,
     })),
     {
       name: "chromium-complet",

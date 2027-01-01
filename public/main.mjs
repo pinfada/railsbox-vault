@@ -94,6 +94,8 @@ const rapport = {
   verrouillage: null,
   /** Ce que le démarrage de l'application a rendu. Ni octet du volume, ni clé, ni handle. */
   application: null,
+  /** Ce que la préparation de l'adresse applicative a fait : garder, adopter ou vider (#603, ADR 0068). */
+  stockageApplicatif: null,
   /** Ce que la fermeture propre a rendu : le compte rendu de capture, et rien de l'instantané. */
   fermeture: null,
   /**

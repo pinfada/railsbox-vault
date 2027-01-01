@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formeDuDescripteur } from "../src/coquille/descripteur-applicatif.mjs";
+import { CHEMIN_DU_VIDAGE } from "../src/coquille/contrat-du-vidage.mjs";
 import { CHEMIN_DU_COURTIER } from "../src/coquille/relais-http.mjs";
 import {
   analyserHeaders,
@@ -21,7 +22,9 @@ const PROFIL = profilNomme("cloudflare-pages");
 const FICHIER_ROUTES = "_routes.json";
 const FICHIER_REDIRECTIONS = "_redirects";
 // Une réécriture interne évite le 308 de Pages : le Worker repère le courtier sous son URL .html.
-const REDIRECTIONS_APPLICATION = `${CHEMIN_DU_COURTIER} ${CHEMIN_DU_COURTIER.replace(/\.html$/u, "")} 200\n`;
+const REDIRECTIONS_APPLICATION = [CHEMIN_DU_COURTIER, CHEMIN_DU_VIDAGE]
+  .map((chemin) => `${chemin} ${chemin.replace(/\.html$/u, "")} 200\n`)
+  .join("");
 const MAX_ROUTES = 100;
 const MAX_CARACTERES_PAR_ROUTE = 100;
 const ROUTE_DISTRIBUTIONS = "/distributions/github.com/*";

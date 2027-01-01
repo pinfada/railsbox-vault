@@ -397,6 +397,12 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   editeurInattendu: "VAULT_COQUILLE_EDITEUR_INATTENDU",
   /** La racine de confiance embarquée ne connaît pas l'AC ou le journal du bundle, ou est dépassée. */
   racineDeConfianceDepassee: "VAULT_COQUILLE_RACINE_DE_CONFIANCE_DEPASSEE",
+
+  /**
+   * Ce que l'application précédente a laissé sur l'adresse applicative n'a pas été relu vide (#603,
+   * ADR 0068). Décidé par la page avant de créer le cadre ; rien n'est démarré, rien n'est écrit.
+   */
+  stockageApplicatifNonVide: "VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE",
 });
 
 /** Les messages en français, un par code. Ils décrivent le REFUS, jamais l'état de l'appareil. */
@@ -532,6 +538,8 @@ const MESSAGES = Object.freeze({
     "Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
   [CODES_REFUS_COQUILLE.racineDeConfianceDepassee]:
     "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
+  [CODES_REFUS_COQUILLE.stockageApplicatifNonVide]:
+    "Ce qu'une autre application a laissé dans ce navigateur n'a pas pu être effacé : l'application n'est pas ouverte. Le coffre est intact.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */

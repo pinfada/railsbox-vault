@@ -513,6 +513,7 @@ async function demarrerLApplication(message, correlation) {
       miseAJour: message?.miseAJour === true, // le geste « Mettre à jour » (#236 T2)
       fragment: interne.fragment,
       obtenirValeurs: courtierParametres.demander,
+      applicationPreparee: message?.applicationPreparee ?? null, // jamais absente d'ici (#603)
     }),
   ).finally(() => courtierParametres.annuler());
   if (!demarrage.demarree) {

@@ -49,7 +49,12 @@ import {
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
 import { distributionRefuseePubliee, horsConnexionPublie } from "./hors-connexion.mjs";
-import { constaterPourLaPage, lireEtPreparer } from "./preparation-du-demarrage.mjs";
+import {
+  constaterPourLaPage,
+  lireEtPreparer,
+  refusDeDemarrage,
+} from "./preparation-du-demarrage.mjs";
+import { lireLIdentiteDeLApplication } from "./identite-de-l-application.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
 import { daterCreationContinue } from "../vm/opfs-creation-continue.mjs";
 import { openOpfsVolume } from "../vm/opfs-block-backend.mjs";
@@ -549,6 +554,7 @@ export async function demarrerLaVm({
   miseAJour = false,
   fragment = "",
   obtenirValeurs,
+  applicationPreparee,
 }) {
   const nom = NOM_DU_VOLUME_APPLICATIF;
   const depart = await lireEtPreparer({
@@ -561,6 +567,8 @@ export async function demarrerLaVm({
   if (depart.rendu !== undefined) return depart.rendu;
   const { lu, prepare } = depart;
   const descripteur = prepare.descripteur;
+  const refus = await refusSansPreparation({ applicationPreparee, nom, cleDeVolume, prepare });
+  if (refus !== null) return refus;
   const installation = await installerOuTraduireLeRefus({
     descripteur,
     cleDeVolume,
@@ -582,6 +590,19 @@ export async function demarrerLaVm({
   });
   if (rendu.demarree === false) return rendu;
   return conclureLeDemarrage({ nom, prepare, descripteur, installation, rendu, lu });
+}
+
+/**
+ * REFUSE de démarrer une application pour laquelle la page n'a pas préparé l'adresse applicative (#603,
+ * ADR 0068) : ce que l'adresse sert a pu changer entre les deux, et le stockage serait celui d'une autre.
+ * `undefined` est un banc sans page ; le Worker de confiance, lui, passe toujours une valeur.
+ */
+async function refusSansPreparation({ applicationPreparee, nom, cleDeVolume, prepare }) {
+  if (applicationPreparee === undefined) return null;
+  const servie = prepare.descripteur.application;
+  const { identite } = await lireLIdentiteDeLApplication({ nom, cleDeVolume, servie });
+  if (identite !== null && identite === applicationPreparee) return null;
+  return refusDeDemarrage(CODES_REFUS_COQUILLE.stockageApplicatifNonVide, prepare);
 }
 
 /** Suit le constat du guest et assemble le résultat d'un démarrage réussi. */
@@ -617,7 +638,19 @@ async function conclureLeDemarrage({ nom, prepare, descripteur, installation, re
  * Ce que la PAGE apprend du déphasage, après le déverrouillage et avant tout boot (#236 T2) : la
  * décision publiée, que l'accueil montre — refus, ou bloc « Mettre à jour l'application ». Rien n'est
  * écrit, rien n'est booté ; le démarrage REDÉCIDE de lui-même, la page n'est pas crue.
+ *
+ * `application` dit de quelle application il s'agit, et si elle est déjà installée : la page en a besoin
+ * pour savoir si le stockage de l'adresse applicative est le sien (#603, ADR 0068).
  */
-export function dephasagePourLaPage(options = {}) {
-  return constaterPourLaPage({ nom: NOM_DU_VOLUME_APPLICATIF, ...options });
+export async function dephasagePourLaPage(options = {}) {
+  const constat = { nom: NOM_DU_VOLUME_APPLICATIF, ...options };
+  const decision = await constaterPourLaPage(constat);
+  const application = await lireLIdentiteDeLApplication({
+    nom: constat.nom,
+    cleDeVolume: constat.cleDeVolume,
+    servie: decision.servie,
+    magasin: constat.distribution?.magasin ?? constat.magasin,
+    lireManifeste: constat.lireManifeste,
+  });
+  return { ...decision, application };
 }

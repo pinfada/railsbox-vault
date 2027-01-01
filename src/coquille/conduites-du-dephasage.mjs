@@ -35,6 +35,8 @@ export const CODES_DU_DEPHASAGE = Object.freeze([
   C.distributionNonSignee,
   C.editeurInattendu,
   C.racineDeConfianceDepassee,
+  // L'adresse applicative n'a pas été relue vide (#603, ADR 0068) : sa conduite suit celles de l'installation.
+  C.stockageApplicatifNonVide,
 ]);
 
 const SAUVEGARDE_SANS_DEMARRER =

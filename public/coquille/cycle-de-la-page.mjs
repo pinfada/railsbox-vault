@@ -19,7 +19,13 @@ import { monterLInterface } from "/src/coquille/interface-de-deverrouillage.mjs"
 import { cadreApplicatif } from "/src/coquille/origines-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { derivationsDeLaPage } from "/src/coquille/derivation-dans-la-page.mjs";
+import {
+  creerLaPreparationDuStockage,
+  enMarquantLesCoffresNeufs,
+  repereDuStockage,
+} from "/src/coquille/stockage-applicatif.mjs";
 import { RESERVE_PUBLIEE } from "./reserve-publiee.mjs";
+import { viderLAdresseApplicative } from "./vidage-applicatif.mjs";
 
 /** Paramètre du CHEMIN encadré (voir le raisonnement dans l'historique de `main.mjs` avant #175). */
 const PARAMETRE_CHEMIN = "document-applicatif";
@@ -185,6 +191,41 @@ export function creerCycle({
     code: CODES_REFUS_COQUILLE.capaciteManquante,
   });
 
+  /** Crée le cadre, une fois : un second démarrage sur la même page retrouve celui du premier. */
+  function encadrer(cible) {
+    if (rapport.cadreApplicatif !== "non-cree") return;
+    pont.frontiere.creerLeCadre(cible.url);
+    rapport.cadreApplicatif = "cree";
+    inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+  }
+
+  /** L'application du coffre : celle que le constat d'après l'ouverture a nommée, ou demandée à neuf. */
+  async function demanderLApplication() {
+    const connue = rapport.dephasage?.application;
+    // Installée, elle ne change plus. Sinon, c'est celle que l'adresse sert MAINTENANT.
+    if (connue?.installee === true && connue.identite !== null) return connue;
+    return (await pont.canal.demanderAuWorker("dephasage", {})).application;
+  }
+
+  /** La préparation du démarrage (#603, ADR 0068) : les décisions sont dans `stockage-applicatif.mjs`. */
+  function preparationDuStockage(repere, cible) {
+    // Sans adresse applicative, il n'y a ni cadre, ni stockage à préparer.
+    if (cible === null) return async () => (await demanderLApplication())?.identite ?? null;
+    return creerLaPreparationDuStockage({
+      demanderLApplication,
+      repere,
+      vider: () =>
+        viderLAdresseApplicative({
+          origineApplicative: cible.origineApplicative,
+          emplacement: document.body,
+        }),
+      encadrer: () => encadrer(cible),
+      noter: (conduite) => {
+        rapport.stockageApplicatif = conduite;
+      },
+    });
+  }
+
   async function demarrer() {
     if (encadree) {
       return terminer("refusee", "coquille:encadree-refusee");
@@ -213,10 +254,15 @@ export function creerCycle({
     mesurer("canalPrivilegieMs");
     publier();
 
+    const repere = repereDuStockage(localStorage);
+    const demanderEnMarquant = enMarquantLesCoffresNeufs({
+      demander: pont.canal.demanderAuWorker,
+      repere,
+    });
     interfaceDeDeverrouillage = monterLInterface({
       document,
       racine: document,
-      demander: pont.canal.demanderAuWorker,
+      demander: demanderEnMarquant,
       deriverPhrase: (appel) => siVivant(() => derivations.deriverPhrase(appel)),
       deriverPasskey: (appel) => siVivant(() => derivations.deriverPasskey(appel)),
       agent: navigator.userAgent,
@@ -270,6 +316,7 @@ export function creerCycle({
       cycle,
       rapport,
       publier,
+      preparerLeStockage: preparationDuStockage(repere, cible),
       ...pont.verrouillage.gestesDeVerrouillage(),
     });
     pont.verrouillage.definirGesteDeVerrouillage(gestes.verrouillerLeCoffre);
@@ -284,7 +331,7 @@ export function creerCycle({
     // `modifier`, qui relit l'inventaire après l'issue. La révocation n'est plus un geste d'ici (#265).
     pont.portabilite = brancherLesGestesDePortabilite({
       racine: document,
-      demander: pont.canal.demanderAuWorker,
+      demander: demanderEnMarquant,
       rapport,
       publier,
       modifier: pont.revocation.modifier,
@@ -310,8 +357,11 @@ export function creerCycle({
     if (!cycle.peutEncadrer()) {
       return terminer("erreur", `coquille:erreur:${CODES_REFUS_COQUILLE.etapeHorsOrdre}`);
     }
-    pont.frontiere.creerLeCadre(cible.url);
-    inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+    // Le cadre attend le démarrage, qui prépare d'abord l'adresse applicative (#603, ADR 0068). Seule une
+    // adresse qui nomme le document à encadrer l'obtient dès le chargement : rien du coffre n'y est servi
+    // avant la préparation, et un vidage devenu nécessaire échoue alors, puisqu'un courtier est en place.
+    if (parametres.has(PARAMETRE_CHEMIN)) encadrer(cible);
+    else inscrire("cadreEtPort", ISSUES_DETAPE.differee, "avant-demarrage");
     return terminer("prete", "coquille:prete");
   }
 
