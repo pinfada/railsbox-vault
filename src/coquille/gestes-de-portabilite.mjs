@@ -17,7 +17,7 @@
 // rien : aucun de ces trois types n'existe sur le port restreint.
 
 import { AVERTISSEMENT_SANS_RECUPERATION } from "./feuille-de-recuperation.mjs";
-import { CODES_REFUS_COQUILLE } from "./refus-de-coquille.mjs";
+import { CODES_REFUS_COQUILLE, messageDeRefus } from "./refus-de-coquille.mjs";
 import { modifierEtAttendre } from "./modification-d-enveloppe.mjs";
 import { ARCHIVE_ERROR_CODES } from "../vm/archive-errors.mjs";
 import { IMPORT_ERROR_CODES } from "../vm/import-errors.mjs";
@@ -40,6 +40,9 @@ export function nomDuFichierDeSauvegarde(date = new Date()) {
  * exploitant, reçoivent ici la phrase qu'un utilisateur peut suivre.
  */
 export const CONDUITES_DE_PORTABILITE = Object.freeze({
+  [CODES_REFUS_COQUILLE.enveloppeManquante]: messageDeRefus(
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  ),
   [ARCHIVE_ERROR_CODES.digestMismatch]:
     "Cette archive a été ALTÉRÉE : son contenu ne correspond plus à l'empreinte qu'elle déclare. Rien n'a été écrit. Utilisez une autre copie de la sauvegarde.",
   [ARCHIVE_ERROR_CODES.truncated]:

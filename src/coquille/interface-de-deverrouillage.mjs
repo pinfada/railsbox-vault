@@ -44,7 +44,7 @@ import {
   versionANoter,
 } from "./feuille-de-recuperation.mjs";
 import { REFUS_SANS_CODE } from "./conduites-du-parcours.mjs";
-import { messageDeRefus } from "./refus-de-coquille.mjs";
+import { CODES_REFUS_COQUILLE, messageDeRefus } from "./refus-de-coquille.mjs";
 import { moyensProposes } from "./moyens-de-deverrouillage.mjs";
 import {
   CODE_PHRASE_FAIBLE,
@@ -76,6 +76,9 @@ export const CONDUITES = Object.freeze({
     "Ce moyen n'ouvre pas ce coffre. Le geste était bien formé — c'est l'enveloppe qui a tranché : " +
     "phrase inexacte, passkey d'un autre appareil, ou code d'un autre coffre. Rien n'a été modifié.",
   [ENVELOPPE_ERROR_CODES.rejeu]: REPLI_DU_REJEU,
+  [CODES_REFUS_COQUILLE.enveloppeManquante]: messageDeRefus(
+    CODES_REFUS_COQUILLE.enveloppeManquante,
+  ),
   [ENVELOPPE_ERROR_CODES.absente]:
     "Ce coffre n'a pas d'enveloppe de clés : il n'a jamais été ouvert sur cet appareil, ou son " +
     "fichier de clés a disparu. Un code de récupération ne peut rien pour un coffre qui n'existe pas.",

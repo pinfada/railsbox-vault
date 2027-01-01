@@ -197,10 +197,8 @@ export const ECRANS = Object.freeze({
   }),
   refuse: ecran(1, {
     titre: "Ce coffre ne peut pas être ouvert ici",
-    ceQuiVaSePasser:
-      "RailsBox Vault a trouvé sur cet appareil un coffre qu'il ne peut pas ouvrir. Rien n'a été " +
-      "modifié. Lisez le message ci-dessous : il dit quoi faire.",
-    attendu: "Suivez les indications du message.",
+    ceQuiVaSePasser: "RailsBox Vault a trouvé sur cet appareil un coffre qu'il ne peut pas ouvrir.",
+    attendu: "Suivez les indications du message ci-dessous.",
     blocs: [],
   }),
   // Le stockage ne répond pas (#231) : ni création ni ouverture ; « Réessayer » relance la sonde.

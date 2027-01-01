@@ -56,6 +56,7 @@ export const REFUS_D_INVENTAIRE = Object.freeze([
   CODES_REFUS_COQUILLE.coffreAnterieur,
   CODES_REFUS_COQUILLE.disqueDUnAutreCoffre,
   CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+  CODES_REFUS_COQUILLE.enveloppeManquante,
   CODES_REFUS_COQUILLE.restaurationInterrompue,
 ]);
 
@@ -487,6 +488,7 @@ function prochaineEtapeNonJouee(etapeAtteinte) {
 
 /** Le titre de l'étape qui suit un écran, pour l'annoncer. `null` après la dernière. */
 export function etapeSuivante(ecranId) {
+  if (ecranId === "refuse") return null;
   const rang = ECRANS[ecranId]?.etape ?? null;
   if (rang === null || rang >= ETAPES.length) return null;
   return ETAPES[rang];

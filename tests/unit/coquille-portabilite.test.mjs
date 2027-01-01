@@ -36,6 +36,8 @@ import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-rec
 import { manifestSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { ARCHIVE_MAGIC, PREAMBLE_BYTES } from "../../src/vm/volume-export.mjs";
 import { EN_TETE_OCTETS } from "../../src/vm/volume-chiffre-format.mjs";
+import { ManifestError, MANIFEST_ERROR_CODES } from "../../src/vm/manifest-errors.mjs";
+import { MAX_SIDECAR_BYTES } from "../../src/vm/opfs-volume-open.mjs";
 import { parseManifest, serializeManifest } from "../../src/vm/volume-manifest.mjs";
 import { identifiantDeVolume } from "./support-enveloppe-double.mjs";
 import {
@@ -124,6 +126,21 @@ test("une restauration COUPÉE est reconnue, et une installation coupée ne l'es
   assert.equal(await constater(apresLEnveloppe), ETATS_DE_L_EMPLACEMENT.restaurationInterrompue);
 });
 
+test("l'inventaire reconnaît un coffre qui ne porte que son enveloppe de récupération", async () => {
+  const banc = magasin();
+  await poserLaPageDeRecuperation(banc);
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.coffre);
+});
+
+test("un fichier de disque vide sans enveloppe signale une restauration interrompue", async () => {
+  const etat = await constaterLEmplacement({
+    observer: async (nom) => ({ present: nom === "application", size: 0 }),
+    lireEnTete: async () => null,
+    lireVoisin: async () => null,
+  });
+  assert.equal(etat, ETATS_DE_L_EMPLACEMENT.restaurationInterrompue);
+});
+
 /** Pose sur `coquille.cles` la page de récupération d'une archive, jamais mutée. */
 async function poserLaPageDeRecuperation(banc) {
   const { support } = await poserLEnveloppe(magasin());
@@ -153,7 +170,9 @@ test("la même signature, plus UNE trace de service, est un coffre servi : jamai
       await poser(banc);
       assert.equal(
         await constater(banc),
-        ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste,
+        avecLaPage
+          ? ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste
+          : ETATS_DE_L_EMPLACEMENT.enveloppeManquante,
         `${nom}, ${avecLaPage ? "à côté de la page" : "sans enveloppe"}`,
       );
     }
@@ -168,10 +187,127 @@ test("la même signature, plus UNE trace de service, est un coffre servi : jamai
   });
 });
 
+test("un disque sans manifeste reste protégé si une trace de service est vide", async () => {
+  for (const avecLaPage of [false, true]) {
+    const banc = magasin();
+    await disqueRestaureSansManifeste(banc);
+    if (avecLaPage) await poserLaPageDeRecuperation(banc);
+    for (const trace of ["application.gen", "application.temoin", "application.instantane"]) {
+      const etat = await constaterLEmplacement({
+        ...primitives(banc),
+        observer: (nom) => (nom === trace ? { present: true, size: 0 } : banc.stat(nom)),
+      });
+      const cas = `${trace}, ${avecLaPage ? "avec la page de récupération" : "sans enveloppe"}`;
+      assert.equal(refusDOuverture(etat), CODES_REFUS_COQUILLE.coffreServiSansManifeste, cas);
+      assert.deepEqual(
+        decisionDeRestauration(etat),
+        {
+          code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+          reparer: false,
+        },
+        cas,
+      );
+    }
+  }
+});
+
+const REFUS_ENVELOPPE_MANQUANTE = CODES_REFUS_COQUILLE.enveloppeManquante;
+
+test("un manifeste valide sans enveloppe signale un coffre même si le disque a disparu", async () => {
+  const banc = magasin();
+  await installerLeDisque(banc);
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
+  await banc.retirer("application");
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
+});
+
+test("seuls les voisins non vides sans enveloppe empêchent la création", async () => {
+  for (const nom of ["application.manifest", "application.gen", "coquille.migration"]) {
+    for (const size of [0, 1]) {
+      const etat = await constaterLEmplacement({
+        observer: async (nomObserve) => ({ present: nomObserve === nom, size }),
+        lireEnTete: async () => null,
+        lireVoisin: async () =>
+          nom === "application.manifest" && size ? new Uint8Array([0xff]) : null,
+      });
+      assert.equal(
+        etat,
+        size ? ETATS_DE_L_EMPLACEMENT.enveloppeManquante : ETATS_DE_L_EMPLACEMENT.vide,
+        nom,
+      );
+    }
+  }
+});
+
+test("un journal seul ou un autre fichier résiduel empêche la création", async () => {
+  const voisins = [
+    "application.gen",
+    "application.temoin",
+    "application.instantane",
+    "application.engagement",
+    "application.cles",
+    "application.migration",
+    "coquille.manifest",
+    "coquille.gen",
+    "coquille.temoin",
+    "coquille.instantane",
+    "coquille.engagement",
+    "coquille.migration",
+    "coquille-sauvegarde",
+  ];
+  for (const nom of voisins) {
+    const banc = magasin();
+    await banc.ecrire(nom, new Uint8Array([1]));
+    assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante, nom);
+  }
+});
+
+test("un manifeste trop grand est illisible mais occupe l'emplacement", async () => {
+  const etat = await constaterLEmplacement({
+    observer: async (nom) => ({
+      present: nom === "application.manifest",
+      size: MAX_SIDECAR_BYTES + 1,
+    }),
+    lireEnTete: async () => null,
+    lireVoisin: async () => {
+      throw new ManifestError(MANIFEST_ERROR_CODES.malformed, "Manifeste trop grand.");
+    },
+  });
+  assert.equal(etat, ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
+});
+
+test("un refus de lecture du stockage ne devient pas un emplacement vide ou à réparer", async () => {
+  const banc = magasin();
+  const erreur = Object.assign(new Error("Stockage inaccessible"), { code: "VAULT_STORAGE_BUSY" });
+  await assert.rejects(
+    constaterLEmplacement({
+      ...primitives(banc),
+      lireVoisin: async () => {
+        throw erreur;
+      },
+    }),
+    erreur,
+  );
+  await assert.rejects(
+    constaterLEmplacement({
+      ...primitives(banc),
+      observer: async () => {
+        throw erreur;
+      },
+    }),
+    erreur,
+  );
+});
+
 test("ce que l'ouverture et la restauration font de chaque état", () => {
   const E = ETATS_DE_L_EMPLACEMENT;
   assert.equal(refusDOuverture(E.vide), null);
   assert.equal(refusDOuverture(E.coffre), null);
+  assert.equal(refusDOuverture(E.enveloppeManquante), REFUS_ENVELOPPE_MANQUANTE);
+  assert.deepEqual(decisionDeRestauration(E.enveloppeManquante), {
+    code: REFUS_ENVELOPPE_MANQUANTE,
+    reparer: false,
+  });
   assert.equal(refusDOuverture(E.anterieur), CODES_REFUS_COQUILLE.coffreAnterieur);
   assert.equal(
     refusDOuverture(E.restaurationInterrompue),

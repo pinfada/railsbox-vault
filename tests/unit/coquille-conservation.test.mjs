@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { conduiteDeRefus } from "../../src/coquille/interface-de-deverrouillage.mjs";
+import { conduiteDePortabilite } from "../../src/coquille/gestes-de-portabilite.mjs";
 import { ECRANS } from "../../src/coquille/textes-du-parcours.mjs";
 
 import {
@@ -23,6 +25,25 @@ for (const code of [
     assert.equal(CLASSEMENT_DES_CONDUITES[code], CLASSES_DE_CONDUITE.autre);
   });
 }
+
+test("l'enveloppe manquante conduit vers une restauration ailleurs, quel que soit le geste", () => {
+  const code = CODES_REFUS_COQUILLE.enveloppeManquante;
+  for (const texte of [
+    conduiteHumaine(code),
+    conduiteDeRefus(code),
+    conduiteDePortabilite({ code }),
+  ]) {
+    assert.match(texte, /fichier des clés de ce coffre manque/);
+    assert.match(texte, /Sans sauvegarde, ce coffre ne peut plus être ouvert/);
+    assert.match(texte, /Ce que vous avez écrit depuis n'y figure pas/);
+    assert.match(texte, /N'effacez pas les données de ce site/);
+    assert.match(texte, /créer un nouveau coffre dans un autre navigateur/);
+    assert.doesNotMatch(texte, /n'ont pas été effacées/);
+    assert.match(texte, /autre navigateur compatible/);
+    assert.match(texte, /J'ai déjà une sauvegarde/);
+    assert.match(texte, /code de récupération/);
+  }
+});
 
 test("l'accueil annonce le statut expérimental et les conditions de protection", () => {
   assert.match(ECRANS.creer.ceQuiVaSePasser, /expérimentale/);
