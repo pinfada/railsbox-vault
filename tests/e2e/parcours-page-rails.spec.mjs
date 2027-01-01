@@ -276,6 +276,18 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   // --- 1 à 3. La coquille, le coffre, l'application, puis la PAGE ---------------------------------
   let session = await ouvrirLaCoquille(context, journal);
   coquillesParEpreuve.set(testInfo.testId, () => session);
+  // SANS COFFRE, aucun cadre (ADR 0069, décision 1) : l'adresse applicative n'est encadrée qu'une fois
+  // vidée, à la naissance du coffre. La coquille est déjà « prête » : l'absence est un état, pas une
+  // attente qui n'aurait pas encore abouti.
+  const sansCoffre = await releve(session.page);
+  expect(sansCoffre.cadreApplicatif).toBe("non-cree");
+  expect(sansCoffre.portOctroye).toBe(false);
+  await expect(session.page.locator("#document-applicatif")).toHaveCount(0);
+  await session.page.getByRole("button", { name: "Commencer", exact: true }).click();
+  await ouvrirParLaPhrase(session.page);
+
+  // Le coffre est né : le cadre est créé, reçoit son port et obtient sa première réponse. C'est
+  // exigé ICI, avant le démarrage, comme ce l'était avant la naissance.
   await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
     "data-document-applicatif",
     "servi",
@@ -300,8 +312,6 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   await expect(pageServie(session.page).locator("html")).toHaveAttribute("data-cadre", "attente", {
     timeout: 60_000,
   });
-  await session.page.getByRole("button", { name: "Commencer", exact: true }).click();
-  await ouvrirParLaPhrase(session.page);
   const demarrage = await demarrerLApplication(session.page);
   expect(demarrage.demarree).toBe(true);
   mesures.bootMs = demarrage.bootMs;

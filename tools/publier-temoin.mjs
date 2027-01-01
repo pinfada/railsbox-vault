@@ -287,7 +287,7 @@ async function releverPolitiqueDeCache(page, arbre, natures) {
  *
  * Deux issues sont conformes, et il faut les distinguer plutôt que d'attendre la seule « prête » :
  *
- *  - `prete` — la règle d'origine a conclu, et le cadre applicatif a été créé ;
+ *  - `prete` — la règle d'origine a conclu ; sans coffre, aucun cadre n'existe encore (ADR 0069) ;
  *  - `sans-cadre` — la règle n'a pas su traduire l'origine servie en origine applicative. C'est le
  *    cas d'un arbre de BANC servi sur `127.0.0.1`, où le témoin sert les deux origines sur des ports
  *    que la règle locale ne relie pas. La coquille n'invente alors aucun cadre, et c'est la conduite
