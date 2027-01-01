@@ -24,11 +24,13 @@ import {
   SOUS_ETATS_DU_CODE,
   codeEnFinDeTexte,
   etapeApres,
+  etapeExercee,
   lireLigneDEtat,
   progressionDuDemarrage,
   refusDeRelaisAAnnoncer,
 } from "/src/coquille/parcours.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
+import { creerLeRetourALApplication } from "./retour-a-l-application.mjs";
 import { creerLeRetourALaSauvegarde } from "./sauvegarde-apres-le-code.mjs";
 
 /** Les lignes d'un démarrage refusé, dont la conduite se lit dans la réponse publiée (#250). */
@@ -66,6 +68,7 @@ export function brancherLesObservateurs({
   noterLaPremiereReponse,
 }) {
   const sauvegarde = creerLeRetourALaSauvegarde({ noeud, etat, allerA, revocation });
+  const retour = creerLeRetourALApplication({ noeud, etat, lireJson, reussir });
 
   function conduiteDuRefus(code, rapport) {
     if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
@@ -106,13 +109,22 @@ export function brancherLesObservateurs({
     if (depuis === "choisir") pas("coffre-cree");
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
+    const texte =
+      eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert;
     if (!(eprouvee && sauvegarde.revenir()) && (!etat.nouveauCodeDemande || eprouvee)) {
-      allerA(etapeApres(depuis, "ouverture", etat.pointeur));
+      const cible = etapeApres(depuis, "ouverture", etat.pointeur);
+      revenirALApplication(depuis, cible, { texte });
     }
     dire("parcours-attente", "");
-    reussir(
-      eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert,
-    );
+    reussir(texte);
+  }
+
+  /** Le geste a réussi : la visite retient l'étape jouée, et la personne retrouve son application. */
+  function revenirALApplication(depuis, cible, geste) {
+    const exercee = etapeExercee(depuis, etat.pointeur);
+    if (exercee !== null) pas("etape", exercee);
+    allerA(cible);
+    if (etat.pointeur === 4) retour.demander(geste);
   }
 
   function surLigneDuCycle() {
@@ -125,7 +137,7 @@ export function brancherLesObservateurs({
       etat.applicationArretee = false;
       const rapport = lireJson("coquille-rapport");
       etat.referenceDesRefus = { ...(rapport.refusDeRequete ?? {}) };
-      return reussir(accueil.texteDeDemarrage(rapport));
+      return reussir(`${retour.prendreLAcquis()} ${accueil.texteDeDemarrage(rapport)}`.trim());
     }
     // Un démarrage — ou une reprise — refusé : la réponse PUBLIÉE dit laquelle, signature comprise
     // (#250). « Aucune application » n'est lu que d'une origine qui n'en sert aucune.
@@ -139,6 +151,9 @@ export function brancherLesObservateurs({
       if (code === CODES_REFUS_COQUILLE.applicationEnEchec) {
         dire("parcours-refus", conduiteDuDemarrageEchoue(application?.motif));
       }
+      // Le démarrage a échoué, pas le geste d'avant : une sauvegarde faite reste dite (#610).
+      const acquis = retour.prendreLAcquis();
+      if (acquis !== "") dire("parcours-reussite", acquis);
       return undefined;
     }
     if (ligne.evenement === "verrouillage-en-cours") {
@@ -175,7 +190,10 @@ export function brancherLesObservateurs({
     if (ligne.evenement === "sauvegarde-prete") {
       etat.applicationArretee = true;
       const ecrite = lireJson("coquille-rapport").portabilite?.sauvegarde?.taille ?? null;
-      reussir(accueil.texteDeSauvegardePrete(etat.etaitDemarree === true, ecrite));
+      const tournait = etat.etaitDemarree === true;
+      const texte = accueil.texteDeSauvegardePrete(false, ecrite);
+      revenirALApplication(etat.ecran, 4, { texte, sauvegarde: true, tournait });
+      reussir(accueil.texteDeSauvegardePrete(tournait, ecrite));
       // Un refus qui TIENT reste affiché après la sauvegarde (Q7) : elle ne l'a pas levé.
       const rapport = lireJson("coquille-rapport");
       const tient = accueil.refusQuiTient(rapport);
@@ -359,6 +377,7 @@ export function brancherLesObservateurs({
       rendre();
       surOuverture();
       rendre();
+      retour.tenter();
     }).observe(cible, { childList: true, characterData: true, subtree: true });
   }
 
@@ -367,6 +386,7 @@ export function brancherLesObservateurs({
     rendre();
     surOuverture();
     rendre();
+    retour.tenter();
   });
 
   observer("deverrouillage-moyens", () => {});

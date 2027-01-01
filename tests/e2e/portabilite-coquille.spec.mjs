@@ -5,7 +5,7 @@
 //
 //  1. la coquille A s'ouvre par une phrase et démarre Rails. Une fois la première page servie,
 //     l'utilisateur reçoit son code de récupération, le RESSAISIT — sans quoi rien ne se sauvegarde
-//     (#609) —, redémarre l'application, puis SOUMET une note avec une pièce jointe ;
+//     (#609) —, l'application redémarre seule (#610), puis il SOUMET une note avec une pièce jointe ;
 //  2. A SAUVEGARDE, DÈS l'acquittement et sans attente (#209) : l'application est arrêtée au
 //     point de contrôle, l'archive est écrite dans le Worker de confiance et remise au NAVIGATEUR
 //     par un téléchargement — un fichier sur l'hôte ;
@@ -105,6 +105,11 @@ async function attendreLEtat(page, etat, budget) {
 
 async function demarrerLApplication(page) {
   await page.click("#demarrer-application");
+  return attendreLeDemarrage(page);
+}
+
+/** Le démarrage que la coquille joue seule après une réouverture (#610), ou celui d'un clic. */
+async function attendreLeDemarrage(page) {
   await expect(page.locator("#cycle-etat")).toHaveText(
     /^cycle:(application-demarree|demarrage-refuse)/,
     { timeout: BUDGET_DEMARRAGE_MS },
@@ -181,8 +186,8 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
   await champ.fill(code);
   await a.getByRole("button", { name: "Ouvrir mon coffre avec le code", exact: true }).click();
   await attendreLEtat(a, "ouvert", BUDGET_DEVERROUILLAGE_MS);
-  noter("a-redemarrage-demande");
-  const repriseA = await demarrerLApplication(a);
+  noter("a-redemarrage-sans-clic");
+  const repriseA = await attendreLeDemarrage(a);
   expect(repriseA.installation.installee, "le coffre garde son application").toBe(false);
   await attendreLaPremierePage(a);
   // Le menu « Coffre » est ouvert, et le geste prêt, avant la mutation à sauvegarder.

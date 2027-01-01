@@ -427,7 +427,7 @@ Messages qui peuvent s'afficher sur cet écran :
 - Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
   par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
   sauvegarde ».
-- Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.
+- Votre application redémarre.
 - N autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes.
   Nouveau numéro de feuille à noter sur la feuille que vous gardez : V.
 - Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre
@@ -718,7 +718,7 @@ Messages qui peuvent s'afficher sur cet écran :
 - Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
   par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
   sauvegarde ».
-- Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.
+- Votre application redémarre.
 
 **Questions**
 

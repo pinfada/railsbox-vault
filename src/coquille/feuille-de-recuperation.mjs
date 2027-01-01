@@ -132,18 +132,14 @@ export const TEXTE_DU_CONSENTEMENT =
   "feuille.";
 
 /**
- * L'AVERTISSEMENT de `recovery: null`, qui doit PRÉCÉDER le geste d'export (ADR 0027, limite 6).
- *
- * « Le compte rendu de l'export ET celui de la vérification le portent ; c'est à l'interface de #24
- * de le DIRE, et rien ici ne l'y oblige. » Cette tranche n'offre pas l'export — c'est le cycle de
- * vie assemblé de #163 —, mais le message existe, il est éprouvé, et la coquille le montre déjà où
- * elle le peut : dès qu'un volume ouvert n'a AUCUN emplacement de récupération. Un avertissement qui
- * n'apparaîtrait qu'au moment de l'export arriverait après que l'archive a été prise.
+ * L'AVERTISSEMENT d'un coffre sans AUCUN emplacement de récupération, dit dès l'ouverture (ADR 0027,
+ * limite 6). Depuis #609, aucune sauvegarde ne part sans code vérifié : il annonce cette exigence, au
+ * lieu d'une archive qui ne s'ouvrirait nulle part ailleurs.
  */
 export const AVERTISSEMENT_SANS_RECUPERATION =
-  "Ce coffre n'a AUCUN moyen de récupération. Une archive prise maintenant ne s'ouvrira nulle part " +
-  "ailleurs : elle ne porte que les clés de cet appareil. Si vous perdez votre phrase ou votre " +
-  "passkey, rien — ni ici, ni dans la sauvegarde — ne rouvrira ce coffre.";
+  "Ce coffre n'a AUCUN moyen de récupération. Tant que vous n'avez pas reçu et vérifié un code de " +
+  "récupération, il ne peut pas être sauvegardé. Si vous perdez votre phrase ou votre passkey, rien " +
+  "ne le rouvrira.";
 
 /**
  * Ce que la coquille dit d'un emplacement dont elle ne sait rien faire.

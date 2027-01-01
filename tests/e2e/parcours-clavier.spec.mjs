@@ -32,6 +32,17 @@ async function saisir(page, cible, valeur) {
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText(valeur);
 }
+/** L'application redémarre sans geste (#610) ; la visite continue par le menu « Coffre », au clavier. */
+async function continuerParLeMenu(page, nom) {
+  await expect(page.locator("#cycle-etat")).toContainText("application-demarree", {
+    timeout: 420_000,
+  });
+  const menu = page.locator("#menu-du-coffre");
+  if ((await menu.getAttribute("open")) === null) {
+    await activer(page, menu.locator("> summary"), "Shift+Tab");
+  }
+  await activer(page, bouton(page, nom));
+}
 function prealableAbsent() {
   const chemin = resolve("tools/build-reference-image/manifest.json");
   if (!existsSync(chemin)) return "manifeste de l'image absent";
@@ -134,9 +145,8 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(bouton(a, "Ouvrir mon coffre avec le code")).toBeDisabled();
   await saisir(a, champDuCode, code);
   await a.keyboard.press("Enter");
-  await attendre(a, "Travailler dans l'application");
+  await continuerParLeMenu(a, "Continuer : Verrouiller et rouvrir");
   await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
-  await activer(a, bouton(a, "Continuer : Verrouiller et rouvrir"));
   await attendre(a, "Verrouiller votre coffre");
   chronologie.etape("5-verrouillage-clavier");
   {
@@ -153,6 +163,7 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   // La bonne phrase rouvre : la feuille éprouvée à l'étape 3 ne se redemande pas (#239).
   await saisir(a, secret, phrase);
   await activer(a, bouton(a, "Ouvrir mon coffre"));
+  await continuerParLeMenu(a, "Continuer : Sauvegarder votre coffre");
   await attendre(a, "Sauvegarder votre coffre");
   chronologie.etape("6-sauvegarde-clavier");
   const fichier = testInfo.outputPath("coffre-clavier.rbvault");
@@ -164,7 +175,7 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   await expect(
     a.getByText(/^Sauvegarde de \d+ Mo enregistrée dans votre dossier de téléchargements/),
   ).toBeVisible({ timeout: 180_000 });
-  await activer(a, bouton(a, "Continuer : Restaurer sur un autre appareil"));
+  await continuerParLeMenu(a, "Continuer : Restaurer sur un autre appareil");
   await a.close();
   const b = await context.newPage();
   await b.goto(`${E2E_ORIGIN_COQUILLE_B}/index.html`);
@@ -186,6 +197,7 @@ test("les neuf étapes sont traversées au clavier, y compris Rails et les refus
   );
   await saisir(b, b.getByLabel("Code de récupération", { exact: true }), code);
   await activer(b, bouton(b, "Ouvrir mon coffre avec le code"));
+  await continuerParLeMenu(b, "Continuer : Révoquer en urgence");
   await attendre(b, "Révoquer en urgence");
   chronologie.etape("9-revocation-clavier");
   await activer(b, bouton(b, "Révoquer tous les autres moyens d'ouvrir ce coffre"));

@@ -108,7 +108,9 @@ for (const theme of ["light", "dark"]) {
     // L'étape 5 se rouvre par la PHRASE : la feuille est éprouvée depuis l'étape 3 (#239).
     await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(page, "Ouvrir mon coffre").click();
-    await expect(titre(page, "Sauvegarder votre coffre")).toBeVisible(LONG);
+    // Rouvrir ramène à l'application (#610) ; la visite continue par « Continuer ».
+    await bouton(page, "Continuer : Sauvegarder votre coffre").click(LONG);
+    await expect(titre(page, "Sauvegarder votre coffre")).toBeVisible();
     await verifierAux(page, testInfo, "etape-6-sauvegarder", DEUX_LARGEURS);
 
     // Sans machine virtuelle, le coffre n'a encore rien à sauvegarder : le refus est l'écran atteint.
@@ -132,7 +134,8 @@ for (const theme of ["light", "dark"]) {
       .fill(version);
     await page.getByLabel("Code de récupération", { exact: true }).fill(code);
     await bouton(page, "Ouvrir mon coffre avec le code").click();
-    await expect(titre(page, "Révoquer en urgence")).toBeVisible(LONG);
+    await bouton(page, "Continuer : Révoquer en urgence").click(LONG);
+    await expect(titre(page, "Révoquer en urgence")).toBeVisible();
     await expect(page.locator("#revocation-securite")).toHaveCount(0);
     await verifierAux(page, testInfo, "etape-9-revoquer", DEUX_LARGEURS);
 
@@ -215,7 +218,9 @@ for (const theme of ["light", "dark"]) {
     await verrouillerEtRecharger(page);
     await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
     await bouton(page, "Ouvrir mon coffre").click();
-    await bouton(page, "Sauvegarder mon coffre").click(LONG);
+    await expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, LONG);
+    await bouton(page, "Continuer : Sauvegarder votre coffre").click();
+    await bouton(page, "Sauvegarder mon coffre").click();
 
     const annonce = page.locator("#parcours-conseil-recuperation");
     await expect(titre(page, "Recevoir votre code de récupération")).toBeVisible(LONG);
@@ -242,6 +247,8 @@ for (const theme of ["light", "dark"]) {
     await verifierAux(page, testInfo, `sauvegarde-a-cliquer-${theme}`, DEUX_LARGEURS);
     await bouton(page, "Sauvegarder mon coffre").click();
     await expect(page.locator("#portabilite-etat")).toContainText("sauvegarde-prete", LONG);
+    // L'application redémarre seule (#610) ; sans noyau, l'écran dit l'échec ET la sauvegarde faite.
+    await expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, LONG);
     await verifierAux(page, testInfo, `sauvegarde-faite-${theme}`, DEUX_LARGEURS);
   });
 }

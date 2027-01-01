@@ -1,0 +1,274 @@
+// APRÈS UN GESTE DU COFFRE, LA PERSONNE RETROUVE SON APPLICATION (#610), par les clics d'une personne.
+//
+// Sauvegarder, verrouiller puis rouvrir, restaurer : chaque geste réussi ramène à l'application, qui
+// redémarre sans clic de plus. Un geste refusé dit pourquoi, et un redémarrage impossible laisse un
+// écran avec une issue — jamais une boucle.
+//
+// Aucune machine virtuelle : la coquille INSTALLE un petit disque, et le boot échoue faute de noyau, ou
+// reste en cours quand l'épreuve retient le noyau. Que Rails s'affiche vraiment après chaque geste est
+// prouvé par `tests/e2e/parcours-utilisateur.spec.mjs`, sur l'image de référence.
+
+import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+import { descripteur, servirLApplication } from "../support/application-installable.mjs";
+import { expect, test } from "../support/test.mjs";
+
+const PHRASE = "une phrase de retour assez longue pour la calibration";
+const DELAI = 30_000;
+const TRAVAILLER = "Travailler dans l'application";
+const SAUVEGARDER = "Sauvegarder votre coffre";
+
+const ecran = (page, titre) => page.getByRole("heading", { level: 2, name: titre, exact: true });
+const bouton = (page, nom) => page.getByRole("button", { name: nom, exact: true });
+const champDuCode = (page) => page.getByLabel("Code de récupération", { exact: true });
+
+/** Compte les démarrages que CE document a commencés : un rechargement repart de zéro. */
+const demarrages = (page) => page.evaluate(() => globalThis.__demarrages);
+
+async function nouvellePage(contexte) {
+  const page = await contexte.newPage();
+  await page.addInitScript(() => {
+    globalThis.__demarrages = 0;
+    document.addEventListener("DOMContentLoaded", () => {
+      const ligne = document.querySelector("#cycle-etat");
+      if (ligne === null) return;
+      new MutationObserver(() => {
+        if (ligne.textContent === "cycle:demarrage-en-cours") globalThis.__demarrages += 1;
+      }).observe(ligne, { childList: true, characterData: true, subtree: true });
+    });
+  });
+  return page;
+}
+
+async function ouvrirLaCoquille(page) {
+  await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
+  await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
+}
+
+async function ouvrirParLaPhrase(page, libelle = "Ouvrir mon coffre") {
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE, { timeout: DELAI });
+  await bouton(page, libelle).click();
+}
+
+async function ouvrirParLeCode(page, code) {
+  await champDuCode(page).fill(code, { timeout: DELAI });
+  await bouton(page, "Ouvrir mon coffre avec le code").click();
+}
+
+async function verrouiller(page) {
+  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite");
+  const recharge = page.waitForEvent("load");
+  await bouton(page, "Verrouiller mon coffre").click();
+  await recharge;
+}
+
+async function creerUnCoffre(page) {
+  await ouvrirLaCoquille(page);
+  await bouton(page, "Commencer").click();
+  await ouvrirParLaPhrase(page, "Créer mon coffre");
+  await expect(ecran(page, TRAVAILLER)).toBeVisible({ timeout: DELAI });
+}
+
+const bootRefuse = (page) =>
+  expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, { timeout: DELAI });
+
+/** Un coffre neuf et son application INSTALLÉE, puis l'écran de l'étape 5. */
+async function coffreInstalle(page) {
+  await creerUnCoffre(page);
+  await bouton(page, "Démarrer l'application").click();
+  await bootRefuse(page);
+  await bouton(page, "Continuer : Verrouiller et rouvrir").click();
+}
+
+/** L'application a redémarré UNE fois, et l'écran est le sien. */
+async function exigerLeRedemarrage(page) {
+  await expect.poll(() => demarrages(page), { timeout: DELAI }).toBe(1);
+  await expect(ecran(page, TRAVAILLER)).toBeVisible();
+}
+
+/** Le boot a échoué : la cause est dite, un geste est offert, et rien ne repart tout seul. */
+async function exigerUneIssueSansBoucle(page) {
+  await bootRefuse(page);
+  await expect(page.locator("#parcours-refus")).not.toBeEmpty();
+  // Jamais démarrée, l'application propose de « reprendre » son installation ; sinon, de démarrer.
+  await expect(
+    page.getByRole("button", { name: /^(Démarrer l'application|Reprendre l'installation)$/ }),
+  ).toBeEnabled();
+  await page.waitForTimeout(2_000);
+  expect(await demarrages(page), "aucune boucle").toBe(1);
+}
+
+/** Jusqu'à l'écran « Sauvegarder votre coffre », code vérifié, rien encore de sauvegardé. */
+async function pretASauvegarder(page) {
+  await coffreInstalle(page);
+  await verrouiller(page);
+  await ouvrirParLaPhrase(page);
+  if (!(await ecranDeLaSauvegarde(page))) {
+    await bootRefuse(page);
+    await bouton(page, "Continuer : Sauvegarder votre coffre").click();
+  }
+  await bouton(page, "Sauvegarder mon coffre").click();
+  await bouton(page, "Afficher mon code de récupération").click({ timeout: DELAI });
+  await expect(page.locator("#feuille-code")).not.toBeEmpty({ timeout: DELAI });
+  const code = (await page.locator("#feuille-code").textContent()).trim();
+  await bouton(page, "J'ai recopié mon code").click();
+  await verrouiller(page);
+  await ouvrirParLeCode(page, code);
+  await expect(ecran(page, SAUVEGARDER)).toBeVisible({ timeout: DELAI });
+  return code;
+}
+
+/** L'écran où une réouverture de l'étape 5 menait avant #610 : la sauvegarde. */
+async function ecranDeLaSauvegarde(page) {
+  const arrivee = ecran(page, SAUVEGARDER).or(ecran(page, TRAVAILLER));
+  await expect(arrivee).toBeVisible({ timeout: DELAI });
+  return (await arrivee.textContent()) === SAUVEGARDER;
+}
+
+test.beforeEach(({ browserName }) => {
+  test.skip(browserName !== "chromium", "l'application ne démarre que sous Chromium (ADR 0038)");
+  test.setTimeout(150_000);
+});
+
+test("verrouiller puis rouvrir : l'application redémarre sans clic ; un boot impossible dit pourquoi, sans boucle", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  await coffreInstalle(page);
+  await verrouiller(page);
+  await ouvrirParLaPhrase(page);
+  await exigerLeRedemarrage(page);
+  await exigerUneIssueSansBoucle(page);
+  // La visite n'est pas perdue : « Continuer » mène à l'étape suivante.
+  await expect(bouton(page, "Continuer : Sauvegarder votre coffre")).toBeVisible();
+});
+
+test("sauvegarder : un clic, un fichier, puis l'application redémarre et la sauvegarde reste annoncée", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  await pretASauvegarder(page);
+  expect(await demarrages(page), "la sauvegarde attend son clic").toBe(0);
+
+  // Le noyau est RETENU : l'application reste « en cours de démarrage », à l'écran.
+  await context.route("**/artifacts/sauvegarde-test/k", () => {});
+  const telechargement = page.waitForEvent("download", { timeout: DELAI });
+  await bouton(page, "Sauvegarder mon coffre").click();
+  await telechargement;
+  await exigerLeRedemarrage(page);
+  await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+  await expect(page.locator('[data-bloc="espace-de-travail"]')).toBeVisible();
+  await expect(page.locator("#parcours-reussite")).toContainText("Sauvegarde de");
+  await expect(page.locator("#parcours-reussite")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Enregistrer la sauvegarde" })).toBeVisible();
+});
+
+test("sauvegarder, puis un boot impossible : la cause et la sauvegarde faite sont dites toutes les deux", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  await pretASauvegarder(page);
+  await bouton(page, "Sauvegarder mon coffre").click();
+  await exigerLeRedemarrage(page);
+  await exigerUneIssueSansBoucle(page);
+  await expect(page.locator("#parcours-reussite")).toContainText("Sauvegarde de");
+  await expect(bouton(page, "Continuer : Restaurer sur un autre appareil")).toBeVisible();
+});
+
+test("restaurer : ouverte par le code, la personne arrive sur son application, pas sur la révocation", async ({
+  context,
+  browser,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  const code = await pretASauvegarder(page);
+  const telechargement = page.waitForEvent("download", { timeout: DELAI });
+  await bouton(page, "Sauvegarder mon coffre").click();
+  const fichier = await (await telechargement).path();
+
+  const ailleurs = await browser.newContext();
+  try {
+    await servirLApplication(ailleurs);
+    const b = await nouvellePage(ailleurs);
+    await ouvrirLaCoquille(b);
+    await bouton(b, "J'ai déjà une sauvegarde").click();
+    await b.getByLabel("Fichier de sauvegarde", { exact: true }).setInputFiles(fichier);
+    await bouton(b, "Restaurer ma sauvegarde sur cet appareil").click();
+    await expect(champDuCode(b)).toBeVisible({ timeout: DELAI });
+    expect(await demarrages(b), "rien ne démarre coffre fermé").toBe(0);
+    await ouvrirParLeCode(b, code);
+    await exigerLeRedemarrage(b);
+    await expect(ecran(b, "Révoquer en urgence")).toHaveCount(0);
+    await exigerUneIssueSansBoucle(b);
+  } finally {
+    await ailleurs.close();
+  }
+});
+
+test("un geste refusé dit pourquoi et ne démarre rien", async ({ context }) => {
+  const page = await nouvellePage(context);
+  await creerUnCoffre(page);
+  await bouton(page, "Continuer : Verrouiller et rouvrir").click();
+  await verrouiller(page);
+  await ouvrirParLaPhrase(page);
+  if (!(await ecranDeLaSauvegarde(page))) {
+    await bouton(page, "Continuer : Sauvegarder votre coffre").click();
+  }
+  await bouton(page, "Sauvegarder mon coffre").click();
+  await expect(page.locator("#parcours-refus")).toContainText("rien à sauvegarder", {
+    timeout: DELAI,
+  });
+  await page.waitForTimeout(1_500);
+  expect(await demarrages(page)).toBe(0);
+});
+
+for (const [nom, changer, attendu, gestes] of [
+  [
+    "une autre application est servie",
+    (servie) => (servie.descripteur = descripteur({ id: "une-autre-application" })),
+    "une autre application",
+    ["Sauvegarder mon coffre", "Verrouiller mon coffre"],
+  ],
+  [
+    "une mise à jour est proposée",
+    (servie) => (servie.descripteur = descripteur({ version: "1.1.0", precedent: "1.0.0" })),
+    null,
+    ["Mettre à jour l'application", "Plus tard"],
+  ],
+]) {
+  test(`redémarrage impossible ou à choisir — ${nom} : rien ne part, et l'écran offre une issue`, async ({
+    context,
+  }) => {
+    const servie = await servirLApplication(context);
+    const page = await nouvellePage(context);
+    await coffreInstalle(page);
+    await verrouiller(page);
+    changer(servie);
+    await ouvrirParLaPhrase(page);
+    await expect(ecran(page, TRAVAILLER)).toBeVisible({ timeout: DELAI });
+    for (const geste of gestes) await expect(bouton(page, geste)).toBeVisible({ timeout: DELAI });
+    if (attendu !== null) await expect(page.locator("#parcours-refus")).toContainText(attendu);
+    await page.waitForTimeout(1_500);
+    expect(await demarrages(page)).toBe(0);
+  });
+}
+
+test("hors connexion sans version gardée : l'écran dit ce qui manque et offre une issue, sans boucle", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  await coffreInstalle(page);
+  await verrouiller(page);
+  await context.route("**/artifacts/application.json", (route) => route.abort());
+  await ouvrirParLaPhrase(page);
+  await expect(ecran(page, TRAVAILLER)).toBeVisible({ timeout: DELAI });
+  await expect(page.locator("#parcours-refus")).not.toBeEmpty({ timeout: DELAI });
+  await expect(
+    bouton(page, "Démarrer l'application").or(bouton(page, "Sauvegarder mon coffre")).first(),
+  ).toBeVisible();
+  await page.waitForTimeout(2_000);
+  expect(await demarrages(page), "aucune boucle").toBeLessThanOrEqual(1);
+});

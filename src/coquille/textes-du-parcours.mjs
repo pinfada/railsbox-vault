@@ -591,8 +591,7 @@ export const MESSAGES = Object.freeze({
     "sous un nom qui commence par « coffre- » suivi de la date. Si rien ne s'est enregistré, " +
     "cliquez sur « Enregistrer la sauvegarde ».",
   // Dite seulement si l'application TOURNAIT avant la sauvegarde (recette QA de la PR #249, Q7).
-  redemarrerApresSauvegarde:
-    " Pensez à redémarrer l'application si vous voulez continuer à l'utiliser.",
+  redemarrerApresSauvegarde: " Votre application redémarre.",
   restauree:
     "Sauvegarde restaurée et vérifiée. Ouvrez maintenant le coffre avec votre code — avec un code " +
     "qui existait quand la sauvegarde a été faite.",

@@ -453,7 +453,7 @@ test("[#317] sur l'accueil, la révocation vit dans un repli « Sécurité » fe
   );
   test.setTimeout(120_000);
   const feuille = await coffreOuvert(page);
-  // Rouvrir par le code depuis l’étape 8 conduit à l’étape 9.
+  // Rouvrir par le code depuis l’étape 8 ramène à l’application ; « Continuer » mène à l’étape 9 (#610).
   await page.evaluate(async () => {
     const { PROGRESSION_INITIALE, ecrireProgression, progressionApres } =
       await import("/src/coquille/parcours.mjs");
@@ -469,6 +469,9 @@ test("[#317] sur l'accueil, la révocation vit dans un repli « Sécurité » fe
   await page.goto(new URL("/index.html?etape=8", SHELL_ORIGIN).toString());
   await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
   await ouvrirParLeCode(page, feuille);
+  await page
+    .getByRole("button", { name: "Continuer : Révoquer en urgence" })
+    .click({ timeout: DELAI });
   await expect(page.getByRole("heading", { level: 2, name: "Révoquer en urgence" })).toBeVisible({
     timeout: DELAI,
   });

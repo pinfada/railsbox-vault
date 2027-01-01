@@ -71,11 +71,13 @@ export async function jusquALAccueil(page, { deuxCodes = false } = {}) {
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouillerEtRecharger(page);
   await ouvrirParLaPhrase(page);
+  await bouton(page, "Continuer : Sauvegarder votre coffre").click(LONG);
   await bouton(page, "Continuer : Restaurer sur un autre appareil").click(LONG);
   await bouton(page, "Continuer : Récupérer votre coffre avec le code").click();
   await verrouillerEtRecharger(page);
   await page.getByLabel("Code de récupération", { exact: true }).fill(code, LONG);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
+  await bouton(page, "Continuer : Révoquer en urgence").click(LONG);
   await bouton(page, "Terminer sans révoquer").click(LONG);
   await bouton(page, "Revenir à mon application").click(LONG);
   await expect(titre(page, "Votre application")).toBeVisible();
