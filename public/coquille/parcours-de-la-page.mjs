@@ -157,7 +157,7 @@ export function creerParcoursDeLaPage({
   let ecritureEnCours = null;
   const premiereReponse = memoriserLaPremiereReponse(navigateur, vueComplete);
   const rendreLeRappel = monterLeRappel({ doc, noeud, dire, rendre, etat, allerA, revocation });
-  const page = { doc, noeud, etat, pas, allerA, revocation, vueComplete };
+  const page = { doc, noeud, etat, allerA, rendre, revocation, vueComplete };
   const sauvegardeApresLeCode = creerLaSauvegardeApresLeCode(page);
 
   async function fichierDeProgression(creer) {

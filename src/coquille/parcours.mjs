@@ -129,7 +129,6 @@ export const PROGRESSION_INITIALE = figerProgression({
   feuilleEprouvee: false,
   visiteTerminee: false,
   revocationFaite: false,
-  sauvegardeDemandee: false,
 });
 
 function figerProgression({
@@ -139,7 +138,6 @@ function figerProgression({
   feuilleEprouvee,
   visiteTerminee,
   revocationFaite = false,
-  sauvegardeDemandee = false,
 }) {
   return Object.freeze({
     version: FORMAT_DE_PROGRESSION,
@@ -150,8 +148,6 @@ function figerProgression({
     visiteTerminee,
     // Le FAIT que la révocation a eu lieu (#223) : l'étape 9 atteinte ne le dit pas.
     revocationFaite,
-    // Une sauvegarde attend la vérification du code (#609) : le verrouillage recharge la page entre les deux.
-    sauvegardeDemandee,
   });
 }
 
@@ -210,20 +206,19 @@ function progressionDuFormat1(brut) {
 }
 
 function progressionBienFormee(brut) {
-  // Deux champs FACULTATIFS : `revocationFaite` (#223) manque aux anciens fichiers, et
-  // `sauvegardeDemandee` (#609) n'est écrit que vrai.
-  const cles = ["code", "etapeAtteinte", "feuilleEprouvee", "origine", "version", "visiteTerminee"];
-  if (typeof brut?.revocationFaite === "boolean") cles.push("revocationFaite");
-  if (brut?.sauvegardeDemandee === true) cles.push("sauvegardeDemandee");
-  if (!champsCommunsAdmis(brut, cles.sort().join(","), FORMAT_DE_PROGRESSION)) return false;
+  // Écrit avant #223, le format 2 n'avait pas `revocationFaite` : il se relit encore, sans révocation.
+  const cles =
+    typeof brut?.revocationFaite === "boolean"
+      ? "code,etapeAtteinte,feuilleEprouvee,origine,revocationFaite,version,visiteTerminee"
+      : "code,etapeAtteinte,feuilleEprouvee,origine,version,visiteTerminee";
+  if (!champsCommunsAdmis(brut, cles, FORMAT_DE_PROGRESSION)) return false;
   if (Object.keys(brut.code).sort().join(",") !== "rendu,version") return false;
   return typeof brut.feuilleEprouvee === "boolean" && typeof brut.visiteTerminee === "boolean";
 }
 
 /** Le texte écrit dans `parcours.json` : les champs, un par un, et rien d'autre. */
 export function ecrireProgression(progression) {
-  const { sauvegardeDemandee, ...champs } = figerProgression(progression);
-  return JSON.stringify(sauvegardeDemandee ? { ...champs, sauvegardeDemandee } : champs);
+  return JSON.stringify(figerProgression(progression));
 }
 
 /**
@@ -231,9 +226,9 @@ export function ecrireProgression(progression) {
  *
  * @param {object} progression
  * @param {"etape" | "coffre-cree" | "code-rendu" | "feuille" | "visite-terminee"
- *   | "revocation-faite" | "sauvegarde-demandee" | "restauree"} evenement
+ *   | "revocation-faite" | "restauree"} evenement
  * @param {number | boolean | null} [valeur] l'étape (`etape`), la version du code (`code-rendu`), ou
- *   ce que le Worker a constaté de la feuille (`feuille`), ou si une sauvegarde attend le code
+ *   ce que le Worker a constaté de la feuille (`feuille`)
  */
 export function progressionApres(progression, evenement, valeur = null) {
   if (evenement === "etape") {
@@ -263,9 +258,6 @@ export function progressionApres(progression, evenement, valeur = null) {
   }
   if (evenement === "revocation-faite") {
     return figerProgression({ ...progression, revocationFaite: true });
-  }
-  if (evenement === "sauvegarde-demandee") {
-    return figerProgression({ ...progression, sauvegardeDemandee: valeur === true });
   }
   if (evenement === "restauree") {
     return figerProgression({

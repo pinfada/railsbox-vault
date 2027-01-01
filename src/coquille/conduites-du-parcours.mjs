@@ -18,6 +18,7 @@ import { CODE_PHRASE_FAIBLE, LONGUEUR_MINIMALE_PHRASE } from "./politique-de-phr
 import { CODES_REFUS_COQUILLE as C, messageDeRefus } from "./refus-de-coquille.mjs";
 import { CODES_DU_DEPHASAGE, conduitesDuDephasage } from "./conduites-du-dephasage.mjs";
 import { conduitesDeLInstallation } from "./conduites-de-l-installation.mjs";
+import { conduitesDeLaSauvegarde } from "./sauvegarde-sans-code.mjs";
 
 const E = ENVELOPPE_ERROR_CODES;
 const D = DERIVATION_ERROR_CODES;
@@ -589,15 +590,7 @@ const TABLE = Object.freeze({
   ],
 
   // --- Sauvegarder -------------------------------------------------------------------------------
-  [C.applicationNonInstallee]: [
-    K.recommencer,
-    "Il n'y a encore rien à sauvegarder : démarrez l'application une première fois.",
-  ],
-  [C.sauvegardeSansCode]: [
-    K.autre,
-    "Votre coffre n'a pas encore été sauvegardé. Recevez un code de récupération, puis ouvrez le " +
-      "coffre avec ce code : la sauvegarde sera alors possible.",
-  ],
+  ...conduitesDeLaSauvegarde(K),
 
   // --- Restaurer ---------------------------------------------------------------------------------
   [C.emplacementOccupe]: [

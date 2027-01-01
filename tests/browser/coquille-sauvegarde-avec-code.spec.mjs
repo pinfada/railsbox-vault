@@ -69,6 +69,11 @@ async function coffreInstalleSansCode(page) {
 
 async function verrouillerEtRecharger(page) {
   await attendreLEcriture(page);
+  await verrouiller(page);
+}
+
+/** Verrouille depuis un écran où la progression n'a rien eu à écrire. */
+async function verrouiller(page) {
   const recharge = page.waitForEvent("load");
   await bouton(page, "Verrouiller mon coffre").click();
   await recharge;
@@ -332,22 +337,217 @@ test("un code remis mais jamais ressaisi ne suffit pas : « Sauvegarder d'abord 
   await sauvegardeRemise(page, fichiers);
 });
 
+/** La sauvegarde est demandée depuis l'étape 6, sans code : la personne arrive aux écrans du code. */
+async function demanderDepuisLEtape6(page, fichiers) {
+  await coffreInstalleSansCode(page);
+  await bouton(page, "Continuer : Verrouiller et rouvrir").click();
+  await verrouillerEtRecharger(page);
+  await ouvrirParLaPhrase(page);
+  await bouton(page, "Sauvegarder mon coffre").click({ timeout: DELAI });
+  await expect(ecran(page, RECEVOIR)).toBeVisible({ timeout: DELAI });
+  expect(fichiers, "aucun fichier sans code vérifié").toHaveLength(0);
+}
+
+async function recopierLeCode(page) {
+  const code = await recevoirLeCode(page);
+  await bouton(page, "J'ai recopié mon code").click();
+  await expect(ecran(page, VERIFIER)).toBeVisible();
+  return code;
+}
+
+const champDuCode = (page) => page.getByLabel("Code de récupération", { exact: true });
+
+async function ouvrirParLeCode(page, code) {
+  await champDuCode(page).fill(code, { timeout: DELAI });
+  await bouton(page, "Ouvrir mon coffre avec le code").click();
+  await expect.poll(async () => (await releve(page)).etat, { timeout: DELAI }).toBe("ouvert");
+}
+
+/** Une feuille recopiée, puis « Je n'ai plus cette feuille » : la demande attend, le retour est offert. */
+async function arriverAuRetourOffert(page, fichiers) {
+  await demanderDepuisLEtape6(page, fichiers);
+  const code = await recopierLeCode(page);
+  await verrouillerEtRecharger(page);
+  await bouton(page, "Je n'ai plus cette feuille — afficher un nouveau code").click();
+  await ouvrirParLaPhrase(page);
+  await exigerLeCodeDAbord(page, fichiers);
+  return code;
+}
+
+/** L'ouverture est finie et les gestes sont rouverts : une sauvegarde retenue serait déjà partie. */
+async function exigerAucunFichier(page, fichiers, raison) {
+  await expect(page.locator("#parcours-reussite")).not.toBeEmpty({ timeout: DELAI });
+  await expect(page.locator("#verrouiller-le-coffre")).toBeEnabled({ timeout: DELAI });
+  await page.waitForTimeout(1_500);
+  await expect(page.locator("#portabilite-etat")).toHaveText("portabilite:au-repos");
+  expect(fichiers, raison).toHaveLength(0);
+}
+
+test("deux onglets sur la saisie du code : un seul clic remet un seul fichier, dans l'onglet du clic", async ({
+  page: a,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(a);
+  await demanderDepuisLEtape6(a, fichiers);
+  const code = await recopierLeCode(a);
+  await verrouillerEtRecharger(a);
+  await expect(a.getByText(/La sauvegarde se fera ensuite/)).toBeVisible({ timeout: DELAI });
+
+  const b = await context.newPage();
+  const fichiersDeB = compterLesFichiers(b);
+  await ouvrirLaCoquille(b);
+  await ouvrirParLeCode(b, code);
+  await exigerAucunFichier(b, fichiersDeB, "l'onglet B n'a rien demandé");
+  await b.close();
+
+  await ouvrirParLeCode(a, code);
+  await sauvegardeRemise(a, fichiers);
+});
+
+test("une demande annulée dans un onglet ne revient pas dans un autre, ni à la réouverture par le code", async ({
+  page: a,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(a);
+  const code = await arriverAuRetourOffert(a, fichiers);
+  const b = await context.newPage();
+  const fichiersDeB = compterLesFichiers(b);
+  await ouvrirLaCoquille(b);
+
+  await bouton(a, "Revenir à mon application").click();
+  await expect(ecran(a, TRAVAILLER)).toBeVisible();
+  // L'étape 4 n'offre pas « Verrouiller » : recharger la page referme le coffre.
+  await a.reload({ waitUntil: "commit" });
+  await ouvrirParLeCode(b, code);
+  await exigerAucunFichier(b, fichiersDeB, "la demande annulée est revenue dans l'onglet B");
+  await b.close();
+
+  await ouvrirParLaPhraseOuLeCode(a, code);
+  await exigerAucunFichier(a, fichiers, "la demande annulée est revenue");
+});
+
+/** L'écran verrouillé demande le code, ou l'offre derrière « J'ai oublié ma phrase ». */
+async function ouvrirParLaPhraseOuLeCode(page, code) {
+  const oubliee = bouton(page, "J'ai oublié ma phrase");
+  await expect(oubliee.or(champDuCode(page)).first()).toBeVisible({ timeout: DELAI });
+  if (await oubliee.isVisible()) await oubliee.click();
+  await ouvrirParLeCode(page, code);
+}
+
 test("« Revenir à mon application » annule la demande : ouvrir ensuite par le code ne sauvegarde rien", async ({
   page,
   context,
 }) => {
   await servirLApplication(context);
   const fichiers = compterLesFichiers(page);
+  const code = await arriverAuRetourOffert(page, fichiers);
+  await bouton(page, "Revenir à mon application").click();
+  await expect(ecran(page, TRAVAILLER)).toBeVisible();
+  await page.reload({ waitUntil: "commit" });
+  await ouvrirParLaPhraseOuLeCode(page, code);
+  await exigerAucunFichier(page, fichiers, "la demande annulée est revenue");
+});
+
+test("la progression ne peut pas être écrite : la sauvegarde annoncée part quand même", async ({
+  page,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(page);
+  const refuserLEcriture = () => {
+    const ecrire = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...options) {
+      if (this.name === "parcours.json") {
+        return Promise.reject(new DOMException("refus de banc", "QuotaExceededError"));
+      }
+      return ecrire.apply(this, options);
+    };
+  };
   await coffreInstalleSansCode(page);
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouillerEtRecharger(page);
   await ouvrirParLaPhrase(page);
-  await bouton(page, "Sauvegarder mon coffre").click({ timeout: DELAI });
+  await expect(ecran(page, SAUVEGARDER)).toBeVisible({ timeout: DELAI });
+  await attendreLEcriture(page);
+  await page.addInitScript(refuserLEcriture);
+  await page.evaluate(refuserLEcriture);
+
+  await bouton(page, "Sauvegarder mon coffre").click();
   await exigerLeCodeDAbord(page, fichiers);
-  await bouton(page, "Revenir à mon application").click();
-  await expect(ecran(page, TRAVAILLER)).toBeVisible();
-  await expect
-    .poll(async () => (await lireLaProgression(page)).sauvegardeDemandee ?? false)
-    .toBe(false);
-  expect(fichiers).toHaveLength(0);
+  const code = await recopierLeCode(page);
+  await expect(page.locator("#parcours-progression-etat")).toHaveText(/^progression:non-ecrite/);
+  await verrouiller(page);
+  await ouvrirParLaPhraseOuLeCode(page, code);
+  await sauvegardeRemise(page, fichiers);
+});
+
+test("la demande ne peut pas être gardée : rien n'est promis, et le bouton revient après la vérification", async ({
+  page,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(page);
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("refus de banc", "QuotaExceededError");
+    };
+  });
+  await demanderDepuisLEtape6(page, fichiers);
+  const promesse = page.getByText(/se fera ensuite d'elle-même/);
+  const consigne = page.getByText(/Après la vérification, cliquez sur/);
+  await expect(consigne).toBeVisible();
+  await expect(promesse).toHaveCount(0);
+  const code = await recopierLeCode(page);
+  await verrouillerEtRecharger(page);
+  await expect(consigne).toBeVisible({ timeout: DELAI });
+  await expect(promesse).toHaveCount(0);
+  await ouvrirParLeCode(page, code);
+  await expect(ecran(page, SAUVEGARDER)).toBeVisible({ timeout: DELAI });
+  await exigerAucunFichier(page, fichiers, "aucune sauvegarde sans clic");
+  await bouton(page, "Sauvegarder mon coffre").click();
+  await sauvegardeRemise(page, fichiers);
+});
+
+test("un onglet dupliqué copie la demande : elle ne part que dans l'onglet du clic", async ({
+  page: a,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(a);
+  await demanderDepuisLEtape6(a, fichiers);
+  const code = await recopierLeCode(a);
+  await verrouillerEtRecharger(a);
+  await expect(a.getByText(/La sauvegarde se fera ensuite/)).toBeVisible({ timeout: DELAI });
+
+  // `window.open` copie `sessionStorage`, comme « Dupliquer l'onglet ».
+  const ouverture = context.waitForEvent("page");
+  await a.evaluate(() => void window.open(location.href));
+  const b = await ouverture;
+  const fichiersDeB = compterLesFichiers(b);
+  await expect(b.getByText(/Après la vérification, cliquez sur/)).toBeVisible({ timeout: DELAI });
+  await ouvrirParLeCode(b, code);
+  await exigerAucunFichier(b, fichiersDeB, "la copie a remis un fichier");
+  await b.close();
+  await ouvrirParLeCode(a, code);
+  await sauvegardeRemise(a, fichiers);
+});
+
+test("ouvrir par la phrase renonce à la sauvegarde annoncée, et l'écran le dit", async ({
+  page,
+  context,
+}) => {
+  await servirLApplication(context);
+  const fichiers = compterLesFichiers(page);
+  await demanderDepuisLEtape6(page, fichiers);
+  await recopierLeCode(page);
+  await verrouillerEtRecharger(page);
+  await bouton(page, "Choisir un autre moyen d'ouvrir mon coffre").click();
+  await ouvrirParLaPhrase(page);
+  await expect(page.locator("#parcours-reussite")).toContainText(
+    "La sauvegarde n'a pas été faite",
+    { timeout: DELAI },
+  );
+  await exigerAucunFichier(page, fichiers, "aucune sauvegarde sans code vérifié");
 });

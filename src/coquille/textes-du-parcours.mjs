@@ -444,9 +444,6 @@ export const TEXTES_DE_RECUPERATION = Object.freeze({
   enregistrerLeCode: "Enregistrer mon code de récupération",
   verifierLeCode: "Vérifier mon code de récupération",
   ouvrirAutrement: "Choisir un autre moyen d'ouvrir mon coffre",
-  avantLaSauvegarde:
-    "Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : lui seul ouvrira la " +
-    "sauvegarde sur un autre appareil. La sauvegarde se fera ensuite d'elle-même.",
 });
 
 export const LIBELLES_DE_LA_PAGE = Object.freeze({

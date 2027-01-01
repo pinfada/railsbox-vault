@@ -485,9 +485,20 @@ Après la première utilisation de l'application, le coffre propose d'enregistre
 > Vérifier mon code de récupération
 >
 > Choisir un autre moyen d'ouvrir mon coffre
+
+Quand une sauvegarde a été demandée sans code vérifié, ces écrans disent aussi :
+
+> Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : sur un autre appareil,
+> la sauvegarde s'ouvre avec un code.
 >
-> Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : lui seul ouvrira la
-> sauvegarde sur un autre appareil. La sauvegarde se fera ensuite d'elle-même.
+> Avant de sauvegarder, vérifiez le code noté sur votre feuille.
+>
+> La sauvegarde se fera ensuite d'elle-même.
+>
+> Après la vérification, cliquez sur « Sauvegarder mon coffre ».
+>
+> Votre coffre est ouvert. La sauvegarde n'a pas été faite : votre code de récupération n'est pas
+> encore vérifié.
 
 ### Écran : Recevoir votre code de récupération
 

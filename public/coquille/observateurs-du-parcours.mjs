@@ -29,6 +29,7 @@ import {
   refusDeRelaisAAnnoncer,
 } from "/src/coquille/parcours.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
+import { TEXTES_DE_LA_SAUVEGARDE_SANS_CODE as TEXTES_SANS_CODE } from "/src/coquille/sauvegarde-sans-code.mjs";
 
 /** Les lignes d'un démarrage refusé, dont la conduite se lit dans la réponse publiée (#250). */
 const DEMARRAGES_REFUSES = Object.freeze([
@@ -105,10 +106,12 @@ export function brancherLesObservateurs({
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
     const parLeCode = eprouvee || depuis === "code-verifier" || depuis === "recuperer";
-    if (!sauvegardeApresLeCode.surOuverture(parLeCode) && (!etat.nouveauCodeDemande || eprouvee)) {
+    const sauvegarde = sauvegardeApresLeCode.surOuverture(parLeCode);
+    if (sauvegarde !== "suite" && (!etat.nouveauCodeDemande || eprouvee)) {
       allerA(etapeApres(depuis, "ouverture", etat.pointeur));
     }
     dire("parcours-attente", "");
+    if (sauvegarde === "abandonnee") return reussir(TEXTES_SANS_CODE.abandonnee);
     reussir(
       eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert,
     );
