@@ -34,7 +34,11 @@ test("l'enveloppe manquante conduit vers une restauration ailleurs, quel que soi
     conduiteDePortabilite({ code }),
   ]) {
     assert.match(texte, /fichier des clés de ce coffre manque/);
-    assert.match(texte, /Vos données n'ont pas été effacées/);
+    assert.match(texte, /Sans sauvegarde, ce coffre ne peut plus être ouvert/);
+    assert.match(texte, /Ce que vous avez écrit depuis n'y figure pas/);
+    assert.match(texte, /N'effacez pas les données de ce site/);
+    assert.match(texte, /créer un nouveau coffre dans un autre navigateur/);
+    assert.doesNotMatch(texte, /n'ont pas été effacées/);
     assert.match(texte, /autre navigateur compatible/);
     assert.match(texte, /J'ai déjà une sauvegarde/);
     assert.match(texte, /code de récupération/);

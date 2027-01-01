@@ -67,7 +67,11 @@ import {
   statOpfsVolume,
   voisinsDunVolume,
 } from "/src/vm/opfs-sync-access.mjs";
-import { readSidecarBytes, writeSidecarBytes } from "/src/vm/opfs-volume-open.mjs";
+import {
+  readSidecarBytes,
+  readVolumeManifest,
+  writeSidecarBytes,
+} from "/src/vm/opfs-volume-open.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "/src/vm/storage-budget.mjs";
 import { budgetQuiCedeLeMagasin } from "/src/vm/magasin-opfs.mjs";
 import {
@@ -138,11 +142,18 @@ async function lireLesPremiersOctets(nom, longueur) {
   return new Uint8Array(await fichier.slice(0, longueur).arrayBuffer());
 }
 
+function lireVoisinSansCreer(nom) {
+  const primitives = { readFile: lireLesPremiersOctets };
+  return nom === manifestSidecarName(NOM_DU_VOLUME_APPLICATIF)
+    ? readVolumeManifest(NOM_DU_VOLUME_APPLICATIF, primitives)
+    : readSidecarBytes(nom, primitives);
+}
+
 /** Les primitives du SUPPORT réel. Une épreuve sous Node les remplace par un magasin double. */
 export const PRIMITIVES_OPFS = Object.freeze({
   observer: statOpfsVolume,
   lireEnTete: (nom) => lireLesPremiersOctets(nom, EN_TETE_OCTETS),
-  lireVoisin: (nom) => readSidecarBytes(nom, { readFile: lireLesPremiersOctets }),
+  lireVoisin: lireVoisinSansCreer,
   retirer: removeOpfsVolume,
   /**
    * Le VERROU du volume `coquille` : le handle exclusif que l'ouverture prend, pris par une restauration

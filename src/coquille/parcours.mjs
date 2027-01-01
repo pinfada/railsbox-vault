@@ -488,6 +488,7 @@ function prochaineEtapeNonJouee(etapeAtteinte) {
 
 /** Le titre de l'étape qui suit un écran, pour l'annoncer. `null` après la dernière. */
 export function etapeSuivante(ecranId) {
+  if (ecranId === "refuse") return null;
   const rang = ECRANS[ecranId]?.etape ?? null;
   if (rang === null || rang >= ETAPES.length) return null;
   return ETAPES[rang];

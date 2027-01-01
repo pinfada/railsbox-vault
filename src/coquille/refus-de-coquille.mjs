@@ -477,7 +477,10 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.coffreServiSansManifeste]:
     "Ce coffre a servi depuis sa restauration, et son manifeste a disparu. Le réparer effacerait ce qui a été écrit depuis : rien n'a été touché, et il ne s'ouvre pas en attendant. Sa réparation demande une décision — n'effacez pas les données de ce site, gardez votre archive, et demandez de l'aide.",
   [CODES_REFUS_COQUILLE.enveloppeManquante]:
-    "Le fichier des clés de ce coffre manque. Vos données n'ont pas été effacées. Dans un autre navigateur compatible où ce coffre n'existe pas, ouvrez la même page et choisissez « J'ai déjà une sauvegarde ». Sélectionnez votre fichier de sauvegarde, puis ouvrez le coffre restauré avec votre code de récupération.",
+    "Le fichier des clés de ce coffre manque. Sans sauvegarde, ce coffre ne peut plus être ouvert. " +
+    "N'effacez pas les données de ce site. Une restauration rend l'état de la sauvegarde. Ce que vous avez écrit depuis n'y figure pas. " +
+    "Pour restaurer, ouvrez cette page dans un autre navigateur compatible. Choisissez « J'ai déjà une sauvegarde ». " +
+    "Sélectionnez le fichier, puis ouvrez le coffre avec votre code de récupération. Vous pouvez aussi créer un nouveau coffre dans un autre navigateur.",
   [CODES_REFUS_COQUILLE.emplacementOccupe]:
     "Restauration refusée : cet appareil porte déjà un coffre. On ne restaure jamais par-dessus ; restaurez sur un emplacement vide.",
   [CODES_REFUS_COQUILLE.restaurationInterrompue]:

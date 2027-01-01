@@ -40,6 +40,7 @@ import {
   temoinSequenceName,
   voisinsDunVolume,
 } from "../vm/opfs-sync-access.mjs";
+import { isManifestError, MANIFEST_ERROR_CODES } from "../vm/manifest-errors.mjs";
 import { parseManifest } from "../vm/volume-manifest.mjs";
 
 /** Le voisin qui porte l'enveloppe du coffre. Le Worker de confiance le lit, et nul autre. */
@@ -94,7 +95,7 @@ export const COHERENCE_DE_LA_SAUVEGARDE = Object.freeze({
 /**
  * CONSTATE l'état de l'emplacement, sans rien créer ni rien écrire.
  *
- * @param {{ observer: (nom: string) => Promise<{ present: boolean }>,
+ * @param {{ observer: (nom: string) => Promise<{ present: boolean, size: number }>,
  *           lireEnTete: (nom: string) => Promise<Uint8Array | null>,
  *           lireVoisin: (nom: string) => Promise<Uint8Array | null> }} primitives
  * @returns {Promise<string>} une valeur de `ETATS_DE_L_EMPLACEMENT`
@@ -124,7 +125,7 @@ export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }
     if (!disque || !(await enveloppeRestaureeIntacte(lireVoisin))) {
       return ETATS_DE_L_EMPLACEMENT.coffre;
     }
-    return coquille || (await unFichierEstPresent(observer, TRACES_DE_SERVICE))
+    return coquille || (await unFichierNonVide(observer, TRACES_DE_SERVICE))
       ? ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste
       : ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
   }
@@ -133,26 +134,27 @@ export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }
 
 /** Distingue les fichiers laissés par une restauration coupée des données à conserver. */
 async function constaterSansEnveloppe({ observer, disque, coquille }) {
-  // Un fichier de manifeste peut être présent et illisible. Une restauration écrit le manifeste
-  // après l'enveloppe, donc ce fichier sans enveloppe ne vient pas d'une simple interruption.
-  if ((await observer(MANIFESTE_DU_DISQUE)).present) {
+  // Une réparation peut retirer l'enveloppe et laisser un manifeste vide. Seul un manifeste
+  // qui contient des octets empêche la reprise, même si on ne sait pas les lire.
+  if (await unFichierNonVide(observer, [MANIFESTE_DU_DISQUE])) {
     return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   }
-  if (await unFichierEstPresent(observer, TRACES_DE_SERVICE)) {
+  if (await unFichierNonVide(observer, TRACES_DE_SERVICE)) {
     return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   }
   if (disque && coquille) return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   // La restauration écrit le disque en premier. Son absence d'enveloppe peut donc être normale
   // jusqu'à la reprise. La réparation du petit volume seul est aussi disponible depuis l'ADR 0039.
   if (disque || coquille) return ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
-  return (await unFichierEstPresent(observer, VOISINS_RESTANTS))
+  return (await unFichierNonVide(observer, VOISINS_RESTANTS))
     ? ETATS_DE_L_EMPLACEMENT.enveloppeManquante
     : ETATS_DE_L_EMPLACEMENT.vide;
 }
 
-async function unFichierEstPresent(observer, noms) {
+async function unFichierNonVide(observer, noms) {
   for (const nom of noms) {
-    if ((await observer(nom)).present) return true;
+    const { present, size } = await observer(nom);
+    if (present && size > 0) return true;
   }
   return false;
 }
@@ -191,12 +193,12 @@ export function declareLeVolumeDuCoffre(manifeste) {
 
 /** Le manifeste du volume `application`, analysé, ou `null` s'il est absent ou illisible. */
 async function manifesteLisible(lireVoisin) {
-  const octets = await lireVoisin(MANIFESTE_DU_DISQUE);
-  if (octets === null) return null;
   try {
-    return parseManifest(octets);
-  } catch {
-    return null;
+    const octets = await lireVoisin(MANIFESTE_DU_DISQUE);
+    return octets === null ? null : parseManifest(octets);
+  } catch (cause) {
+    if (isManifestError(cause, MANIFEST_ERROR_CODES.malformed)) return null;
+    throw cause;
   }
 }
 

@@ -642,6 +642,7 @@ test("« où suis-je » et l'étape suivante ; un coffre restauré n'a pas joué
   assert.equal(etapeSuivante("sauvegarder").titre, "Restaurer sur un autre appareil");
   assert.equal(etapeSuivante("revoquer"), null);
   assert.equal(etapeSuivante("chargement"), null);
+  assert.equal(etapeSuivante("refuse"), null);
 });
 
 test("les lignes d'état publiées se lisent, code compris", () => {

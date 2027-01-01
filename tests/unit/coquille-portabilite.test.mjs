@@ -36,6 +36,8 @@ import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-rec
 import { manifestSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { ARCHIVE_MAGIC, PREAMBLE_BYTES } from "../../src/vm/volume-export.mjs";
 import { EN_TETE_OCTETS } from "../../src/vm/volume-chiffre-format.mjs";
+import { ManifestError, MANIFEST_ERROR_CODES } from "../../src/vm/manifest-errors.mjs";
+import { MAX_SIDECAR_BYTES } from "../../src/vm/opfs-volume-open.mjs";
 import { parseManifest, serializeManifest } from "../../src/vm/volume-manifest.mjs";
 import { identifiantDeVolume } from "./support-enveloppe-double.mjs";
 import {
@@ -195,17 +197,21 @@ test("un manifeste valide sans enveloppe signale un coffre même si le disque a 
   assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
 });
 
-test("un manifeste présent mais vide ou illisible sans enveloppe est conservé", async () => {
-  for (const octets of [new Uint8Array(), new Uint8Array([0xff])]) {
-    const etat = await constaterLEmplacement({
-      observer: async (nom) => ({
-        present: nom === "application.manifest",
-        size: octets.length,
-      }),
-      lireEnTete: async () => null,
-      lireVoisin: async () => (octets.length === 0 ? null : octets),
-    });
-    assert.equal(etat, ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
+test("seuls les voisins non vides sans enveloppe empêchent la création", async () => {
+  for (const nom of ["application.manifest", "application.gen", "coquille.migration"]) {
+    for (const size of [0, 1]) {
+      const etat = await constaterLEmplacement({
+        observer: async (nomObserve) => ({ present: nomObserve === nom, size }),
+        lireEnTete: async () => null,
+        lireVoisin: async () =>
+          nom === "application.manifest" && size ? new Uint8Array([0xff]) : null,
+      });
+      assert.equal(
+        etat,
+        size ? ETATS_DE_L_EMPLACEMENT.enveloppeManquante : ETATS_DE_L_EMPLACEMENT.vide,
+        nom,
+      );
+    }
   }
 });
 
@@ -230,6 +236,20 @@ test("un journal seul ou un autre fichier résiduel empêche la création", asyn
     await banc.ecrire(nom, new Uint8Array([1]));
     assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante, nom);
   }
+});
+
+test("un manifeste trop grand est illisible mais occupe l'emplacement", async () => {
+  const etat = await constaterLEmplacement({
+    observer: async (nom) => ({
+      present: nom === "application.manifest",
+      size: MAX_SIDECAR_BYTES + 1,
+    }),
+    lireEnTete: async () => null,
+    lireVoisin: async () => {
+      throw new ManifestError(MANIFEST_ERROR_CODES.malformed, "Manifeste trop grand.");
+    },
+  });
+  assert.equal(etat, ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
 });
 
 test("un refus de lecture du stockage ne devient pas un emplacement vide ou à réparer", async () => {
