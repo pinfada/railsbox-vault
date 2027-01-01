@@ -218,9 +218,11 @@ absence.
 2. Elle acquiert l'exclusivité du volume et un canal privé vers le Worker, **avant qu'aucun document
    applicatif n'existe** : un canal établi après coup serait à portée du code applicatif.
 3. Le Worker ouvre le backend, puis seulement la VM.
-4. La coquille encadre alors le document applicatif sur l'origine distincte et lui transfère un
-   `MessagePort` restreint, après vérification du type, de l'origine et de la fenêtre émettrice de
-   son annonce.
+4. Sans coffre, la coquille n'encadre rien : l'adresse applicative est vidée puis relue avant que le
+   coffre soit écrit ([ADR 0069](decisions/0069-vider-avant-la-naissance-d-un-coffre.md)). Dès qu'un
+   coffre existe, la coquille encadre le document applicatif sur l'origine distincte et lui
+   transfère un `MessagePort` restreint, après vérification du type, de l'origine et de la fenêtre
+   émettrice de son annonce.
 5. Le guest lit et écrit ; un flush traverse toutes les couches avant son acquittement.
 6. Export et migration créent une génération cohérente distincte. Depuis #16, « cohérente » a un
    sens opposable : la récupération d'ouverture applique la dernière génération VALIDÉE avant que

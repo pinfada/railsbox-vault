@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { expect, test } from "../support/test.mjs";
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 import { etatsSansVolume } from "../support/refus-de-capacite.mjs";
 
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
@@ -320,6 +321,7 @@ test("le relevé publie les étapes du cycle, datées et dans l'ordre du dossier
 test("l'étape 3 est CONCLUE avant que le cadre existe, et son issue dit ce qui n'a pas eu lieu", async ({
   page,
 }) => {
+  await poserUnCoffreVerrouille(page);
   await ouvrirLaCoquille(page);
   const rapport = await releve(page);
   const parEtape = new Map(rapport.cycle.map((inscrite) => [inscrite.etape, inscrite]));
@@ -361,6 +363,7 @@ test("les capacités sont mesurées DANS la coquille, sous la CSP servie", async
 test("l'exclusivité du volume est CONSTATÉE avant qu'un document applicatif existe", async ({
   page,
 }) => {
+  await poserUnCoffreVerrouille(page);
   await ouvrirLaCoquille(page);
   const rapport = await releve(page);
   // Le constat est relevé par le Worker à SON évaluation, et il arrive dans la réponse d'état qui
@@ -568,6 +571,7 @@ test("le verrouillage RECHARGE la coquille, qui revient VERROUILLÉE sans que ri
   page,
 }, info) => {
   await armerLaCapture(page);
+  await poserUnCoffreVerrouille(page);
   await ouvrirLaCoquille(page);
   // « Prête » dit que le cadre est CRÉÉ ; son chargement est une suite d'allers-retours entre deux
   // origines, et l'attendre est ce qui distingue une mesure d'une course.
@@ -1154,7 +1158,7 @@ self.addEventListener("message", (event) => {
     }
     if (recu.type === TYPES_PRIVILEGIES.inventaire) {
       repondre(TYPES_PRIVILEGIES.inventaireReponse, {
-        present: false,
+        present: true,
         versionEnveloppe: null,
         emplacements: [],
         correlation,

@@ -20,6 +20,8 @@ export const COURSE_PORT = 4188;
 export const COURSE_HOTE_APPLICATIF = "localhost";
 export const COURSE_PORT_APPLICATIF = COURSE_PORT + 1;
 export const COURSE_ORIGINE = `http://${COURSE_HOTE}:${COURSE_PORT}`;
+/** Nommée à la coquille : sa politique n'encadre que celle-ci, et un coffre ne naît qu'après l'avoir vidée. */
+const COURSE_ORIGINE_APPLICATIVE = `http://${COURSE_HOTE_APPLICATIF}:${COURSE_PORT_APPLICATIF}`;
 
 const MOTEURS_CONNUS = ["chromium", "firefox", "webkit"];
 
@@ -66,7 +68,12 @@ export default defineConfig({
     navigationTimeout: 60_000,
   },
   webServer: [
-    serveur("shell", COURSE_HOTE, COURSE_PORT, " --harnais-point-d-arret"),
+    serveur(
+      "shell",
+      COURSE_HOTE,
+      COURSE_PORT,
+      ` --harnais-point-d-arret --app-origin ${COURSE_ORIGINE_APPLICATIVE}`,
+    ),
     serveur("app", COURSE_HOTE_APPLICATIF, COURSE_PORT_APPLICATIF),
   ],
   projects: moteurs.map((nom) => ({ name: nom, use: { browserName: nom } })),

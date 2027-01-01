@@ -443,6 +443,7 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     const cible = cibleDuCoffre(prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF), {
       ecrireLEnveloppe: (page) =>
         prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
+      avantDEcrire: contexte.vider,
     });
     const rapport = await importArchive({
       source: sourceDuFichier(archive),

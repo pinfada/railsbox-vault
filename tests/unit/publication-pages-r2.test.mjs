@@ -39,7 +39,7 @@ test("la distribution Pages maintient l’URL du courtier par une réécriture i
   await ecrireLaDistribution(source, sortie, inventaires, {});
   assert.equal(
     await readFile(join(sortie, "application", "_redirects"), "utf8"),
-    "/document-applicatif.html /document-applicatif 200\n",
+    "/document-applicatif.html /document-applicatif 200\n/cadre/vidage.html /cadre/vidage 200\n",
   );
   assert.equal(
     await readFile(join(sortie, "application", "document-applicatif.html"), "utf8"),

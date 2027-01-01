@@ -4,6 +4,7 @@ import { expect, test } from "../support/test.mjs";
 import { APP_ORIGIN, SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
 import { cliquerDansRails } from "../e2e/clic-rails.mjs";
 import { avecTemoinDuClic } from "../e2e/temoin-du-clic.mjs";
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 import { monterLeRetourDuParcours } from "./support-clic-panneau.mjs";
 
 // Le mécanisme POSSIBLE de #500, sans VM ni restauration : le cadre de Rails est sous le pli de la
@@ -83,7 +84,9 @@ async function auRalenti(context, coquille, geste) {
  */
 const cliquerSansAttendreLImage = (lien) => lien.click({ force: true });
 
-async function ouvrirEnVueComplete(coquille, lien) {
+/** Le cadre ne naît qu'avec un coffre (ADR 0069) : `page`, dans le même contexte, en pose un verrouillé. */
+async function ouvrirEnVueComplete(page, coquille, lien) {
+  await poserUnCoffreVerrouille(page);
   await coquille.goto(`${SHELL_ORIGIN}/index.html?vue=complete`);
   await expect(coquille.locator("html")).toHaveAttribute("data-coquille", "prete");
   await expect(lien).toHaveCount(1);
@@ -95,7 +98,7 @@ test("#500 : un clic parti avant l'image du défilement tombe dans la coquille, 
   page,
 }) => {
   const { coquille, servie, lien } = await preparer(browser, context, page);
-  await ouvrirEnVueComplete(coquille, lien);
+  await ouvrirEnVueComplete(page, coquille, lien);
   let constat = null;
   // Playwright dit ce clic accompli : seule la page attendue manque.
   const geste = auRalenti(context, coquille, () =>
@@ -125,7 +128,7 @@ test("#500 : attendre la composition livre le même clic unique au lien de Rails
   page,
 }) => {
   const { coquille, servie, lien } = await preparer(browser, context, page);
-  await ouvrirEnVueComplete(coquille, lien);
+  await ouvrirEnVueComplete(page, coquille, lien);
   await auRalenti(context, coquille, async () => {
     await cliquerDansRails(coquille, lien, "GET", "/notes/500");
     await expect(servie.locator("#piece-note")).toBeVisible();

@@ -90,6 +90,7 @@ let constaterLaPortabilite;
 let annoncerLaBarriere;
 let exigerUnVolumeAtteignable;
 let volume;
+let viderLAdresseApplicative;
 let ouvrirLeHandle;
 let magasinDEpinglage;
 
@@ -97,6 +98,7 @@ let magasinDEpinglage;
  * @param {{ interne: object, support: Function, repondre: Function, repondreCode: Function,
  *           repondreRefus: Function, constater: Function, annoncerLaBarriere: Function,
  *           exigerUnVolumeAtteignable: Function, volume: string,
+ *           vider: (correlation: string | null) => Promise<void>,
  *           ouvrirLeHandle?: (nom: string) => Promise<FileSystemSyncAccessHandle>,
  *           magasinDEpinglage?: () => object | null }} contexte
  *   `ouvrirLeHandle` est LA porte de tout handle exclusif de ce module : le vrai OPFS par défaut, un
@@ -113,6 +115,7 @@ export function brancherLeDeverrouillage(contexte) {
     annoncerLaBarriere,
     exigerUnVolumeAtteignable,
     volume,
+    vider: viderLAdresseApplicative,
   } = contexte);
   ouvrirLeHandle = contexte.ouvrirLeHandle ?? openOpfsSyncAccess;
   magasinDEpinglage = contexte.magasinDEpinglage ?? ouvrirLeMagasinOpfs;
@@ -201,7 +204,7 @@ export async function deverrouiller(message, correlation) {
 
   const ouverte =
     etatConstate === ETATS_DE_L_EMPLACEMENT.vide
-      ? await creerLeCoffre(moyen, message)
+      ? await creerLeCoffre(moyen, message, correlation)
       : await ouvrirLExistante(moyen, message, versionMinimale);
 
   // La DEK (celle de la passe 1) est effacée QUOI QU'IL ARRIVE, et c'est un `finally` parce que le
@@ -367,7 +370,7 @@ async function ouvrirSousLeCode(moyen, message, versionMinimale) {
  * naître ni s'ouvrir : le refus de `creerEnveloppe` est enfin un constat, et le volume naît sous CE
  * handle, sans trou. Un autre détenteur fait refuser la création `VAULT_STORAGE_BUSY`.
  */
-async function creerLeCoffre(moyen, message) {
+async function creerLeCoffre(moyen, message, correlation) {
   if (moyen.derivePar !== "page") {
     const erreur = new Error(
       "Aucun coffre n'existe encore : un code de récupération secourt, il ne crée pas.",
@@ -399,6 +402,8 @@ async function creerLeCoffre(moyen, message) {
       const code = CODES_REFUS_COQUILLE.emplacementOccupe;
       throw Object.assign(new Error(code), { code });
     }
+    // Le dernier instant où rien n'est écrit : ce qu'une application précédente a laissé part ici (ADR 0069).
+    await viderLAdresseApplicative(correlation);
     const creee = await creerEnveloppe({
       support: support(),
       identifiantVolume: IDENTIFIANT_VOLUME,

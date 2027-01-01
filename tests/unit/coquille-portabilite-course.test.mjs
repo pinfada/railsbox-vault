@@ -107,6 +107,7 @@ function workerSur(banc, { etat = ETATS_DU_VOLUME.verrouille, kek = null } = {})
     arreterLApplication: async () => {},
     oublierLeMoyenRetenu: () => {},
     exigerUnVolumeAtteignable: () => {},
+    vider: async () => {},
     primitives: primitivesDe(banc, { ouvrirLeDisque }),
   });
   return { portabilite, interne, reponses };

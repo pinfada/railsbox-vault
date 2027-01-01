@@ -380,9 +380,14 @@ export function enTeteDArchive(tete) {
  * @param {object} base la cible de `createOpfsImportTarget(NOM_DU_VOLUME_APPLICATIF)`
  * @param {{ ecrireLEnveloppe: (octets: Uint8Array) => Promise<void> }} primitives
  */
-export function cibleDuCoffre(base, { ecrireLEnveloppe }) {
+export function cibleDuCoffre(base, { ecrireLEnveloppe, avantDEcrire }) {
   return Object.freeze({
     ...base,
+    // `importArchive` a tout vérifié avant d'ouvrir la cible : c'est le dernier instant sans écriture.
+    async open(options) {
+      await avantDEcrire();
+      return base.open(options);
+    },
     async commitRecoveryEnvelope(octets) {
       if (octets === null) {
         throw Object.assign(new Error(messageSansRecuperation()), {

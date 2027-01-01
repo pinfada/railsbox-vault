@@ -85,6 +85,9 @@ export const TYPES_PRIVILEGIES = Object.freeze({
   parametresDemandes: "vault.coquille.parametres-demandes",
   parametresSaisis: "vault.coquille.parametres-saisis",
   parametresFermes: "vault.coquille.parametres-fermes",
+  /** VIDE l'adresse applicative avant d'écrire un coffre (#603, ADR 0069) : Worker → page, puis retour. */
+  vidageDemande: "vault.coquille.vidage-demande",
+  vidageRendu: "vault.coquille.vidage-rendu",
   /**
    * REPREND une installation interrompue (#173, ADR 0037) : retire le volume applicatif orphelin
    * et ses voisins, puis réinstalle par le chemin ordinaire de `application`.
@@ -170,6 +173,11 @@ export const TYPES_PRIVILEGIES = Object.freeze({
 export const TYPES_APPLICATIFS = Object.freeze({
   /** Annonce du document applicatif, reçue sur `window`. Seul message accepté là. */
   annonce: "vault.coquille.annonce",
+  /**
+   * Réponse de la coquille sur `window`, SANS port (#603, ADR 0069) : cet onglet a pu montrer l'application
+   * d'un autre coffre. Le document efface son `sessionStorage`, puis s'annonce de nouveau, `sessionVide`.
+   */
+  sessionAVider: "vault.coquille.session-a-vider",
   /** Réponse de la coquille sur `window`, porteuse du port restreint transféré. */
   octroi: "vault.coquille.octroi",
   /** Le premier geste ADMIS sur le port restreint (voir `admission-applicative.mjs`). */

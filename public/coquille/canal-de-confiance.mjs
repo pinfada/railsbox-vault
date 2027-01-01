@@ -177,6 +177,17 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
       saisieParametres.fermer(decode.message.id);
       return;
     }
+    if (decode.type === TYPES_PRIVILEGIES.vidageDemande) {
+      void pont.cycle
+        .viderLAdresseApplicative()
+        .then((rendu) =>
+          privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.vidageRendu, rendu)),
+        );
+      return;
+    }
+    if (decode.type === TYPES_PRIVILEGIES.inventaireReponse && decode.message.present === true) {
+      pont.cycle.encadrer();
+    }
     if (decode.type === TYPES_PRIVILEGIES.etatReponse) {
       rapport.etat = decode.message.etat;
       rapport.barrieres = decode.message.barrieres;
@@ -191,6 +202,7 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
       rapport.etat = decode.message.etat;
       rapport.barrieres = decode.message.barrieres;
       pont.verrouillage.refletDeLEtat();
+      pont.cycle.encadrer();
       publier();
     }
     if (decode.type === TYPES_PRIVILEGIES.battement) {

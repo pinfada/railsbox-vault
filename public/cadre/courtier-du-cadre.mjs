@@ -106,6 +106,25 @@ function enveloppeDuCadre(type, champs = {}) {
 }
 
 /**
+ * EFFACE le `sessionStorage` de cet onglet, puis le RELIT (#603, ADR 0069). Ce document partage le sien avec
+ * l'application, et il s'exécute avant elle. Faux, et la personne lit quoi faire, s'il y reste quelque chose.
+ */
+export function viderLaSession({ document, emplacement, session = () => sessionStorage }) {
+  try {
+    session().clear();
+    if (session().length === 0) return true;
+  } catch {
+    // Illisible vaut plein.
+  }
+  afficherLeRefus(
+    document,
+    emplacement,
+    "Le navigateur n’a pas pu effacer ce qu’une application a gardé dans cet onglet. Fermez cet onglet, puis rouvrez votre coffre dans un nouvel onglet.",
+  );
+  return false;
+}
+
+/**
  * MONTE la coquille de cadre sur un port restreint fraîchement octroyé.
  *
  * @param {object} config
@@ -122,7 +141,7 @@ export function monterLaCoquilleDeCadre({ port, document, emplacement, publier }
     return { installee: false, motif: "meme-origine-que-la-coquille" };
   }
   if (typeof navigator?.serviceWorker?.register !== "function") {
-    afficherRefusDuServiceWorker(
+    afficherLeRefus(
       document,
       emplacement,
       "Le navigateur ne permet pas de lancer le service qui affiche l’application.",
@@ -259,7 +278,7 @@ async function installerPuisEncadrer({ document, emplacement, publier, courtier 
     await prendreLeControle();
   } catch (erreur) {
     publier({ serviceWorker: `refuse:${erreur?.name ?? "inconnu"}` });
-    afficherRefusDuServiceWorker(document, emplacement, messageDuRefus(erreur));
+    afficherLeRefus(document, emplacement, messageDuRefus(erreur));
     return;
   }
   publier({ serviceWorker: "actif" });
@@ -280,7 +299,7 @@ function messageDuRefus(erreur) {
     : "Le service qui affiche l’application n’a pas pu démarrer. Rechargez le coffre pour réessayer.";
 }
 
-function afficherRefusDuServiceWorker(document, emplacement, message) {
+function afficherLeRefus(document, emplacement, message) {
   const alerte = document.createElement("p");
   alerte.className = "refus-service-worker";
   alerte.setAttribute("role", "alert");
