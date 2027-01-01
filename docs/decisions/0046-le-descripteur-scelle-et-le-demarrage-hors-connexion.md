@@ -20,6 +20,10 @@ des versions de la coquille ; sa conception attend une décision du mainteneur. 
 n'a aujourd'hui aucune défense**, et l'absence de durée maximale hors connexion reste sans échéance.
 Le reste de cette décision ne change pas.
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée.
+
 ## Contexte
 
 L'ADR 0044 a arrêté que le dernier descripteur vérifié, rangé au magasin, fait foi quand l'origine

@@ -26,6 +26,11 @@ des versions de la coquille, qui installe et vérifie le paquet ; sa conception 
 du mainteneur. **Une origine compromise n'a aujourd'hui aucune défense** : elle sert le paquet
 qu'elle veut. Le reste de cette décision ne change pas.
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée. La signature de l'application, elle, est décidée par
+l'[ADR 0059](0059-la-distribution-signee-sans-cle-par-l-editeur.md).
+
 ## Contexte
 
 L'application Rails était **cuite dans l'image** : l'étage `disque-app` copiait `apps/reference/`,

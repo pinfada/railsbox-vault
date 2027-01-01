@@ -11,6 +11,10 @@ livré la chaîne de publication, pas une signature : rien n'authentifie la coqu
 désigne désormais #347, dont la conception attend une décision du mainteneur. **Ce risque n'a
 aujourd'hui aucune défense.** Le reste de cette décision ne change pas.
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée.
+
 ## Contexte
 
 `SECURITY.md` traite le JavaScript rendu par l'application Rails comme une entrée hostile. La
