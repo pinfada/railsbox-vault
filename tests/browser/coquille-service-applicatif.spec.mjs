@@ -401,3 +401,175 @@ for (const [geste, appliquer] of [
     expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
   });
 }
+
+/**
+ * LE RÉVEIL DU CADRE (#603). Le refus de la première page et l'annonce du démarrage passent par deux canaux :
+ * ils arrivent dans un ordre ou dans l'autre. La coquille simulée ci-dessous FORCE chaque ordre ; le courtier
+ * et le Service Worker du cadre sont ceux du produit. L'annonce n'est poussée qu'une fois.
+ */
+const COQUILLE_QUI_FORCE_L_ORDRE = `
+  import { TYPES_APPLICATIFS as T, decoderMessage, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
+  import { APP_ORIGIN } from "/src/spike/origin-topology.mjs";
+  const ordre = new URL(location.href).searchParams.get("ordre");
+  globalThis.demandes = [];
+  const cadre = document.createElement("iframe");
+  cadre.id = "document-applicatif";
+  cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  const { port1: port, port2 } = new MessageChannel();
+  const dire = (type, champs) => port.postMessage(enveloppeDeMessage(type, champs));
+  globalThis.annoncer = () => dire(T.barriere, { barrieres: 2 });
+  port.onmessage = ({ data }) => {
+    const { ok, type, message } = decoderMessage(data);
+    if (!ok || type !== T.requeteHttp) return;
+    demandes.push(message.methode + " " + message.chemin);
+    const { correlation } = message;
+    if (demandes.length > 1) {
+      return dire(T.requeteHttpReponse, {
+        correlation, statut: 200, entetes: { "content-type": "text/html" },
+        corps: btoa("<!doctype html><title>x</title><main id='servie'>application</main>"),
+      });
+    }
+    if (ordre === "annonce-puis-refus") annoncer();
+    dire(T.refus, { correlation, code: "${CODES_REFUS_COQUILLE.applicationNonDemarree}", message: "pas encore" });
+    if (ordre === "refus-puis-annonce") annoncer();
+  };
+  addEventListener("message", (event) => {
+    if (event.origin !== APP_ORIGIN || event.source !== cadre.contentWindow) return;
+    if (decoderMessage(event.data).type !== T.annonce) return;
+    cadre.contentWindow.postMessage(enveloppeDeMessage(T.octroi), APP_ORIGIN, [port2]);
+  });
+  cadre.src = APP_ORIGIN + "/document-applicatif.html";
+  document.body.append(cadre);
+`;
+
+for (const ordre of [
+  "annonce-puis-refus",
+  "refus-puis-annonce",
+  "refus-page-affichee-puis-annonce",
+]) {
+  test(`la page d'attente laisse la place à l'application : ${ordre} (#603)`, async ({ page }) => {
+    await page.route("**/coquille-epreuve/coquille-simulee.mjs", (route) =>
+      route.fulfill({ contentType: "text/javascript", body: COQUILLE_QUI_FORCE_L_ORDRE }),
+    );
+    await page.goto(`${SHELL_ORIGIN}/coquille-epreuve/coquille-simulee.html?ordre=${ordre}`);
+    const servi = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+    if (ordre === "refus-page-affichee-puis-annonce") {
+      await expect(servi.locator("html")).toHaveAttribute("data-cadre", "attente", {
+        timeout: 30000,
+      });
+      expect(await page.evaluate(() => globalThis.demandes)).toEqual(["GET /"]);
+      await page.evaluate(() => globalThis.annoncer());
+    }
+    await expect(servi.locator("#servie")).toHaveText("application", { timeout: 15000 });
+    // Une seule redemande : ni boucle, ni navigation de trop.
+    expect(await page.evaluate(() => globalThis.demandes)).toEqual(["GET /", "GET /"]);
+  });
+}
+
+/**
+ * DEUX demandes en vol (relecture de la PR #638). La coquille simulée ne répond à rien d'elle-même : l'épreuve
+ * livre chaque réponse, dans l'ordre qu'elle choisit. Une sous-ressource ne dit rien du document affiché.
+ */
+const COQUILLE_QUI_RETIENT_TOUT = `
+  import { TYPES_APPLICATIFS as T, decoderMessage, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
+  import { APP_ORIGIN } from "/src/spike/origin-topology.mjs";
+  globalThis.demandes = [];
+  const correlations = [];
+  const cadre = document.createElement("iframe");
+  cadre.id = "document-applicatif";
+  cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  const { port1: port, port2 } = new MessageChannel();
+  const dire = (type, champs) => port.postMessage(enveloppeDeMessage(type, champs));
+  globalThis.annoncer = () => dire(T.barriere, { barrieres: 2 });
+  globalThis.servir = (rang, corps) => dire(T.requeteHttpReponse, {
+    correlation: correlations[rang], statut: 200, entetes: { "content-type": "text/html" }, corps: btoa(corps),
+  });
+  globalThis.refuser = (rang) => dire(T.refus, {
+    correlation: correlations[rang], code: "${CODES_REFUS_COQUILLE.applicationNonDemarree}", message: "pas encore",
+  });
+  port.onmessage = ({ data }) => {
+    const { ok, type, message } = decoderMessage(data);
+    if (!ok || type !== T.requeteHttp) return;
+    correlations.push(message.correlation);
+    demandes.push(message.methode + " " + message.chemin);
+  };
+  addEventListener("message", (event) => {
+    if (event.origin !== APP_ORIGIN || event.source !== cadre.contentWindow) return;
+    if (decoderMessage(event.data).type !== T.annonce) return;
+    cadre.contentWindow.postMessage(enveloppeDeMessage(T.octroi), APP_ORIGIN, [port2]);
+  });
+  cadre.src = APP_ORIGIN + "/document-applicatif.html";
+  document.body.append(cadre);
+`;
+
+async function ouvrirLaCoquilleQuiRetient(page) {
+  await page.route("**/coquille-epreuve/coquille-simulee.mjs", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: COQUILLE_QUI_RETIENT_TOUT }),
+  );
+  await page.goto(`${SHELL_ORIGIN}/coquille-epreuve/coquille-simulee.html`);
+  const demandes = () => page.evaluate(() => globalThis.demandes);
+  return {
+    servi: page.frameLocator("#document-applicatif").frameLocator("#application-servie"),
+    demandes,
+    attendre: (liste) => expect.poll(demandes, { timeout: 30000 }).toEqual(liste),
+    dire: (geste, ...valeurs) =>
+      page.evaluate(([nom, suite]) => globalThis[nom](...suite), [geste, valeurs]),
+  };
+}
+
+test("une réponse d'arrière-plan n'efface pas l'attente de la page affichée (#603)", async ({
+  page,
+}) => {
+  const coquille = await ouvrirLaCoquilleQuiRetient(page);
+  await coquille.attendre(["GET /"]);
+  await coquille.dire(
+    "servir",
+    0,
+    `<!doctype html><title>x</title><a href="/notes/42?vue=detail">note</a>
+    <script>fetch("/arriere-plan").catch(() => {});</script>`,
+  );
+  await coquille.attendre(["GET /", "GET /arriere-plan"]);
+  await coquille.servi.locator("a").click();
+  const jusquIci = ["GET /", "GET /arriere-plan", "GET /notes/42?vue=detail"];
+  await coquille.attendre(jusquIci);
+  await coquille.dire("refuser", 2);
+  await expect(coquille.servi.locator("html")).toHaveAttribute("data-cadre", "attente");
+  await coquille.dire("servir", 1, "fond");
+  await coquille.dire("annoncer");
+  await coquille.attendre([...jusquIci, "GET /notes/42?vue=detail"]);
+  await coquille.dire("servir", 3, "<!doctype html><main id='servie'>note 42</main>");
+  await expect(coquille.servi.locator("#servie")).toHaveText("note 42");
+});
+
+test("le refus d'une image ne remplace pas la page, et la saisie reste (#603)", async ({
+  page,
+}) => {
+  const coquille = await ouvrirLaCoquilleQuiRetient(page);
+  await coquille.attendre(["GET /"]);
+  await coquille.dire(
+    "servir",
+    0,
+    "<!doctype html><title>x</title><input id='saisie'><img id='image' src='/image.png'>",
+  );
+  await coquille.attendre(["GET /", "GET /image.png"]);
+  await coquille.servi.locator("#saisie").fill("ma note en cours");
+  await coquille.dire("annoncer");
+  await coquille.dire("refuser", 1);
+  // L'image a échoué et la page a fini de charger : le courtier a vu tout ce qu'il verra.
+  await expect
+    .poll(() =>
+      coquille.servi
+        .locator("html")
+        .evaluate(
+          ({ ownerDocument }) =>
+            ownerDocument.readyState === "complete" &&
+            ownerDocument.querySelector("#image").complete,
+        ),
+    )
+    .toBe(true);
+  await coquille.dire("annoncer");
+  await expect(coquille.servi.locator("#saisie")).toHaveValue("ma note en cours");
+  await page.waitForTimeout(500); // une ABSENCE se constate sur une fenêtre
+  await expect(coquille.servi.locator("#saisie")).toHaveValue("ma note en cours");
+  expect(await coquille.demandes()).toEqual(["GET /", "GET /image.png"]);
+});
