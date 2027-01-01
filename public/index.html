@@ -361,9 +361,10 @@
         </p>
         <!--
           Ce que le dernier geste du coffre a réussi (#610), dit AU-DESSUS de l'application qui revient :
-          le panneau du coffre, où la réussite s'écrit aussi, est alors fermé.
+          le panneau du coffre, où la réussite s'écrit aussi, est alors fermé. La région reste rendue, vide :
+          un lecteur d'écran ne lit que ce qui arrive dans une région déjà présente.
         -->
-        <div id="annonce-du-geste" hidden>
+        <div id="annonce-du-geste">
           <p id="annonce-du-geste-texte" role="status"></p>
           <button id="fermer-l-annonce" type="button">Fermer l'annonce</button>
         </div>

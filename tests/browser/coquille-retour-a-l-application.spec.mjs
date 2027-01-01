@@ -28,7 +28,15 @@ async function nouvellePage(contexte) {
   const page = await contexte.newPage();
   await page.addInitScript(() => {
     globalThis.__demarrages = 0;
+    globalThis.__regionRendue = [];
     document.addEventListener("DOMContentLoaded", () => {
+      // À chaque image : la région de l'annonce est-elle rendue, et que dit-elle ?
+      const region = document.querySelector("#annonce-du-geste-texte");
+      const relever = () => {
+        if (region?.checkVisibility()) globalThis.__regionRendue.push(region.textContent);
+        requestAnimationFrame(relever);
+      };
+      relever();
       const ligne = document.querySelector("#cycle-etat");
       if (ligne === null) return;
       new MutationObserver(() => {
@@ -162,6 +170,8 @@ test("sauvegarder : un clic, un fichier, puis l'application redémarre et la sau
   await expect(page.locator('[data-bloc="espace-de-travail"]')).toBeVisible();
   await expect(page.locator("#annonce-du-geste")).toContainText("Votre sauvegarde est faite");
   await expect(page.locator("#annonce-du-geste")).toBeVisible();
+  // Un lecteur d'écran ne lit que ce qui arrive dans une région déjà rendue, et vide.
+  expect(await page.evaluate(() => globalThis.__regionRendue[0])).toBe("");
   // Le lien qui remet le fichier est dans le menu « Coffre », que l'annonce nomme.
   await page.locator("#menu-du-coffre > summary").click();
   await expect(page.getByRole("link", { name: "Enregistrer la sauvegarde" })).toBeVisible();
@@ -216,6 +226,36 @@ for (const largeur of [640, 1280]) {
     expect(mesure.height).toBeGreaterThan(500);
     await bouton(page, "Fermer l'annonce").click();
     await expect(annonce).toBeHidden();
+  });
+}
+
+/** L'élément qui a le focus, et s'il se voit : « masqué à l'œil » compte pour invisible. */
+const focus = (page) =>
+  page.evaluate(() => {
+    const actif = document.activeElement;
+    const { width, height } = actif.getBoundingClientRect();
+    return { nom: actif.textContent.trim().slice(0, 40), visible: width > 1 && height > 1 };
+  });
+
+for (const [cas, viser, attendu] of [
+  ["posé sur « Aller au parcours », il y reste", "#lien-d-evitement", "Aller à l'application"],
+  ["resté dans le panneau qui se ferme, il arrive sur « Coffre »", null, "Coffre"],
+]) {
+  test(`le focus, après une sauvegarde au clavier : ${cas}`, async ({ context }) => {
+    await servirLApplication(context);
+    const page = await nouvellePage(context);
+    await pretASauvegarder(page);
+    await retenirLeDemarrage(context);
+    await bouton(page, "Sauvegarder mon coffre").focus();
+    await page.keyboard.press("Enter");
+    if (viser !== null) await page.locator(viser).focus();
+    expect(await demarrages(page), "le focus est posé avant le départ").toBe(0);
+    await exigerLeRedemarrage(page);
+    await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
+    await expect.poll(() => focus(page)).toEqual({ nom: attendu, visible: true });
+    await simulerLApplicationAffichee(page);
+    await page.waitForTimeout(500);
+    expect(await focus(page)).toEqual({ nom: attendu, visible: true });
   });
 }
 

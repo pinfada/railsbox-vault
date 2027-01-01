@@ -9,6 +9,22 @@
 import { ISSUES_DU_DEPHASAGE as ISSUES } from "/src/coquille/dephasage.mjs";
 import { ECRANS_DE_L_APPLICATION, MESSAGES } from "/src/coquille/parcours.mjs";
 
+const DELAI_DE_L_ANNONCE_MS = 100;
+
+/**
+ * Pendant un retour, le focus ne bouge que si son contrôle a disparu : il va au titre de l'écran, ou à
+ * « Coffre » quand le panneau se ferme et que le titre n'est plus montré.
+ */
+export function garderLeFocus({ doc, noeud, etat, travailPret }) {
+  const actif = doc.activeElement;
+  const titre = noeud("parcours-titre");
+  const seVoit = actif !== doc.body && actif.checkVisibility({ visibilityProperty: true });
+  if (!seVoit || (travailPret && actif === titre)) {
+    (travailPret ? noeud("menu-du-coffre").querySelector("summary") : titre).focus();
+  }
+  if (travailPret) etat.retourEnCours = false;
+}
+
 /**
  * @param {{ noeud: (id: string) => HTMLElement | null, etat: object,
  *           lireJson: (id: string) => object, reussir: (texte: string) => void }} page
@@ -18,11 +34,12 @@ export function creerLeRetourALApplication({ noeud, etat, lireJson, reussir }) {
   let attendu = null;
   /** Ce que le geste a réussi : redit avec l'issue du démarrage, qui sinon l'effacerait. */
   let acquis = "";
+  let annonceEnAttente;
 
   /** Dit, au-dessus de l'application, ce que le panneau fermé cacherait ; vide, l'annonce se retire. */
   function annoncer(texte) {
+    clearTimeout(annonceEnAttente);
     noeud("annonce-du-geste-texte").textContent = texte;
-    noeud("annonce-du-geste").hidden = texte === "";
   }
   noeud("fermer-l-annonce").addEventListener("click", () => annoncer(""));
 
@@ -33,24 +50,28 @@ export function creerLeRetourALApplication({ noeud, etat, lireJson, reussir }) {
     if (issue === undefined || bouton.disabled) return;
     const { sauvegarde, tournait, texte, annonce } = attendu;
     attendu = null;
+    etat.retourEnCours = false;
     // Sauvegardée, l'application est installée, même si le constat de l'ouverture l'ignorait encore.
     const possible = issue === ISSUES.ouvrir || (sauvegarde && issue === ISSUES.installer);
     if (bouton.hidden || !(possible || tournait)) return;
+    etat.retourEnCours = true;
     bouton.click();
     acquis = texte;
     // « Redémarre » n'est dit qu'ici, une fois le démarrage parti.
     reussir(sauvegarde ? texte + MESSAGES.redemarrerApresSauvegarde : texte);
-    annoncer(annonce);
-    // L'application se voit sans geste : le panneau se ferme, et le focus n'y reste pas.
+    // La région vient d'apparaître avec son écran : son texte n'est lu que s'il arrive après elle.
+    annonceEnAttente = setTimeout(annoncer, DELAI_DE_L_ANNONCE_MS, annonce);
+    // L'application se voit sans geste : le panneau se ferme.
     noeud("menu-du-coffre").open = false;
-    noeud("parcours-titre").focus();
   }
 
   new MutationObserver(tenter).observe(bouton, { attributeFilter: ["disabled", "hidden"] });
   globalThis.document?.addEventListener(
     "click",
     ({ isTrusted, target }) => {
-      if (isTrusted && target.closest?.("button")) attendu = null;
+      if (!isTrusted || !target.closest?.("button")) return;
+      attendu = null;
+      etat.retourEnCours = false;
     },
     { capture: true },
   );
@@ -63,6 +84,7 @@ export function creerLeRetourALApplication({ noeud, etat, lireJson, reussir }) {
     demander({ texte, annonce = "", sauvegarde = false, tournait = false }) {
       if (globalThis.document?.documentElement.dataset.vue === "complete") return;
       attendu = { texte, annonce, sauvegarde, tournait };
+      etat.retourEnCours = true;
     },
     tenter,
     /** Le démarrage a échoué : le panneau redevient la page, où la réussite est redite. */

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 
 const RACINE = new URL("../../", import.meta.url);
 registerHooks({
@@ -26,6 +26,7 @@ globalThis.document = {
 const { creerLeRetourALApplication } =
   await import("../../public/coquille/retour-a-l-application.mjs");
 
+mock.timers.enable({ apis: ["setTimeout"] });
 afterEach(() => (documentElement.dataset.vue = "parcours"));
 
 function banc({ issue = "ouvrir", ecran = "travailler" } = {}) {
@@ -36,10 +37,8 @@ function banc({ issue = "ouvrir", ecran = "travailler" } = {}) {
   b.noeuds = {
     "demarrer-application": b.bouton,
     "menu-du-coffre": b.menu,
-    "annonce-du-geste": { hidden: true },
     "annonce-du-geste-texte": { textContent: "" },
     "fermer-l-annonce": { addEventListener: (_type, reagir) => (b.fermer = reagir) },
-    "parcours-titre": { focus() {} },
   };
   b.retour = creerLeRetourALApplication({
     noeud: (id) => b.noeuds[id],
@@ -114,9 +113,12 @@ test("après une sauvegarde : l'application installée dans la séance, ou qui t
     assert.equal(b.clics, clics, `${issue}, tournait : ${tournait}`);
     assert.equal(b.menu.open, clics === 0, "l'application se voit sans geste");
     assert.deepEqual(b.dits, clics === 1 ? ["Sauvée. Votre application redémarre."] : []);
-    assert.equal(b.noeuds["annonce-du-geste"].hidden, clics === 0);
+    const annonce = b.noeuds["annonce-du-geste-texte"];
+    assert.equal(annonce.textContent, "", "la région est rendue avant son texte");
+    mock.timers.tick(100);
+    assert.equal(annonce.textContent, clics === 1 ? "Faite." : "");
     b.fermer();
-    assert.equal(b.noeuds["annonce-du-geste"].hidden, true);
+    assert.equal(annonce.textContent, "");
   }
 });
 
