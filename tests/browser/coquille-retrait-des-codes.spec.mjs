@@ -178,7 +178,9 @@ test("#218 : retirer les autres codes garde la phrase et le code gardé, ferme l
   await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
   const feuille2 = await creerLaFeuille(page);
 
-  // 3. Sauvegarder pour ouvrir un lien `blob:` sur la page (constat MEDIUM-1).
+  // 3. Vérifier le second code, sans quoi rien ne se sauvegarde (#609), puis sauvegarder pour ouvrir un lien `blob:` sur la page (constat MEDIUM-1).
+  await ouvrirLaCoquille(page);
+  await ouvrirParLeCode(page, feuille2);
   const telechargement = await sauvegarderLeCoffre(page);
   await telechargement.path();
   await expect(page.locator("#sauvegarde-lien")).toBeVisible({ timeout: DELAI });
@@ -267,14 +269,16 @@ test("#490 : la sauvegarde attend la relecture de l'inventaire retenue après l'
     return;
   }
 
-  // Une sauvegarde demande une application installée : créer le coffre, puis le rouvrir.
+  // Une sauvegarde demande une application installée et un code vérifié (#609) : créer le coffre, puis
+  // le rouvrir par son code.
   await ouvrirParLaPhrase(page);
   await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
+  const feuille = await creerLaFeuille(page);
   await installerLApplication(page);
   await ouvrirLaCoquille(page);
 
   await page.evaluate(() => (window.__inventaire.retenir = true));
-  await ouvrirParLaPhrase(page);
+  await ouvrirParLeCode(page, feuille);
   await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
   await expect(page.locator('[data-impose="chargement"]')).toBeVisible();
 

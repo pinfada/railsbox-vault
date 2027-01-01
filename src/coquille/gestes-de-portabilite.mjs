@@ -16,7 +16,6 @@
 // public n'en porte que la taille, l'empreinte et la cohérence. Le document applicatif n'en voit
 // rien : aucun de ces trois types n'existe sur le port restreint.
 
-import { AVERTISSEMENT_SANS_RECUPERATION } from "./feuille-de-recuperation.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "./refus-de-coquille.mjs";
 import { modifierEtAttendre } from "./modification-d-enveloppe.mjs";
 import { ARCHIVE_ERROR_CODES } from "../vm/archive-errors.mjs";
@@ -40,6 +39,9 @@ export function nomDuFichierDeSauvegarde(date = new Date()) {
  * exploitant, reçoivent ici la phrase qu'un utilisateur peut suivre.
  */
 export const CONDUITES_DE_PORTABILITE = Object.freeze({
+  [CODES_REFUS_COQUILLE.sauvegardeSansCode]: messageDeRefus(
+    CODES_REFUS_COQUILLE.sauvegardeSansCode,
+  ),
   [CODES_REFUS_COQUILLE.enveloppeManquante]: messageDeRefus(
     CODES_REFUS_COQUILLE.enveloppeManquante,
   ),
@@ -121,22 +123,17 @@ function refusSansPorte(contexte) {
 }
 
 /**
- * SAUVEGARDER. L'absence de moyen de récupération est DITE avant l'archive, jamais refusée : c'est
- * le choix de l'utilisateur, et une archive locale reste une archive.
+ * SAUVEGARDER. Le Worker de confiance refuse tant qu'aucun code de récupération n'a été vérifié (#609,
+ * décision du propriétaire du 01/01/2027) : la page ne le devance pas, elle dit ce qu'il a tranché.
  */
 async function sauvegarderLeCoffre(contexte) {
   const { demander, rapport, publier, dire } = contexte;
   dire("portabilite-refus", "");
-  dire("portabilite-avertissement", "");
   try {
     // Ce que la page sait des codes vient du magasin, par sa porte (C2-1′), et d'elle seule. « Inconnu » ne
     // veut JAMAIS dire « sans risque » : porte fermée, la sauvegarde n'est pas offerte (relecture demandée au
     // magasin, ou déjà en cours) et la personne réessaie quand la porte est ouverte.
-    const donnees = contexte.lirePublic();
-    if (donnees === null) throw refusSansPorte(contexte);
-    if (donnees.present === true && donnees.nombreDeCodes === 0) {
-      dire("portabilite-avertissement", AVERTISSEMENT_SANS_RECUPERATION);
-    }
+    if (contexte.lirePublic() === null) throw refusSansPorte(contexte);
     dire("portabilite-etat", "portabilite:sauvegarde-en-cours");
     const rendu = await demander("sauvegarder", {});
     rapport.portabilite.sauvegarde = {

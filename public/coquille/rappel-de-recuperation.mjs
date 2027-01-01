@@ -1,6 +1,8 @@
 // La première réponse réussie est mémorisée à part de la navigation. Réécrire parcours.json ne
 // peut donc ni effacer ce rappel ni tenir lieu de preuve du Worker.
 import { COFFRE, rappelDuCodeEstDu } from "/src/coquille/parcours.mjs";
+import { texteDeLaSauvegardeEnAttente } from "/src/coquille/sauvegarde-sans-code.mjs";
+import { retourALaSauvegarde } from "./sauvegarde-apres-le-code.mjs";
 import { TEXTES_DE_RECUPERATION as TEXTES } from "/src/coquille/textes-du-parcours.mjs";
 
 const MARQUEUR = "premiere-reponse-rails";
@@ -118,9 +120,14 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
         : feuilleEprouvee === null && (ouvert || verrouille) && !eprouveeAvantOuverture;
     const proposer = ouvert && rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee });
     const conseil = aProuver ? moyenSansFeuille(observation.moyens) : "";
-    const message = conseil || (proposer ? TEXTES.rappelDuCode : "");
+    // Une sauvegarde demandée dit, pourquoi elle attend, puis quand cliquer (#609).
+    const sauvegardeEnAttente =
+      (!enModeTravail || menu.open) && retourALaSauvegarde()
+        ? texteDeLaSauvegardeEnAttente(etat.ecran, feuilleEprouvee)
+        : "";
+    const message = sauvegardeEnAttente || conseil || (proposer ? TEXTES.rappelDuCode : "");
     rappel.hidden = message === "" && !proposer;
-    bouton.hidden = !proposer;
+    bouton.hidden = !proposer || sauvegardeEnAttente !== "";
     bouton.setAttribute("aria-disabled", String(constat === null));
     dire(texte.id, message);
     dire(bouton.id, aUnCode ? TEXTES.verifierLeCode : TEXTES.enregistrerLeCode);

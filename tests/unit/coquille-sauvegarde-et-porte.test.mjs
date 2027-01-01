@@ -1,8 +1,7 @@
 // La SAUVEGARDE face à la porte unique de C1 (#265, C2-1′ ; revue de #321, point 1) : « inconnu » ne veut
 // jamais dire « sans risque », et aucune réponse d'inventaire n'est JAMAIS utilisée hors du magasin. Tant que
 // `lirePublic()` est fermé, le geste n'offre pas la sauvegarde : il demande au MAGASIN une relecture (ou dit
-// qu'elle est déjà en cours) et la personne réessaie. L'ordre RÉEL est éprouvé au moment de l'offre de
-// l'archive, pas lu après la fin du geste. Câblage réel du magasin, vrais gestes de portabilité.
+// qu'elle est déjà en cours) et la personne réessaie. Câblage réel du magasin, vrais gestes de portabilité.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -19,12 +18,7 @@ void TYPES_KEK;
 
 /** Les vrais gestes de portabilité, branchés sur le câblage réel : leur propre canal ne sait RIEN lire. */
 function branche(p) {
-  p.doc.poser(
-    ["portabilite-refus", "portabilite-avertissement", "portabilite-etat"].map((id) => [
-      "p",
-      { id },
-    ]),
-  );
+  p.doc.poser(["portabilite-refus", "portabilite-etat"].map((id) => ["p", { id }]));
   const demandes = [];
   const offres = [];
   const texte = (id) => p.doc.getElementById(id).textContent;
@@ -41,8 +35,7 @@ function branche(p) {
     causeDeLEchec: p.cablage.causeDeLEchec,
     rapport: p.rapport,
     publier() {},
-    // L'ORDRE RÉEL : ce que la page DIT au moment où l'archive est offerte.
-    enregistrer: () => offres.push({ avertissement: texte("portabilite-avertissement") }),
+    enregistrer: (archive) => offres.push(archive),
   });
   return { gestes, demandes, offres, texte };
 }
@@ -63,7 +56,7 @@ test("[porte fermée] lecture du magasin EN COURS : aucune archive, aucune lectu
   assert.match(texte("portabilite-refus"), /en cours de relecture/);
 });
 
-test("[course] lecture suspendue, l'état CHANGE, la lecture revient : aucune archive, jamais, sans avertissement perdu", async () => {
+test("[course] lecture suspendue, l'état CHANGE, la lecture revient : aucune archive, jamais", async () => {
   const p = monterLeCablage();
   p.cablage.demarrer();
   await tourner();
@@ -75,38 +68,22 @@ test("[course] lecture suspendue, l'état CHANGE, la lecture revient : aucune ar
   await tourner();
   assert.equal(p.cablage.etat().phase, "FE", "la lecture tardive n'est pas acceptée");
   await gestes.sauvegarder();
-  assert.deepEqual(offres, [], "aucune archive offerte, avertie ou non");
+  assert.deepEqual(offres, [], "aucune archive offerte");
   assert.deepEqual(demandes, []);
 });
 
-test("[course] porte fermée puis OUVERTE par le magasin : la sauvegarde suivante est avertie AVANT l'offre de l'archive", async () => {
+test("[course] porte fermée puis OUVERTE par le magasin : la sauvegarde suivante est demandée au Worker", async () => {
   const p = monterLeCablage();
   p.cablage.demarrer();
   await tourner();
   const { gestes, demandes, offres } = branche(p);
   await gestes.sauvegarder();
   assert.deepEqual(offres, []);
-  await p.repondreALInventaire({ ...SANS_CODE, feuilleEprouvee: false });
-  assert.equal(p.cablage.lirePublic().nombreDeCodes, 0, "la porte est ouverte, par le magasin");
+  await p.repondreALInventaire({ ...AVEC_CODE, feuilleEprouvee: true });
+  assert.equal(p.cablage.lirePublic().nombreDeCodes, 1, "la porte est ouverte, par le magasin");
   await gestes.sauvegarder();
   assert.deepEqual(demandes, ["sauvegarder"]);
   assert.equal(offres.length, 1);
-  assert.match(offres[0].avertissement, /récupération/i, "dit AU MOMENT de l'offre, pas après");
-});
-
-test("[porte ouverte] sans moyen de récupération : l'avertissement est dit AVANT l'offre ; avec un code, aucun", async () => {
-  const sans = monterLeCablage();
-  await sans.jusquAP("phrase", { ...SANS_CODE });
-  const a = branche(sans);
-  await a.gestes.sauvegarder();
-  assert.equal(a.offres.length, 1);
-  assert.match(a.offres[0].avertissement, /récupération/i);
-  const avec = monterLeCablage();
-  await avec.jusquAP("phrase", { ...AVEC_CODE });
-  const b = branche(avec);
-  await b.gestes.sauvegarder();
-  assert.equal(b.offres.length, 1);
-  assert.equal(b.offres[0].avertissement, "");
 });
 
 test("[échec terminal] lecture ÉCHOUÉE : aucune archive, et la cause consignée par le magasin est rendue (limite WebKit)", async () => {

@@ -164,14 +164,13 @@ const CE_QUE_LA_REVOCATION_RETIRE =
   "vous avez ouvert ce coffre.";
 
 /**
- * Le parcours éprouve la feuille en S'EN SERVANT (#239) : verrouiller, puis rouvrir par le code. Le
- * coffre est encore vide, et la phrase le rouvre si la recopie était fausse.
+ * Le parcours éprouve la feuille en S'EN SERVANT (#239) : verrouiller, puis rouvrir par le code. La
+ * phrase rouvre le coffre si la recopie était fausse.
  */
 const EPROUVER_LA_FEUILLE =
   "Pour être sûr que votre feuille est juste, vous allez vous en servir : verrouillez votre " +
   "coffre, puis rouvrez-le avec le code que vous venez de recopier. Le code quitte alors cette " +
-  "page. Votre coffre est encore vide : si vous vous êtes trompé en recopiant, votre phrase le " +
-  "rouvre, et rien n'est perdu.";
+  "page. Si vous vous êtes trompé en recopiant, votre phrase le rouvre, et rien n'est perdu.";
 
 /**
  * L'application, telle que l'étape 4 et l'accueil la montrent.

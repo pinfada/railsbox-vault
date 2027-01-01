@@ -561,7 +561,9 @@ test("chaque geste PUBLIE son relevé avant de dire son état final (revue #208,
 
 // --- Revue de #321, point 1 : la porte du magasin, et elle seule (voir coquille-sauvegarde-et-porte) -----
 
-function portabilite({ lirePublic }) {
+const ARCHIVE_RENDUE = { taille: 3, archive: {}, applicationArretee: false };
+
+function portabilite({ lirePublic, repondre = async () => ARCHIVE_RENDUE }) {
   const demandes = [];
   const noeuds = new Map();
   const noeud = (id) => {
@@ -576,7 +578,7 @@ function portabilite({ lirePublic }) {
     demander: async (type) => {
       demandes.push(type);
       etatPendant.push(noeud("portabilite-etat").textContent);
-      return { taille: 3, archive: {}, applicationArretee: false };
+      return repondre();
     },
     modifier: () => ({ accepte: false }),
     lirePublic,
@@ -584,34 +586,29 @@ function portabilite({ lirePublic }) {
     causeDeLEchec: () => null,
     rapport: {},
     publier() {},
-    enregistrer: () => offres.push(noeud("portabilite-avertissement").textContent),
+    enregistrer: (archive) => offres.push(archive),
   });
   return { gestes, demandes, offres, noeud, etatPendant };
 }
 
-test("[#321 point 1] porte ouverte, aucun moyen de récupération : l'avertissement est dit AVANT l'offre de l'archive", async () => {
-  const p = portabilite({ lirePublic: () => ({ present: true, nombreDeCodes: 0 }) });
+test("[#321 point 1] porte ouverte : l'état est dit AVANT la demande, et l'archive rendue est offerte", async () => {
+  const p = portabilite({ lirePublic: () => ({ present: true, nombreDeCodes: 1 }) });
   await p.gestes.sauvegarder();
   assert.deepEqual(p.demandes, ["sauvegarder"]);
   assert.equal(p.offres.length, 1);
-  assert.match(p.offres[0], /récupération/i, "au moment de l'offre");
+  assert.deepEqual(p.etatPendant, ["portabilite:sauvegarde-en-cours"]);
 });
 
-test("[#321 point 1] porte ouverte, un code : aucun avertissement à l'offre", async () => {
-  const p = portabilite({ lirePublic: () => ({ present: true, nombreDeCodes: 1 }) });
-  await p.gestes.sauvegarder();
-  assert.deepEqual(p.offres, [""]);
-  assert.deepEqual(
-    p.etatPendant,
-    ["portabilite:sauvegarde-en-cours"],
-    "l'état est dit AVANT la demande",
-  );
-});
-
-test("[#321 point 1] un coffre ABSENT n'est pas averti d'une récupération qu'il n'a pas", async () => {
-  const p = portabilite({ lirePublic: () => ({ present: false, nombreDeCodes: 0 }) });
-  await p.gestes.sauvegarder();
-  assert.deepEqual(p.offres, [""]);
+test("#609 : le refus « sans code vérifié » n'offre aucune archive, et la page dit quoi faire", async () => {
+  const code = CODES_REFUS_COQUILLE.sauvegardeSansCode;
+  const p = portabilite({
+    lirePublic: () => ({ present: true, nombreDeCodes: 0 }),
+    repondre: () => Promise.reject(Object.assign(new Error(code), { code })),
+  });
+  assert.deepEqual(await p.gestes.sauvegarder(), { refus: code });
+  assert.deepEqual(p.offres, []);
+  assert.equal(p.noeud("portabilite-etat").textContent, `portabilite:sauvegarde-refusee:${code}`);
+  assert.match(p.noeud("portabilite-refus").textContent, /créez un code de récupération/);
 });
 
 test("[#321 point 1] porte FERMÉE : ni sauvegarde ni lecture ; relecture demandée = « en cours », sinon la cause consignée", async () => {

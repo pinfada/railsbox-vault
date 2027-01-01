@@ -4,7 +4,8 @@
 // ## Ce qu'il prouve, dans l'ordre où il le prouve
 //
 //  1. la coquille A s'ouvre par une phrase et démarre Rails. Une fois la première page servie,
-//     l'utilisateur reçoit son code de récupération, puis SOUMET une note avec une pièce jointe ;
+//     l'utilisateur reçoit son code de récupération, le RESSAISIT — sans quoi rien ne se sauvegarde
+//     (#609) —, redémarre l'application, puis SOUMET une note avec une pièce jointe ;
 //  2. A SAUVEGARDE, DÈS l'acquittement et sans attente (#209) : l'application est arrêtée au
 //     point de contrôle, l'archive est écrite dans le Worker de confiance et remise au NAVIGATEUR
 //     par un téléchargement — un fichier sur l'hôte ;
@@ -168,7 +169,24 @@ test("une note saisie dans la coquille A se relit dans la coquille B, restaurée
   await expect(a.locator("#feuille-code")).not.toBeEmpty({ timeout: 60_000 });
   const code = (await a.locator("#feuille-code").textContent()).trim();
   const version = (await a.locator("#feuille-version").textContent()).match(/\d+/)[0];
-  // Le rappel a ouvert le menu Coffre. Le geste est prêt avant la mutation à sauvegarder.
+  // Le code se vérifie AVANT la note (#609) : la sauvegarde peut alors suivre l'acquittement (#209).
+  noter("a-code-ressaisi");
+  await a.getByRole("button", { name: "J'ai recopié mon code", exact: true }).click();
+  await expect(a.locator("#parcours-progression-etat")).toHaveText("progression:ecrite");
+  const recharge = a.waitForEvent("load", { timeout: BUDGET_DEVERROUILLAGE_MS });
+  await a.getByRole("button", { name: "Verrouiller mon coffre", exact: true }).click();
+  await recharge;
+  const champ = a.getByLabel("Code de récupération", { exact: true });
+  await expect(champ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+  await champ.fill(code);
+  await a.getByRole("button", { name: "Ouvrir mon coffre avec le code", exact: true }).click();
+  await attendreLEtat(a, "ouvert", BUDGET_DEVERROUILLAGE_MS);
+  noter("a-redemarrage-demande");
+  const repriseA = await demarrerLApplication(a);
+  expect(repriseA.installation.installee, "le coffre garde son application").toBe(false);
+  await attendreLaPremierePage(a);
+  // Le menu « Coffre » est ouvert, et le geste prêt, avant la mutation à sauvegarder.
+  await a.locator("#menu-du-coffre > summary").click();
   const sauvegarder = a.locator("#gestes-du-panneau #sauvegarder-le-coffre");
   await expect(sauvegarder).toBeVisible();
   await expect(sauvegarder).toBeEnabled();

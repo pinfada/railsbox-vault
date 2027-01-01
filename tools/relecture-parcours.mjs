@@ -41,6 +41,7 @@ import {
   confirmationDeRevocation,
   detailDeRevocation,
 } from "../src/coquille/textes-de-la-revocation.mjs";
+import { TEXTES_DE_LA_SAUVEGARDE_SANS_CODE } from "../src/coquille/sauvegarde-sans-code.mjs";
 import { CLES_DE_TEXTE } from "../src/coquille/cles-de-la-revocation.mjs";
 import {
   ECRANS,
@@ -418,6 +419,8 @@ function sectionDuCode(libelles) {
     "## Enregistrer et vérifier le code de récupération",
     "Après la première utilisation de l'application, le coffre propose d'enregistrer le code.",
     citation(Object.values(TEXTES_DE_RECUPERATION)),
+    "Quand une sauvegarde a été demandée sans code vérifié, ces écrans disent aussi :",
+    citation(Object.values(TEXTES_DE_LA_SAUVEGARDE_SANS_CODE)),
     ...ecrans.map((id) => sectionDEcran(id, libelles)),
     "**Questions**",
     ...lignesDeQuestions([
