@@ -72,39 +72,41 @@ export const CAMPAGNES = Object.freeze([
 ]);
 
 /**
- * Les lots de la CI, répartis d'après les durées MESURÉES sur la PR #323 (run 45771991219, 859 s au
- * total) : `coquille` 492 s en quatre tranches de ≈ 123 s, `reserve` 105 s, `magasin` 83 s,
- * `hors-ligne` 49 s, le reste 1 à 23 s. Chaque lot pèse ≈ 190 à 235 s, soit moins de la moitié
- * (450 s) du plafond de 15 min d'un job, avant le coût d'installation.
+ * Les lots de la CI, répartis en cinq lots (#565) d'après les calculs sur les quatre anciens lots
+ * des runs `main` 53033528052, 53041191237 (1 749 mutants chacun) et 53048657933 (1 752 mutants) :
+ * ≈ 1 784 s cumulés en moyenne, 1 876,4 s pour le plus long cumul réellement observé sur une seule
+ * exécution (1 890 s en somme des maxima par entrée), trop pour tenir en quatre lots sous 450 s.
+ * Projections par nouveau lot : 331 à 371 s en moyenne (374 à 382 s en somme de maxima).
+ * MESURE en cinq lots sur la PR #570 (run 53056537379, 22 campagnes, 1 752 mutants) :
+ * lots 1 à 5 en 397,1 s, 362,5 s, 272,6 s, 271,4 s et 321,6 s de lanceur (jobs complets :
+ * 6 min 50 s, 6 min 12 s, 4 min 42 s, 4 min 41 s et 5 min 33 s), tous sous la moitié (450 s) du
+ * plafond de 15 min.
  * Une entrée est `nom` (toute la campagne) ou `nom@i/n` (la tranche i d'une table coupée en n).
  */
 export const LOTS = Object.freeze([
-  Object.freeze(["coquille@1/4", "magasin"]),
-  Object.freeze(["coquille@2/4", "reserve"]),
+  Object.freeze(["coquille@1/4", "magasin", "paquet-applicatif", "hierarchie-de-cles"]),
+  Object.freeze(["coquille@2/4", "reserve", "archive-recuperation", "verrouillage", "persistance"]),
   Object.freeze([
     "coquille@3/4",
+    "environnement-hebergeur",
     "hors-ligne",
-    "recuperation",
-    "cycle-de-vie",
-    "archive-recuperation",
-    "parametres",
+    "dephasage",
+    "enveloppe-v2",
   ]),
   Object.freeze([
     "coquille@4/4",
-    "dephasage",
-    "distribution-signee",
-    "enveloppe-v2",
-    "environnement-hebergeur",
-    "fins-d-onglet",
-    "hierarchie-de-cles",
-    "instantane",
-    "instantane-distribue",
     "outillage-ci",
-    "paquet-applicatif",
-    "persistance",
-    "postgresql",
+    "parametres",
+    "cycle-de-vie",
     "revocation-urgence",
-    "verrouillage",
+    "postgresql",
+  ]),
+  Object.freeze([
+    "distribution-signee",
+    "instantane-distribue",
+    "instantane",
+    "recuperation",
+    "fins-d-onglet",
   ]),
 ]);
 

@@ -1,0 +1,77 @@
+{
+  "contrat": "spike-coquille-571/1",
+  "date": "2027-01-01T00:45:36.683Z",
+  "machine": {
+    "plateforme": "linux x64",
+    "node": "v24.22.1"
+  },
+  "resultats": [
+    {
+      "id": "G8",
+      "titre": "tenir la main sans relâche : combien de temps le remplaçant impatient attend-il ?",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 300853,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le remplacement finit par avoir lieu, malgré un événement toujours en cours"
+        },
+        {
+          "ok": true,
+          "message": "témoin : il a bien été retenu plus d'une minute (≈ 1 s sans rien tenir)"
+        }
+      ],
+      "mesures": {
+        "remplacementApresSecondes": 300
+      }
+    },
+    {
+      "id": "H3",
+      "titre": "garde « cache long » : passé 24 h, la visite suivante relit le script malgré un an de `max-age`",
+      "moteur": "chromium",
+      "version": null,
+      "ok": true,
+      "ms": 41535,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "l'horloge du navigateur peut être décalée (`faketime`)"
+        },
+        {
+          "ok": true,
+          "message": "témoin : relancé aussitôt, le navigateur ne relit rien"
+        },
+        {
+          "ok": true,
+          "message": "témoin : à +23 h, il ne relit rien"
+        },
+        {
+          "ok": true,
+          "message": "à +25 h, il relit le script sur le réseau"
+        },
+        {
+          "ok": true,
+          "message": "et la version piégée est installée, en attente"
+        }
+      ],
+      "mesures": {
+        "+0h": {
+          "avanceHeures": 0,
+          "relectures": 0
+        },
+        "+23h": {
+          "avanceHeures": 23,
+          "relectures": 0
+        },
+        "+25h": {
+          "avanceHeures": 25,
+          "relectures": 1
+        }
+      }
+    }
+  ]
+}
