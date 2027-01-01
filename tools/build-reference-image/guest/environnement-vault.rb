@@ -262,6 +262,7 @@ module VaultEnvironnement
       end
     end
     const_set(:Railtie, railtie)
+    Sonde.enregistrer_initialiseur(railtie) if const_defined?(:Sonde)
 
     ActiveSupport.on_load(:active_record) { singleton_class.prepend(ConnexionsRepliees) }
     ActiveSupport.on_load(:active_job) { singleton_class.prepend(JobsLocaux) }
@@ -282,6 +283,5 @@ module VaultEnvironnement
   ATTENTE.enable
 end
 
-# La SONDE du banc (`tools/vm/banc-environnement-hebergeur.mjs`) : chargée seulement si le banc pose
-# `VAULT_SONDE=1` sur la ligne de commande du noyau. Le produit ne la pose jamais.
+# La sonde de test est chargée par `VAULT_SONDE=1` sur la ligne de commande du noyau.
 require_relative "sonde-environnement" if ENV["VAULT_SONDE"] == "1"

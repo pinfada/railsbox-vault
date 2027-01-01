@@ -93,8 +93,10 @@ ne reproduit pas l'infrastructure que l'application déclare.
 5. **La sonde du banc est hors du produit.** `guest/sonde-environnement.rb` monte
    `GET /vault/environnement`. Ce point d'accès constate les adaptateurs, les bases, un aller-retour
    de cache, un job exécuté et un courrier retenu. Il n'est chargé que si `VAULT_SONDE=1` est sur la
-   ligne de commande du noyau, et seul le banc (`tools/vm/banc-environnement-hebergeur.mjs`) l'y
-   pose. Une épreuve vérifie que la ligne de commande publiée ne la contient pas.
+   ligne de commande du noyau. Le premier démarrage de l'épreuve PostgreSQL E2 ajoute
+   `VAULT_SONDE_COURRIER=1`. La CI peut ainsi vérifier dans le guest qu'un réglage SMTP dans un
+   initialiseur laisse les deux courriels sur disque, après `deliver_now` et `deliver_later`. Une
+   épreuve vérifie que la ligne de commande publiée ne contient pas les paramètres de la sonde.
 
 6. **Les fuseaux horaires se chargent à la demande (#542).** Après
    `active_support.initialize_time_zone` et avant `eager_load!`, le coffre retire `TZInfo` de la
@@ -148,7 +150,8 @@ ne reproduit pas l'infrastructure que l'application déclare.
   par `ruby`, sans Rails) et `tests/unit/paquet-bases-secondaires.test.mjs` (le refus).
 - Épreuves avec Ruby 3.3.12 et Rails 8.1.4.1 : `tests/unit/environnement-hebergeur-rails.test.mjs`
   joue les réglages de [#572](https://github.com/pinfada/railsbox-vault/issues/572), les envois
-  directs et par job, et un échec d'écriture. `VAULT_EXIGER_RAILS=1` exige les gemmes de l'essai.
+  directs et par job, et un échec d'écriture. Le lot 3 de la CI installe les versions épinglées et
+  joue ces épreuves et leurs mutants avec `VAULT_EXIGER_RAILS=1`.
 - Campagne de mutation `environnement-hebergeur` : repli de `connects_to`, élagage, refus, et
   application des réglages locaux de courrier et de jobs.
 - Banc v86 (`tools/vm/banc-environnement-hebergeur.mjs`) : Upkeep `31019d9` et un

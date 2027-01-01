@@ -10,7 +10,7 @@ const COUCHE = fileURLToPath(
   new URL("../../tools/build-reference-image/guest/environnement-vault.rb", import.meta.url),
 );
 const RAILS = "8.1.4.1";
-const GEMMES_RAILS = `gem "railties", "${RAILS}"; gem "actionmailer", "${RAILS}"`;
+const GEMMES_RAILS = `gem "mail", "2.9.1"; gem "railties", "${RAILS}"; gem "actionmailer", "${RAILS}"`;
 const GEMMES_SOLID = 'gem "solid_queue", "1.7.2"; gem "sqlite3", "2.10.2"';
 
 function epreuveRuby(gemmes, motif) {
@@ -46,8 +46,7 @@ function jouerRails({
       [
         "-e",
         `
-          gem "railties", "${RAILS}"
-          gem "actionmailer", "${RAILS}"
+          ${GEMMES_RAILS}
           ${railties}
           require "timeout"
 
