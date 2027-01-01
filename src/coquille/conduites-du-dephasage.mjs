@@ -92,26 +92,36 @@ export function conduitesDuDephasage(K, RIEN_PERDU) {
   };
 }
 
+/**
+ * La version installée démarre à la place d'une version refusée (#563), et c'est alors le bandeau qui
+ * parle (`bandeau-de-version-refusee.mjs`). Une conduite n'est lue que si elle n'a PAS pu : elle le dit.
+ */
+const RIEN_NE_DEMARRE =
+  "L'application ne peut pas démarrer pour l'instant : aucune version vérifiée n'est utilisable sur cet " +
+  "appareil. ";
+
 /** Les conduites de la DISTRIBUTION SIGNÉE (#347, ADR 0059 § 3) : aucun vocabulaire interne. */
 function conduitesDeLaDistribution(K, RIEN_PERDU) {
   return {
     [C.distributionNonSignee]: [
       K.attendre,
       "Une nouvelle version est proposée, mais elle n'est pas signée par l'éditeur de ce coffre. " +
-        `Elle n'est pas installée. ${RIEN_PERDU} Votre version actuelle continue de fonctionner.` +
+        `Elle n'est pas installée. ${RIEN_PERDU} ${RIEN_NE_DEMARRE}` +
+        "Rouvrez ce coffre plus tard, quand cette adresse servira une version signée par son éditeur." +
         SAUVEGARDE_SANS_DEMARRER,
     ],
     [C.editeurInattendu]: [
       K.autre,
       "Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas " +
-        `installée. ${RIEN_PERDU} Votre version actuelle continue de fonctionner.` +
+        `installée. ${RIEN_PERDU} ${RIEN_NE_DEMARRE}` +
+        "Rouvrez ce coffre depuis l'adresse qui sert les versions de son éditeur." +
         SAUVEGARDE_SANS_DEMARRER,
     ],
     [C.racineDeConfianceDepassee]: [
       K.attendre,
       "Cette version de RailsBox Vault est trop ancienne pour vérifier la nouvelle version de " +
-        `l'application. Elle n'est pas installée. ${RIEN_PERDU} Mettez à jour RailsBox Vault, ` +
-        "puis recommencez." +
+        `l'application. Elle n'est pas installée. ${RIEN_PERDU} ${RIEN_NE_DEMARRE}` +
+        "Mettez à jour RailsBox Vault, puis recommencez." +
         SAUVEGARDE_SANS_DEMARRER,
     ],
   };

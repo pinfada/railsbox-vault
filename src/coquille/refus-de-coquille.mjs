@@ -388,7 +388,9 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   // --- La DISTRIBUTION SIGNÉE sans clé par l'éditeur (#347, ADR 0059 § 3) ----------------------
   //
   // Refusés AVANT l'installation ou la mise à jour d'un coffre dont l'éditeur est épinglé. Aucun
-  // n'efface quoi que ce soit ni n'arrête la version déjà installée.
+  // n'efface quoi que ce soit ni n'arrête la version déjà installée : elle démarre depuis le descripteur
+  // scellé, revérifié comme hors connexion (#563). Rendus par un démarrage, ils disent donc aussi
+  // qu'aucune version installée n'a pu être utilisée à la place.
   /** Aucun bundle, bundle illisible, ou signature invalide. */
   distributionNonSignee: "VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE",
   /** Identité du signataire différente de l'épinglage, version ≠ étiquette, ou épinglage refusé. */
@@ -495,7 +497,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.migrationEchouee]:
     "La migration des données a échoué dans la machine virtuelle : Rails n'est pas lancé, le marqueur de schéma n'a pas bougé.",
   [CODES_REFUS_COQUILLE.miseAJourInterrompue]:
-    "Une mise à jour commencée ne peut reprendre qu'avec une version plus récente que celle du coffre, d'un schéma au moins égal à celui visé : cette origine n'en sert pas. Rien n'est démarré.",
+    "Une mise à jour commencée ne peut reprendre qu'avec la version visée ou une plus récente, d'un schéma au moins égal au sien : cette origine n'en sert pas. Rien n'est démarré.",
   [CODES_REFUS_COQUILLE.miseAJourAReprendre]:
     "Une mise à jour commencée ne se termine que par le geste « Reprendre la mise à jour » : « Démarrer » ne la reprend pas. Rien n'est démarré.",
   [CODES_REFUS_COQUILLE.marqueurDeSchemaInvalide]:
@@ -529,7 +531,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.editeurInattendu]:
     "Cette version est signée par un autre éditeur que celui de ce coffre. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
   [CODES_REFUS_COQUILLE.racineDeConfianceDepassee]:
-    "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle continue de fonctionner.",
+    "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */

@@ -333,6 +333,10 @@ test("REPRISE (revue de #249, constat 1) : la table version × schéma de la cib
     ["1.1.0", BAS, "refus"], // schéma sous la cible
     ["1.1.0", N, "reprise"],
     ["1.2.0", HAUT, "reprise"],
+    // Entre le coffre et la cible, à schéma suffisant : ce n'est pas la version qui migrait (#583).
+    ["1.0.5", N, "refus"],
+    ["1.0.5", HAUT, "refus"],
+    ["1.1.0-rc.1", N, "refus"],
   ];
   for (const [version, schema, attendu] of cases) {
     const servi = descripteur({ application: { id: "ref", version, schema } });
@@ -472,4 +476,42 @@ test("« Plus tard » n'ouvre pas un précédent de MÊME schéma mais d'une aut
   assert.equal(decision.issue, I.miseAJour);
   assert.equal(decision.plusTard, false);
   assert.deepEqual(paquetADemarrer(decision), { refus: C.applicationNonServie });
+});
+
+test("REPRISE : une cible qui n'est pas plus récente que le coffre ne laisse rien reprendre", () => {
+  const servi = descripteur({ application: { id: "ref", version: "1.0.0", schema: N } });
+  delete servi.precedent;
+  const decision = deciderLeDephasage({
+    manifeste: manifeste({
+      id: "ref",
+      version: "1.0.0",
+      schema: M,
+      migration: { version: "1.0.0", schema: N },
+    }),
+    descripteur: servi,
+  });
+  assert.equal(decision.code, C.miseAJourInterrompue);
+});
+
+test("PLANCHER signé : « Plus tard » n'est offert que si le PRÉCÉDENT l'atteint (relecture de #583)", () => {
+  const entrees = {
+    manifeste: manifeste({ id: "ref", version: "1.0.0", schema: M }),
+    descripteur: descripteur(),
+  };
+  for (const [plancher, plusTard] of [
+    [undefined, true],
+    [null, true],
+    ["0.9.0", true],
+    ["1.0.0", true],
+    ["1.0.1", false],
+    ["1.1.0", false],
+  ]) {
+    const decision = deciderLeDephasage({ ...entrees, plancher });
+    assert.equal(decision.issue, "mettre-a-jour", String(plancher));
+    assert.equal(decision.plusTard, plusTard, String(plancher));
+    const sansGeste = paquetADemarrer(decision);
+    if (plusTard) assert.equal(sansGeste.paquet, "precedent");
+    else assert.deepEqual(sansGeste, { refus: C.applicationNonServie });
+    assert.equal(paquetADemarrer(decision, { miseAJour: true }).paquet, "courant");
+  }
 });
