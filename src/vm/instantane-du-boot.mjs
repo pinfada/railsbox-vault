@@ -30,6 +30,7 @@ import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
 import { CODE_DELTA_PAQUET_TROP_GRAND } from "./instantane/delta-paquet.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
+import { CODES_REFUS_COQUILLE } from "../coquille/refus-de-coquille.mjs";
 import { RestaurationInstantaneRefusee } from "./reference-guest-session.mjs";
 import { octetsEnHex } from "./format-chiffre/octets.mjs";
 import { createSha256Stream } from "./sha256-stream.mjs";
@@ -367,7 +368,7 @@ export async function demarrerLaSession(session, instantane, volume) {
       } catch (refusDuRetrait) {
         throw Object.assign(refusDuRetrait, { cause });
       }
-      throw erreur;
+      throw Object.assign(erreur, { code: CODES_REFUS_COQUILLE.instantaneLocalEcarte });
     }
     Object.assign(instantane, {
       utilise: false,

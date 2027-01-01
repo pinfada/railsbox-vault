@@ -1184,6 +1184,8 @@ faire.
   le même fichier de sauvegarde et relancez la restauration.
 - Le coffre a cessé de répondre. Par sécurité, il ne fait plus rien tant que vous ne l'avez pas
   rouvert. Ce qui a été enregistré avant reste enregistré. Cliquez sur « Rouvrir le coffre ».
+- Vos données dans le coffre n’ont pas été modifiées. Rechargez la page puis rouvrez le coffre :
+  l’application démarrera sans l’instantané et prendra plus de temps cette fois.
 - L'opération n'a pas abouti, sans cause identifiée. Rechargez la page puis réessayez. Si cela se
   reproduit, notez le détail technique ci-dessous et demandez de l'aide.
 - Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de

@@ -92,6 +92,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.installationInachevee,
     C.artefactDuDemarrageRefuse,
     C.applicationEnEchec,
+    C.instantaneLocalEcarte,
     ...CODES_DU_DEPHASAGE,
     C.gesteEnCours,
     C.volumeVerrouille,
@@ -470,6 +471,10 @@ const TABLE = Object.freeze({
     K.recommencer,
     "Le coffre a cessé de répondre. Par sécurité, il ne fait plus rien tant que vous ne l'avez pas " +
       "rouvert. Ce qui a été enregistré avant reste enregistré. Cliquez sur « Rouvrir le coffre ».",
+  ],
+  [C.instantaneLocalEcarte]: [
+    K.recommencer,
+    "Vos données dans le coffre n’ont pas été modifiées. Rechargez la page puis rouvrez le coffre : l’application démarrera sans l’instantané et prendra plus de temps cette fois.",
   ],
   [C.gesteRompu]: [
     K.recommencer,
