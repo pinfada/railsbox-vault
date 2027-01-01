@@ -2,7 +2,7 @@ import test from "node:test";
 import { access } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readFile, readdir, cp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { inventaire, verifier } from "../../tools/strategie/image.mjs";
@@ -179,4 +179,51 @@ test("un scénario défaillant passe devant sans ajouter de test étranger", () 
     "un",
     "deux",
   ]);
+});
+
+test("les parts couvrent exactement les sélections navigateur, petites et larges", async () => {
+  const { repartir } = await import("../../tools/strategie/parts.mjs");
+  for (const [fichiers, nombre] of [
+    [["tests/browser/coquille-deverrouillage.spec.mjs"], 1],
+    [
+      (await readdir("tests/browser"))
+        .filter((f) => f.endsWith(".spec.mjs"))
+        .map((f) => "tests/browser/" + f),
+      3,
+    ],
+  ]) {
+    const selection = planifier(fichiers).navigateur;
+    const parts = repartir(selection);
+    assert.equal(parts.length, nombre);
+    assert.ok(parts.every((part) => part.length));
+    assert.deepEqual(parts.flat().sort(), [...selection].sort());
+    assert.equal(new Set(parts.flat()).size, selection.length);
+  }
+});
+
+test("le bilan commun conserve chaque part sans répéter le cache partagé", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "bilan-parts-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "tools"), { recursive: true });
+  await cp("tools/strategie", join(cwd, "tools/strategie"), { recursive: true });
+  const mesure = (id, date, ok) =>
+    JSON.stringify({ id, spec: id, date, ok, ms: 1, environnement: "linux" });
+  const ancien = mesure("a", "2027-01-01T00:00:00Z", false);
+  for (const [part, ligne] of [
+    ["1", mesure("a", "2027-01-01T00:00:02Z", true)],
+    ["2", mesure("b", "2027-01-01T00:00:01Z", false)],
+  ]) {
+    await mkdir(join(cwd, "parts", part), { recursive: true });
+    await writeFile(join(cwd, "parts", part, "historique.jsonl"), ancien + "\n" + ligne + "\n");
+  }
+  execFileSync(process.execPath, ["tools/strategie/fusionner-parts.mjs"], { cwd });
+  const lignes = (await readFile(join(cwd, "reports/strategie/historique.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .map(JSON.parse);
+  assert.deepEqual(
+    lignes.map((l) => l.id),
+    ["a", "b", "a"],
+  );
+  assert.deepEqual(echecsRecents(lignes), ["b"]);
 });

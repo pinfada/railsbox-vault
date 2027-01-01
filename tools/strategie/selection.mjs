@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { planifier, qualification, ordonner } from "./plan.mjs";
 import { echecsRecents } from "./bilan.mjs";
+import { repartir } from "./parts.mjs";
 
 const [niveau = "plan", ...options] = process.argv.slice(2);
 if (!["plan", "t0", "t1", "t2"].includes(niveau))
@@ -45,6 +46,8 @@ const texteSeul =
   ["opened", "reopened", "synchronize", "ready_for_review"].includes(action);
 const cible =
   plan.navigateur.some((n) => existsSync("tests/browser/" + n + ".spec.mjs")) || plan.apparence;
+const selection = plan.navigateur.filter((n) => existsSync("tests/browser/" + n + ".spec.mjs"));
+const parts = repartir(selection);
 mkdirSync("reports/strategie", { recursive: true });
 writeFileSync(
   "reports/strategie/plan.json",
@@ -70,7 +73,7 @@ if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMM
 if (process.env.GITHUB_OUTPUT)
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `court=${plan.court}\ncomplet=${complet}\ncible=${cible}\ntexte_seul=${texteSeul}\n`,
+    `court=${plan.court}\ncomplet=${complet}\ncible=${cible}\ntexte_seul=${texteSeul}\nparts=${JSON.stringify(parts.map((_, i) => i + 1))}\n`,
   );
 function lancer(args) {
   const resultat = spawnSync(process.execPath, args, { stdio: "inherit" });
@@ -94,8 +97,11 @@ if (niveau === "t1" || niveau === "t2") {
     ...(niveau === "t1" ? ["--project=*chromium*"] : []),
   ];
   const rouges = echecsRecents();
-  const specs = ordonner(plan.navigateur, rouges).filter((n) =>
-    existsSync("tests/browser/" + n + ".spec.mjs"),
+  const part = Number(process.env.VAULT_PART || 1);
+  if (!Number.isInteger(part) || part < 1 || part > parts.length) throw Error("Part invalide");
+  const specs = ordonner(
+    niveau === "t2" && process.env.VAULT_PART ? parts[part - 1] : selection,
+    rouges,
   );
   const groupes = new Map();
   for (const n of specs) {
@@ -109,7 +115,7 @@ if (niveau === "t1" || niveau === "t2") {
   for (const { config, tests } of groupes.values()) {
     lancer([...pw, "-c", config, ...tests.map((n) => n + "\\.spec\\.mjs$")]);
   }
-  if (plan.apparence) {
+  if (plan.apparence && (niveau !== "t2" || part === 1)) {
     // L'auto-épreuve des outils axe simule notamment un écran bloqué pendant une minute.
     // La réserver à un changement de ces outils. La suite intégrale reste dans check:parcours.
     const modifies = plan.fichiers.filter(
@@ -121,6 +127,6 @@ if (niveau === "t1" || niveau === "t2") {
       lancer([...apparence, "-g", "limites-de-l-entree.spec|light : étape 4 prête"]);
     else lancer([...apparence, "limites-de-l-entree.spec", "parcours-etapes.spec"]);
   }
-  if (!specs.length && plan.navigateur.length && !plan.inconnu)
+  if (!selection.length && plan.navigateur.length && !plan.inconnu)
     throw Error("Fichiers ciblés absents");
 }
