@@ -93,8 +93,8 @@ if (!affichageDisponible) {
   );
 }
 
-const serveur = (role, host, port) => ({
-  command: `node tools/serve.mjs --role ${role} --host ${host} --port ${port}`,
+const serveur = (role, host, port, supplement = "") => ({
+  command: `node tools/serve.mjs --role ${role} --host ${host} --port ${port}${supplement}`,
   url: `http://${host}:${port}/`,
   // Jamais de réutilisation : la mesure ne vaut que si les en-têtes sont ceux de CE serveur-ci.
   reuseExistingServer: false,
@@ -136,7 +136,15 @@ export default defineConfig({
     // chaque run. Elle empêche seulement UN blocage du harnais de manger la marge du gate.
     navigationTimeout: 60_000,
   },
-  webServer: [serveur("shell", FINS_HOST, FINS_PORT), serveur("app", FINS_APP_HOST, FINS_APP_PORT)],
+  webServer: [
+    serveur(
+      "shell",
+      FINS_HOST,
+      FINS_PORT,
+      ` --app-origin http://${FINS_APP_HOST}:${FINS_APP_PORT}`,
+    ),
+    serveur("app", FINS_APP_HOST, FINS_APP_PORT),
+  ],
   projects: [
     ...moteurs.map((nom) => ({
       name: nom,

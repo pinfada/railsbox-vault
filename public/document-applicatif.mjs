@@ -19,7 +19,7 @@ import {
   decoderMessage,
   enveloppeDeMessage,
 } from "/src/coquille/contrat-de-messages.mjs";
-import { monterLaCoquilleDeCadre } from "/cadre/courtier-du-cadre.mjs";
+import { monterLaCoquilleDeCadre, viderLaSession } from "/cadre/courtier-du-cadre.mjs";
 
 const noeudEtat = document.querySelector("#document-applicatif-etat");
 const boutonEtat = document.querySelector("#document-applicatif-demander");
@@ -81,6 +81,11 @@ function ecouterLePort(port) {
 
 window.addEventListener("message", (event) => {
   const decode = decoderMessage(event.data);
+  if (decode.ok && decode.type === TYPES_APPLICATIFS.sessionAVider && !rapport.portRecu) {
+    if (viderLaSession({ document, emplacement: emplacementDeLApplication }))
+      annoncer({ sessionVide: true });
+    return;
+  }
   if (!decode.ok || decode.type !== TYPES_APPLICATIFS.octroi) return;
   const [port] = event.ports;
   if (!port) return;
@@ -129,7 +134,12 @@ function demanderLEtat(port) {
   );
 }
 
-parent.postMessage(enveloppeDeMessage(TYPES_APPLICATIFS.annonce), "*");
+/** @param {{ sessionVide?: true }} [constat] */
+function annoncer(constat) {
+  parent.postMessage(enveloppeDeMessage(TYPES_APPLICATIFS.annonce, constat), "*");
+}
+
+annoncer();
 document.documentElement.dataset.documentApplicatif = "annonce";
 noeudEtat.textContent = "application:annonce";
 publier();

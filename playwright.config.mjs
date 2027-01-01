@@ -193,7 +193,17 @@ const SERVICE_APPLICATIF = [
  */
 const STOCKAGE_APPLICATIF = ["**/coquille-stockage-applicatif.spec.mjs"];
 const AVEC_CLOISONNEMENT = Object.freeze({
-  chromium: CHROMIUM_COMPLET,
+  // Sans ce retrait, Chromium retient le cadre et l'image qu'un AUTRE site demande à cette machine : aucune
+  // requête ne part, et l'épreuve du site hostile ne mesurerait que le lien.
+  chromium: {
+    ...CHROMIUM_COMPLET,
+    launchOptions: {
+      ...CHROMIUM_COMPLET.launchOptions,
+      args: CHROMIUM_COMPLET.launchOptions.args.map(
+        (argument) => `${argument},LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests`,
+      ),
+    },
+  },
   firefox: {
     browserName: "firefox",
     launchOptions: {

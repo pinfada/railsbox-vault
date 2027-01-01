@@ -21,7 +21,10 @@ import {
 const INTERVALLE_DE_RELECTURE_MS = 50;
 /** Le début du nom des cookies que cette page pose, et que seule la réponse qui efface doit retirer. */
 const TEMOIN = "vault-temoin-d-effacement";
-/** Les façons de poser un cookie dans un cadre : selon le moteur et ses réglages, certaines sont refusées. */
+/**
+ * Les façons de poser un cookie dans un cadre : selon le moteur et ses réglages, certaines sont refusées. La
+ * dernière est CLOISONNÉE, et la réponse ne l'efface pas partout (voir `effacerParEnTete`).
+ */
 const ATTRIBUTS_DE_COOKIE = Object.freeze([
   "",
   "; SameSite=None; Secure",
@@ -171,6 +174,11 @@ async function attendreQue(vrai, delaiMs) {
  * peut lire : un hébergeur qui l'aurait perdu en route ne se verrait pas. Des cookies TÉMOINS posés juste
  * avant doivent donc avoir disparu, avant tout effacement par script.
  *
+ * Le témoin CLOISONNÉ (`Partitioned`) peut rester : quand la personne a relâché la protection des cookies de
+ * Firefox, la réponse y efface tous les autres, et pas celui-là (mesuré). Exiger sa disparition y rendait
+ * toute création impossible. Il ne suffit pourtant jamais : un autre témoin doit avoir disparu. Le script
+ * l'efface ensuite ; un cookie cloisonné posé sur un chemin inconnu y survit (ADR 0069, limites).
+ *
  * Aucun n'a pu être posé : ce navigateur refuse tout cookie dans ce cadre. Rien n'est alors prouvé de
  * l'en-tête, mais l'application, dans le même cadre, ne peut ni poser ni lire un cookie (ADR 0069, limites).
  */
@@ -179,13 +187,19 @@ async function effacerParEnTete(monde, delaiMs) {
     for (const [rang, attributs] of ATTRIBUTS_DE_COOKIE.entries()) {
       monde.document.cookie = `${TEMOIN}-${rang}=1; path=/; max-age=60${attributs}`;
     }
+    const temoins = () => nomsDesCookies(monde).filter((nom) => nom.startsWith(TEMOIN));
+    const poses = temoins().length;
+    const cloisonne = `${TEMOIN}-${ATTRIBUTS_DE_COOKIE.length - 1}`;
     const reponse = await monde.fetch(CHEMIN_DE_L_EFFACEMENT, {
       cache: "no-store",
       signal: AbortSignal.timeout(delaiMs),
     });
     if (!reponse.ok) return false;
-    const temoins = () => nomsDesCookies(monde).filter((nom) => nom.startsWith(TEMOIN));
-    return await attendreQue(() => temoins().length === 0, delaiMs);
+    return await attendreQue(() => {
+      const restes = temoins();
+      if (restes.length === 0) return true;
+      return restes.length < poses && restes.every((nom) => nom === cloisonne);
+    }, delaiMs);
   } catch {
     return false;
   }

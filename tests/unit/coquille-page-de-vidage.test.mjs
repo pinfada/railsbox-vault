@@ -22,8 +22,13 @@ const { TYPES_DU_VIDAGE } = await import("../../src/coquille/contrat-du-vidage.m
 /** Les cookies d'un cadre : `admet` dit lesquels ce navigateur accepte d'y poser. */
 function cookiesFeints(admet) {
   const poses = new Map();
+  const cloisonnes = new Set();
   return {
     vider: () => poses.clear(),
+    viderLePremier: () => poses.delete([...poses.keys()][0]),
+    viderSaufCloisonnes() {
+      for (const nom of poses.keys()) if (!cloisonnes.has(nom)) poses.delete(nom);
+    },
     document: {
       get cookie() {
         return [...poses].map(([nom, valeur]) => `${nom}=${valeur}`).join("; ");
@@ -32,7 +37,10 @@ function cookiesFeints(admet) {
         const [paire, ...attributs] = texte.split("; ");
         const [nom, valeur] = paire.split("=");
         if (attributs.includes("max-age=0")) poses.delete(nom);
-        else if (admet(attributs)) poses.set(nom, valeur);
+        else if (admet(attributs)) {
+          poses.set(nom, valeur);
+          if (attributs.includes("Partitioned")) cloisonnes.add(nom);
+        }
       },
     },
   };
@@ -64,6 +72,8 @@ function monde({
     fetch: async () => {
       if (effacement === "injoignable") throw new TypeError("réseau");
       if (effacement === "efface") cookies.vider();
+      if (effacement === "sauf-cloisonnes") cookies.viderSaufCloisonnes();
+      if (effacement === "un-seul") cookies.viderLePremier();
       // L'hébergeur a perdu la directive `"cookies"` et gardé les deux autres.
       if (effacement === "sans-cookies") for (const reste of [caches, bases]) reste.clear();
       return { ok: effacement !== "refuse" };
@@ -102,7 +112,7 @@ test("tout est effacé, puis relu : « vide »", async () => {
 test("la réponse qui efface est REFUSÉE, injoignable, ou arrive sans son en-tête : « non »", async () => {
   // « muette » : l'hébergeur répond 200 et a perdu `Clear-Site-Data`. Chromium ne le montre pas à un
   // script : seul le témoin, toujours là, le dit.
-  for (const effacement of ["refuse", "injoignable", "muette", "sans-cookies"]) {
+  for (const effacement of ["refuse", "injoignable", "muette", "sans-cookies", "un-seul"]) {
     assert.deepEqual(
       await viderPuisRelire(monde({ effacement }), VITE),
       { vide: false, motif: "effacement-refuse" },
@@ -120,6 +130,19 @@ test("un seul cookie témoin admis suffit à voir l'en-tête manquer ; aucun adm
   // Un cadre qui n'admet aucun cookie n'en laisse ni poser ni lire à l'application : rien n'est à prouver.
   const sansCookie = { effacement: "muette", admet: () => false };
   assert.deepEqual(await viderPuisRelire(monde(sansCookie), VITE), { vide: true });
+});
+
+test("le seul témoin CLOISONNÉ peut rester, si un autre a disparu : le script l'efface ensuite", async () => {
+  // Firefox, protection des cookies relâchée (`cookieBehavior` 0 ou 4) : créer un coffre y était impossible.
+  const navigateur = monde({ effacement: "sauf-cloisonnes" });
+  assert.deepEqual(await viderPuisRelire(navigateur, VITE), { vide: true });
+  assert.equal(navigateur.document.cookie, "");
+  // Seul posé et toujours là, il ne prouve rien : c'est un en-tête qui manque.
+  const seul = (attributs) => attributs.includes("Partitioned");
+  assert.deepEqual(
+    await viderPuisRelire(monde({ effacement: "sauf-cloisonnes", admet: seul }), VITE),
+    { vide: false, motif: "effacement-refuse" },
+  );
 });
 
 test("une base RETENUE par une connexion ouverte est nommée : la promesse ne suffit pas", async () => {
@@ -186,6 +209,7 @@ function documentFeint(repondre) {
 }
 
 const ORIGINE = "https://app.exemple";
+const NEE = async () => true;
 
 test("la coquille encadre la page, lui parle à SA seule origine, puis retire le cadre", async () => {
   let origineVisee = null;
@@ -194,7 +218,11 @@ test("la coquille encadre la page, lui parle à SA seule origine, puis retire le
     port.postMessage({ type: "bruit", vide: false });
     port.postMessage({ type: TYPES_DU_VIDAGE.rendu, vide: true });
   });
-  const rendu = await viderLAdresseApplicative({ origineApplicative: ORIGINE, ...feint });
+  const rendu = await viderLAdresseApplicative({
+    origineApplicative: ORIGINE,
+    naitre: NEE,
+    ...feint,
+  });
   assert.equal(rendu.vide, true);
   assert.equal(origineVisee, ORIGINE);
   assert.equal(feint.cadre.src, `${ORIGINE}/cadre/vidage.html`);
@@ -206,6 +234,7 @@ test("une page MUETTE : la borne de la coquille conclut « non », et retire le 
   const feint = documentFeint(() => {});
   const rendu = await viderLAdresseApplicative({
     origineApplicative: ORIGINE,
+    naitre: NEE,
     delaiMs: 30,
     ...feint,
   });
@@ -213,10 +242,32 @@ test("une page MUETTE : la borne de la coquille conclut « non », et retire le 
   assert.equal(feint.cadre.retire, true);
 });
 
+test("la NAISSANCE s'inscrit après le vidage ; non inscrite, c'est « non » ; non vide, rien n'est inscrit", async () => {
+  for (const [vide, inscrite, attendu, essais] of [
+    [true, true, true, 1],
+    [true, false, false, 1],
+    [false, true, false, 0],
+  ]) {
+    let naissances = 0;
+    const naitre = async () => {
+      naissances += 1;
+      return inscrite;
+    };
+    const feint = documentFeint((port) => port.postMessage({ type: TYPES_DU_VIDAGE.rendu, vide }));
+    const rendu = await viderLAdresseApplicative({ origineApplicative: ORIGINE, naitre, ...feint });
+    assert.equal(rendu.vide, attendu);
+    assert.equal(naissances, essais);
+  }
+});
+
 test("seul un `true` franc vaut « vide »", async () => {
   for (const vide of [1, "true", undefined]) {
     const feint = documentFeint((port) => port.postMessage({ type: TYPES_DU_VIDAGE.rendu, vide }));
-    const rendu = await viderLAdresseApplicative({ origineApplicative: ORIGINE, ...feint });
+    const rendu = await viderLAdresseApplicative({
+      origineApplicative: ORIGINE,
+      naitre: NEE,
+      ...feint,
+    });
     assert.equal(rendu.vide, false, String(vide));
   }
 });

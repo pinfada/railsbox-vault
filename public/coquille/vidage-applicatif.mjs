@@ -13,10 +13,20 @@ import {
 } from "/src/coquille/contrat-du-vidage.mjs";
 
 /**
- * @param {{ origineApplicative: string, emplacement: Element, document?: Document, delaiMs?: number }} liaison
+ * VIDE, puis inscrit la NAISSANCE, avant que le Worker écrive le coffre. Sans ce repère, un onglet laissé
+ * ouvert prendrait le nouveau coffre pour le précédent et garderait son `sessionStorage` : pas de coffre.
+ *
+ * @param {{ origineApplicative: string, emplacement: Element, naitre: () => Promise<boolean>,
+ *           document?: Document, delaiMs?: number }} liaison
  * @returns {Promise<{ vide: boolean, motif?: string, reste?: string[] }>} jamais un rejet
  */
-export function viderLAdresseApplicative({
+export async function viderLAdresseApplicative({ naitre, ...liaison }) {
+  const rendu = await demanderLeVidage(liaison);
+  if (rendu.vide && !(await naitre())) return { vide: false, motif: "repere-non-ecrit" };
+  return rendu;
+}
+
+function demanderLeVidage({
   origineApplicative,
   emplacement,
   document = globalThis.document,

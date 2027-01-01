@@ -246,7 +246,7 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
 - **Suites Node** : `coquille-vidage-avant-naissance` (la création),
   `coquille-portabilite-du-worker` (la restauration), `coquille-page-de-vidage` (ce qui fait
   répondre « non vide »).
-- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 19 gardes,
+- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 34 gardes,
   dont l'en-tête servi sans `"cookies"` et l'en-tête qui porterait de nouveau `"storage"`.
 - **Un site hostile** : un lien, un cadre et une image vers la réponse qui efface. Le stockage du
   cadre survit sur les trois moteurs ; le coffre est comparé octet par octet sous Chromium et

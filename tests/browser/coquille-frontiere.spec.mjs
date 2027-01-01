@@ -95,9 +95,15 @@ async function ouvrirLaCoquille(
 async function deverrouillerParLaPhrase(page) {
   await page.locator("#saisie-phrase").fill(PHRASE);
   await page.locator("#ouvrir-par-phrase").click();
-  await expect
-    .poll(async () => (await relevéDeLaCoquille(page)).etat, { timeout: 60000 })
-    .not.toBe(ETATS_DU_VOLUME.verrouille);
+  // Une création refusée le DIT, sans attendre la borne : un état « verrouillé » n'en montrait rien.
+  const issue = async () => {
+    const { etat, vidageManque } = await relevéDeLaCoquille(page);
+    return vidageManque ? "vidage-manque" : etat;
+  };
+  await expect.poll(issue, { timeout: 60000 }).not.toBe(ETATS_DU_VOLUME.verrouille);
+  const { etat, vidageManque, refusDeRequete } = await relevéDeLaCoquille(page);
+  expect(vidageManque, `création refusée : ${JSON.stringify(refusDeRequete)}`).toBeUndefined();
+  expect(etat).not.toBe(ETATS_DU_VOLUME.verrouille);
 }
 
 async function relevéDeLaCoquille(page) {

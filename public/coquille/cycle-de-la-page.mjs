@@ -85,12 +85,15 @@ export function creerCycle({
    * CRÉE l'unique cadre, dès qu'un coffre existe et que l'étape 3 est conclue (#603, ADR 0069). Sans
    * coffre, l'adresse applicative doit rester libre : un cadre y empêcherait le vidage, ici ou ailleurs.
    */
-  function encadrer() {
+  async function encadrer() {
     coffreConnu = true;
     if (cibleDuCadre === null || encadre || mortDuWorker !== null) return;
     encadre = true;
-    pont.frontiere.creerLeCadre(cibleDuCadre.url);
+    const sessionAVider = await pont.repere.sessionAVider();
+    if (mortDuWorker !== null) return;
+    pont.frontiere.creerLeCadre(cibleDuCadre.url, { sessionAVider });
     inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+    publier();
   }
 
   /** VIDE l'adresse applicative à la demande du Worker, juste avant qu'il écrive un coffre. */
@@ -106,6 +109,7 @@ export function creerCycle({
     const { vide, motif, reste } = await viderParLaPage({
       origineApplicative: rapport.origineApplicative,
       emplacement: document.body,
+      naitre: pont.repere.naitre,
     });
     rapport.mesures.vidageMs = Math.round(performance.now() - debut);
     if (!vide) rapport.vidageManque = { motif, reste };
@@ -351,7 +355,7 @@ export function creerCycle({
     cibleDuCadre = cible;
     // Seul un stockage LU dit qu'il n'y a pas de coffre. Absent ou muet, il laisse l'ordre d'avant l'ADR
     // 0069 : s'il revient, ce cadre-ci fait refuser la naissance d'un coffre jusqu'au rechargement.
-    if (coffreConnu || rapport.etat !== ETATS_DU_VOLUME.verrouille) encadrer();
+    if (coffreConnu || rapport.etat !== ETATS_DU_VOLUME.verrouille) await encadrer();
     else inscrire("cadreEtPort", ISSUES_DETAPE.differee, "aucun-coffre");
     return terminer("prete", "coquille:prete");
   }

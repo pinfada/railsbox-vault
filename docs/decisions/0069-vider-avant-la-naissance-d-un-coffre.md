@@ -48,7 +48,28 @@ appartenait le stockage, retirer un cadre déjà créé, et se tromper dans des 
    chargement. Si le stockage revient ensuite, ce cadre interdit le vidage : créer et restaurer sont
    refusés, et la page dit de recharger. Aucun coffre n'y naît sans vidage.
 
-Il n'y a ni repère à retenir, ni identité d'application à comparer, ni cadre à retirer.
+7. **Un onglet resté ouvert efface sa propre session.** Le `sessionStorage` appartient à un onglet :
+   le vidage n'atteint que celui qui crée le coffre. Chaque naissance écrit donc un repère, une
+   valeur aléatoire non secrète. Chaque onglet retient celui du coffre pour lequel il a été effacé.
+   S'ils diffèrent, l'application n'obtient son port qu'après l'effacement.
+
+Il n'y a ni identité d'application à comparer, ni cadre à retirer.
+
+### Le repère, et l'onglet
+
+- **Où.** Le repère est dans l'OPFS de la coquille, à côté du volume (`naissance-du-coffre`). Il
+  n'entre ni dans le volume, ni dans une sauvegarde. Ce que l'onglet retient est dans le
+  `sessionStorage` de la coquille, que l'application ne peut pas lire. `localStorage` reste écarté
+  ([ADR 0040](0040-le-parcours-est-un-ordre-pas-une-decision.md)).
+- **Quand.** Le repère s'écrit après le vidage et avant le coffre. S'il ne s'écrit pas, le coffre ne
+  naît pas.
+- **Qui efface.** Le document que la coquille encadre déjà. Il est à nous, et s'exécute avant toute
+  application, dans le même onglet. Il efface, relit, puis s'annonce de nouveau. Sans cette annonce,
+  il n'a pas de port, et rien ne s'affiche. Il n'y a ni page de plus, ni requête de plus.
+- **Dans le doute, effacer.** Repère illisible, onglet qui ne retient rien : la session est effacée.
+- **Si l'effacement échoue**, la page dit de fermer cet onglet et d'en ouvrir un autre.
+- **« Précédent »** : une page gardée en mémoire se recharge
+  ([ADR 0032](0032-les-fins-d-onglet-ce-que-le-moteur-livre.md)), donc compare de nouveau.
 
 ### Comment vider
 
@@ -60,10 +81,12 @@ Un mécanisme qui ne se lit pas compte comme plein. L'en-tête sert à ce qu'un 
 
 Chromium ne montre pas l'en-tête à un script. La page pose donc des cookies témoins avant la
 demande, et ils doivent avoir disparu **avant** l'effacement par script. Un en-tête servi sans
-`"cookies"` est ainsi refusé. Si le navigateur n'admet aucun cookie dans ce cadre (le WebKit
-mesuré), **rien n'est prouvé de l'en-tête** : on sait seulement que l'application, dans le même
-cadre, ne peut ni poser ni lire un cookie. Si la personne autorise ensuite ces cookies, un ancien
-cookie pourrait réapparaître.
+`"cookies"` est ainsi refusé. Le témoin cloisonné (`Partitioned`) peut rester, si un autre a disparu
+: avec les réglages de cookies `0` et `4` de Firefox, la réponse ne l'efface pas, et l'exiger
+rendait toute création impossible (20 refus sur 20). Si le navigateur n'admet aucun cookie dans ce
+cadre (le WebKit mesuré), **rien n'est prouvé de l'en-tête** : on sait seulement que l'application,
+dans le même cadre, ne peut ni poser ni lire un cookie. Si la personne autorise ensuite ces cookies,
+un ancien cookie pourrait réapparaître.
 
 ### Ce qu'un lien extérieur peut détruire
 
@@ -102,6 +125,13 @@ l'application, ou si Firefox fige l'adresse.
   application antérieure a laissé dans ce navigateur. Cela cesse au coffre suivant.
 - **Un Worker partagé lancé avant la mise à jour** qui les refuse peut réécrire après le vidage,
   sous Chromium ([ADR 0068](0068-refuser-les-workers-partages.md)).
+- **Une session est effacée une fois de trop** à la première ouverture, dans chaque onglet, d'un
+  coffre créé avant ce changement : rien ne distingue un onglet neuf d'un onglet qui a déjà servi.
+- **Un cookie cloisonné posé sur un chemin inconnu survit** avec les réglages de cookies `0` et `4`
+  de Firefox. L'application suivante peut le lire à ce même chemin. Avec le réglage par défaut
+  (`5`), il est effacé.
+- **Un onglet que le navigateur restaure après un plantage** n'a pas été éprouvé. La règle suppose
+  que les deux `sessionStorage` reviennent du même instant.
 - **Deux applications ouvertes en même temps** ne sont pas séparées : la règle « une origine par
   application » (ADR 0018) ne change pas.
 
@@ -109,10 +139,13 @@ l'application, ou si Firefox fige l'adresse.
 
 - **Constaté** sous Chromium et Firefox, cloisonnement du stockage remis (#615), coffre réel et
   machine virtuelle remplacée : un coffre neuf ne lit rien du précédent ; le même coffre retrouve
-  tout ; l'onglet oublié ; le vidage manqué puis réessayé ; les gestes refusés ; le stockage muet
-  puis revenu.
+  tout ; l'onglet laissé ouvert, qui ne rend pas à B la session de A ; la session gardée par le même
+  coffre ; l'effacement manqué ; B qui ne naît pas tant que le cadre de A est affiché ; l'onglet
+  oublié ; le vidage manqué puis réessayé ; les gestes refusés ; le stockage muet puis revenu.
 - **Constaté sous WebKit** : la page de vidage seule. Aucun coffre ne s'y ouvre, et ce WebKit n'est
   pas Safari.
+- **Constaté sous Chromium seul** : l'onglet dupliqué. Sous Firefox, la copie ouverte par l'épreuve
+  arrive sans la session de l'application : « Dupliquer l'onglet » n'y est pas éprouvé.
 - **Non établi** : Safari, et l'en-tête chez l'hébergeur.
   `curl -sI https://<préversion applicative>/cadre/vider.txt` doit montrer
   `clear-site-data: "cookies"`, et **ni** `"cache"`, **ni** `"storage"`. Sans `"cookies"`, aucun
@@ -131,4 +164,8 @@ l'application, ou si Firefox fige l'adresse.
 - **Vider au chargement de la page.** Un onglet oublié l'empêche (0 vidage sur 12), et une simple
   visite effacerait les brouillons de qui vient restaurer.
 - **Vider au démarrage de l'application** (#607). Il faut retenir à qui est le stockage.
+- **Rendre `"storage"` à l'en-tête**, pour atteindre les autres onglets. WebKit n'y efface pas leur
+  session, Firefox n'est pas mesuré, et un lien extérieur effacerait de nouveau les brouillons.
+- **Rappeler la page de vidage à l'ouverture.** Elle ne se charge pas si un autre onglet tient
+  l'application, et tout onglet neuf l'attendrait.
 - **Vider à chaque ouverture.** La personne perdrait ses brouillons à chaque fois.

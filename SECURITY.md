@@ -120,11 +120,13 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
   lisent plus : aucun coffre ne naît, créé ou restauré, avant que le stockage de l'adresse
   applicative ait été effacé puis relu vide
   ([ADR 0069](docs/decisions/0069-vider-avant-la-naissance-d-un-coffre.md)). Éprouvé sous Chromium
-  et Firefox ; pas dans Safari. **Un coffre créé avant ce changement n'est pas vidé** : son
-  application peut encore lire ce qu'une application antérieure a laissé dans ce navigateur. Ni le
-  volume, ni les clés, ni la session Rails n'y sont. La réponse qui efface est publique : un autre
-  site peut, sous Chromium, faire disparaître les cookies non cloisonnés de l'application, mais ni
-  ses autres brouillons, ni le coffre ;
+  et Firefox ; pas dans Safari. Un onglet resté ouvert efface sa propre session avant d'afficher
+  l'application d'un autre coffre. Avec une protection des cookies relâchée dans Firefox, un cookie
+  cloisonné posé sur un chemin connu de la seule application précédente survit. **Un coffre créé
+  avant ce changement n'est pas vidé** : son application peut encore lire ce qu'une application
+  antérieure a laissé dans ce navigateur. Ni le volume, ni les clés, ni la session Rails n'y sont.
+  La réponse qui efface est publique : un autre site peut, sous Chromium, faire disparaître les
+  cookies non cloisonnés de l'application, mais ni ses autres brouillons, ni le coffre ;
 - **un Worker partagé lancé avant la mise à jour qui les refuse** (#616,
   [ADR 0068](docs/decisions/0068-refuser-les-workers-partages.md)). Aucun nouveau Worker partagé ne
   démarre dans un cadre sous le nouveau contrôleur. Mais sous Chromium, celui qu'une application

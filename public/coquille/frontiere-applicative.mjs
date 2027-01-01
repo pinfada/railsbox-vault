@@ -52,6 +52,8 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
   let cadre = null;
   let portRestreint = null;
   let observerLeCadre = null;
+  /** Le `sessionStorage` de cet onglet est-il à effacer avant de servir ? Décidé avant le cadre (ADR 0069). */
+  let sessionAVider = true;
   /**
    * Le relais est-il ABANDONNÉ ? Posé par le verrouillage et les fins d'onglet, jamais retiré : une
    * coquille qui a cessé de servir ne recommence pas sans un rechargement.
@@ -74,8 +76,22 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
       dejaOctroye: rapport.portOctroye,
     });
     if (!verdict.accepte) return refuserLAnnonce(verdict.code);
+    if (sessionAVider) {
+      // Sans port, aucune application ne s'affiche : un document qui n'efface pas n'obtient rien.
+      if (decode.message.sessionVide !== true) return demanderDeViderLaSession(event.source);
+      sessionAVider = false;
+      pont.repere.retenir();
+    }
     octroyerLePortRestreint(event.source, rapport.origineApplicative);
   });
+
+  /** @param {WindowProxy} destinataire */
+  function demanderDeViderLaSession(destinataire) {
+    destinataire.postMessage(
+      enveloppeDeMessage(TYPES_APPLICATIFS.sessionAVider),
+      rapport.origineApplicative,
+    );
+  }
 
   /** @param {string} code */
   function refuserLAnnonce(code) {
@@ -333,8 +349,14 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     );
   }
 
-  /** Crée le cadre applicatif. Appelé UNIQUEMENT après l'établissement du canal privilégié. */
-  function creerLeCadre(url) {
+  /**
+   * Crée le cadre applicatif. Appelé UNIQUEMENT après l'établissement du canal privilégié.
+   *
+   * @param {string} url
+   * @param {{ sessionAVider: boolean }} onglet seul un `false` franc dispense d'effacer la session
+   */
+  function creerLeCadre(url, onglet) {
+    sessionAVider = onglet?.sessionAVider !== false;
     const element = document.createElement("iframe");
     element.id = "document-applicatif";
     element.title = "document applicatif";

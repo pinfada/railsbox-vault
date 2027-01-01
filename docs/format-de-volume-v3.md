@@ -3424,6 +3424,7 @@ Avant d'écrire un coffre, le Worker fait vider l'adresse applicative (ADR 0069)
 | privilégié                         | `vault.coquille.barriere-privee`                  | poussée du Worker                                                | 0028             |
 | privilégié                         | `vault.coquille.refus-prive`                      | réponse de tout refus                                            | 0028             |
 | restreint (coquille ↔ application) | `vault.coquille.annonce`                          | application → coquille, sur `window`                             | 0028             |
+| restreint                          | `vault.coquille.session-a-vider`                  | coquille → application, sur `window`, sans port                  | 0069             |
 | restreint                          | `vault.coquille.octroi`                           | coquille → application, sur `window`                             | 0028             |
 | restreint                          | `vault.coquille.etat`                             | demande admise                                                   | 0028             |
 | restreint                          | `vault.coquille.etat-reponse`                     | réponse                                                          | 0028             |

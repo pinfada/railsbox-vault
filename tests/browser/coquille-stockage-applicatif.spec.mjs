@@ -317,22 +317,29 @@ test("un coffre NEUF ne trouve rien du précédent ; le même coffre, rouvert, r
   expect(await ouvrirLApplication(troisieme)).toMatchObject({ application: "app-b", lu: VIDE });
 });
 
-/** Les noms lus dans un cadre de la coquille, au chemin que seule l'application A connaît. */
-async function cookiesDuCheminSecret(page) {
+/** Lit `geste` dans un cadre de la coquille, sous le bac à sable du produit, sans démarrer l'application. */
+async function lireDansUnCadre(page, chemin, geste) {
   await page.evaluate(
     (adresse) =>
       new Promise((rendre) => {
-        const cadre = Object.assign(document.createElement("iframe"), { id: "chemin-secret" });
+        const cadre = Object.assign(document.createElement("iframe"), { id: "cadre-de-lecture" });
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin");
         cadre.addEventListener("load", rendre, { once: true });
         cadre.src = adresse;
         document.body.append(cadre);
       }),
-    `${APP_ORIGIN}${CHEMIN_SECRET}contrat-du-vidage.mjs`,
+    `${APP_ORIGIN}${chemin}`,
   );
-  const cadre = await (await page.locator("#chemin-secret").elementHandle()).contentFrame();
-  const lu = await cadre.evaluate(() => document.cookie);
-  await page.evaluate(() => document.querySelector("#chemin-secret").remove());
+  const cadre = await (await page.locator("#cadre-de-lecture").elementHandle()).contentFrame();
+  const lu = await cadre.evaluate(geste);
+  await page.evaluate(() => document.querySelector("#cadre-de-lecture").remove());
+  return lu;
+}
+
+/** Les noms des cookies, au chemin que seule l'application A connaît. */
+async function cookiesDuCheminSecret(page) {
+  const chemin = `${CHEMIN_SECRET}contrat-du-vidage.mjs`;
+  const lu = await lireDansUnCadre(page, chemin, () => document.cookie);
   return lu
     .split("; ")
     .map((paire) => paire.split("=")[0])
@@ -340,13 +347,140 @@ async function cookiesDuCheminSecret(page) {
     .join();
 }
 
+/** L'onglet quitte la coquille sans se fermer : son `sessionStorage` reste au navigateur. */
+const quitterLaCoquille = (page) => page.goto(`${SHELL_ORIGIN}/src/coquille/contrat-du-vidage.mjs`);
+
+/** Revient à la coquille dans CET onglet, et rend ce que l'application y lit. */
+async function rouvrirDansCetOnglet(page) {
+  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  await deverrouiller(page);
+  return ouvrirLApplication(page);
+}
+
+/** A a servi dans `onglet`, resté ouvert ; puis A disparaît, et B naît et sert dans un autre onglet. */
+async function changerDeCoffreAilleurs(context, origine, onglet) {
+  await quitterLaCoquille(onglet);
+  await effacerLeCoffre(context);
+  origine.application = "app-b";
+  const autre = await creerUnCoffre(context, "app-b");
+  expect((await ouvrirLApplication(autre)).lu).toEqual(VIDE);
+  await autre.close();
+}
+
+test("un onglet LAISSÉ OUVERT ne rend pas à B la session de A ; le même coffre y garde la sienne", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  const onglet = await creerUnCoffre(context, "app-a");
+  expect((await ouvrirLApplication(onglet)).apres.sessionStorage).toBe(1);
+  await quitterLaCoquille(onglet);
+  expect((await rouvrirDansCetOnglet(onglet)).lu.sessionStorage, "même coffre, même onglet").toBe(
+    1,
+  );
+
+  await changerDeCoffreAilleurs(context, origine, onglet);
+  const constatB = await rouvrirDansCetOnglet(onglet);
+  expect(constatB.application).toBe("app-b");
+  // Ce que B a gardé pour tous les onglets reste là : seule la session de cet onglet est partie.
+  expect(constatB.lu).toMatchObject({ localStorage: 1, indexedDB: 1, sessionStorage: 0 });
+  await quitterLaCoquille(onglet);
+  expect((await rouvrirDansCetOnglet(onglet)).lu.sessionStorage, "B garde la sienne").toBe(1);
+});
+
+test("un onglet DUPLIQUÉ emporte la session de A, et ne la rend pas à B", async ({
+  context,
+  browserName,
+}) => {
+  const origine = await hebergeur(context);
+  const onglet = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(onglet);
+  await quitterLaCoquille(onglet);
+  const ouverte = context.waitForEvent("page");
+  await onglet.evaluate((adresse) => void window.open(adresse), onglet.url());
+  const double = await ouverte;
+  await double.waitForLoadState();
+  await onglet.close();
+  const session = () => sessionStorage.length;
+  // Chromium copie aussi la session des cadres ; Firefox, par cette voie, non : la copie y arrive vide.
+  expect(
+    await lireDansUnCadre(double, `${CHEMIN_SECRET}contrat-du-vidage.mjs`, session),
+    "témoin : ce que la copie porte de la session de A",
+  ).toBe(browserName === "chromium" ? 1 : 0);
+
+  await changerDeCoffreAilleurs(context, origine, double);
+  expect((await rouvrirDansCetOnglet(double)).lu).toMatchObject({
+    localStorage: 1,
+    sessionStorage: 0,
+  });
+});
+
+test("effacement de la session MANQUÉ : aucune application ne s'affiche, et un nouvel onglet marche", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  const onglet = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(onglet);
+  await changerDeCoffreAilleurs(context, origine, onglet);
+  // Dans cet onglet seulement, le navigateur n'efface plus.
+  await onglet.addInitScript((adresse) => {
+    if (location.origin === adresse) Storage.prototype.clear = () => {};
+  }, APP_ORIGIN);
+  await onglet.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
+  const cadre = onglet.frameLocator("#document-applicatif");
+  await expect(cadre.getByRole("alert")).toContainText(
+    "Fermez cet onglet, puis rouvrez votre coffre dans un nouvel onglet",
+    { timeout: DELAI },
+  );
+  await deverrouiller(onglet);
+  await demarrer(onglet);
+  await expect(cadre.locator("#application-servie")).toHaveCount(0);
+  expect((await releve(onglet)).portOctroye).toBe(false);
+  expect(await workerDeConfiance(onglet).evaluate(() => globalThis.constats.length)).toBe(0);
+  await onglet.close();
+
+  const nouveau = await rouvrir(context);
+  expect((await ouvrirLApplication(nouveau)).lu).toMatchObject({
+    localStorage: 1,
+    sessionStorage: 0,
+  });
+});
+
+test("tant que le cadre de A est affiché dans un onglet, B ne naît pas dans un autre", async ({
+  context,
+}) => {
+  await hebergeur(context);
+  await laisserDesBrouillons(context);
+  const premier = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(premier);
+  await premier.reload();
+  const servie = premier.frameLocator("#document-applicatif").locator("#application-servie");
+  await expect(servie).toHaveCount(1, { timeout: DELAI });
+  await effacerLeCoffre(context);
+
+  const autre = await charger(context);
+  await autre.fill("#saisie-phrase", PHRASE);
+  await autre.click("#ouvrir-par-phrase");
+  await expect(autre.locator("#parcours-refus")).toContainText("Fermez les autres onglets", {
+    timeout: DELAI,
+  });
+  expect(await fichiersDuCoffre(autre)).toEqual([]);
+});
+
 /** Un AUTRE site : un lien vers la réponse qui efface, puis un cadre et une image qui la demandent. */
 async function visiterUnSiteHostile(contexte) {
   const site = "http://127.0.0.2:4175/autre-site.html";
   const cible = `${APP_ORIGIN}/cadre/vider.txt`;
   const servies = [];
-  contexte.on("response", (reponse) => {
-    if (reponse.url() === cible) servies.push(reponse.request().resourceType());
+  const noter = (requete) => {
+    if (requete.url() !== cible) return;
+    const imbriquee = requete.isNavigationRequest() && requete.frame().parentFrame() !== null;
+    servies.push(imbriquee ? "cadre" : requete.resourceType());
+  };
+  contexte.on("response", (reponse) => noter(reponse.request()));
+  // Chromium jette ce texte demandé comme image APRÈS l'avoir reçu : ce refus-là, et lui seul, vaut réponse.
+  contexte.on("requestfailed", (requete) => {
+    if (requete.failure().errorText === "net::ERR_BLOCKED_BY_ORB") noter(requete);
   });
   await contexte.route(site, (route) =>
     route.fulfill({
@@ -357,10 +491,13 @@ async function visiterUnSiteHostile(contexte) {
   );
   const page = await contexte.newPage();
   await page.goto(site);
+  await expect.poll(() => servies.toSorted(), { timeout: DELAI }).toEqual(["cadre", "image"]);
   await page.getByRole("link").click();
   await page.waitForURL(cible);
   await page.close();
-  return servies;
+  expect(servies, "le lien, le cadre et l'image ont atteint la réponse qui efface").toContain(
+    "document",
+  );
 }
 
 test("un LIEN et un cadre d'un autre site n'effacent ni les brouillons, ni le coffre, ni la réserve", async ({
@@ -398,7 +535,7 @@ test("un LIEN et un cadre d'un autre site n'effacent ni les brouillons, ni le co
   const avant = await garde();
   expect(Object.keys(avant.fichiers).some((nom) => nom.includes("coquille.cles"))).toBe(true);
 
-  expect(await visiterUnSiteHostile(context)).toContain("document");
+  await visiterUnSiteHostile(context);
 
   expect(await garde()).toEqual(avant);
   await coquille.close();
@@ -643,12 +780,13 @@ test("la page de vidage efface tout ce qu'un cadre de la même adresse a laissé
 
   // Un autre site mène à la réponse qui efface : ce que garde le cadre de la coquille y survit.
   const depose = await dansUnCadre(compter);
-  expect(await visiterUnSiteHostile(durable ?? context)).toContain("document");
+  await visiterUnSiteHostile(durable ?? context);
   expect(await dansUnCadre(compter), "un lien extérieur n'efface rien").toEqual(depose);
 
   const rendu = await page.evaluate(async (origineApplicative) => {
     const { viderLAdresseApplicative } = await import("/coquille/vidage-applicatif.mjs");
-    return viderLAdresseApplicative({ origineApplicative, emplacement: document.body });
+    const naitre = async () => true;
+    return viderLAdresseApplicative({ origineApplicative, emplacement: document.body, naitre });
   }, APP_ORIGIN);
   expect(rendu).toEqual({ vide: true });
   expect(await dansUnCadre(compter)).toEqual({
