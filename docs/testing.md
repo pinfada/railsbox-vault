@@ -374,6 +374,16 @@ d'indice ≡ i−1 modulo n). `LOTS` (`tools/rejouer-les-campagnes.mjs`) répart
 figure exactement une fois, qu'aucun script `muter-gardes-*.mjs` n'est oublié, et que les tranches
 partitionnent la table.
 
+**Répartition actuelle (#657).** Les 47 mutants d’hébergement ont pris 528 s au run du ticket,
+contre 120 s pour 21 avant #654. La campagne est coupée en trois tranches : 2/3 dans le lot 3, 1/3
+et 3/3 dans le lot 6. Elles comptent respectivement 1, 2 et 3 mutants jouant Rails ; les cinq
+mutants de #656 s’ajoutent à raison de 2, 2 et 1. Les trois autres campagnes du lot 3 (75 s) passent
+au lot 4. Estimation des durées du lanceur pour les lots 1 à 6 : 397, 363, 360, 346, 322 et 393 s.
+Calcul : 528 s, dont six passages Rails à environ 12 s chacun (journal CI), le reste réparti sur 47
+mutants ; les cinq nouveaux sont comptés à 11,3 s chacun. Les lots 1, 2, 4 et 5 partent des mesures
+#570 ; le lot 3 part des 171 s de coquille et 75 s du ticket. Ce sont des projections, à mesurer en
+CI. Ruby, les gemmes et `VAULT_EXIGER_RAILS` sont requis aux lots 3 et 6.
+
 **Un seul statut requis.** La matrice `mutations-lot` (« Mutations (lot N) », `fail-fast: false`)
 est suivie du job « Campagnes de mutation » (`needs: [mutations-lot]`, `if: always()`), qui n'est
 vert que si le résultat agrégé de la matrice est `success` : un lot en échec, annulé, sauté ou

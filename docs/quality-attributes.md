@@ -1913,3 +1913,8 @@ décomposition et relevés bruts :
 dépasse 60 secondes dans les vingt essais. Sur des machines différentes, les temps observés
 diffèrent beaucoup, et les deux lignes ne comparent donc pas les deux applications. Le démarrage par
 instantané distribué n'est pas mesuré ici.
+
+Les campagnes de mutation sont réparties en six lots (#657), dont les lots 3 et 6 installent Ruby et
+Rails pour les tranches d’hébergement. La cible reste 450 s par lot et le plafond 15 min ; les
+projections et leur méthode figurent dans
+[testing.md](testing.md#la-scission-des-campagnes-de-mutation-et-du-job-de-produit-328).
