@@ -120,10 +120,11 @@ libellés et le Statut le disent.
   fois.
 - Un refus remet le ticket à « En cours ». Une approbation le passe à « Recette QA » : la PR attend
   la CI, l'accord du propriétaire s'il est requis, puis la fusion.
-- Un commit poussé après l'approbation la périme : revenir à `relecture:en-cours` jusqu'à ce que le
-  relecteur confirme le dernier commit.
+- Un commit poussé après l'approbation la périme : celui qui pousse remet `relecture:en-cours` sur
+  la PR et « En revue » sur le ticket, jusqu'à ce que le relecteur confirme le dernier commit.
 - Une relecture coupée par le filtre d'un fournisseur ne vaut ni approbation ni refus : laisser
   `relecture:en-cours`.
+- Sans droit sur le tableau, l'agent consigne le Statut à poser dans le suivi (#446).
 
 ## Fusion
 
