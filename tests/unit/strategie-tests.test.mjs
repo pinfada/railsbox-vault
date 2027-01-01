@@ -227,3 +227,35 @@ test("le bilan commun conserve chaque part sans répéter le cache partagé", as
   );
   assert.deepEqual(echecsRecents(lignes), ["b"]);
 });
+
+test("le bilan lit un artefact à plat ou enfoui, et accepte l'absence d'artefact", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "bilan-dispositions-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "tools"), { recursive: true });
+  await cp("tools/strategie", join(cwd, "tools/strategie"), { recursive: true });
+  const lancer = () =>
+    execFileSync(process.execPath, ["tools/strategie/fusionner-parts.mjs"], {
+      cwd,
+      encoding: "utf8",
+    });
+  for (const chemin of ["historique.jsonl", "part/dossier/historique.jsonl"]) {
+    await mkdir(join(cwd, "parts", ...chemin.split("/").slice(0, -1)), { recursive: true });
+    const mesure = {
+      id: chemin,
+      spec: chemin,
+      date: "2027-01-01T00:00:00Z",
+      ok: false,
+      ms: 1,
+      environnement: "linux",
+    };
+    await writeFile(join(cwd, "parts", chemin), JSON.stringify(mesure) + "\n");
+    lancer();
+    const lignes = (await readFile(join(cwd, "reports/strategie/historique.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map(JSON.parse);
+    assert.ok(lignes.some((l) => l.id === chemin));
+  }
+  await rm(join(cwd, "parts"), { recursive: true });
+  assert.match(lancer(), /aucun artefact/i);
+});
