@@ -215,13 +215,17 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
 
 - **`tests/browser/coquille-stockage-applicatif.spec.mjs`** (projets `stockage-applicatif-*`) : le
   parcours d'une personne, avec le coffre réel et le **cloisonnement du stockage d'un navigateur
-  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Sept épreuves sous
+  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Dix épreuves sous
   Chromium et Firefox. Sous WebKit, seule la page de vidage est jouée, dans un profil sur disque :
   aucun coffre ne s'y ouvre.
-- **Trois suites Node** : `coquille-stockage-applicatif` (quand vider, pour quelle application),
+- **`tests/browser/coquille-portabilite.spec.mjs`**, deux épreuves « #603 » : une vraie restauration
+  dont l'onglet se ferme avant la réponse, avec un repère absent puis identique.
+- **Quatre suites Node** : `coquille-stockage-applicatif` (quand vider, pour quelle application),
   `coquille-page-de-vidage` (ce qui fait répondre « non vide »), `coquille-application-preparee` (le
-  Worker ne démarre que l'application préparée).
-- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 27 gardes, 27
+  Worker ne démarre que l'application préparée), `coquille-controleur-du-cadre` (sous quel Service
+  Worker le cadre s'ouvre). Cette dernière garde n'est tenue sous Firefox que par la suite Node :
+  sans elle, l'épreuve de navigateur n'échoue que sous Chromium.
+- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 35 gardes, 35
   tuées.
 
 Une épreuve qui ne démarre pas d'application, mais qui a besoin du cadre, le demande dans l'adresse

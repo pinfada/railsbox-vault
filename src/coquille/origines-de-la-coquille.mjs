@@ -26,6 +26,8 @@
 // alors aucun cadre et le dit dans son état : encadrer une origine devinée reviendrait à choisir
 // soi-même celui qu'on va croire.
 
+import { estReserveAuxLiens } from "./relais-http.mjs";
+
 /** Hôte local de la coquille, et son pendant applicatif. Deux origines, une seule interface. */
 export const HOTE_LOCAL_COQUILLE = "127.0.0.1";
 export const HOTE_LOCAL_APPLICATION = "localhost";
@@ -111,7 +113,9 @@ export const CHEMIN_APPLICATIF_PAR_DEFAUT = "/document-applicatif.html";
  * @returns {string | null} le chemin, ou `null` s'il n'en est pas un
  */
 export function cheminApplicatifAdmis(chemin) {
-  return cheminSansDetour(chemin);
+  const admis = cheminSansDetour(chemin);
+  // Une réponse réservée n'est jamais chargée parce qu'un lien la nomme (#603, ADR 0068).
+  return admis === null || estReserveAuxLiens(admis.split(/[?#]/u)[0]) ? null : admis;
 }
 
 /** Les ENCODAGES d'un séparateur ou d'un point : un détour écrit autrement reste un détour. */

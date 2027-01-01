@@ -46,7 +46,7 @@ function emetteur() {
 }
 
 const serviceWorker = Object.assign(emetteur(), {
-  controller: {},
+  controller: { scriptURL: "https://app.exemple/service-worker-du-cadre.mjs?gardes=2" },
   register: async () => ({}),
 });
 Object.defineProperty(globalThis, "navigator", {

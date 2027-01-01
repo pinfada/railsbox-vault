@@ -33,7 +33,13 @@
 //     et le cadre se remplace de lui-même. Aucune horloge, aucun essai compté, aucun abandon
 //     définitif — une annonce réveille l'attente quel que soit ce qui s'est passé avant.
 
-import { CONTRAT_DU_CADRE, TYPES_DU_CADRE, origineDistincteDuParent } from "./contrat-du-cadre.mjs";
+import {
+  ADRESSE_DU_SERVICE_WORKER,
+  CONTRAT_DU_CADRE,
+  DELAI_DU_CONTROLE_MS,
+  TYPES_DU_CADRE,
+  origineDistincteDuParent,
+} from "./contrat-du-cadre.mjs";
 import {
   TYPES_APPLICATIFS,
   decoderMessage,
@@ -229,7 +235,7 @@ function brancherLeCourtier(port, publier) {
  */
 async function installerPuisEncadrer({ document, emplacement, publier, courtier }) {
   try {
-    const enregistrement = await navigator.serviceWorker.register("/service-worker-du-cadre.mjs", {
+    const enregistrement = await navigator.serviceWorker.register(ADRESSE_DU_SERVICE_WORKER, {
       type: "module",
       scope: "/",
     });
@@ -258,15 +264,39 @@ function afficherRefusDuServiceWorker(document, emplacement, message) {
   emplacement.append(alerte);
 }
 
-/** Attend que ce document soit CONTRÔLÉ. `controllerchange` suffit ; `ready` ne le garantit pas. */
-function attendreLeControle(enregistrement) {
-  if (navigator.serviceWorker.controller !== null) return Promise.resolve();
-  const controle = new Promise((resolu) => {
-    navigator.serviceWorker.addEventListener("controllerchange", () => resolu(), { once: true });
+/** Ce Service Worker est-il celui qui porte les gardes attendues ? Son adresse le dit. */
+function porteLesGardes(serviceWorker) {
+  if (!serviceWorker) return false;
+  const { pathname, search } = new URL(serviceWorker.scriptURL);
+  return `${pathname}${search}` === ADRESSE_DU_SERVICE_WORKER;
+}
+
+/**
+ * Attend que ce document soit contrôlé par le Service Worker qui PORTE LES GARDES, et non par un ancien
+ * (#616, ADR 0068). `controllerchange` suffit ; `ready` ne le garantit pas. Rejette au bout du délai.
+ */
+export function attendreLeControle(
+  enregistrement,
+  { serviceWorker = navigator.serviceWorker, delaiMs = DELAI_DU_CONTROLE_MS } = {},
+) {
+  if (porteLesGardes(serviceWorker.controller)) return Promise.resolve();
+  const controle = new Promise((resolu, rejete) => {
+    const minuterie = setTimeout(() => {
+      serviceWorker.removeEventListener("controllerchange", juger);
+      rejete(new DOMException("aucun contrôleur à jour", "TimeoutError"));
+    }, delaiMs);
+    function juger() {
+      if (!porteLesGardes(serviceWorker.controller)) return;
+      clearTimeout(minuterie);
+      serviceWorker.removeEventListener("controllerchange", juger);
+      resolu();
+    }
+    serviceWorker.addEventListener("controllerchange", juger);
   });
   // Un Service Worker DÉJÀ actif — un autre coffre l'a enregistré — ne réclame pas ce document de
   // lui-même : on le lui demande. Un Service Worker encore en installation le fera à son activation.
-  enregistrement?.active?.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.reclamer));
+  const actif = enregistrement?.active;
+  if (porteLesGardes(actif)) actif.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.reclamer));
   return controle;
 }
 

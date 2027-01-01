@@ -115,8 +115,16 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
   APRÈS l'autre ne se lisent plus : le coffre vide le stockage de l'adresse applicative avant d'en
   ouvrir une autre, le relit vide, et sinon ne l'ouvre pas
   ([ADR 0068](docs/decisions/0068-vider-le-stockage-applicatif.md)). Éprouvé sous Chromium et
-  Firefox ; pas dans Safari. Un coffre créé avant ce changement n'est pas vidé. Les Workers
-  partagés, qui pourraient réécrire après le vidage, sont refusés aux applications ;
+  Firefox ; pas dans Safari. Deux restes :
+  - **un coffre créé avant ce changement n'est pas vidé.** L'application de ce coffre peut encore
+    lire ce qu'une application antérieure a laissé à l'adresse applicative dans ce navigateur :
+    `localStorage`, IndexedDB, caches, OPFS, et cookies lisibles par un script. Ni le volume, ni les
+    clés, ni la session Rails n'y sont. Cela cesse au premier vidage : autre application, coffre
+    recréé ou restauré ;
+  - **un Worker partagé lancé avant la mise à jour ne peut pas être arrêté.** Les applications ne
+    peuvent plus en créer. Mais sous Chromium, celui qu'une application avait prolongé exprès
+    (`extendedLifetime`) survit environ cinq minutes à sa dernière page. Mesuré : il réécrit après
+    le vidage, et l'application suivante le lit ;
 - **le TEMPS de la coquille.** Un document applicatif hostile peut poster autant de messages qu'il
   veut, et chacun est décodé et compté : le fil d'exécution que la coquille partage avec lui n'est
   pas défendu, et ne peut pas l'être — un document encadré occupe de toute façon le processus qui

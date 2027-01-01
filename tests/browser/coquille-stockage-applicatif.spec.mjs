@@ -17,6 +17,7 @@ import path from "node:path";
 
 import { expect, test } from "../support/test.mjs";
 import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
+import { ADRESSE_DU_SERVICE_WORKER } from "../../public/cadre/contrat-du-cadre.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { CLE_DU_REPERE } from "../../src/coquille/stockage-applicatif.mjs";
@@ -69,7 +70,7 @@ const SCRIPT_DE_L_APPLICATION = `
   await fetch("/constat", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ application: document.title, lu, partage, depot, apres: await lire() }),
+    body: JSON.stringify({ application: document.title, lu, partage, controleur: navigator.serviceWorker.controller?.scriptURL, depot, apres: await lire() }),
   });
 `;
 
@@ -159,16 +160,19 @@ async function hebergeur(context) {
   await context.route("**/src/vm/boot-de-reference.mjs", (route) =>
     route.fulfill({ contentType: "text/javascript; charset=utf-8", body: MACHINE_D_EPREUVE }),
   );
-  await context.route("**/cadre/vider.txt", (route) => {
+  // Le CHEMIN exact : un motif « **/cadre/vider.txt » prendrait aussi l'adresse de la coquille qui le cite.
+  const efface = (url) => url.pathname === "/cadre/vider.txt";
+  await context.route(efface, (route) => {
     etat.effacements += 1;
     return etat.effacementServi ? route.continue() : route.fulfill({ status: 503, body: "" });
   });
   return etat;
 }
 
-async function charger(context) {
+async function charger(context, parametres = "") {
   const page = await context.newPage();
-  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
+  const adresse = `${SHELL_ORIGIN}/index.html?vue=complete${parametres}`;
+  await page.goto(adresse, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   return page;
 }
@@ -182,8 +186,8 @@ async function deverrouiller(page) {
 }
 
 /** Crée un coffre, et pose le manifeste que l'installation de `id` y aurait laissé. */
-async function creerUnCoffre(context, id) {
-  const page = await charger(context);
+async function creerUnCoffre(context, id, parametres) {
+  const page = await charger(context, parametres);
   await deverrouiller(page);
   await page.evaluate(async (texte) => {
     const racine = await navigator.storage.getDirectory();
@@ -345,6 +349,60 @@ test("un Worker PARTAGÉ ne démarre pas dans le cadre (#616)", async ({ context
   await hebergeur(context);
   const page = await creerUnCoffre(context, "app-a");
   expect((await ouvrirLApplication(page)).partage).toMatch(/^refuse/);
+});
+
+test("un LIEN qui demande le cadre d'avance n'empêche pas d'ouvrir, même s'il faut vider", async ({
+  context,
+}) => {
+  await hebergeur(context);
+  const lien = "&document-applicatif=/document-applicatif.html";
+  const page = await creerUnCoffre(context, "app-a", lien);
+  await expect(page.locator("#document-applicatif")).toHaveCount(1);
+  expect((await ouvrirLApplication(page)).lu).toEqual(VIDE);
+  expect((await releve(page)).stockageApplicatif).toBe("vider");
+  await expect(page.locator("#document-applicatif")).toHaveCount(1);
+});
+
+test("un LIEN vers une réponse réservée ne la fait pas charger : rien n'est effacé", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  const premiere = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(premiere);
+  await premiere.close();
+  const avant = origine.effacements;
+  const page = await charger(context, "&document-applicatif=/cadre/vider.txt");
+  await expect(page.locator("#document-applicatif")).toHaveAttribute(
+    "src",
+    `${APP_ORIGIN}/document-applicatif.html`,
+  );
+  await deverrouiller(page);
+  expect((await ouvrirLApplication(page)).lu).toMatchObject({ localStorage: 1, indexedDB: 1 });
+  expect(origine.effacements).toBe(avant);
+});
+
+test("un navigateur d'AVANT : l'application ne s'ouvre que sous le Service Worker à jour (#616)", async ({
+  context,
+}) => {
+  await hebergeur(context);
+  const premiere = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(premiere);
+  // L'ancien Service Worker reprend l'adresse, comme dans un profil d'avant ce changement.
+  const courtier = await (
+    await premiere.locator("#document-applicatif").elementHandle()
+  ).contentFrame();
+  await courtier.evaluate(async () => {
+    const pris = new Promise((suite) =>
+      navigator.serviceWorker.addEventListener("controllerchange", suite, { once: true }),
+    );
+    await navigator.serviceWorker.register("/service-worker-du-cadre.mjs", { type: "module" });
+    await pris;
+  });
+  await premiere.close();
+  const constat = await ouvrirLApplication(await rouvrir(context));
+  expect(constat.controleur).toBe(`${APP_ORIGIN}${ADRESSE_DU_SERVICE_WORKER}`);
+  expect(constat.partage).toMatch(/^refuse/);
+  expect(constat.lu).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
 });
 
 test("la page de vidage efface tout ce qu'un cadre de la même adresse a laissé", async ({

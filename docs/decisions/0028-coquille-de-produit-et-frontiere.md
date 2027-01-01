@@ -21,7 +21,8 @@ La coquille ne crée plus le cadre applicatif au chargement, mais quand la perso
 application : elle doit d'abord savoir laquelle, et vider au besoin ce que la précédente a laissé
 ([ADR 0068](0068-vider-le-stockage-applicatif.md)). Le canal privilégié est toujours établi avant le
 cadre. Une adresse qui nomme le chemin encadré (`?document-applicatif=…`) l'obtient encore dès le
-chargement ; un vidage devenu nécessaire y est refusé.
+chargement. Si un vidage est nécessaire, la coquille ferme le port de ce cadre, le retire, vide,
+puis en crée un neuf : chaque cadre n'obtient qu'un port, et deux ports ne vivent jamais ensemble.
 
 ## Contexte
 

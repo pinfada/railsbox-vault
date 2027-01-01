@@ -117,6 +117,15 @@ Le fermer : quand le Service Worker du cadre répond 403 à toute requête de de
 après le vidage (8 essais sur 8 par moteur). Mesuré avec une variante du banc ; le produit n'a pas
 cette garde. Ni Firefox ni WebKit ne prolongent ces Workers.
 
+**Mesure ajoutée le même jour : celui qui tourne déjà à la mise à jour.** A lance un Worker partagé
+qui écrit toutes les demi-secondes, sous un premier Service Worker, puis sa page est fermée. Deux
+secondes plus tard : vidage (en-tête et script), installation d'un nouveau Service Worker, puis B
+lit trois secondes après. Stockage cloisonné, un essai par cas.
+
+- Chromium 156, avec `extendedLifetime` : il écrit toujours, et **B lit la base de A**.
+- Chromium 156, sans cette option : il s'arrête avec la page de A ; B ne lit rien.
+- Firefox 157, avec cette option : même résultat, B ne lit rien.
+
 ### Firefox se fige si A réécrit dans un autre onglet pendant l'en-tête
 
 Essai dédié : trois onglets (la coquille qui vide, A qui réécrit, un témoin sans lien), chacun

@@ -21,6 +21,7 @@ function stockageFeint(depart) {
   return {
     getItem: (cle) => valeurs.get(cle) ?? null,
     setItem: (cle, valeur) => valeurs.set(cle, valeur),
+    removeItem: (cle) => valeurs.delete(cle),
     valeur: () => valeurs.get(CLE_DU_REPERE) ?? null,
   };
 }
@@ -36,6 +37,7 @@ function preparation({ depart, application, rendu = { vide: true } }) {
       journal.push(`vider:${stockage.valeur()}`);
       return rendu;
     },
+    retirerLeCadre: () => journal.push("retirer"),
     encadrer: () => journal.push(`encadrer:${stockage.valeur()}`),
     noter: (conduite) => journal.push(`noter:${conduite}`),
   });
@@ -53,7 +55,12 @@ test("la MÊME application : rien n'est vidé, le cadre est créé", async () =>
 test("une AUTRE application : le repère dit « à vider » avant d'effacer, et le cadre vient après", async () => {
   const p = preparation({ depart: "application:app:b", application: A });
   await p.preparer();
-  assert.deepEqual(p.journal, ["vider:a-vider", "noter:vider", "encadrer:application:app:a"]);
+  assert.deepEqual(p.journal, [
+    "retirer",
+    "vider:a-vider",
+    "noter:vider",
+    "encadrer:application:app:a",
+  ]);
 });
 
 test("sans repère : un coffre déjà servi garde tout, un coffre sans application installée vide", () => {
@@ -76,7 +83,7 @@ test("le vidage ÉCHOUE : code nommé, aucun cadre, et le repère reste « à vi
   for (const rendu of [{ vide: false }, { vide: "oui" }, null]) {
     const p = preparation({ depart: "application:app:b", application: A, rendu });
     await assert.rejects(p.preparer(), { code: CODES_REFUS_COQUILLE.stockageApplicatifNonVide });
-    assert.deepEqual(p.journal, ["vider:a-vider"]);
+    assert.deepEqual(p.journal, ["retirer", "vider:a-vider"]);
     assert.equal(p.stockage.valeur(), "a-vider");
   }
 });
@@ -100,23 +107,82 @@ test("un coffre CRÉÉ ou RESTAURÉ exige un vidage ; les autres demandes n'y to
     assert.equal(await demander(type, {}), rendu);
     return stockage.valeur();
   };
-  assert.equal(await jouer("deverrouillage", { coffreCree: true }), "a-vider");
+  assert.equal(await jouer("deverrouiller", { coffreCree: true }), "a-vider");
   assert.equal(await jouer("restaurer", {}), "a-vider");
-  assert.equal(await jouer("deverrouillage", { coffreCree: false }), "application:app:a");
+  assert.equal(await jouer("deverrouiller", { coffreCree: false }), "application:app:a");
   assert.equal(await jouer("fermeture", undefined), "application:app:a");
 });
 
-test("une restauration REFUSÉE laisse le repère : le coffre en place n'a pas changé", async () => {
-  const stockage = stockageFeint("application:app:a");
-  const refus = new Error("fichier étranger");
+/** Une demande dont la réponse ne vient JAMAIS : l'onglet est fermé pendant que le Worker écrit. */
+function demandeSansReponse({ depart, type, absent = true }) {
+  const stockage = stockageFeint(depart);
+  const vus = [];
+  const demander = enMarquantLesCoffresNeufs({
+    demander: () => {
+      vus.push(repereDuStockage(stockage).lire());
+      return new Promise(() => {});
+    },
+    repere: repereDuStockage(stockage),
+    coffreAbsent: () => absent,
+  });
+  void demander(type, {});
+  return { stockage, vus };
+}
+
+test("onglet fermé AVANT la réponse : restauré ou créé, le coffre fera vider, repère absent ou identique", () => {
+  for (const type of ["restaurer", "deverrouiller"]) {
+    for (const depart of [undefined, "application:app:a"]) {
+      const { stockage, vus } = demandeSansReponse({ depart, type });
+      const attendu = { absent: false, identite: null };
+      assert.deepEqual(vus, [attendu], `${type} : posé avant que le Worker ne reçoive la demande`);
+      const repere = repereDuStockage(stockage).lire();
+      const conduite = conduiteDuStockage({ repere, identite: "app:a", installee: true });
+      assert.equal(conduite, "vider", `${type}, ${depart}`);
+    }
+  }
+});
+
+test("rouvrir un coffre qui EXISTE ne touche pas au repère, même si la réponse ne vient pas", () => {
+  const depart = "application:app:a";
+  const { stockage } = demandeSansReponse({ depart, type: "deverrouiller", absent: false });
+  assert.equal(stockage.valeur(), depart);
+});
+
+/** Une restauration refusée sous `code`, pendant laquelle `pendant` peut agir sur le même stockage. */
+async function restaurationRefusee({ depart, code, pendant = () => {} }) {
+  const stockage = stockageFeint(depart);
   const demander = enMarquantLesCoffresNeufs({
     demander: async () => {
-      throw refus;
+      pendant(stockage);
+      throw Object.assign(new Error("refus"), { code });
     },
     repere: repereDuStockage(stockage),
   });
-  await assert.rejects(demander("restaurer", {}), refus);
-  assert.equal(stockage.valeur(), "application:app:a");
+  await assert.rejects(demander("restaurer", {}), { code });
+  return stockage.valeur();
+}
+
+test("restauration refusée parce qu'un coffre EST LÀ : son repère est rendu, il ne perdra rien", async () => {
+  const code = CODES_REFUS_COQUILLE.emplacementOccupe;
+  for (const depart of [undefined, "application:app:a", "a-vider"]) {
+    assert.equal(await restaurationRefusee({ depart, code }), depart ?? null);
+  }
+});
+
+test("restauration rompue en COURS d'écriture : le vidage reste exigé", async () => {
+  for (const code of ["VAULT_ARCHIVE_DIGEST_MISMATCH", undefined]) {
+    const brut = await restaurationRefusee({ depart: "application:app:a", code });
+    assert.equal(repereDuStockage(stockageFeint(brut)).lire().identite, null);
+  }
+});
+
+test("un AUTRE onglet a exigé un vidage entre-temps : un refus ici ne l'efface pas", async () => {
+  const brut = await restaurationRefusee({
+    depart: "application:app:a",
+    code: CODES_REFUS_COQUILLE.emplacementOccupe,
+    pendant: (stockage) => repereDuStockage(stockage).exigerLeVidage(),
+  });
+  assert.equal(brut, "a-vider");
 });
 
 test("un coffre ÉPINGLÉ est identifié par son éditeur, jamais par l'`app.id` que l'auteur choisit", () => {

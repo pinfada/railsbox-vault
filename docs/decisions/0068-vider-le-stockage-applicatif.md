@@ -41,6 +41,20 @@ onglet ne peut ouvrir l'application. Il identifie l'application, vide si besoin,
 repère, et crée seulement ensuite le cadre. « À vider » est écrit avant d'effacer : un onglet fermé
 au milieu recommence le vidage au prochain démarrage.
 
+**« À vider » est aussi écrit avant qu'un coffre neuf n'existe**, c'est-à-dire avant que la demande
+de création ou de restauration ne parte. Un onglet fermé entre la dernière écriture et la réponse
+laisse donc un coffre qui videra. Si la restauration est refusée sans rien écrire, par exemple parce
+qu'un coffre est déjà là, le repère d'avant est remis. Dans le doute, « à vider » reste.
+
+**Un lien peut demander le cadre dès le chargement** (`?document-applicatif=…`).
+
+- Si un vidage est nécessaire, la coquille ferme le port de ce cadre, le retire, vide, puis crée un
+  cadre neuf. Deux ports ne vivent jamais ensemble, et chaque cadre n'en obtient qu'un : la garde de
+  l'ADR 0028 reste entière.
+- Un lien ne fait charger **aucun chemin réservé** de l'adresse applicative, dont
+  `/cadre/vider.txt`. Seul le courtier fait exception, avec les bancs d'essai, qui ne sont pas
+  publiés.
+
 ## Décision 2 — Ce qui identifie « une autre application »
 
 - **Coffre lié à un éditeur** (ADR 0059) : le numéro du dépôt GitHub et le fichier de fabrication,
@@ -96,6 +110,17 @@ le vidage**. Le Service Worker du cadre refuse donc toute demande de destination
 (`CADRE_WORKER_PARTAGE_REFUSE`). Ceux créés depuis un `blob:` étaient déjà bloqués par la politique
 du cadre.
 
+**À la mise à jour.** Un navigateur déjà servi garde l'ancien Service Worker un moment. Le nouveau a
+donc une adresse à lui, `/service-worker-du-cadre.mjs?gardes=2`, et le courtier n'ouvre
+l'application que sous celui-là. S'il ne prend pas la main en 60 secondes, l'application ne s'ouvre
+pas.
+
+**Ceux qui tournent déjà ne peuvent pas être arrêtés.** Mesuré sous Chromium 156, stockage cloisonné
+: un Worker partagé lancé **avant** la mise à jour avec `extendedLifetime` a continué après le
+vidage et après l'installation du nouveau Service Worker, et l'application suivante a lu ce qu'il
+avait réécrit. Sans cette option, il s'arrête avec sa dernière page ; sous Firefox 157 aussi. Un
+seul essai par cas. Aucune parade n'est ajoutée. Voir « Limites ».
+
 **Ce que cela coûte.** Une application Rails qui emploie `SharedWorker` reçoit une erreur à sa
 création et perd cette fonction, par exemple une connexion commune à plusieurs onglets.
 L'application de référence n'en crée aucun. Les Workers dédiés marchent.
@@ -117,11 +142,14 @@ Cela ne remplace pas une adresse par application (ADR 0018) : ce vidage sépare 
 
 ## Limites
 
-- **Un coffre d'avant ce changement** garde son stockage, y compris ce qu'une application encore
-  antérieure y aurait laissé. Il a déjà pu le lire.
-- **Le repère de création est écrit juste après la création du coffre.** Si le navigateur est coupé
-  entre les deux, le repère précédent reste. Seul effet : un coffre recréé pour la **même**
-  application retrouve l'ancien stockage de cette application.
+- **Un coffre d'avant ce changement** garde son stockage. L'application de ce coffre peut donc
+  encore lire ce qu'une application antérieure a laissé dans ce navigateur, à l'adresse applicative
+  : `localStorage`, IndexedDB, caches, fichiers OPFS, et cookies lisibles par un script. Elle
+  pouvait déjà le lire. Cela cesse au premier vidage : autre application, coffre recréé ou restauré.
+- **Un Worker partagé lancé avant la mise à jour**, sous Chromium 148 et suivants, peut réécrire
+  après le premier vidage. Il vit environ cinq minutes après sa dernière page (300 s au banc, un
+  seul essai long). Il faut donc une application qui en lance un exprès, puis une mise à jour et un
+  changement d'application dans ces cinq minutes. Après la mise à jour, aucun nouveau ne démarre.
 - **Effacer les données du coffre dans le navigateur** efface aussi le repère : le coffre suivant
   est neuf, donc il vide.
 - **Hors connexion**, la même application se rouvre comme avant. Une autre ne peut pas s'installer
@@ -134,7 +162,11 @@ Cela ne remplace pas une adresse par application (ADR 0018) : ce vidage sépare 
 - **Constaté**, avec le cloisonnement réel du stockage (#615), sous Chromium et Firefox, par le
   parcours d'une personne : une autre application ne lit rien ; la même retrouve tout ; un coffre
   d'avant ne perd rien ; un vidage raté n'ouvre rien, puis réessayer marche ; un Worker partagé ne
-  démarre pas.
+  démarre pas ; un lien qui demande le cadre d'avance n'empêche pas de vider, et un lien vers la
+  réponse qui efface ne charge rien ; un navigateur tenu par l'ancien Service Worker n'ouvre
+  l'application que sous le nouveau.
+- **Constaté** sous Chromium et Firefox, sans ce cloisonnement : un onglet fermé entre une vraie
+  restauration et sa réponse laisse un coffre qui vide, que le repère soit absent ou identique.
 - **Constaté sous WebKit** : la page de vidage seule. Aucun coffre ne s'ouvre dans le WebKit de
   Playwright, **et ce WebKit n'est pas Safari**.
 - **Remplacé dans ces épreuves** : la machine virtuelle, par un faux serveur Rails.
@@ -158,7 +190,10 @@ Cela ne remplace pas une adresse par application (ADR 0018) : ce vidage sépare 
   Les données du coffre, elles, ne sont pas touchées.
 - Un coffre **restauré** perd ce que l'application gardait dans ce navigateur, même si c'est la même
   application.
-- Les coffres **d'avant ce changement** ne sont pas vidés.
+- Les coffres **d'avant ce changement** ne sont pas vidés : leur application peut encore lire ce
+  qu'une application antérieure a laissé.
+- Sous Chromium, un Worker partagé lancé **avant** la mise à jour peut réécrire dans le stockage
+  vidé, **environ cinq minutes** après la fermeture de son application.
 - Une application qui a besoin d'un **Worker partagé** perd cette fonction.
 - Si le vidage échoue, **l'application ne s'ouvre pas**. Dans le pire cas, il faut relancer le
   navigateur.

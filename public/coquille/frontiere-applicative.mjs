@@ -326,5 +326,19 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     rapport.cadreApplicatif = "retire";
   }
 
-  return { creerLeCadre, retirerLeCadre, pousserLaBarriere };
+  /**
+   * RETIRE un cadre en place avant un vidage (#603, ADR 0068). Aucune application n'a démarré.
+   *
+   * Son port est FERMÉ et oublié : le cadre d'après recevra le sien, et deux ports ne vivent jamais ensemble.
+   * L'annonce unique de #161 tient donc pour chaque cadre. Le relais, lui, n'est pas abandonné.
+   */
+  function retirerLeCadreAvantVidage() {
+    portRestreint?.close();
+    portRestreint = null;
+    cadre?.remove();
+    cadre = null;
+    rapport.portOctroye = false;
+  }
+
+  return { creerLeCadre, retirerLeCadre, retirerLeCadreAvantVidage, pousserLaBarriere };
 }

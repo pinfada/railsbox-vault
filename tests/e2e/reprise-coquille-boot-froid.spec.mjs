@@ -99,12 +99,21 @@ async function releve(page) {
   return JSON.parse(await page.locator("#coquille-rapport").textContent());
 }
 
+/**
+ * Demande le cadre DÈS LE CHARGEMENT (#603, ADR 0068). Sans ce paramètre, le cadre ne naît qu'au démarrage :
+ * rien ne montrerait, avant lui, le port accordé à un document sans application ni, après le verrouillage,
+ * que la coquille rouverte refuse de servir. L'adresse garde le paramètre quand la coquille se recharge.
+ */
+const CADRE_D_AVANCE = "document-applicatif=/document-applicatif.html";
+
 /** Ouvre la coquille, attend qu'elle se déclare prête, et rend la page. */
-async function ouvrirLaCoquille(contexte) {
+async function ouvrirLaCoquille(contexte, parametres = "") {
   const page = await contexte.newPage();
   const erreurs = [];
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
-  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete`, { waitUntil: "load" });
+  await page.goto(`${E2E_ORIGIN_COQUILLE}/index.html?vue=complete${parametres}`, {
+    waitUntil: "load",
+  });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", {
     timeout: 60_000,
   });
@@ -270,13 +279,23 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
 
   const contrat = JSON.parse(readFileSync(CHEMIN_CONTRAT, "utf8"));
 
-  // --- 1. La coquille se monte ; le document applicatif viendra de l'AUTRE origine ----------------
-  let session = await ouvrirLaCoquille(context);
+  // --- 1. La coquille se monte, et encadre le document applicatif sur l'AUTRE origine -------------
+  let session = await ouvrirLaCoquille(context, `&${CADRE_D_AVANCE}`);
+  // « Prête » dit que le cadre est CRÉÉ. Ce qui suit — le chargement du document, son annonce, le
+  // port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux origines,
+  // et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare `servi`
+  // quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
+  await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
+    "data-document-applicatif",
+    "servi",
+    { timeout: 30_000 },
+  );
   const initial = await releve(session.page);
   expect(initial.origineApplicative, "la coquille encadre l'origine distincte de l'ADR 0002").toBe(
     E2E_ORIGIN_COQUILLE_APP,
   );
-  expect(initial.cadreApplicatif, "aucun cadre avant le démarrage (ADR 0068)").toBe("non-cree");
+  expect(initial.cadreApplicatif).toBe("charge");
+  expect(initial.portOctroye).toBe(true);
   expect(initial.cycle.map(({ etape }) => etape)).toEqual([
     "identites",
     "exclusiviteEtCanal",
@@ -287,18 +306,6 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
   // --- 2 et 3. Un geste ouvre le coffre, un second démarre l'application --------------------------
   await ouvrirParLaPhrase(session.page);
   const premier = await demarrerLApplication(session.page);
-  // Le geste de démarrage CRÉE le cadre (#603, ADR 0068). Ce qui suit — le chargement du document, son annonce, le
-  // port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux origines,
-  // et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare `servi`
-  // quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
-  await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
-    "data-document-applicatif",
-    "servi",
-    { timeout: 30_000 },
-  );
-  const encadree = await releve(session.page);
-  expect(encadree.cadreApplicatif).toBe("charge");
-  expect(encadree.portOctroye).toBe(true);
   await testInfo.attach("premier-demarrage.json", {
     body: JSON.stringify(premier, null, 2),
     contentType: "application/json",
@@ -479,6 +486,8 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
   // paie, en revanche, est ce que la décision 3 de l'ADR 0031 lui promet — l'instantané que le
   // verrouillage a laissé, et non un boot à froid.
   session = await ouvrirLaCoquille(context);
+  // Le chemin d'une personne, SANS le paramètre : aucun cadre avant qu'elle démarre (#603, ADR 0068).
+  await expect(session.page.locator("#document-applicatif")).toHaveCount(0);
   expect((await releve(session.page)).etat, "la coquille rouvre VERROUILLÉE").toBe("verrouille");
   await ouvrirParLaPhrase(session.page);
   const second = await demarrerLApplication(session.page);

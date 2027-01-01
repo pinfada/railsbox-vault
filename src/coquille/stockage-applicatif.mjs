@@ -34,7 +34,7 @@ export const CONDUITES_DU_STOCKAGE = Object.freeze({
   vider: "vider",
 });
 
-/** @param {{ getItem: (cle: string) => string | null, setItem: (cle: string, v: string) => void }} stockage */
+/** @param {Pick<Storage, "getItem" | "setItem" | "removeItem">} stockage */
 export function repereDuStockage(stockage) {
   return Object.freeze({
     lire() {
@@ -46,6 +46,20 @@ export function repereDuStockage(stockage) {
       return { absent: false, identite };
     },
     exigerLeVidage: () => stockage.setItem(CLE_DU_REPERE, A_VIDER),
+    /**
+     * Exige un vidage avant une écriture qui peut encore être refusée, et rend de quoi revenir en arrière.
+     * La valeur est UNIQUE : si un autre onglet a écrit depuis, son repère n'est pas effacé.
+     */
+    exigerAvantDEcrire() {
+      const avant = stockage.getItem(CLE_DU_REPERE);
+      const posee = `${A_VIDER}:${crypto.randomUUID()}`;
+      stockage.setItem(CLE_DU_REPERE, posee);
+      return () => {
+        if (stockage.getItem(CLE_DU_REPERE) !== posee) return;
+        if (avant === null) stockage.removeItem(CLE_DU_REPERE);
+        else stockage.setItem(CLE_DU_REPERE, avant);
+      };
+    },
     retenir: (identite) => stockage.setItem(CLE_DU_REPERE, `${PREFIXE_D_IDENTITE}${identite}`),
   });
 }
@@ -60,11 +74,44 @@ export function conduiteDuStockage({ repere, identite, installee }) {
   return repere.identite === identite ? CONDUITES_DU_STOCKAGE.garder : CONDUITES_DU_STOCKAGE.vider;
 }
 
-/** Un coffre NEUF — créé ou restauré — exige toujours un vidage, quelle que soit son application. */
-export function enMarquantLesCoffresNeufs({ demander, repere }) {
+/**
+ * Les refus d'une restauration qui disent qu'un coffre EST LÀ, ou que rien n'a été entrepris. Le Worker les
+ * rend avant sa première écriture (`public/portabilite-du-worker.mjs`). Tout autre échec laisse « à vider ».
+ */
+const REFUS_SANS_ECRITURE = Object.freeze(
+  new Set([
+    CODES_REFUS_COQUILLE.emplacementOccupe,
+    CODES_REFUS_COQUILLE.coffreAnterieur,
+    CODES_REFUS_COQUILLE.disqueDUnAutreCoffre,
+    CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+    CODES_REFUS_COQUILLE.gesteEnCours,
+    CODES_REFUS_COQUILLE.messageMalforme,
+  ]),
+);
+
+/**
+ * Un coffre NEUF — créé ou restauré — exige toujours un vidage, quelle que soit son application.
+ *
+ * Le repère est posé AVANT que le Worker ne reçoive la demande : un onglet fermé entre l'écriture du coffre
+ * et la réponse laisserait sinon un coffre entier, sans que rien n'exige le vidage. Il est rendu si la
+ * demande n'a rien fait naître.
+ *
+ * @param {{ demander: Function, repere: ReturnType<typeof repereDuStockage>, coffreAbsent?: () => boolean }} liaison
+ */
+export function enMarquantLesCoffresNeufs({ demander, repere, coffreAbsent = () => false }) {
   return async (type, corps) => {
-    const rendu = await demander(type, corps);
+    const ouverture = type === "deverrouiller";
+    const naissance = type === "restaurer" || (ouverture && coffreAbsent());
+    const rendre = naissance ? repere.exigerAvantDEcrire() : () => {};
+    let rendu;
+    try {
+      rendu = await demander(type, corps);
+    } catch (erreur) {
+      if (type === "restaurer" && REFUS_SANS_ECRITURE.has(erreur?.code)) rendre();
+      throw erreur;
+    }
     if (type === "restaurer" || rendu?.coffreCree === true) repere.exigerLeVidage();
+    else rendre();
     return rendu;
   };
 }
@@ -81,13 +128,14 @@ function refusDuStockage() {
  *
  * @param {{ demanderLApplication: () => Promise<{ identite: string | null, installee: boolean } | undefined>,
  *           repere: ReturnType<typeof repereDuStockage>, vider: () => Promise<{ vide: boolean }>,
- *           encadrer: () => void, noter?: (conduite: string) => void }} liaison
+ *           encadrer: () => void, retirerLeCadre?: () => void, noter?: (conduite: string) => void }} liaison
  */
 export function creerLaPreparationDuStockage({
   demanderLApplication,
   repere,
   vider,
   encadrer,
+  retirerLeCadre = () => {},
   noter = () => {},
 }) {
   return async () => {
@@ -102,6 +150,9 @@ export function creerLaPreparationDuStockage({
     if (conduite === CONDUITES_DU_STOCKAGE.vider) {
       // Dit AVANT d'effacer : un onglet fermé au milieu laisse « à vider », jamais une identité fausse.
       repere.exigerLeVidage();
+      // Un cadre déjà là — demandé par l'adresse, ou laissé par un essai refusé — tient un courtier, et la
+      // page de vidage ne serait jamais atteinte.
+      retirerLeCadre();
       const rendu = await vider();
       if (rendu?.vide !== true) throw refusDuStockage();
     }

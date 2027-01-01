@@ -45,9 +45,9 @@ export function conduitesDeLInstallation(K) {
     // simple au plus coûteux : Firefox figé ne s'en relève qu'en relançant le navigateur (mesuré).
     [C.stockageApplicatifNonVide]: [
       K.recommencer,
-      "L'application n'a pas été ouverte : ce qu'une autre application a laissé dans ce navigateur " +
-        "n'a pas pu être effacé. Votre coffre est intact. Fermez les autres onglets de RailsBox " +
-        "Vault, puis cliquez de nouveau sur « Démarrer l'application ». Si cela recommence, fermez " +
+      "L'application n'a pas été ouverte : le coffre n'a pas pu vérifier qu'il ne reste " +
+        "rien d'ancien à l'endroit où elle s'affiche, dans ce navigateur. Votre coffre est intact. " +
+        "Fermez les autres onglets de RailsBox Vault, puis cliquez de nouveau sur « Démarrer l'application ». Si cela recommence, fermez " +
         "complètement votre navigateur, rouvrez-le et rouvrez votre coffre.",
     ],
     // L'état AMBIGU : un disque anonyme que rien ne prouve être une installation interrompue.

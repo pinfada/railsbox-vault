@@ -27,6 +27,7 @@ import {
 
 import { ETATS_DU_VOLUME } from "../../src/coquille/etat-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
+import { CLE_DU_REPERE } from "../../src/coquille/stockage-applicatif.mjs";
 import { SHELL_ORIGIN, SHELL_PORT } from "../../src/spike/origin-topology.mjs";
 import { ARCHIVE_ERROR_CODES } from "../../src/vm/archive-errors.mjs";
 import { ENVELOPPE_ERROR_CODES } from "../../src/vm/enveloppe/enveloppe-errors.mjs";
@@ -360,3 +361,59 @@ test("un coffre créé par la coquille d'AVANT est refusé dès l'inventaire, sa
     { timeout: DELAI },
   );
 });
+
+/** La fin d'une restauration, TUE : tout est écrit, et l'onglet se ferme avant que la réponse n'arrive. */
+async function taireLaReponse(contexte) {
+  const repondre = "contexte.repondre(TYPES_PRIVILEGIES.restaurerReponse, correlation, {";
+  await contexte.route("**/portabilite-du-worker.mjs", async (route) => {
+    const reponse = await route.fetch();
+    const source = await reponse.text();
+    expect(source.split(repondre), "le point de coupure a changé").toHaveLength(2);
+    await route.fulfill({ response: reponse, body: source.replace(repondre, "void ({") });
+  });
+}
+
+for (const [repere, pose] of [
+  ["absent", null],
+  ["identique", "application:app:portabilite-test"],
+]) {
+  test(`#603 : onglet fermé entre la restauration et sa réponse, repère ${repere} : le vidage a lieu`, async ({
+    context,
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await ouvrirLaCoquille(page);
+    if (await exigerLaLimiteDuMoteur(page)) return;
+    const { feuille, chemin } = await coffreSauvegarde(page);
+    await page.close();
+
+    await taireLaReponse(context);
+    const coupee = await context.newPage();
+    await coupee.goto(new URL("/src/coquille/contrat-du-vidage.mjs", SHELL_ORIGIN).toString());
+    await coupee.evaluate(
+      async ({ cle, valeur }) => {
+        const racine = await navigator.storage.getDirectory();
+        for await (const nom of racine.keys()) await racine.removeEntry(nom, { recursive: true });
+        if (valeur === null) localStorage.removeItem(cle);
+        else localStorage.setItem(cle, valeur);
+      },
+      { cle: CLE_DU_REPERE, valeur: pose },
+    );
+    await ouvrirLaCoquille(coupee);
+    await coupee.setInputFiles("#archive-a-restaurer", chemin);
+    await coupee.click("#restaurer-le-coffre");
+    await expect
+      .poll(() => fichiersDeLOpfs(coupee).catch(() => []), { timeout: DELAI })
+      .toContain("application.manifest");
+    await expect(coupee.locator("#portabilite-etat")).toContainText("restauration-en-cours");
+    await coupee.close();
+    await context.unroute("**/portabilite-du-worker.mjs");
+
+    const rouverte = await context.newPage();
+    await ouvrirLaCoquille(rouverte);
+    await ouvrirParLeCode(rouverte, feuille);
+    await attendreLEtat(rouverte, ETATS_DU_VOLUME.ouvert);
+    await installerLApplication(rouverte);
+    expect((await releve(rouverte)).stockageApplicatif).toBe("vider");
+  });
+}

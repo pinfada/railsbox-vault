@@ -191,12 +191,16 @@ export function creerCycle({
     code: CODES_REFUS_COQUILLE.capaciteManquante,
   });
 
+  /** L'étape n'est franchie qu'une fois, même si un vidage remplace le cadre. */
+  let cadreInscrit = false;
+
   /** Crée le cadre, une fois : un second démarrage sur la même page retrouve celui du premier. */
   function encadrer(cible) {
     if (rapport.cadreApplicatif !== "non-cree") return;
     pont.frontiere.creerLeCadre(cible.url);
     rapport.cadreApplicatif = "cree";
-    inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+    if (!cadreInscrit) inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+    cadreInscrit = true;
   }
 
   /** L'application du coffre : celle que le constat d'après l'ouverture a nommée, ou demandée à neuf. */
@@ -220,6 +224,11 @@ export function creerCycle({
           emplacement: document.body,
         }),
       encadrer: () => encadrer(cible),
+      retirerLeCadre: () => {
+        if (rapport.cadreApplicatif === "non-cree") return;
+        pont.frontiere.retirerLeCadreAvantVidage();
+        rapport.cadreApplicatif = "non-cree";
+      },
       noter: (conduite) => {
         rapport.stockageApplicatif = conduite;
       },
@@ -258,6 +267,7 @@ export function creerCycle({
     const demanderEnMarquant = enMarquantLesCoffresNeufs({
       demander: pont.canal.demanderAuWorker,
       repere,
+      coffreAbsent: () => pont.revocation.lirePublic()?.moyens?.length === 0,
     });
     interfaceDeDeverrouillage = monterLInterface({
       document,
@@ -359,7 +369,7 @@ export function creerCycle({
     }
     // Le cadre attend le démarrage, qui prépare d'abord l'adresse applicative (#603, ADR 0068). Seule une
     // adresse qui nomme le document à encadrer l'obtient dès le chargement : rien du coffre n'y est servi
-    // avant la préparation, et un vidage devenu nécessaire échoue alors, puisqu'un courtier est en place.
+    // avant la préparation, et un vidage devenu nécessaire retire ce cadre avant d'en créer un neuf.
     if (parametres.has(PARAMETRE_CHEMIN)) encadrer(cible);
     else inscrire("cadreEtPort", ISSUES_DETAPE.differee, "avant-demarrage");
     return terminer("prete", "coquille:prete");

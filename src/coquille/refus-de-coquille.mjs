@@ -539,7 +539,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.racineDeConfianceDepassee]:
     "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
   [CODES_REFUS_COQUILLE.stockageApplicatifNonVide]:
-    "Ce qu'une autre application a laissé dans ce navigateur n'a pas pu être effacé : l'application n'est pas ouverte. Le coffre est intact.",
+    "L'application n'est pas ouverte : le coffre n'a pas pu vérifier qu'il ne reste rien d'ancien à l'endroit où elle s'affiche. Le coffre est intact.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */
