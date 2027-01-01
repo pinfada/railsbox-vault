@@ -406,7 +406,54 @@ const COURRIELS = [
   },
 ].map((mutation) => ({ epreuves: [EPREUVE_COUCHE], ...mutation }));
 
-export const MUTATIONS = Object.freeze([...REPLI, ...ELAGAGE, ...REFUS, ...COUTURES, ...COURRIELS]);
+const CONTROLE = "tools/build-reference-image/guest/controle_du_coffre.py";
+const EPREUVE_CONTROLE = "tests/unit/guest-controle-du-coffre.test.mjs";
+const LECTURE_COURRIELS = [
+  {
+    nom: "une adresse de fichier ne peut pas servir d'identifiant de courriel",
+    garde: "courriels-lire — validation de l'identifiant",
+    fichier: CONTROLE,
+    avant: '    if op == "courriels-lire" and (',
+    apres: "    if False and (",
+  },
+  {
+    nom: "un message symbolique ne donne pas accès à sa cible",
+    garde: "courriels-lire — refus des liens symboliques",
+    fichier: CONTROLE,
+    avant: "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK",
+    apres: "os.O_RDONLY | os.O_NONBLOCK",
+  },
+  {
+    nom: "un lien physique ne permet pas de lire un fichier hors de la boîte",
+    garde: "courriels-lire — refus des liens physiques",
+    fichier: CONTROLE,
+    avant: "stat.S_ISREG(etat.st_mode) and etat.st_nlink == 1",
+    apres: "stat.S_ISREG(etat.st_mode)",
+  },
+  {
+    nom: "le pont refuse un message trop grand",
+    garde: "courriels-lire — plafond du message émis",
+    fichier: CONTROLE,
+    avant: "    if len(message) > TAILLE_COURRIEL:",
+    apres: "    if False:",
+  },
+  {
+    nom: "un dossier partiellement vidé ne peut pas être confirmé vide",
+    garde: "courriels-vider — échec de la suppression",
+    fichier: CONTROLE,
+    avant: "                os.unlink(nom, dir_fd=dossier)",
+    apres: "                pass",
+  },
+].map((mutation) => ({ ...mutation, epreuves: [EPREUVE_CONTROLE] }));
+
+export const MUTATIONS = Object.freeze([
+  ...REPLI,
+  ...ELAGAGE,
+  ...REFUS,
+  ...COUTURES,
+  ...COURRIELS,
+  ...LECTURE_COURRIELS,
+]);
 
 function rapporter({ resultats }, json) {
   if (json) {
