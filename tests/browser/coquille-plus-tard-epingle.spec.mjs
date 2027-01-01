@@ -127,6 +127,41 @@ async function demarrages(page) {
   return worker.evaluate(async () => (await import("/src/vm/boot-de-reference.mjs")).demarrages);
 }
 
+async function etatGarde(page) {
+  return page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const artefacts = await racine.getDirectoryHandle("vault-artefacts");
+    const volumes = await racine.getDirectoryHandle("vault-volumes");
+    const lire = async (dossier, nom) => await (await dossier.getFileHandle(nom)).getFile();
+    const scelle = await (await lire(artefacts, "descripteur.scelle")).arrayBuffer();
+    const entete = new DataView(scelle);
+    const texte = new TextDecoder();
+    return {
+      magie: texte.decode(scelle.slice(0, 8)),
+      rangeLe: Number(entete.getBigUint64(8)),
+      charge: JSON.parse(texte.decode(scelle.slice(20, 20 + entete.getUint32(16)))),
+      epinglage: Array.from(
+        new Uint8Array(await (await lire(artefacts, "epinglage.scelle")).arrayBuffer()),
+      ),
+      manifeste: await (await lire(volumes, "application.manifest")).text(),
+    };
+  });
+}
+
+async function demarrerEnLigne(context, paquetAttendu) {
+  const page = await rouvrir(context);
+  expect(await demarrer(page, { plusTard: true })).toBe("cycle:application-demarree");
+  expect(await demarrages(page)).toEqual([
+    expect.objectContaining({
+      paquet: expect.objectContaining(paquetAttendu),
+      horsConnexion: false,
+    }),
+  ]);
+  const garde = await etatGarde(page);
+  await page.close();
+  return garde;
+}
+
 test("un coffre épinglé redémarre après « Plus tard », hors connexion puis sous une version refusée", async ({
   context,
 }) => {
@@ -135,19 +170,15 @@ test("un coffre épinglé redémarre après « Plus tard », hors connexion puis
   const paquetAttendu = { url: PREFIXE + paquet.nom, sha256: paquet.sha256 };
   await creerLeCoffreEpingle(context, application);
 
-  for (const phase of ["premier démarrage", "réouverture en ligne"]) {
-    await test.step(phase, async () => {
-      const page = await rouvrir(context);
-      expect(await demarrer(page, { plusTard: true })).toBe("cycle:application-demarree");
-      expect(await demarrages(page)).toEqual([
-        expect.objectContaining({
-          paquet: expect.objectContaining(paquetAttendu),
-          horsConnexion: false,
-        }),
-      ]);
-      await page.close();
-    });
-  }
+  const garde = await test.step("premier démarrage", () => demarrerEnLigne(context, paquetAttendu));
+  expect(garde.magie).toBe("VLTDSC01");
+  expect(garde.charge.descripteur).toMatchObject({ application, paquet });
+  expect(garde.charge.descripteur).not.toHaveProperty("precedent");
+  expect(garde.charge.distribution.octets).toBe(origine.octets.toString("base64"));
+  const rafraichi = await test.step("une réouverture en ligne", () =>
+    demarrerEnLigne(context, paquetAttendu));
+  expect(rafraichi).toEqual({ ...garde, rangeLe: expect.any(Number) });
+  expect(rafraichi.rangeLe).toBeGreaterThan(garde.rangeLe);
 
   for (const mode of ["hors-connexion", "refusee"]) {
     await test.step(mode, async () => {
@@ -176,6 +207,7 @@ test("un coffre épinglé redémarre après « Plus tard », hors connexion puis
           await expect(page.locator("#version-refusee")).toBeVisible();
         }
       }
+      expect(await etatGarde(page)).toEqual(rafraichi);
       expect(origine.requetes).not.toHaveLength(0);
       expect(new Set(origine.requetes)).toEqual(
         new Set(
@@ -187,4 +219,25 @@ test("un coffre épinglé redémarre après « Plus tard », hors connexion puis
       await page.close();
     });
   }
+});
+
+test("une copie déjà scellée après « Plus tard » se relit sans repasser en ligne", async ({
+  context,
+}) => {
+  const origine = await servir(context);
+  const { application, paquet } = origine.signee.precedent;
+  const paquetAttendu = { url: PREFIXE + paquet.nom, sha256: paquet.sha256 };
+  await creerLeCoffreEpingle(context, application);
+  const garde = await demarrerEnLigne(context, paquetAttendu);
+
+  origine.mode = "hors-connexion";
+  const page = await rouvrir(context);
+  expect(await demarrer(page)).toBe("cycle:application-demarree");
+  expect(await demarrages(page)).toEqual([
+    expect.objectContaining({
+      paquet: expect.objectContaining(paquetAttendu),
+      horsConnexion: true,
+    }),
+  ]);
+  expect(await etatGarde(page)).toEqual(garde);
 });

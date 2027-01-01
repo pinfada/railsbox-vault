@@ -28,6 +28,7 @@ import {
 } from "../../src/coquille/identite-editeur.mjs";
 import { optionsDuBoot } from "../../src/coquille/boot-du-paquet.mjs";
 import { repliHorsConnexion } from "../../src/coquille/hors-connexion.mjs";
+import { descripteurDuPaquet } from "../../src/coquille/mise-a-jour-applicative.mjs";
 import {
   constaterPourLaPage,
   lireEtPreparer,
@@ -688,6 +689,90 @@ test("épinglé, l'objet à décider n'est pas celui que les octets signés port
     cleDeVolume,
   });
   assert.equal(verdict.raison, "descripteur-different");
+});
+
+function distributionAvecPrecedent({ plancher, modifier = () => {} } = {}) {
+  const signe = servi({ version: "2.0.0", plancher });
+  const { application, paquet } = signe.descripteur;
+  signe.descripteur.precedent = {
+    application: { ...application, version: "1.0.0" },
+    paquet: { ...paquet, sha256: "f".repeat(64) },
+  };
+  const descripteur = descripteurDuPaquet(signe.descripteur, "precedent");
+  modifier(signe.descripteur);
+  signe.octets = new TextEncoder().encode(JSON.stringify(signe.descripteur));
+  const distribution = { octets: signe.octets, bundle: signe.bundle };
+  return {
+    lu: { present: true, descripteur, distribution, horsConnexion: {} },
+    signe,
+    etat: { epinglage: EPINGLAGE, plancherSigne: null },
+    racine: RACINE,
+    verifierBundle: verificateurValide(signe),
+    cleDeVolume,
+    persister: false,
+  };
+}
+
+test("« Plus tard » : le précédent rangé dépend toujours du sujet signé et de l'éditeur épinglé", async () => {
+  const { signe, ...entrees } = distributionAvecPrecedent();
+  assert.equal((await appliquerLaDistribution(entrees)).ok, true);
+  const autreEditeur = { ...entrees.etat, epinglage: { ...EPINGLAGE, idDepot: "999" } };
+  assert.equal(
+    (await appliquerLaDistribution({ ...entrees, etat: autreEditeur })).code,
+    C.editeurInattendu,
+  );
+  const autresOctets = new TextEncoder().encode(` ${new TextDecoder().decode(signe.octets)}`);
+  const lu = { ...entrees.lu, distribution: { ...entrees.lu.distribution, octets: autresOctets } };
+  assert.equal((await appliquerLaDistribution({ ...entrees, lu })).raison, "sujet-absent");
+});
+
+test("« Plus tard » : en ligne et sous une étiquette explicite, seule la distribution complète convient", async () => {
+  const { signe, ...entrees } = distributionAvecPrecedent();
+  const lu = { ...signe, descripteur: entrees.lu.descripteur };
+  assert.equal((await appliquerLaDistribution({ ...entrees, lu })).raison, "descripteur-different");
+  for (const tagAttendu of ["v2.0.0", "v1.0.0"]) {
+    assert.equal(
+      (await appliquerLaDistribution({ ...entrees, tagAttendu })).raison,
+      "descripteur-different",
+    );
+  }
+});
+
+test("« Plus tard » : le paquet doit être le précédent exact d'un descripteur signé valide", async () => {
+  const { lu, ...entrees } = distributionAvecPrecedent();
+  const descripteur = {
+    ...lu.descripteur,
+    paquet: { ...lu.descripteur.paquet, sha256: "e".repeat(64) },
+  };
+  assert.equal(
+    (await appliquerLaDistribution({ ...entrees, lu: { ...lu, descripteur } })).raison,
+    "descripteur-different",
+  );
+  for (const modifier of [
+    (signe) => delete signe.precedent,
+    (signe) => {
+      signe.paquet = { ...signe.paquet, sha256: "invalide" };
+    },
+  ]) {
+    const entrees = distributionAvecPrecedent({ modifier });
+    assert.equal((await appliquerLaDistribution(entrees)).raison, "descripteur-different");
+  }
+});
+
+test("« Plus tard » : le plancher signé ou déjà vu refuse le paquet précédent", async () => {
+  const signe = distributionAvecPrecedent({ plancher: "2.0.0" });
+  const vu = distributionAvecPrecedent({ plancher: "1.0.0" });
+  const etat = { ...vu.etat, plancherSigne: "2.0.0" };
+  for (const [entrees, releve] of [
+    [signe, "2.0.0"],
+    [{ ...vu, etat }, undefined],
+  ]) {
+    const verdict = await appliquerLaDistribution(entrees);
+    assert.equal(verdict.raison, "version-sous-plancher");
+    assert.equal(verdict.code, C.applicationAnterieure);
+    assert.equal(verdict.plancherSigne, releve);
+  }
+  assert.equal((await appliquerLaDistribution(vu)).ok, true, "le plancher admet sa propre version");
 });
 
 test("les raisons de refus sont NOMMÉES : bundle, descripteur, racine, épinglage", async () => {
