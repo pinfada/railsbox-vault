@@ -8,7 +8,7 @@
 // Ce module est PUR. L'écran emploie `lireLAdresseDuProjet`, puis ouvre le `fragment` rendu ;
 // `creation-epinglage.mjs` emploie `projetPropose` pour le numéro attendu.
 
-import { estUnIdentifiantDeDepot } from "./identite-editeur.mjs";
+import { IDENTITE_REFERENCE, estUnIdentifiantDeDepot } from "./identite-editeur.mjs";
 import { HOTE_DISTRIBUTION_ADMIS, estUnDepotDeDistribution } from "./lien-distribution.mjs";
 
 /** Les refus propres aux projets. Une panne n'est jamais dite comme une absence de la liste. */
@@ -26,6 +26,7 @@ const memeNom = (un, autre) => un.toLowerCase() === autre.toLowerCase();
 /**
  * Valide et gèle une liste de projets, ou lève : un nom `compte/depot`, un numéro entier positif écrit en
  * chaîne comme dans le certificat, et ni nom ni numéro répété (les majuscules ne distinguent pas deux noms).
+ * La distribution de référence n'y entre pas : sa création suit ses propres règles.
  *
  * @param {{ depot: string, idDepot: string }[]} entrees `depot` s'écrit avec les majuscules de GitHub : la
  *   signature est ensuite comparée à ce nom exact.
@@ -38,6 +39,9 @@ export function declarerLesProjets(entrees) {
     }
     if (!estUnIdentifiantDeDepot(idDepot)) {
       throw new Error(`Projet proposé ${depot} : numéro de dépôt invalide.`);
+    }
+    if (memeNom(depot, IDENTITE_REFERENCE.depot)) {
+      throw new Error("Projet proposé : la distribution de référence n'entre pas dans la liste.");
     }
     if (projets.some((vu) => memeNom(vu.depot, depot) || vu.idDepot === idDepot)) {
       throw new Error(`Projet proposé ${depot} : nom ou numéro déjà présent.`);

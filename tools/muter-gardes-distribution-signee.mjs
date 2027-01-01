@@ -1887,12 +1887,12 @@ export const MUTATIONS = Object.freeze([
     [T.projets],
   ),
   M(
-    "P2 · un projet de la liste impose son numéro à la référence",
+    "P2 · la référence n'exige plus son numéro connu",
     "numeroAttendu — référence",
     CREATION,
     "  if (depot === IDENTITE_REFERENCE.depot) return IDENTITE_REFERENCE.idDepot;\n",
     "",
-    [T.projets],
+    [T.creation],
   ),
   M(
     "P3 · une variante de majuscules sort de la liste",
@@ -2020,6 +2020,22 @@ export const MUTATIONS = Object.freeze([
     PROJETS,
     "  return Object.freeze(projets);",
     "  return projets;",
+    [T.projets],
+  ),
+  M(
+    "P19 · la distribution de référence entre dans la liste",
+    "declarerLesProjets — référence",
+    PROJETS,
+    "    if (memeNom(depot, IDENTITE_REFERENCE.depot)) {",
+    "    if (false) {",
+    [T.projets],
+  ),
+  M(
+    "P20 · une variante de majuscules de la référence entre dans la liste",
+    "declarerLesProjets — majuscules de la référence",
+    PROJETS,
+    "memeNom(depot, IDENTITE_REFERENCE.depot)",
+    "depot === IDENTITE_REFERENCE.depot",
     [T.projets],
   ),
   // --- #563 : la version installée démarre quand la version servie est refusée ----------------------
