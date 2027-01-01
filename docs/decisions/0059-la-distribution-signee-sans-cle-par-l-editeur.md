@@ -471,6 +471,10 @@ jamais par un retrait de signature. Écrit comme limite.
 | `emetteur` | **fixé** : `https://token.actions.githubusercontent.com`                                                                          | extension 1.8                                 |
 | `runner`   | **fixé** : `github-hosted`                                                                                                        | extension 1.11                                |
 
+**Exception pour un projet de la liste (#621).** Son `idDepot` attendu vient de la liste de la
+coquille, et non du premier bundle : [ADR 0067](0067-fabriquer-une-application-depuis-le-coffre.md),
+décision 4.
+
 **La règle de la référence (étiquette).**
 
 - La référence signée (extension 1.14) doit valoir **exactement** `refs/tags/<tag>`. `<tag>` est
