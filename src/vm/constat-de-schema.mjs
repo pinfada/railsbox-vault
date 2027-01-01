@@ -53,6 +53,7 @@ export const MOTIFS_DE_SCHEMA = Object.freeze({
 const VALEUR = /^([a-z]+)=([0-9]{1,32}|absent)$/;
 
 /** Une migration COMMITÉE par Rails, redite par le guest : « == version Nom: migrated ». */
+const MAX_MIGRATIONS_COMMISES = 4096;
 const MIGRATION_COMMISE = /^\[schema\] rails : == (\d{1,32}) \S+: migrated\b/;
 
 /** Lit les paires `cle=valeur` d'une ligne ; les autres mots sont rendus à part. */
@@ -101,6 +102,15 @@ function migrationDite(libres, paires) {
     : { jouee: false, schema: paires.schema ?? null };
 }
 
+function ajouterMigrationCommise(courant, version) {
+  if (courant.commisesIncompletes || courant.commises.includes(version)) return courant;
+  if (courant.commises.length >= MAX_MIGRATIONS_COMMISES) {
+    return { ...courant, commisesIncompletes: true };
+  }
+  // Matérialise la version indépendamment de la ligne dont elle est extraite.
+  return { ...courant, commises: [...courant.commises, Array.from(version).join("")] };
+}
+
 /**
  * APPLIQUE une ligne au constat, et rend le constat suivant avec le motif de refus éventuel. Pure :
  * le veilleur ne fait que garder l'état et rejeter sa promesse.
@@ -114,7 +124,7 @@ export function lireUneLigne(constat, brute) {
   const courant = constat ?? constatVierge();
   const commise = ligne.match(MIGRATION_COMMISE);
   if (commise !== null) {
-    return { constat: { ...courant, commises: [...courant.commises, commise[1]] }, refus: null };
+    return { constat: ajouterMigrationCommise(courant, commise[1]), refus: null };
   }
   const [tete, ...reste] = ligne.slice(PREFIXE.length).trim().split(/\s+/);
   if (tete === "rails") return { constat: courant, refus: null };
@@ -158,7 +168,7 @@ export function creerVeilleurDeSchema() {
     const lu = lireUneLigne(constat, ligne);
     constat = lu.constat;
     if (lu.refus === null) return;
-    const erreur = new Error(`Le guest refuse de lancer l'application : ${ligne.trim()}`);
+    const erreur = new Error(`Le guest refuse de lancer l'application (${lu.refus}).`);
     rejeter(Object.assign(erreur, { motifDeSchema: lu.refus }));
   };
   return {

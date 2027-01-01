@@ -52,7 +52,7 @@ const BONNES = {
 test("une requête présentée pendant la barrière est refusée SANS rien émettre", async () => {
   const { client, emises } = clientAvecGuest(BONNES);
   client.retenir();
-  await assert.rejects(client.request("GET", "/"), (erreur) => {
+  await assert.rejects(client.request("GET", "/", { timeoutMs: 40 }), (erreur) => {
     assert.equal(erreur.code, "VAULT_REQUETE_AVANT_REENSEMENCEMENT");
     return true;
   });
@@ -67,7 +67,10 @@ test("une trame de contrôle traverse la barrière, et rend le JSON du guest", a
 
 test("un contrôle refusé par le guest est une erreur, jamais un succès", async () => {
   const { client } = clientAvecGuest({ horloge: [500, { erreur: "PermissionError" }] });
-  await assert.rejects(client.controle("horloge", { epochMs: 1 }), /PermissionError/);
+  await assert.rejects(client.controle("horloge", { epochMs: 1 }), {
+    code: "VAULT_SERIE_CONTROLE_REFUSE",
+    message: "Le pont a refusé le contrôle.",
+  });
 });
 
 function sessionDouble(reponses) {

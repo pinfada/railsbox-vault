@@ -11,10 +11,26 @@
 // a36baf0bcbdec65ca3749ba1fb6d7b94e4abd594) et volontairement réduit : ni
 // horloge, ni environnement, ni redémarrage.
 
+import { PLAFOND_CORPS_DE_REPONSE_OCTETS } from "../coquille/relais-http.mjs";
+
 export const MAGIC = "@VLT1";
 
 /** Multiple de 4 : chaque tranche base64 reste décodable isolément. */
 export const TAILLE_TRANCHE = 8000;
+
+/** La charge DAT du pont, plus le préfixe, l'identifiant et le retour chariot. */
+const MARGE_TRAME_SERIE = 64;
+const PLAFOND_LIGNE_SERIE = TAILLE_TRANCHE + MARGE_TRAME_SERIE;
+
+/**
+ * Le pont lit au plus 100 lignes d'en-tête HTTP de 65 536 octets chacune, plus le statut.
+ * Leur texte latin-1 peut doubler au réencodage UTF-8. La marge inclut les séparateurs ajoutés.
+ */
+const MARGE_ENTETES_HTTP_OCTETS = 13 * 1024 * 1024;
+export const PLAFOND_TRAME_HTTP_OCTETS =
+  PLAFOND_CORPS_DE_REPONSE_OCTETS + MARGE_ENTETES_HTTP_OCTETS;
+
+export const CODE_HTTP_SERIE_INVALIDE = "VAULT_SERIE_HTTP_INVALIDE";
 
 /**
  * @typedef {{ method: string, path: string, headers?: [string, string][], body?: Uint8Array | null }} Requete
@@ -61,19 +77,37 @@ export function construireTramesRequete(identifiant, requete) {
  * Découpe un flux d'octets série en lignes complètes.
  *
  * @param {(ligne: string) => void} surLigne
- * @returns {{ ajouter: (texte: string) => void, reste: () => string }}
+ * @param {(prefixe: string) => void} [surDebordement]
  */
-export function creerAssembleurLignes(surLigne) {
+export function creerAssembleurLignes(surLigne, surDebordement = () => {}) {
   let tampon = "";
+  let jeter = false;
   return {
     ajouter(texte) {
-      tampon += texte;
-      let coupure = tampon.indexOf("\n");
-      while (coupure !== -1) {
-        const ligne = tampon.slice(0, coupure).replace(/\r$/, "");
-        tampon = tampon.slice(coupure + 1);
+      let debut = 0;
+      while (debut < texte.length) {
+        const coupure = texte.indexOf("\n", debut);
+        const fin = coupure === -1 ? texte.length : coupure;
+        if (!jeter) {
+          if (tampon.length + fin - debut > PLAFOND_LIGNE_SERIE) {
+            const prefixe = (tampon + texte.slice(debut, debut + MARGE_TRAME_SERIE)).slice(
+              0,
+              MARGE_TRAME_SERIE,
+            );
+            tampon = "";
+            jeter = true;
+            surDebordement(prefixe);
+          } else {
+            tampon += texte.slice(debut, fin);
+          }
+        }
+        if (coupure === -1) return;
+
+        const ligne = tampon.replace(/\r$/, "");
+        tampon = "";
+        jeter = false;
+        debut = coupure + 1;
         if (ligne !== "") surLigne(ligne);
-        coupure = tampon.indexOf("\n");
       }
     },
     reste: () => tampon,
@@ -84,7 +118,7 @@ export function creerAssembleurLignes(surLigne) {
  * @typedef {{ type: "journal", texte: string }
  *   | { type: "ack", id: string }
  *   | { type: "reponse", id: string, octets: Uint8Array }
- *   | { type: "erreur", id: string, code: number, libelle: string }
+ *   | { type: "erreur", id: string, code: number, libelle: string, refusDuPont?: boolean }
  *   | null} Evenement
  */
 
@@ -106,15 +140,26 @@ export function creerAssembleurLignes(surLigne) {
  * @param {ReponsesEnCours} enCours
  * @param {string} identifiant
  * @param {string} tailleAnnoncee
+ * @param {number} plafond
  * @returns {Evenement}
  */
-function ouvrirReponse(enCours, identifiant, tailleAnnoncee) {
-  const taille = Number.parseInt(tailleAnnoncee, 10);
-  if (!Number.isInteger(taille) || taille < 0) {
-    return { type: "erreur", id: identifiant, code: 56, libelle: "taille-annoncee-invalide" };
+function ouvrirReponse(enCours, identifiant, tailleAnnoncee, plafond) {
+  const taille = Number(tailleAnnoncee);
+  if (!/^\d+$/.test(tailleAnnoncee)) {
+    return trameInvalide(identifiant, "taille-annoncee-invalide");
+  }
+  if (enCours.has(identifiant)) {
+    return trameInvalide(identifiant, "reponse-deja-ouverte");
+  }
+  if (taille > plafond) {
+    return trameInvalide(identifiant, "reponse-trop-grande");
   }
   enCours.set(identifiant, { octets: new Uint8Array(taille), position: 0 });
   return null;
+}
+
+function trameInvalide(id, libelle) {
+  return { type: "erreur", id, code: 56, libelle };
 }
 
 /**
@@ -131,17 +176,25 @@ function ouvrirReponse(enCours, identifiant, tailleAnnoncee) {
 function accumulerTranche(enCours, identifiant, tranche) {
   const entree = enCours.get(identifiant);
   if (entree === undefined) {
-    return { type: "erreur", id: identifiant, code: 56, libelle: "tranche-sans-entete" };
+    return trameInvalide(identifiant, "tranche-sans-entete");
   }
-  const morceau = octetsDepuisBase64(tranche);
+  if (
+    tranche.length > TAILLE_TRANCHE ||
+    tranche.length === 0 ||
+    tranche.length % 4 !== 0 ||
+    /\s/.test(tranche)
+  ) {
+    return trameInvalide(identifiant, "tranche-mal-encodee");
+  }
+  let morceau;
+  try {
+    morceau = octetsDepuisBase64(tranche);
+  } catch {
+    return trameInvalide(identifiant, "tranche-mal-encodee");
+  }
   if (entree.position + morceau.byteLength > entree.octets.byteLength) {
     enCours.delete(identifiant);
-    return {
-      type: "erreur",
-      id: identifiant,
-      code: 56,
-      libelle: "reponse-plus-longue-qu-annoncee",
-    };
+    return trameInvalide(identifiant, "reponse-plus-longue-qu-annoncee");
   }
   entree.octets.set(morceau, entree.position);
   entree.position += morceau.byteLength;
@@ -162,16 +215,22 @@ function cloturerReponse(enCours, identifiant) {
   const entree = enCours.get(identifiant);
   enCours.delete(identifiant);
   if (entree === undefined) {
-    return { type: "erreur", id: identifiant, code: 56, libelle: "fin-sans-entete" };
+    return trameInvalide(identifiant, "fin-sans-entete");
   }
   if (entree.position !== entree.octets.byteLength) {
-    return { type: "erreur", id: identifiant, code: 56, libelle: "reponse-tronquee" };
+    return trameInvalide(identifiant, "reponse-tronquee");
   }
   return { type: "reponse", id: identifiant, octets: entree.octets };
 }
 
+const REFUS_DU_PONT = new Map([
+  ["7", { code: 7, libelle: "application-injoignable" }],
+  ["28", { code: 28, libelle: "delai-depasse" }],
+  ["75", { code: 75, libelle: "requete-avant-reensemencement" }],
+]);
+
 /**
- * Relaie l'erreur que le guest déclare lui-même (`ERR`), et abandonne l'assemblage en cours.
+ * Traduit un refus du pont (`ERR`) et abandonne l'assemblage en cours.
  *
  * @param {ReponsesEnCours} enCours
  * @param {string} identifiant
@@ -180,12 +239,18 @@ function cloturerReponse(enCours, identifiant) {
  */
 function signalerErreurGuest(enCours, identifiant, reste) {
   enCours.delete(identifiant);
-  return {
-    type: "erreur",
-    id: identifiant,
-    code: Number.parseInt(reste[0] ?? "0", 10),
-    libelle: reste.slice(1).join(" ") || "sans-libelle",
+  const [code, detail = ""] = reste;
+  const motif = REFUS_DU_PONT.get(code) ?? {
+    code: 56,
+    libelle: motifDuRefusHttp(code, detail),
   };
+  return { type: "erreur", id: identifiant, ...motif, refusDuPont: true };
+}
+
+function motifDuRefusHttp(code, detail) {
+  if (code === "56" && /^corps-incomplet-\d+-sur-\d+$/.test(detail)) return "corps-incomplet";
+  if (code === "56" && detail.startsWith("echec-")) return "echec-http";
+  return "refus-du-pont";
 }
 
 /**
@@ -196,36 +261,54 @@ function signalerErreurGuest(enCours, identifiant, reste) {
  * tranche qui déborderait de la taille annoncée est une erreur, pas une
  * troncature silencieuse.
  *
- * @returns {{ traiterLigne: (ligne: string) => Evenement }}
+ * Le client fournit le plafond de la demande en vol. Le harnais bas niveau fournit ses réponses
+ * ligne par ligne sans enregistrer la demande dans le codec, avec un plafond de trame commun.
+ *
+ * @param {(id: string) => number | undefined} [plafondPour]
  */
-export function creerAssembleurReponses() {
+export function creerAssembleurReponses(plafondPour = () => PLAFOND_TRAME_HTTP_OCTETS) {
   /** @type {ReponsesEnCours} */
   const enCours = new Map();
 
   return {
+    abandonner: (id) => enCours.delete(id),
+    octetsEnAttente() {
+      let taille = 0;
+      for (const { octets } of enCours.values()) taille += octets.byteLength;
+      return taille;
+    },
+    /** @returns {Evenement} */
     traiterLigne(ligne) {
       if (!ligne.startsWith(`${MAGIC} `)) return { type: "journal", texte: ligne };
 
       const [, verbe, identifiant, ...reste] = ligne.split(" ");
+      if (verbe === "LOG") return { type: "journal", texte: [identifiant, ...reste].join(" ") };
+      if (!["ACK", "RSB", "DAT", "END", "ERR"].includes(verbe)) {
+        return { type: "journal", texte: ligne };
+      }
+      const plafond = plafondPour(identifiant);
+      if (plafond === undefined) return null;
       switch (verbe) {
-        case "LOG":
-          return { type: "journal", texte: [identifiant, ...reste].join(" ") };
         case "ACK":
-          return { type: "ack", id: identifiant };
+          return reste.length === 0
+            ? { type: "ack", id: identifiant }
+            : trameInvalide(identifiant, "ack-invalide");
         case "RSB":
-          return ouvrirReponse(enCours, identifiant, reste[0] ?? "");
+          return ouvrirReponse(enCours, identifiant, reste.join(" "), plafond);
         case "DAT":
-          return accumulerTranche(enCours, identifiant, reste[0] ?? "");
+          return accumulerTranche(enCours, identifiant, reste.join(" "));
         case "END":
-          return cloturerReponse(enCours, identifiant);
+          return reste.length === 0
+            ? cloturerReponse(enCours, identifiant)
+            : trameInvalide(identifiant, "fin-invalide");
         case "ERR":
           return signalerErreurGuest(enCours, identifiant, reste);
-        default:
-          return { type: "journal", texte: ligne };
       }
     },
   };
 }
+
+const MAX_LIGNES_ENTETES_HTTP = 100;
 
 /**
  * Sépare une réponse HTTP brute en statut, en-têtes et corps.
@@ -246,12 +329,25 @@ export function creerAssembleurReponses() {
  */
 export function decouperReponseHttp(octets) {
   const separation = indexDeSeparation(octets);
-  if (separation === -1) throw new Error("réponse HTTP sans séparation en-tête/corps");
+  if (separation === -1) {
+    throw Object.assign(new Error("réponse HTTP sans séparation en-tête/corps"), {
+      code: CODE_HTTP_SERIE_INVALIDE,
+    });
+  }
 
   const tete = new TextDecoder("utf-8").decode(octets.subarray(0, separation));
-  const [ligneStatut, ...lignesEntetes] = tete.split("\r\n");
+  const [ligneStatut, ...lignesEntetes] = tete.split("\r\n", MAX_LIGNES_ENTETES_HTTP + 2);
+  if (lignesEntetes.length > MAX_LIGNES_ENTETES_HTTP) {
+    throw Object.assign(new Error("La réponse HTTP contient trop de lignes d'en-tête."), {
+      code: CODE_HTTP_SERIE_INVALIDE,
+    });
+  }
   const correspondance = ligneStatut.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})\s*(.*)$/);
-  if (correspondance === null) throw new Error(`ligne de statut illisible : ${ligneStatut}`);
+  if (correspondance === null) {
+    throw Object.assign(new Error("ligne de statut HTTP illisible"), {
+      code: CODE_HTTP_SERIE_INVALIDE,
+    });
+  }
 
   /** @type {Record<string, string>} */
   const entetes = {};
