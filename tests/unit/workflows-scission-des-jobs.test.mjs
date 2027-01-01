@@ -22,13 +22,23 @@ const paquet = JSON.parse(await readFile(new URL("../../package.json", import.me
 const bloc = (id) =>
   ci.match(new RegExp(`^ {2}${id}:\\n(?<b>[\\s\\S]*?)(?=^ {2}[\\w-]+:|(?![\\s\\S]))`, "mu"))?.groups
     .b;
-const code = (b) => b.match(/node --input-type=module <<'JS'\n(?<c>[\s\S]*?)\n\s+JS\n/u)?.groups.c;
-const executer = (b, resultats) =>
-  spawnSync(process.execPath, ["--input-type=module", "--eval", code(b)], {
-    env: { ...process.env, VAULT_RESULTATS_CI: JSON.stringify(resultats) },
+const executer = (bloc, resultats) => {
+  const script = bloc.match(/run: node (?<outil>tools\/strategie\/verdict-ci\.mjs) (?<nom>\w+)/u);
+  assert.ok(script, "La commande de verdict doit être exécutée.");
+  return spawnSync(process.execPath, [script.groups.outil, script.groups.nom], {
+    env: {
+      ...process.env,
+      GITHUB_STEP_SUMMARY: "",
+      VAULT_RESULTATS_CI: JSON.stringify({
+        plan: { result: "success", outputs: { texte_seul: "false" } },
+        texte: { result: "skipped" },
+        ...resultats,
+      }),
+    },
     encoding: "utf8",
     timeout: 10_000,
   });
+};
 
 /** Plafonds d'AVANT #328 : on peut les abaisser, jamais les relever. */
 const PLAFONDS_AVANT = {
@@ -57,7 +67,7 @@ test("le job requis « Campagnes de mutation » reste un seul statut, vert si et
   const final = bloc("mutations");
   assert.ok(final);
   assert.match(final, /^ {4}name: Campagnes de mutation$/mu);
-  assert.match(final, /^ {4}needs: \[mutations-lot\]$/mu);
+  assert.match(final, /^ {4}needs: \[plan, texte, mutations-lot\]$/mu);
   assert.match(final, /^ {4}if: \$\{\{ always\(\) \}\}$/mu);
   assert.match(final, /VAULT_RESULTATS_CI: \$\{\{ toJSON\(needs\) \}\}/u);
   assert.equal((ci.match(/^ {4}name: Campagnes de mutation$/gmu) ?? []).length, 1);
@@ -105,10 +115,7 @@ test("« Qualité et tests » exige chacun des deux jobs de produit, en plus de 
   const gate = bloc("qualite");
   const attendus = ["check-navigateur", "check-parcours", "couverture", "courses", "audits"];
   assert.match(gate, /^ {4}name: Qualité et tests$/mu);
-  assert.match(gate, new RegExp(`^ {4}needs: \\[${attendus.join(", ")}\\]$`, "mu"));
-  assert.ok(
-    code(gate).includes(`const attendus = ${JSON.stringify(attendus).replaceAll(",", ", ")};`),
-  );
+  assert.match(gate, new RegExp(`^ {4}needs: \\[plan, texte, ${attendus.join(", ")}\\]$`, "mu"));
   const tous = Object.fromEntries(attendus.map((n) => [n, { result: "success" }]));
   assert.equal(executer(gate, tous).status, 0);
   for (const nom of attendus) {

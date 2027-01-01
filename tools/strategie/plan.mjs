@@ -1,3 +1,5 @@
+import { TEXTES_CI } from "./textes-ci.mjs";
+
 // Ces correspondances accélèrent le premier diagnostic. Les contrôles protégés restent indépendants.
 const domaines = [
   [
@@ -46,13 +48,20 @@ export function planifier(fichiers, absents = []) {
   const unitaires = new Set(),
     navigateur = new Set(),
     inconnus = [];
+  const texteSeul =
+    fichiers.length > 0 && absents.length === 0 && fichiers.every((f) => TEXTES_CI.includes(f));
+  if (texteSeul) {
+    unitaires.add("strategie-tests");
+    unitaires.add("workflows-selection-texte");
+  }
   let court = false,
     apparence = false,
     risque = false;
   for (const fichier of fichiers) {
-    if (/^(docs\/.*|[^/]+)\.md$/.test(fichier)) continue;
+    if (TEXTES_CI.includes(fichier)) continue;
     if (fichier.startsWith("tools/strategie/")) {
       unitaires.add("strategie-tests");
+      unitaires.add("workflows-selection-texte");
       if (fichier === "tools/strategie/mesures.mjs") risque = true;
       if (fichier === "tools/strategie/image.mjs") {
         unitaires.add("reemployer-image-publiee");
@@ -68,6 +77,7 @@ export function planifier(fichiers, absents = []) {
         "workflows-controles-requis",
         "workflows-installation-playwright",
         "workflows-scission-des-jobs",
+        "workflows-selection-texte",
         "workflows-sans-interpolation",
         "workflows-image-sur-ubuntu-24-04",
       ])
@@ -113,6 +123,7 @@ export function planifier(fichiers, absents = []) {
   if (inconnu) navigateur.add("coquille-service-applicatif");
   return {
     fichiers,
+    texteSeul,
     inconnus,
     inconnu,
     risque: risque || court,
@@ -122,8 +133,8 @@ export function planifier(fichiers, absents = []) {
     navigateur: [...navigateur],
   };
 }
-export function qualification(plan, { action, label, draft }) {
-  if (["workflow_dispatch", "schedule"].includes(action) || label === "recette") return true;
+export function qualification(plan, { action, recette, draft }) {
+  if (["workflow_dispatch", "schedule", "push"].includes(action) || recette) return true;
   return plan.inconnu || (plan.risque && !draft);
 }
 export function ordonner(noms, echecs) {

@@ -158,7 +158,7 @@ test("les applications de recette et leur rapporteur gardent la qualification su
 });
 
 test("le risque le plus élevé est conservé sur un diff mixte", () => {
-  const p = planifier(["docs/vision.md", "src/vm/volume-chiffre.mjs", "public/accueil.css"]);
+  const p = planifier(["AGENTS.md", "src/vm/volume-chiffre.mjs", "public/accueil.css"]);
   assert.ok(p.court && p.apparence);
   assert.ok(p.navigateur.includes("opfs-volume-v5"));
   assert.equal(qualification(p, { action: "synchronize", draft: true }), false);
@@ -166,10 +166,11 @@ test("le risque le plus élevé est conservé sur un diff mixte", () => {
   assert.equal(qualification(p, { action: "ready_for_review", draft: false }), true);
 });
 test("la recette explicite et la nocturne restent complètes", () => {
-  const p = planifier(["docs/testing.md"]);
-  assert.equal(qualification(p, { action: "labeled", label: "recette" }), true);
+  const p = planifier(["AGENTS.md"]);
+  assert.equal(qualification(p, { action: "synchronize", recette: true, draft: true }), true);
   assert.equal(qualification(p, { action: "schedule" }), true);
   assert.equal(qualification(p, { action: "workflow_dispatch" }), true);
+  assert.equal(qualification(p, { action: "push" }), true);
   assert.equal(qualification(p, { action: "opened", draft: true }), false);
 });
 test("un scénario défaillant passe devant sans ajouter de test étranger", () => {
