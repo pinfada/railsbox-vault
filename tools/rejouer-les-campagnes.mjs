@@ -81,18 +81,14 @@ export const CAMPAGNES = Object.freeze([
  * lots 1 à 5 en 397,1 s, 362,5 s, 272,6 s, 271,4 s et 321,6 s de lanceur (jobs complets :
  * 6 min 50 s, 6 min 12 s, 4 min 42 s, 4 min 41 s et 5 min 33 s), tous sous la moitié (450 s) du
  * plafond de 15 min.
+ * Depuis #657 : six lots ; le lot 3 reçoit la tranche 2/3 de l’hébergement, le lot 6 les
+ * tranches 1/3 et 3/3. Les trois petites campagnes passent du lot 3 au lot 4.
  * Une entrée est `nom` (toute la campagne) ou `nom@i/n` (la tranche i d'une table coupée en n).
  */
 export const LOTS = Object.freeze([
   Object.freeze(["coquille@1/4", "magasin", "paquet-applicatif", "hierarchie-de-cles"]),
   Object.freeze(["coquille@2/4", "reserve", "archive-recuperation", "verrouillage", "persistance"]),
-  Object.freeze([
-    "coquille@3/4",
-    "environnement-hebergeur",
-    "hors-ligne",
-    "dephasage",
-    "enveloppe-v2",
-  ]),
+  Object.freeze(["coquille@3/4", "environnement-hebergeur@2/3"]),
   Object.freeze([
     "coquille@4/4",
     "outillage-ci",
@@ -100,6 +96,9 @@ export const LOTS = Object.freeze([
     "cycle-de-vie",
     "revocation-urgence",
     "postgresql",
+    "hors-ligne",
+    "dephasage",
+    "enveloppe-v2",
   ]),
   Object.freeze([
     "distribution-signee",
@@ -108,6 +107,7 @@ export const LOTS = Object.freeze([
     "recuperation",
     "fins-d-onglet",
   ]),
+  Object.freeze(["environnement-hebergeur@1/3", "environnement-hebergeur@3/3"]),
 ]);
 
 /** Résout une entrée `nom` ou `nom@i/n` en campagne, avec sa tranche éventuelle. */

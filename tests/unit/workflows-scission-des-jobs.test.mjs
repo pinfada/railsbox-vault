@@ -195,3 +195,22 @@ test("chaque lot et chaque tranche dépose une attestation exigée, et les jobs 
   assert.match(gate, /uses: actions\/download-artifact@[0-9a-f]{40}/u);
   assert.match(gate, /node tools\/attestations-ci\.mjs verifier navigateur /u);
 });
+
+test("chaque lot d'hébergement installe Ruby et Rails et exige les épreuves Rails", () => {
+  const lots = bloc("mutations-lot");
+  const numeros = LOTS.flatMap((lot, i) =>
+    lot.some((entree) => entree.split("@")[0] === "environnement-hebergeur") ? [i + 1] : [],
+  );
+  assert.ok(numeros.length > 1, "la campagne d'hébergement doit être répartie");
+  const condition = numeros.map((n) => `matrix.lot == ${n}`).join(" || ");
+  for (const nom of [
+    "Ruby pour les épreuves d'hébergement",
+    "Gemmes pour les épreuves d'hébergement",
+    "Épreuves d'hébergement avec Rails",
+  ]) {
+    const etape = lots.split(`- name: ${nom}\n`)[1]?.split("\n      - name:")[0];
+    assert.ok(etape, nom);
+    assert.ok(etape.includes(`if: ${condition}`), nom);
+  }
+  assert.ok(lots.includes(`VAULT_EXIGER_RAILS: \${{ (${condition}) && '1' || '0' }}`));
+});
