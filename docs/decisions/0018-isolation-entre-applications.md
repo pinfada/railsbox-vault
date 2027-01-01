@@ -3,6 +3,8 @@
 - Statut : accepté
 - Date : 2026-08-28
 - Issue : #46 · Invariant : `SEC-ORIGIN-001` · Jalon 5
+- Dérogation au MVP, pour les seules applications du propriétaire :
+  [ADR 0067](0067-fabriquer-une-application-depuis-le-coffre.md), décision 5
 
 ## Contexte
 
