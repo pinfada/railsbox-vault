@@ -12,7 +12,7 @@ npm ci
 npx playwright install --with-deps chromium firefox webkit
 node tools/mesure-vidage-applicatif/mesurer.mjs --sortie=/tmp/mesure.json            # tout
 node tools/mesure-vidage-applicatif/mesurer.mjs --moteurs=webkit --cas=deux          # une partie
-MESURE_603_SUIVI_MS=400000 node tools/mesure-vidage-applicatif/mesurer.mjs \
+MESURE_603_SUIVI_AVANT_MS=420000 node tools/mesure-vidage-applicatif/mesurer.mjs \
   --moteurs=chromium --cas=worker-prolonge                                          # fin de vie
 ```
 

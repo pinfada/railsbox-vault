@@ -2,8 +2,9 @@
 // Mesure #603 : vider le stockage de l'adresse applicative avant d'ouvrir une autre application.
 //
 //   node tools/mesure-vidage-applicatif/mesurer.mjs [--moteurs=chromium,firefox,webkit]
-//        [--cas=<préfixe>] [--sortie=<fichier.json>]
+//        [--cas=<préfixe>] [--repeter=<n>] [--sortie=<fichier.json>]
 //
+// `--repeter` rejoue chaque cas choisi sur autant de profils neufs : pour un défaut intermittent.
 // Les moteurs tournent en parallèle, chacun sur un profil neuf par cas. Voir README.md.
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -84,19 +85,21 @@ async function jouerUnCas(moteur, jouer) {
     });
     return contexte.pages()[0] ?? contexte.newPage();
   };
+  /** Rempli au fil du cas : un cas interrompu rend ce qu'il avait déjà mesuré. */
+  const releve = {};
   const depart = Date.now();
   const duree = () => Date.now() - depart;
   try {
     const page = await lancer();
-    const releve = await Promise.race([
-      jouer({ page, contexte, relancer: lancer, journal: banc.journal }),
+    const rendu = await Promise.race([
+      jouer({ page, contexte, relancer: lancer, journal: banc.journal, releve }),
       attendre(jouer.borneMs ?? BORNE_D_UN_CAS_MS).then(() => {
         throw new Error("cas interrompu : il n'a pas rendu sa mesure à temps");
       }),
     ]);
-    return { ...releve, dureeMs: duree() };
+    return { ...rendu, dureeMs: duree() };
   } catch (erreur) {
-    return { erreur: String(erreur?.message ?? erreur), dureeMs: duree() };
+    return { ...releve, erreur: String(erreur?.message ?? erreur), dureeMs: duree() };
   } finally {
     // Un moteur bloqué par son propre vidage ne se ferme pas non plus : on n'attend pas plus.
     await Promise.race([contexte?.close().catch(() => {}), attendre(3000)]);
@@ -116,8 +119,14 @@ async function version(moteur) {
  * Deux cas à la fois par moteur, plus les cas longs à côté : neuf navigateurs pour quatre cœurs. À
  * quatre par moteur, Firefox manque de temps et ses bornes expirent.
  */
-async function mesurerUnMoteur(moteur, filtre) {
-  const aJouer = Object.entries(CAS).filter(([nom]) => nom.startsWith(filtre));
+async function mesurerUnMoteur(moteur, filtre, repeter) {
+  const choisis = Object.entries(CAS).filter(([nom]) => nom.startsWith(filtre));
+  const aJouer =
+    repeter === 1
+      ? choisis
+      : Array.from({ length: repeter }, (_, rang) =>
+          choisis.map(([nom, jouer]) => [`${nom}#${rang + 1}`, jouer]),
+        ).flat();
   const ordre = aJouer.map(([nom]) => nom);
   const cas = {};
   const longs = aJouer.filter(([, jouer]) => jouer.borneMs);
@@ -133,15 +142,20 @@ async function mesurerUnMoteur(moteur, filtre) {
     }
   };
   const lue = await version(moteur);
-  await Promise.all([ouvrier(courts), ouvrier(courts), ouvrier(longs)]);
+  const tous = [...aJouer];
+  const files = repeter === 1 ? [courts, courts, longs] : [tous, tous, tous];
+  await Promise.all(files.map(ouvrier));
   return { version: lue, cas: Object.fromEntries(ordre.map((nom) => [nom, cas[nom]])) };
 }
 
 const moteurs = option("moteurs", "chromium,firefox,webkit").split(",");
 const filtre = option("cas", "");
+const repeter = Number(option("repeter", "1"));
 const depart = Date.now();
 construireLArbre();
-const releves = await Promise.all(moteurs.map((moteur) => mesurerUnMoteur(moteur, filtre)));
+const releves = await Promise.all(
+  moteurs.map((moteur) => mesurerUnMoteur(moteur, filtre, repeter)),
+);
 const mesure = {
   ticket: 603,
   date: new Date().toISOString(),

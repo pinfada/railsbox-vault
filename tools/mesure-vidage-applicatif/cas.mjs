@@ -13,12 +13,12 @@ import {
 /** Une ouverture servie prend moins de 500 ms ici : cinq secondes disent « jamais ». */
 const DELAI_MS = 5000;
 
-const ETAPE_MS = 6000;
+const ETAPE_MS = 5000;
 
 /** Une étape que le moteur laisse sans réponse est un RÉSULTAT : on le note et on continue. */
 function borner(promesse, ms = ETAPE_MS) {
   return Promise.race([
-    promesse.catch((erreur) => ({ echec: erreur.message.slice(0, 200) })),
+    promesse.catch((erreur) => ({ echec: erreur.message.slice(0, 900) })),
     new Promise((rendre) => {
       setTimeout(() => rendre({ echec: `aucune réponse en ${ms} ms` }), ms);
     }),
@@ -31,6 +31,8 @@ async function ouvrirLaCoquille(page) {
   await page.waitForFunction(() => document.documentElement.dataset.banc === "pret");
 }
 
+const absente = Promise.resolve(false);
+
 const courtier = (page) =>
   page.frames().find((cadre) => cadre.url() === `${ORIGINE_APPLICATION}/document-applicatif.html`);
 
@@ -39,14 +41,29 @@ async function applicationServie(page) {
   const limite = Date.now() + DELAI_MS;
   while (Date.now() < limite) {
     const cadre = courtier(page)?.childFrames()[0];
-    const prete = await cadre?.evaluate(() => globalThis.sonde !== undefined).catch(() => false);
-    if (prete) return cadre;
+    // Sous Firefox, une question posée pendant que le cadre navigue reste parfois sans réponse.
+    const prete = await borner(
+      cadre?.evaluate(() => globalThis.sonde !== undefined) ?? absente,
+      500,
+    );
+    if (prete === true) return cadre;
     await page.waitForTimeout(25);
   }
   const constat = await courtier(page)
     ?.evaluate(() => document.querySelector("#document-applicatif-rapport")?.textContent)
     .catch(() => null);
-  throw new Error(`l'application n'est pas servie : ${constat}`);
+  const dansLeCadre = await borner(
+    courtier(page)
+      ?.childFrames()[0]
+      ?.evaluate(() => `${location.pathname} ${document.readyState} ${document.body?.innerText}`) ??
+      absente,
+    500,
+  );
+  const resume = constat?.replaceAll(/\s+/g, " ");
+  const relayes = await page.evaluate(() => globalThis.banc.relayes.join(" ")).catch(() => "?");
+  throw new Error(
+    `l'application n'est pas servie : ${JSON.stringify(dansLeCadre).slice(0, 200)}, relayés : ${relayes}, ${resume}`,
+  );
 }
 
 async function ouvrirLApplication(page) {
@@ -66,22 +83,39 @@ async function deposer(page) {
 }
 
 /** Lit tout depuis `/`, puis le cookie de chemin depuis `/a-moi/`, où B a le droit de naviguer. */
-async function lireEnEntier(page, application) {
+async function lireEnEntier(page, application, noter = () => {}) {
+  noter("lecture");
   const lectures = await application.evaluate(() => globalThis.sonde.lire());
+  noter("navigation vers le chemin de A");
   await application.evaluate(() => {
     delete globalThis.sonde;
     location.assign("/a-moi/");
   });
-  const surLeChemin = await applicationServie(page);
-  const cookieDeChemin = await surLeChemin.evaluate(() => globalThis.sonde.lireLeCookieDeChemin());
+  noter("constat sur le chemin de A");
+  const constat = await page.waitForFunction(
+    () => globalThis.banc.relayes.find((chemin) => chemin.startsWith("/constat/")),
+    null,
+    { timeout: DELAI_MS },
+  );
+  const cookieDeChemin = (await constat.jsonValue()).slice("/constat/".length);
   return { ...lectures, cookieDeChemin };
 }
 
-const lireDansB = (page) => borner(ouvrirBEtLire(page), 9000);
+/** Sans réponse, le relevé dit à quelle étape B s'est arrêtée : ne pas être servie n'est pas lire. */
+async function lireDansB(page) {
+  const etapes = {};
+  const depart = Date.now();
+  const noter = (etape) => {
+    etapes[etape] = Date.now() - depart;
+  };
+  const rendu = await borner(ouvrirBEtLire(page, noter), 9000);
+  return rendu.echec ? { ...rendu, etapes } : rendu;
+}
 
-async function ouvrirBEtLire(page) {
+async function ouvrirBEtLire(page, noter) {
+  noter("ouverture");
   const { application, ms } = await ouvrirLApplication(page);
-  return { lectures: await lireEnEntier(page, application), ouvertureMs: ms };
+  return { lectures: await lireEnEntier(page, application, noter), ouvertureMs: ms };
 }
 
 /**
@@ -207,15 +241,19 @@ async function ongletDirect({ page, contexte }) {
   await ouvrir();
   const ceQueLOngletLit = await jouer("lire");
   await ouvrirLaCoquille(page);
-  await vider(page, VIDER_PAR_LES_DEUX);
+  const premierVidage = await vider(page, VIDER_PAR_LES_DEUX);
   const apresVidage = await jouer("lire");
+  // Avant que l'onglet ne dépose : ce que B lit ici vient de A, ce qu'elle lit ensuite, de l'onglet.
+  const ceQueBLitDeA = await lireDansB(page);
   const depotsDansLOnglet = await jouer("deposer");
   const ceQueBLitDeLOnglet = await lireDansB(page);
   await ouvrirLaCoquille(page);
   const vidage = await vider(page, VIDER_PAR_LES_DEUX);
   return {
     ceQueLOngletLit,
+    premierVidage,
     apresVidage,
+    ceQueBLitDeA,
     depotsDansLOnglet,
     ceQueBLitDeLOnglet,
     vidage,
@@ -229,34 +267,38 @@ async function ongletDirect({ page, contexte }) {
  * A vit, on relit donc depuis l'atelier ; B n'est ouverte qu'après la fermeture.
  */
 function secondOnglet(voie, { recrire }) {
-  return async ({ page, contexte }) => {
+  return async ({ page, contexte, relancer, releve }) => {
     const second = await contexte.newPage();
     const { application } = await ouvrirLApplication(second);
     await application.evaluate(() => globalThis.sonde.deposer());
-    const vivante = await application.evaluate(
+    releve.vivante = await application.evaluate(
       (r) => globalThis.sonde.vivre({ recrire: r }),
       recrire,
     );
-    const temoin = { lectures: await lireDansLAtelier(page) };
-    // Une page de vidage dédiée n'est pas atteinte tant qu'un autre onglet tient un courtier : le
-    // Service Worker en place refuse ce chemin. Mesuré AVANT tout vidage, qui le désinscrirait.
-    await ouvrirLaCoquille(page);
-    const pageDediee = voie === "deux" ? await vider(page, VIDER_PAR_LES_DEUX) : undefined;
-    const pendant = await viderDansLAtelier(page, voie);
-    const lecturesPendant = await lireDansLAtelier(page);
+    releve.temoin = { lectures: await lireDansLAtelier(page) };
+    if (voie === "deux") {
+      // Une page de vidage dédiée n'est pas atteinte tant qu'un autre onglet tient un courtier : le
+      // Service Worker en place refuse ce chemin. Mesuré AVANT tout vidage, qui le désinscrirait.
+      await ouvrirLaCoquille(page);
+      releve.pageDediee = await vider(page, VIDER_PAR_LES_DEUX);
+    }
+    releve.pendant = await viderDansLAtelier(page, voie);
+    if (releve.pendant.echec) {
+      // Le moteur s'est tu. Se remet-il quand A disparaît, ou seulement au redémarrage ?
+      await second.close();
+      releve.apresFermeture = await viderDansLAtelier(page, voie);
+      const neuve = await borner(relancer(), 10000);
+      if (neuve.echec) return { ...releve, apresRelance: neuve };
+      releve.apresRelance = await viderDansLAtelier(neuve, voie);
+      releve.apres = await lireDansB(neuve);
+      return releve;
+    }
+    releve.lecturesPendant = await lireDansLAtelier(page);
     await second.close();
-    const avantSecondVidage = await lireDansLAtelier(page);
-    const apresFermeture = await viderDansLAtelier(page, voie);
-    return {
-      vivante,
-      temoin,
-      pageDediee,
-      pendant,
-      lecturesPendant,
-      avantSecondVidage,
-      apresFermeture,
-      apres: await lireDansB(page),
-    };
+    releve.avantSecondVidage = await lireDansLAtelier(page);
+    releve.apresFermeture = await viderDansLAtelier(page, voie);
+    releve.apres = await lireDansB(page);
+    return releve;
   };
 }
 
@@ -285,8 +327,9 @@ function retraitImmediat(voie, { tours = 3 } = {}) {
   };
 }
 
-/** Durée du suivi après le vidage ; l'allonger pour chercher la fin de vie du Worker. */
-const SUIVI_MS = Number(process.env.MESURE_603_SUIVI_MS ?? 30000);
+/** Suivi du Worker avant puis après le vidage ; allonger le premier pour chercher sa fin de vie. */
+const SUIVI_AVANT_MS = Number(process.env.MESURE_603_SUIVI_AVANT_MS ?? 5000);
+const SUIVI_APRES_MS = 30000;
 
 /**
  * Un Worker partagé à durée prolongée (`extendedLifetime`) survit-il à A, et combien de temps ? On ne
@@ -310,13 +353,13 @@ async function workerProlonge({ page }) {
     }
     return derniereReecritureMs;
   };
-  const avantVidageMs = await suivre(5000);
+  const avantVidageMs = await suivre(SUIVI_AVANT_MS);
   cadre = await atelier(page);
   const vidage = await dansLeCourtier("deux")(page);
   // Le vidage dit « vide » : le Worker de A est-il mort, ou seulement muet un instant ?
-  return { vivante, avantVidageMs, vidage, apresVidageMs: await suivre(SUIVI_MS) };
+  return { vivante, avantVidageMs, vidage, apresVidageMs: await suivre(SUIVI_APRES_MS) };
 }
-workerProlonge.borneMs = SUIVI_MS + 20000;
+workerProlonge.borneMs = SUIVI_AVANT_MS + SUIVI_APRES_MS + 15000;
 
 /**
  * Le même A, sous un Service Worker du cadre qui refuse de servir le script d'un Worker partagé
@@ -355,6 +398,16 @@ async function deuxRepete({ page }) {
 
 deuxRepete.borneMs = 45000;
 
+/** Le contrôle du précédent : la même ouverture de B, répétée sans aucun vidage. */
+async function temoinRepete({ page }) {
+  await deposer(page);
+  const essais = [];
+  for (let tour = 0; tour < 10; tour += 1) essais.push({ apres: await lireDansB(page) });
+  return { essais };
+}
+
+temoinRepete.borneMs = 45000;
+
 export const CAS = {
   // Le plus long d'abord : il attend, il ne calcule pas.
   "worker-prolonge": workerProlonge,
@@ -362,6 +415,7 @@ export const CAS = {
   "script-avant-le-courtier": avantLeCourtier("script"),
   "deux-avant-le-courtier": avantLeCourtier("deux"),
   "deux-repete": deuxRepete,
+  "temoin-repete": temoinRepete,
   "navigation-courtier-monte": courtierMonte(parNavigation),
   "entete-dans-le-courtier": courtierMonte(dansLeCourtier("entete")),
   "script-dans-le-courtier": courtierMonte(dansLeCourtier("script")),

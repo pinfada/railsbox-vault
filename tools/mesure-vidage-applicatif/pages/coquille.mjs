@@ -24,6 +24,8 @@ const RENDUS = {
 let demarree = true;
 let cadre = null;
 let portDuCadre = null;
+/** Les chemins que le courtier a demandés : ils disent si un document s'est vraiment chargé. */
+const relayes = [];
 
 async function rendre(chemin) {
   const rendu = RENDUS[new URL(chemin, location.origin).pathname];
@@ -40,6 +42,7 @@ function servirLeRelais(port) {
     const decode = decoderMessage(event.data);
     if (!decode.ok || decode.type !== TYPES_APPLICATIFS.requeteHttp) return;
     const { correlation, chemin } = decode.message;
+    relayes.push(new URL(chemin, location.origin).pathname);
     if (!demarree) {
       const code = CODES_REFUS_COQUILLE.applicationNonDemarree;
       port.postMessage(
@@ -123,5 +126,5 @@ function retirerPuisVider(chemin) {
   return vider(chemin);
 }
 
-globalThis.banc = { encadrerSansPort, monter, demarrer, retirer, vider, retirerPuisVider };
+globalThis.banc = { relayes, encadrerSansPort, monter, demarrer, retirer, vider, retirerPuisVider };
 document.documentElement.dataset.banc = "pret";

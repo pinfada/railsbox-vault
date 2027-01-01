@@ -274,9 +274,6 @@ export async function lire() {
   return { ...premiere, ...Object.fromEntries(suite) };
 }
 
-/** Le seul cookie lisible depuis le chemin de A. */
-const lireLeCookieDeChemin = () => LECTURES.cookieDeChemin();
-
 /** Ce que les écritures répétées visent : une forme par mécanisme persistant. */
 const ECRITURES_REPETEES = [
   "localStorage",
@@ -327,4 +324,8 @@ async function demarrerLeWorkerPartage({ recrire }) {
   return essayer(() => reponse);
 }
 
-globalThis.sonde = { deposer, lire, lireLeCookieDeChemin, vivre };
+globalThis.sonde = { deposer, lire, vivre };
+
+// Sur le chemin de A, la page dit elle-même ce qu'elle lit, par le relais du produit : sous Firefox,
+// Playwright perd parfois la main sur un cadre imbriqué qui vient de naviguer.
+if (location.pathname === CHEMIN_DE_A) void fetch(`/constat/${LECTURES.cookieDeChemin()}`);
