@@ -5,8 +5,13 @@ qui le lance.
 
 ## Cap
 
-- Une tâche ne démarre que si elle fait avancer une étape du parcours de bout en bout (« Ouvrir dans
-  un coffre », application utilisable en moins de 60 secondes). Le reste attend.
+- Le MVP passe avant la version cible (décision du propriétaire, 1er janvier 2027). La personne
+  utilise son application sans avoir l'impression d'être sur RailsBox Vault, et trois
+  fonctionnalités marchent en toute sécurité et sans bug fonctionnel : ouvrir une application
+  extérieure et la rouvrir ; y mettre de vraies données ; sauvegarder et restaurer sans rien
+  comprendre au format.
+- Une tâche ne démarre que si elle fait avancer l'une de ces trois fonctionnalités. Le temps
+  d'ouverture (les 60 secondes) et le design viennent après le MVP. Le reste attend.
 - Une seule piste à la fois sur le chemin critique. Jamais deux agents sur les mêmes fichiers.
 - Réserver le numéro d'un ADR avant de l'écrire.
 - La mesure d'avancement est le test de bout en bout du scénario, pas le nombre de PR.
