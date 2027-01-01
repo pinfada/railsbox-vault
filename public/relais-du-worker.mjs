@@ -61,6 +61,9 @@ export const ENTETES_POSES_PAR_LE_RELAIS = Object.freeze([
 /**
  * Même plafond qu'à la frontière applicative (ADR 0038). La coquille garde la file. Le Worker
  * continue de refuser toute requête au-delà de sa propre limite de requêtes en cours.
+ *
+ * Ce plafond limite la mémoire utilisée par les demandes simultanées. Le fil série traite les
+ * requêtes une par une. La mesure du 12 septembre 2026 donnait 186,9 ms pour trois actifs demandés ensemble et 189,5 ms en série.
  */
 export const RELAIS_EN_VOL_MAXIMUM = 32;
 

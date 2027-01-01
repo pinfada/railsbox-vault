@@ -26,7 +26,7 @@ import {
 
 // ADR 0038, § File d'attente. La taille d'une chaîne base64 est comptée en UTF-16.
 const REQUETES_EN_VOL_MAXIMUM = 32;
-const REQUETES_EN_ATTENTE_MAXIMUM = 64;
+const REQUETES_EN_ATTENTE_MAXIMUM = 160;
 const OCTETS_DE_CORPS_EN_ATTENTE_MAXIMUM = 4 * 1024 * 1024;
 
 /**
@@ -85,8 +85,9 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
   }
 
   /**
-   * Transfère un port restreint NEUF au document applicatif. Le port privilégié n'est jamais
-   * transmis, et le message d'octroi ne porte rien d'autre que le port.
+   * Octroie le port restreint une seule fois. La vérification de l'annonce refuse un nouvel octroi,
+   * même après un rechargement du cadre. Le port privilégié n'est jamais transmis et le message
+   * d'octroi ne porte que le port restreint.
    *
    * @param {WindowProxy} destinataire
    * @param {string} origineCible
@@ -222,7 +223,10 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
       .finally(() => terminerLeService(correlation));
   }
 
-  /** Relaie une requête admise avec le temps qu'il lui reste après l'attente. */
+  /**
+   * Relaie une requête admise avec le temps qu'il lui reste après l'attente. Le relevé n'en garde
+   * que des comptes. Aucun octet du trafic relayé n'y figure.
+   */
   async function servirLaRequeteRelayee(port, requete, correlation, echeance) {
     rapport.relais.demandees += 1;
     publier();

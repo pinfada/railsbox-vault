@@ -33,7 +33,7 @@ import { expect, test } from "../support/test.mjs";
 import { NOMBRE_DE_SONDES } from "../../public/coquille-epreuve/marqueurs.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "../../src/coquille/refus-de-coquille.mjs";
 import { GESTES_REFUSES } from "../../src/coquille/admission-applicative.mjs";
-import { TYPES_APPLICATIFS } from "../../src/coquille/contrat-de-messages.mjs";
+import { TYPES_APPLICATIFS, TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
 
 /** La fixture ADVERSAIRE, servie par l'origine applicative : le même attaquant que #161. */
@@ -210,30 +210,48 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
 });
 
-async function ouvrirLaPageDe60Ressources(page) {
-  const ressources = Array.from({ length: 60 }, (_, rang) => `/ressource-${rang}.txt`);
-  await page.addInitScript((typeHttp) => {
-    if (window !== window.top) return;
-    globalThis.receptions = [];
-    const ecouter = MessagePort.prototype.addEventListener;
-    MessagePort.prototype.addEventListener = function (type, ecoute, options) {
-      if (type !== "message") return ecouter.call(this, type, ecoute, options);
-      return ecouter.call(
-        this,
-        type,
-        (event) => {
-          if (event.data?.type === typeHttp && event.data.chemin.startsWith("/ressource-")) {
-            globalThis.receptions.push(event.data.chemin);
-          }
-          ecoute.call(this, event);
-        },
-        options,
-      );
-    };
-  }, TYPES_APPLICATIFS.requeteHttp);
+async function ouvrirLaPageDeRessources(page, nombre = 60, modules = false) {
+  const extension = modules ? "js" : "txt";
+  const ressources = Array.from({ length: nombre }, (_, rang) => `/ressource-${rang}.${extension}`);
+  await page.addInitScript(
+    ({ typeHttp, typeInventaire }) => {
+      if (window !== window.top) return;
+      globalThis.receptions = [];
+      const ecouter = MessagePort.prototype.addEventListener;
+      MessagePort.prototype.addEventListener = function (type, ecoute, options) {
+        if (type !== "message") return ecouter.call(this, type, ecoute, options);
+        return ecouter.call(
+          this,
+          type,
+          (event) => {
+            if (event.data?.type === typeHttp && event.data.chemin.startsWith("/ressource-")) {
+              globalThis.receptions.push(event.data.chemin);
+            }
+            // Le banc fournit un guest sans coffre enregistré. Seul l'inventaire indéterminé au
+            // démarrage est remplacé. Les refus du relais et l'affichage des alertes restent réels.
+            if (
+              event.data?.type === typeInventaire &&
+              event.data.inconnu === true &&
+              event.data.refus?.code === "VAULT_STORAGE_INDETERMINE"
+            ) {
+              const data = { ...event.data, inconnu: false, refus: null };
+              ecoute.call(this, new MessageEvent("message", { data }));
+              return;
+            }
+            ecoute.call(this, event);
+          },
+          options,
+        );
+      };
+    },
+    {
+      typeHttp: TYPES_APPLICATIFS.requeteHttp,
+      typeInventaire: TYPES_PRIVILEGIES.inventaireReponse,
+    },
+  );
 
-  // Seul le guest est simulé. Le relais du Worker tourne dans cette page pour que l'épreuve
-  // puisse retenir les réponses jusqu'à l'arrivée de toutes les demandes à la frontière.
+  // Le relais du Worker tourne dans cette page. Le guest simulé retient ses réponses jusqu'à
+  // l'arrivée de toutes les demandes à la frontière.
   await page.route("**/coquille/frontiere-applicative.mjs", (route) =>
     route.fulfill({
       contentType: "text/javascript",
@@ -242,13 +260,20 @@ async function ouvrirLaPageDe60Ressources(page) {
         import { brancherLeRelaisDuWorker } from "/relais-du-worker.mjs";
         import { TYPES_RELAIS, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
         const racine = '<!doctype html><p id="verdict"></p><script src="/rafale.js"></script>';
+        const modules = ${modules};
         const script = ${JSON.stringify(`
           const ressources = ${JSON.stringify(ressources)};
-          Promise.all(ressources.map(async (chemin) => {
-            const reponse = await fetch(chemin);
-            return reponse.ok && (await reponse.text()) === chemin;
-          })).then((resultats) => {
-            document.querySelector("#verdict").textContent = String(resultats.filter(Boolean).length);
+          const charger = ${
+            modules
+              ? "async (chemin) => (await import(chemin)).default === chemin"
+              : `async (chemin) => {
+                const reponse = await fetch(chemin);
+                return reponse.ok && (await reponse.text()) === chemin;
+              }`
+          };
+          Promise.allSettled(ressources.map(charger)).then((resultats) => {
+            const servies = resultats.filter(({ status, value }) => status === "fulfilled" && value);
+            document.querySelector("#verdict").textContent = String(servies.length);
           });
         `)};
         globalThis.transmissions = [];
@@ -256,12 +281,13 @@ async function ouvrirLaPageDe60Ressources(page) {
         const session = {
           async requeteHttp(_methode, chemin) {
             const type = chemin === "/" ? "text/html" :
-              chemin === "/rafale.js" ? "text/javascript" : "text/plain";
+              chemin.endsWith(".js") ? "text/javascript" : "text/plain";
             if (chemin.startsWith("/ressource-")) {
               globalThis.transmissions.push(chemin);
               await retenue;
             }
-            const texte = chemin === "/" ? racine : chemin === "/rafale.js" ? script : chemin;
+            const texte = chemin === "/" ? racine : chemin === "/rafale.js" ? script :
+              modules ? "export default " + JSON.stringify(chemin) : chemin;
             return {
               statut: 200,
               entetes: { "content-type": type },
@@ -299,18 +325,16 @@ async function ouvrirLaPageDe60Ressources(page) {
   await ouvrirLaCoquille(page, { documentApplicatif: "/document-applicatif.html" });
   await expect
     .poll(() => page.evaluate(() => globalThis.receptions.length), { timeout: 30000 })
-    .toBe(60);
+    .toBe(nombre);
   await expect.poll(() => page.evaluate(() => globalThis.transmissions.length)).toBe(32);
   return ressources;
 }
 
-test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
-  page,
-}) => {
-  const ressources = await ouvrirLaPageDe60Ressources(page);
+async function verifierLaRafale(page, nombre, modules = false) {
+  const ressources = await ouvrirLaPageDeRessources(page, nombre, modules);
   await page.evaluate(() => globalThis.liberer());
   const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
-  await expect(application.locator("#verdict")).toHaveText("60");
+  await expect(application.locator("#verdict")).toHaveText(String(nombre));
   const { receptions, transmissions } = await page.evaluate(() => ({
     receptions: globalThis.receptions,
     transmissions: globalThis.transmissions,
@@ -320,6 +344,18 @@ test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus
   expect((await releveDeLaCoquille(page)).requetesRefusees).toBe(0);
   await expect(page.locator("#parcours-refus")).toBeEmpty();
   await expect(application.getByRole("alert")).toHaveCount(0);
+}
+
+test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
+  page,
+}) => {
+  await verifierLaRafale(page, 60);
+});
+
+test("une page exécute ses 150 modules demandés ensemble, sans refus ni alerte", async ({
+  page,
+}) => {
+  await verifierLaRafale(page, 150, true);
 });
 
 for (const [geste, appliquer] of [
@@ -334,7 +370,7 @@ for (const [geste, appliquer] of [
   ],
 ]) {
   test(`${geste} pendant la rafale annule les 28 demandes en attente`, async ({ page }) => {
-    await ouvrirLaPageDe60Ressources(page);
+    await ouvrirLaPageDeRessources(page);
     await expect.poll(async () => (await releveDeLaCoquille(page)).cadreApplicatif).toBe("charge");
     await page.locator("#document-applicatif").evaluate(appliquer);
     await expect.poll(async () => (await releveDeLaCoquille(page)).relais.abandonnees).toBe(28);

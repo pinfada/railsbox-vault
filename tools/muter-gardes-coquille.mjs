@@ -818,8 +818,8 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
   },
   {
-    nom: "file d’attente : la borne de 64 entrées",
-    garde: "la borne de 64 entrées",
+    nom: "file d’attente : la borne de 160 entrées",
+    garde: "la borne de 160 entrées",
     fichier: FRONTIERE_APPLICATIVE,
     avant: "      enAttente.size >= REQUETES_EN_ATTENTE_MAXIMUM ||\n",
     apres: "",

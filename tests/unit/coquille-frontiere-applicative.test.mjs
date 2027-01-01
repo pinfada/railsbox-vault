@@ -167,11 +167,11 @@ function monterLaFrontiere(t) {
 
 const laisserRepondre = () => new Promise((rendre) => setImmediate(rendre));
 
-test("les 64 places d'attente sont servies dans l'ordre et la 65e est refusée", async (t) => {
+test("les 160 places d'attente sont servies dans l'ordre et la 161e est refusée", async (t) => {
   const banc = monterLaFrontiere(t);
   banc.occuperLes32Places();
   assert.equal(banc.transmissions.length, RELAIS_EN_VOL_MAXIMUM);
-  const attentes = Array.from({ length: 64 }, (_, rang) => `attente-${rang}`);
+  const attentes = Array.from({ length: 160 }, (_, rang) => `attente-${rang}`);
   for (const nom of attentes) banc.demander(nom);
   banc.demander("en-trop");
   assert.deepEqual(
@@ -180,7 +180,7 @@ test("les 64 places d'attente sont servies dans l'ordre et la 65e est refusée",
   );
   assert.equal(banc.transmissions.length, 32);
 
-  for (let rang = 0; rang < 96; rang += 1) {
+  for (let rang = 0; rang < 192; rang += 1) {
     banc.transmissions[rang].repondre(REPONSE);
     await laisserRepondre();
   }
@@ -188,7 +188,7 @@ test("les 64 places d'attente sont servies dans l'ordre et la 65e est refusée",
     banc.transmissions.slice(32).map(({ chemin }) => chemin),
     attentes.map((nom) => `/${nom}`),
   );
-  assert.equal(banc.rapport.relais.servies, 96);
+  assert.equal(banc.rapport.relais.servies, 192);
   assert.equal(banc.rapport.requetesRefusees, 1);
 });
 
@@ -201,7 +201,7 @@ test("l'origine, la forme, la méthode et les doublons sont jugés sans prendre 
   banc.occuperLes32Places();
   banc.demander("attente");
   banc.demander("attente");
-  for (let rang = 1; rang < 64; rang += 1) banc.demander(`valide-${rang}`);
+  for (let rang = 1; rang < 160; rang += 1) banc.demander(`valide-${rang}`);
   banc.demander("forme", { champ: "en trop" });
   banc.demander("methode", { methode: "DELETE" });
   banc.demander("excedent");
