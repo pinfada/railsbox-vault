@@ -67,11 +67,14 @@ const FIXTURE = "/coquille-epreuve/hostile.html";
 const PHRASE = "marqueur-de-phrase-de-la-frontiere-161-cheval-batterie-agrafe-correcte";
 
 /** Ouvre la coquille de produit, déverrouillée par une PHRASE, et attend qu'elle soit prête. */
-async function ouvrirLaCoquille(page, { documentApplicatif = null, deverrouiller = true } = {}) {
+async function ouvrirLaCoquille(
+  page,
+  { documentApplicatif = null, deverrouiller = true, poser = !deverrouiller } = {},
+) {
   const url = new URL("/index.html?vue=complete", SHELL_ORIGIN);
   if (documentApplicatif) url.searchParams.set("document-applicatif", documentApplicatif);
   // Ouvrir CRÉE le coffre, puis le cadre ; sans ouvrir, il faut qu'un coffre existe déjà (ADR 0069).
-  if (!deverrouiller) await poserUnCoffreVerrouille(page);
+  if (poser) await poserUnCoffreVerrouille(page);
   await page.goto(url.toString());
   // Le délai est EXPLICITE et large. Sous Firefox, et quand les quinze projets de frontière
   // tournent ensemble, les cinq secondes du défaut de Playwright mesureraient la charge de
@@ -900,7 +903,13 @@ test("les DIX refus sont identiques sur un coffre verrouillé, ouvert, puis verr
   // (1) Coffre FERMÉ : rien n'a jamais été ouvert dans cette session. L'état est `verrouille`, ou
   // `indisponible` sur un moteur qui n'a jamais rien pu ouvrir — l'un dit « il faut un geste »,
   // l'autre « ce moteur ne sait pas », et la suite DÉCLARE lequel plutôt que d'exiger le premier.
-  await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE, deverrouiller: false });
+  // Ce coffre sera ouvert en (2) par la phrase : il est donc CRÉÉ par elle dans une séance d'avant.
+  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, {
+    documentApplicatif: FIXTURE,
+    deverrouiller: false,
+    poser: false,
+  });
   const etatFerme = await exigerLEtatFerme(page);
   const surVerrouille = await dixRefusDepuisLeCadre(page, types);
   expect(surVerrouille.sansPort, "le cadre n'a pas obtenu son port").toBeUndefined();
