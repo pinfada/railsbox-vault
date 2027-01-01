@@ -328,3 +328,66 @@ test("MIGRATION D'URL : à l'ancienne URL, un script de migration (le retrait) ;
   const releve = await lireLeReleve(neuve);
   expect(releve.rapport.reserve.sequence).toBe(2);
 });
+
+/** Appuie sur le VRAI bouton, attend l'issue du geste (rechargement ou message), et rend ce que la page montre. */
+async function appuyerSurRetirer(page) {
+  await page.evaluate(() => {
+    window.__avantLeGeste = true;
+  });
+  await page.locator("#retirer-la-copie").click();
+  await jusqua(
+    () =>
+      page
+        .evaluate(
+          () =>
+            window.__avantLeGeste !== true ||
+            (document.querySelector("#reserve-retrait")?.textContent ?? "") !== "",
+        )
+        .catch(() => false),
+    { delaiMs: 15_000 },
+  );
+}
+/** La page rendue par une adresse, même quand le Service Worker refuse : son texte, et l'état de la coquille. */
+async function constater(page) {
+  const releve = await attendreLaCoquille(page, { delaiMs: 20_000 }).catch(() => null);
+  return {
+    coquille: releve?.coquille ?? null,
+    refus: /refus de la coquille : \w+/.exec(await page.evaluate(() => document.body.innerText))?.[0],
+  };
+}
+
+test("LE VRAI BOUTON après un retrait publié puis une version saine : la coquille démarre toujours, dans l'onglet et dans un onglet neuf (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  origine.publier(fabriquerGeneration({ sequence: 1, retrait: true }));
+  await majDepuisLaPage(page);
+  expect(
+    await jusqua(async () => (await etatDeLInscription(page)).attente === "installed", {
+      delaiMs: 20_000,
+    }),
+  ).toBe(true);
+  // Le dernier client disparaît : le script de retrait s'active, se désinscrit. Aucun autre Service Worker
+  // ne doit vivre dans ce navigateur, même sur une autre origine : il masquerait le défaut de WebKit (#558).
+  await page.close();
+  await new Promise((resoudre) => setTimeout(resoudre, 700));
+  origine.publier(fabriquerGeneration({ sequence: 2 }));
+  const touchee = await navigateur.page();
+  expect((await visiter(touchee, origine)).coquille).toBe("prete");
+  const vue = await touchee.evaluate(async () => ({
+    controlee: navigator.serviceWorker.controller !== null,
+    inscription: (await navigator.serviceWorker.getRegistration("/")) !== undefined,
+  }));
+  expect(vue.controlee).toBe(true);
+  // Le défaut du moteur, mesuré et non supposé. S'il disparaît un jour, l'épreuve le dit au lieu de passer à vide.
+  expect(vue.inscription, "WebKit cache l'inscription à la page (#558)").toBe(
+    browserName !== "webkit",
+  );
+  await appuyerSurRetirer(touchee);
+  expect(await constater(touchee), "l'onglet du geste").toEqual({ coquille: "prete" });
+  const neuve = await navigateur.page();
+  await neuve.goto(`${origine.origine}/index.html`).catch(() => {});
+  expect(await constater(neuve), "un onglet neuf").toEqual({ coquille: "prete" });
+});
