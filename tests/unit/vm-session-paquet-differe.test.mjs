@@ -235,7 +235,7 @@ async function rangerAncienInstantane(store) {
   }
 }
 
-function ancienEmulateur(gestes, octets) {
+function ancienEmulateur(gestes, octets, apresRestauration = null) {
   return class {
     constructor({ hda }) {
       this.hda = hda;
@@ -250,9 +250,12 @@ function ancienEmulateur(gestes, octets) {
       this.restaurait = true;
       gestes.push("restaurer");
       const page = new Uint8Array(PAGE);
-      const pages = Array.from({ length: PAGES_ANCIENNES }, (_, i) => [i + 1, page]);
+      const pages = apresRestauration
+        ? []
+        : Array.from({ length: PAGES_ANCIENNES }, (_, i) => [i + 1, page]);
       pages.unshift([0, page.fill(77)]);
       this.hda.set_state([octets, PAGE, pages]);
+      apresRestauration?.();
     }
     run() {
       if (!this.restaurait) assert.equal(this.hda.deltaOctets(), 0);
@@ -276,14 +279,9 @@ function ancienEmulateur(gestes, octets) {
   };
 }
 
-test("un ancien instantané qui dépasse le budget du paquet est retiré puis le coffre boote à froid", async (t) => {
-  const store = installerOpfs(t);
-  await rangerAncienInstantane(store);
-  assert.ok(store.sizeOf(VOISIN) > 0);
-  const gestes = [];
-  const octets = (PAGES_ANCIENNES + 1) * PAGE;
+function optionsDeReprise(store, V86, octets) {
   const vide = new Uint8Array();
-  const options = {
+  return {
     volume: VOLUME,
     manifest: { app: { id: "notes" }, runtime: { version: "1.0.0" } },
     expected: { recordId: 1, attachmentSha256: "ok" },
@@ -292,7 +290,7 @@ test("un ancien instantané qui dépasse le budget du paquet est retiré puis le
     reprendreParInstantane: true,
     ouvrirLeVolumeDuGuest: ({ journal }) => ouvrirVolume(store, journal),
     runtimeBundle: {
-      V86: ancienEmulateur(gestes, octets),
+      V86,
       empreinteImage: EMPREINTE,
       artifacts: {
         wasm: vide,
@@ -305,6 +303,15 @@ test("un ancien instantané qui dépasse le budget du paquet est retiré puis le
       },
     },
   };
+}
+
+test("un ancien instantané qui dépasse le budget du paquet est retiré puis le coffre boote à froid", async (t) => {
+  const store = installerOpfs(t);
+  await rangerAncienInstantane(store);
+  assert.ok(store.sizeOf(VOISIN) > 0);
+  const gestes = [];
+  const octets = (PAGES_ANCIENNES + 1) * PAGE;
+  const options = optionsDeReprise(store, ancienEmulateur(gestes, octets), octets);
   const reprise = await bootEtVerifier(options);
   assert.equal(reprise.conforming, true);
   assert.equal(reprise.usedSnapshot, false);
@@ -321,6 +328,51 @@ test("un ancien instantané qui dépasse le budget du paquet est retiré puis le
   assert.equal(suivante.conforming, true);
   assert.equal(suivante.instantane.motif, "absent");
   assert.deepEqual(gestes, ["restaurer", "détruire", "run-à-froid", "run-à-froid"]);
+});
+
+test("un refus de restore_state sur un instantané scellé ne bloque pas les réouvertures", async (t) => {
+  const store = installerOpfs(t);
+  const donnees = new Uint8Array(512).fill(42);
+  const initial = await ouvrirVolume(store, new BlockJournal());
+  try {
+    await initial.write(0, donnees);
+    await initial.flush();
+  } finally {
+    await initial.close();
+  }
+  await rangerAncienInstantane(store);
+  const volumeAvant = store.snapshot(VOLUME);
+  const gestes = [];
+  const octets = 2 * PAGE;
+  const V86 = ancienEmulateur(gestes, octets, () => {
+    throw new Error("restore_state refuse après avoir modifié le HDA");
+  });
+
+  const ouvertures = [];
+  for (let essai = 0; essai < 3; essai += 1) {
+    const resultat = await bootEtVerifier(optionsDeReprise(store, V86, octets)).catch(
+      (erreur) => erreur.message,
+    );
+    ouvertures.push(resultat.conforming ? resultat.instantane.motif : resultat);
+  }
+
+  assert.deepEqual(ouvertures, [
+    "restore_state refuse après avoir modifié le HDA",
+    "absent",
+    "absent",
+  ]);
+  assert.equal(store.sizeOf(VOISIN), 0);
+  assert.deepEqual(
+    gestes.filter((geste) => geste !== "détruire"),
+    ["restaurer", "run-à-froid", "run-à-froid"],
+  );
+  assert.deepEqual(store.snapshot(VOLUME), volumeAvant);
+  const backend = await ouvrirVolume(store, new BlockJournal());
+  try {
+    assert.deepEqual(await backend.read(0, donnees.length), donnees);
+  } finally {
+    await backend.close();
+  }
 });
 
 async function verifierInstantaneConserve(t, code, distribue) {
