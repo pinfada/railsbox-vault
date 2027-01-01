@@ -3286,6 +3286,7 @@ Worker ou le courtier figure dans cette table.
 | `CADRE_COURTIER_INCERTAIN`     | 504    | un candidat au rôle de courtier n'a pas dit à temps s'il détenait un port : on ne sert pas au hasard                                |
 | `CADRE_CLIENT_SANS_COURTIER`   | 504    | une sous-ressource dont le client n'est lié à aucun courtier joignable — jamais servie par le courtier d'un autre coffre            |
 | `CADRE_CHEMIN_RESERVE`         | 504    | l'application servie a demandé un chemin que la coquille de cadre occupe (`/index.html`, `/cadre/…`) : jamais un de ses documents   |
+| `CADRE_WORKER_PARTAGE_REFUSE`  | 504    | l'application a demandé un Worker partagé, qui peut survivre cinq minutes à sa dernière page (#616, ADR 0068)                       |
 | `CADRE_COURTIER_DISPARU`       | 504    | le courtier désigné s'est fermé entre le routage et le relais                                                                       |
 | `CADRE_COURTIER_MUET`          | 504    | le courtier n'a pas répondu en 180 s — la borne la plus EXTÉRIEURE (pont 120 s < coquille 150 s < Service Worker 180 s)             |
 | `CADRE_REPONSE_VIDE`           | 504    | le courtier a répondu sans rien porter                                                                                              |

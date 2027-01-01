@@ -123,6 +123,14 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
   et Firefox ; pas dans Safari. **Un coffre créé avant ce changement n'est pas vidé** : son
   application peut encore lire ce qu'une application antérieure a laissé dans ce navigateur. Ni le
   volume, ni les clés, ni la session Rails n'y sont ;
+- **un Worker partagé lancé avant la mise à jour qui les refuse** (#616,
+  [ADR 0068](docs/decisions/0068-refuser-les-workers-partages.md)). Aucun nouveau Worker partagé ne
+  démarre dans un cadre sous le nouveau contrôleur. Mais sous Chromium, celui qu'une application
+  avait prolongé exprès (`extendedLifetime`) avant la mise à jour ne peut pas être arrêté : il peut
+  réécrire dans le stockage de l'adresse applicative pendant environ cinq minutes après la
+  disparition de sa dernière page. S'il le fait après le vidage, le coffre suivant lit ce qu'il a
+  réécrit ([ADR 0069](docs/decisions/0069-vider-avant-la-naissance-d-un-coffre.md)). Il n'atteint ni
+  le volume, ni les clés, ni l'adresse de la coquille ;
 - **le TEMPS de la coquille.** Un document applicatif hostile peut poster autant de messages qu'il
   veut, et chacun est décodé et compté : le fil d'exécution que la coquille partage avec lui n'est
   pas défendu, et ne peut pas l'être — un document encadré occupe de toute façon le processus qui
