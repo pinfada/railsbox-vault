@@ -235,8 +235,10 @@ lisible dans la queue de la page — ne serait pas une révocation.
 > par `openVolumeForWrite`, qui vérifie son manifeste. Les épreuves du Worker, de la revalidation et
 > de l'ouvreur sont respectivement `coquille-worker-deverrouillage.test.mjs`,
 > `coquille-revalidation-sous-le-handle.test.mjs` et `vm-opfs-volume-open.test.mjs`. Le tableau de
-> mutation ci-dessous décrit la campagne historique, dont les gardes des ouvreurs retirés ont été
-> remplacées par des mutations du Worker servi.
+> mutation ci-dessous décrit la campagne historique. Les gardes des ouvreurs retirés sont gardées
+> par les épreuves citées ci-dessus. Sur le Worker servi, seule la transmission de l'ancre avait un
+> mutant au retrait des ouvreurs. La PR #499 (#486) a ajouté un mutant du refus initial d'un coffre
+> servi sans manifeste.
 
 `src/vm/ouverture-par-enveloppe.mjs` lit le manifeste, en retient l'identifiant de volume, ouvre
 l'enveloppe sous cet identifiant, puis appelle `openVolumeForWrite` INCHANGÉ avec la clé développée.
@@ -254,10 +256,16 @@ moteur peut avoir copié le tampon — c'est une fenêtre refermée, et elle est
 garanti est ailleurs : aucune fonction de cette couche ne RETOURNE la clé de volume, aucune ne la
 journalise, et aucune ne la met dans un message vers l'origine applicative.
 
-**Compatibilité.** Un volume v3 sans fichier d'enveloppes reste ouvrable par le harnais, sous jeton,
-comme avant. Dans le produit il est refusé par `VAULT_ENVELOPPE_ABSENTE` — un code DISTINCT de
-`VAULT_ENVELOPPE_CLE_REFUSEE`. Dire « clé invalide » à qui n'a jamais eu d'enveloppe envoie chercher
-une clé qui n'existe pas au lieu d'en créer une.
+**Compatibilité.** Le harnais peut encore ouvrir un volume v3 sans fichier d'enveloppes, sous jeton.
+Dans la coquille, avant #487, un manifeste valide sans enveloppe faisait passer le déverrouillage
+par phrase à la création. Par code, le Worker rendait le refus de récupération de la coquille.
+
+La reproduction de #487 sous Chromium part d'un coffre sauvegardé, dont seule l'enveloppe a été
+retirée pour l'épreuve. L'inventaire affiche « Aucun coffre sur cet appareil ». La phrase fait
+réapparaître `coquille.cles`, puis l'ouverture affiche `VAULT_STORAGE_SCEAU_REFUSE`. Sur place, la
+sauvegarde est refusée par `VAULT_COQUILLE_EMPLACEMENT_OCCUPE` avant et après le geste. Sur un
+emplacement vide, la même sauvegarde se restaure et le code rouvre le coffre. L'épreuve ne détermine
+pas comment l'enveloppe pourrait se perdre seule en usage courant.
 
 ## Décision 6 — L'archive n'emporte pas l'enveloppe
 
