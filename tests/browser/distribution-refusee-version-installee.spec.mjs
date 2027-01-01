@@ -471,6 +471,21 @@ test("« Plus tard » sous une version refusée : un paquet précédent sous le 
   );
   expect(await demarrages(page)).toEqual([]);
   expect(dephasage).toMatchObject({ issue: "mettre-a-jour", plusTard: false });
+
+  // La personne garde deux issues, et la page les dit : sauvegarder, ou mettre à jour.
+  await expect(page.locator("#plus-tard")).toBeHidden();
+  await expect(page.locator("#sauvegarder-avant-mise-a-jour")).toBeEnabled();
+  await expect(page.locator("#mise-a-jour-texte")).toContainText("faites une sauvegarde");
+  await expect(page.locator("#mise-a-jour-plus-tard-texte")).toContainText(
+    "il faut la mettre à jour",
+  );
+  await expect(page.locator("#mise-a-jour-plus-tard-texte")).toContainText(
+    "données restent intactes",
+  );
+  await cliquerEtAttendre(page, "#mettre-a-jour-l-application", "cycle:application-demarree");
+  expect(await demarrages(page)).toEqual([
+    expect.objectContaining({ version: VERSION_INSTALLEE, horsConnexion: true }),
+  ]);
 });
 
 test("migration interrompue vers une version plus récente que l'installée : elle n'est pas reprise", async ({

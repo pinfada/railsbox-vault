@@ -30,7 +30,9 @@ import {
   lireEtPreparer,
   refusDeDemarrage,
 } from "../../src/coquille/preparation-du-demarrage.mjs";
+import { avantLeBootDuPaquet } from "../../src/coquille/mise-a-jour-applicative.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
+import { createManifest } from "../../src/vm/volume-manifest.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { primitivesEnMemoire } from "./magasin-en-memoire.mjs";
 import { descripteurDEpreuve } from "./support-coffre-de-la-coquille.mjs";
@@ -459,5 +461,65 @@ test("l'étiquette d'un lien est exigée de la version installée, comme hors co
     assert.equal(demandee.rendu, undefined, `${nom} : l'étiquette est la sienne`);
     const autre = await demarrer(banc, { ...options, fragment: `${LIEN}&tag=v1.2.0` });
     assert.equal(autre.rendu?.demarree, false, `${nom} : une autre version était demandée`);
+  }
+});
+
+// Les deux scénarios EXACTS de la relecture indépendante de la PR #583.
+
+test("relecture, 1 : le plancher RELEVÉ par la version refusée ferme aussi « Plus tard »", async () => {
+  // Coffre 1.1.0, rangé 1.2.0 avec son précédent 1.1.0 ; servie : 1.0.5 signée, plancher 1.2.0.
+  const banc = await coffre({ installee: version("1.2.0", { precedent: "1.1.0" }) });
+  const options = {
+    lu: version("1.0.5", { plancher: "1.2.0" }),
+    volume: "1.1.0",
+    app: { schema: SCHEMA_PRECEDENT },
+  };
+  const publie = await constater(banc, options);
+  assert.equal(publie.issue, "mettre-a-jour", "une issue reste : la mise à jour");
+  assert.equal(publie.plusTard, false);
+  assert.equal((await demarrer(banc, options)).rendu.code, C.applicationNonServie);
+  const { prepare } = await demarrer(banc, { ...options, miseAJour: true });
+  assert.equal(prepare.descripteur.application.version, "1.2.0");
+});
+
+test("relecture, 2 : une intention n'est JAMAIS réécrite à la baisse, ni suivie par une version plus ancienne", async () => {
+  // Coffre 1.0.0 (S1), migration commencée vers 1.2.0 (S2) ; la version rangée varie, au même schéma S2.
+  const manifesteDuVolume = createManifest({
+    runtime: { version: "0.1.0", artifact: null, minWriter: "0.1.0" },
+    app: {
+      id: "railsbox-vault-reference",
+      version: "1.0.0",
+      schema: SCHEMA_PRECEDENT,
+      migration: { version: "1.2.0", schema: SCHEMA },
+    },
+    volumeSize: 1024 * 1024,
+    volume: { id: "21282f363d444b525960676e757c838a", algorithm: "aes-256-gcm" },
+  });
+  for (const [rangee, attendue] of [
+    ["1.0.5", null],
+    ["1.1.0", null],
+    ["1.2.0", []],
+    ["1.3.0", ["1.3.0"]],
+  ]) {
+    const installee = version(rangee);
+    const banc = await coffre({ installee });
+    for (const { nom, options } of chemins(banc, installee)) {
+      const reprise = {
+        ...entrees(banc, options),
+        lireManifeste: async () => manifesteDuVolume,
+        miseAJour: true,
+        delaiMs: 1,
+      };
+      const { rendu, prepare } = await lireEtPreparer(reprise);
+      if (attendue === null) {
+        assert.equal(rendu?.code, C.miseAJourInterrompue, `${nom}, ${rangee}`);
+        assert.equal(prepare, undefined, "aucun démarrage préparé : aucune intention à écrire");
+        continue;
+      }
+      const inscrites = [];
+      const inscrire = async (_nom, { app }) => inscrites.push(app.migration.version);
+      await avantLeBootDuPaquet({ nom: "application", prepare, inscrire })();
+      assert.deepEqual(inscrites, attendue, `${nom}, ${rangee}`);
+    }
   }
 });
