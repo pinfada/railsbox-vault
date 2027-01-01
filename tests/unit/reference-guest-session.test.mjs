@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
-import { createReferenceGuestSession } from "../../src/vm/reference-guest-session.mjs";
+import {
+  PLAFOND_SERIE_DU_GUEST,
+  createReferenceGuestSession,
+} from "../../src/vm/reference-guest-session.mjs";
 
 // La session de guest de référence exige que V86, les tampons et l'adaptateur soient INJECTÉS. Ces
 // gardes protègent l'invariant central du module : il ne fabrique jamais lui-même une capacité
@@ -145,4 +148,78 @@ test("un boot de paramètres refuse un backend en mémoire avant le démarrage",
     { encoding: "utf8", timeout: 5000 },
   );
   assert.equal(essai.status, 0, essai.stderr ?? essai.error?.message);
+});
+
+async function demarrerSurSerie(t, { repondre, onSerial, onJournal }) {
+  let ecouter;
+  const ecrire = (texte) => {
+    for (const octet of Buffer.from(texte)) ecouter(octet);
+  };
+  const vide = new Uint8Array(0);
+  const session = createReferenceGuestSession({
+    ...baseOptions(),
+    V86: function V86SurSerie() {
+      this.add_listener = (_nom, rappel) => {
+        ecouter = rappel;
+      };
+      this.v86 = { cpu: { devices: { ide: { primary: { master: {}, slave: {} } } } } };
+      this.run = () => {};
+      this.stop = () => {};
+      this.serial0_send = (ligne) => {
+        const [, verbe, id] = ligne.trimEnd().split(" ");
+        if (verbe === "FIN") repondre(id, ecrire);
+      };
+    },
+    artifacts: { wasm: vide, bios: vide, vgaBios: vide, kernel: vide, initrd: vide, rootfs: vide },
+    onSerial,
+    onJournal,
+  });
+  t.after(() => session.stop());
+  await session.boot();
+  return { session, ecrire };
+}
+
+test("le journal de démarrage reste borné avant la première réponse et le délai garde son diagnostic", async (t) => {
+  const { session, ecrire } = await demarrerSurSerie(t, {
+    repondre: (id, emettre) => emettre(`@VLT1 ERR ${id} 7 application-injoignable\n`),
+  });
+  ecrire("DEBUT DU NOYAU\n");
+  ecrire("ligne de démarrage\n".repeat(30_000));
+  ecrire("DERNIER SIGNE DE VIE\n");
+  const tailleEnCours = session.transcript().length;
+  await assert.rejects(
+    session.awaitHealth({ totalTimeoutMs: 0, intervalMs: 0, probeTimeoutMs: 20 }),
+    (erreur) => {
+      assert.equal(erreur.name, "BootTimeout");
+      assert.match(erreur.message, /application-injoignable/);
+      assert.match(erreur.causeEnClair, /rien n'écoutait sur son port/);
+      assert.match(erreur.transcript, /^DEBUT DU NOYAU/);
+      assert.match(erreur.transcript, /[1-9]\d* caractères omis/);
+      assert.match(erreur.transcript, /DERNIER SIGNE DE VIE/);
+      return true;
+    },
+  );
+  assert.ok(tailleEnCours <= PLAFOND_SERIE_DU_GUEST + 160, tailleEnCours);
+});
+
+test("la première réponse détache les observateurs de boot et le pont sert encore la page", async (t) => {
+  const journaux = [];
+  let caracteres = 0;
+  const brut = "HTTP/1.1 200 OK\r\n\r\n{}";
+  const { session, ecrire } = await demarrerSurSerie(t, {
+    onJournal: (ligne) => journaux.push(ligne),
+    onSerial: (fragment) => {
+      caracteres += fragment.length;
+    },
+    repondre: (id, emettre) =>
+      emettre(`@VLT1 RSB ${id} ${brut.length}\n@VLT1 DAT ${id} ${btoa(brut)}\n@VLT1 END ${id}\n`),
+  });
+  ecrire("démarrage\n");
+  await session.awaitHealth({ totalTimeoutMs: 0, intervalMs: 0, probeTimeoutMs: 20 });
+  const avant = { transcript: session.transcript(), caracteres, journaux: [...journaux] };
+  ecrire("journal après la santé\n");
+  const page = await session.request("GET", "/", { timeoutMs: 20 });
+  assert.equal(page.statut, 200);
+  assert.ok(avant.caracteres > 0);
+  assert.deepEqual({ transcript: session.transcript(), caracteres, journaux }, avant);
 });

@@ -188,3 +188,83 @@ test("une rafale au-delà de la borne en vol reçoit TROP_DE_REQUETES, et le gue
   const apres = port.postes.find(({ correlation }) => correlation === "apres-la-rafale");
   assert.equal(apres?.type, TYPES_RELAIS.reponse);
 });
+
+const { createSerialHttpClient } = await import("../../src/vm/serial-http-client.mjs");
+
+function emettreReponseDuPont(client, id, tete, corps) {
+  const brut = Buffer.concat([Buffer.from(tete), corps]);
+  const charge = brut.toString("base64");
+  client.ingest(`@VLT1 RSB ${id} ${brut.length}\n`);
+  for (let debut = 0; debut < charge.length; debut += 8000) {
+    client.ingest(`@VLT1 DAT ${id} ${charge.slice(debut, debut + 8000)}\n`);
+  }
+  client.ingest(`@VLT1 END ${id}\n`);
+}
+
+test("les 8 Mio du corps passent à l'octet près avec les en-têtes du pont", async () => {
+  const port = portDouble();
+  const client = createSerialHttpClient({ send() {} });
+  brancherLeRelaisDuWorker({ port, sessionCourante: () => ({ requeteHttp: client.request }) });
+  const corps = Buffer.alloc(PLAFOND_CORPS_DE_REPONSE_OCTETS, 0x7a);
+  corps[0] = 0;
+  corps[corps.length - 1] = 255;
+  // 100 lignes HTTP valides de 64 Kio au plus, lues en latin-1 et réencodées en UTF-8 par le pont.
+  const tete =
+    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+    `X-Ignore: ${"é".repeat(65_500)}\r\n`.repeat(98) +
+    "\r\n";
+  port.livrer(requete("exact"));
+  emettreReponseDuPont(client, "r1", tete, corps);
+  port.livrer(requete("octet-en-plus"));
+  emettreReponseDuPont(client, "r2", tete, Buffer.concat([corps, Buffer.of(1)]));
+  port.livrer(requete("annonce-excessive"));
+  client.ingest("@VLT1 RSB r3 33554432\n");
+  client.ingest("@VLT1 END r3\n");
+  await apresLesPromesses();
+  const rendus = new Map(port.postes.map((message) => [message.correlation, message]));
+  assert.equal(rendus.get("exact")?.type, TYPES_RELAIS.reponse);
+  assert.equal(rendus.get("exact").entetes["content-type"], "application/octet-stream");
+  assert.ok(Buffer.from(rendus.get("exact").corps, "base64").equals(corps));
+  for (const id of ["octet-en-plus", "annonce-excessive"]) {
+    assert.equal(rendus.get(id)?.type, TYPES_RELAIS.refus);
+    assert.equal(rendus.get(id)?.code, CODES_REFUS_COQUILLE.reponseHttpTropGrande);
+  }
+});
+
+test("une taille refusée, un délai ou une trame mal formée libère une des 32 places", async () => {
+  for (const [motif, trames, code] of [
+    ["taille", "@VLT1 RSB r1 33554432\n", CODES_REFUS_COQUILLE.reponseHttpTropGrande],
+    ["délai", "", CODES_REFUS_COQUILLE.gesteRompu],
+    ["trame", "@VLT1 RSB r1 9\n@VLT1 DAT r1 $\n", CODES_REFUS_COQUILLE.gesteRompu],
+  ]) {
+    const port = portDouble();
+    const client = createSerialHttpClient({ send() {} });
+    let demandes = 0;
+    brancherLeRelaisDuWorker({
+      port,
+      sessionCourante: () => ({
+        requeteHttp(methode, chemin, reglages) {
+          demandes += 1;
+          return client.request(methode, chemin, {
+            ...reglages,
+            timeoutMs: demandes === 1 && motif === "délai" ? 5 : 500,
+          });
+        },
+      }),
+    });
+    try {
+      for (let rang = 1; rang <= RELAIS_EN_VOL_MAXIMUM; rang += 1) port.livrer(requete(`q${rang}`));
+      port.livrer(requete("plein"));
+      assert.equal(port.postes[0]?.code, CODES_REFUS_COQUILLE.tropDeRequetes, motif);
+      assert.doesNotThrow(() => client.ingest(trames), motif);
+      await apresLesPromesses();
+      assert.equal(port.postes.find(({ correlation }) => correlation === "q1")?.code, code, motif);
+      port.livrer(requete("admis"));
+      assert.equal(demandes, RELAIS_EN_VOL_MAXIMUM + 1, motif);
+      port.livrer(requete("de-nouveau-plein"));
+      assert.equal(port.postes.at(-1)?.code, CODES_REFUS_COQUILLE.tropDeRequetes, motif);
+    } finally {
+      for (let rang = 1; rang <= demandes; rang += 1) client.ingest(`@VLT1 ERR r${rang} 7 arrêt\n`);
+    }
+  }
+});

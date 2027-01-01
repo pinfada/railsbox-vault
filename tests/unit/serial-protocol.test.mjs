@@ -139,3 +139,15 @@ test("une réponse sans séparation d'en-tête est refusée explicitement", () =
     /sans séparation en-tête\/corps/,
   );
 });
+
+test("une ligne trop longue est oubliée jusqu'au retour à la ligne, puis le flux reprend", () => {
+  const lignes = [];
+  const assembleur = creerAssembleurLignes((ligne) => lignes.push(ligne));
+  // Une tranche bridge.CHUNK avec le plus long identifiant généré par le client.
+  const trame = `${MAGIC} DAT r${Number.MAX_SAFE_INTEGER} ${"A".repeat(8000)}`;
+  assembleur.ajouter(trame + "\r\n");
+  assembleur.ajouter("x".repeat(100_000));
+  assert.equal(assembleur.reste().length, 0);
+  assembleur.ajouter("suffixe à jeter\r\n" + "retour\r\n" + "y".repeat(100_000) + "\nfin\n");
+  assert.deepEqual(lignes, [trame, "retour", "fin"]);
+});
