@@ -78,12 +78,25 @@ const RAISON_WEBKIT_EPHEMERE =
 const RAPPEL = "#rappel-de-recuperation";
 const PHRASE_SEULE = /votre phrase est le seul moyen d'ouvrir le coffre/;
 
+async function attendreLaProgression(page, condition) {
+  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite", {
+    timeout: DELAI,
+  });
+  // Le signal peut désigner une écriture précédente : vérifier aussi le pas attendu.
+  await expect
+    .poll(async () => condition(await lireLaProgression(page).catch(() => null)), {
+      timeout: DELAI,
+    })
+    .toBe(true);
+}
+
 async function creerLeCoffre(page) {
   await expect(ecran(page, "Créer votre coffre")).toBeVisible({ timeout: DELAI });
   await bouton(page, "Commencer").click();
   await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
   await bouton(page, "Créer mon coffre").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
+  await attendreLaProgression(page, (progression) => progression?.etapeAtteinte >= 4);
 }
 
 async function creerEtAfficherLeCode(page) {
@@ -94,6 +107,7 @@ async function creerEtAfficherLeCode(page) {
   await expect(ecran(page, "Recopier votre code de récupération")).toBeVisible({ timeout: DELAI });
   const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
   expect(code).toMatch(FORME_DU_CODE);
+  await attendreLaProgression(page, (progression) => progression?.code?.rendu === true);
   return code;
 }
 
@@ -135,6 +149,7 @@ async function eprouverLaFeuille(page, code) {
   await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
   await expect(page.getByText(/Votre feuille est juste/)).toBeVisible();
+  await attendreLaProgression(page, (progression) => progression?.feuilleEprouvee === true);
 }
 
 /** Rouvre par la PHRASE depuis « Rouvrir votre coffre ». */
@@ -281,6 +296,14 @@ test("la première ouverture mène directement à l'application et la phrase rou
   browserName,
 }) => {
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  // Le retard permanent conserve la preuve de la course sur une écriture lente.
+  await page.addInitScript(() => {
+    const creer = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return creer.apply(this, args);
+    };
+  });
   await ouvrirLaCoquille(page);
   await expect(page.getByRole("link", { name: /vue complète/ })).toHaveCount(0);
   // La création et le premier démarrage partagent le document du préchargement (#348).
@@ -311,6 +334,15 @@ test("#239 : la feuille s'éprouve UNE fois ; ensuite la phrase rouvre, l'étape
   browserName,
 }) => {
   test.skip(browserName === "webkit", RAISON_WEBKIT_EPHEMERE);
+  if (process.env.RETARD_PROGRESSION) {
+    await page.addInitScript(() => {
+      const creer = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...args) {
+        if (this.name === "parcours.json") await new Promise((resolve) => setTimeout(resolve, 400));
+        return creer.apply(this, args);
+      };
+    });
+  }
   await ouvrirLaCoquille(page);
   const code = await creerEtAfficherLeCode(page);
   await eprouverLaFeuille(page, code);
@@ -340,6 +372,7 @@ test("#239 : la feuille s'éprouve UNE fois ; ensuite la phrase rouvre, l'étape
   await expect(bouton(page, "Continuer : Sauvegarder votre coffre")).toBeVisible();
 
   // Une ouverture de ROUTINE, de n'importe quelle étape : l'application.
+  await attendreLaProgression(page, (progression) => progression?.etapeAtteinte >= 6);
   await ouvrirLaCoquille(page, "?etape=6");
   await rouvrirParLaPhrase(page);
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
@@ -437,6 +470,10 @@ test("#239 : une enveloppe pleine dit sa sortie, et la révocation fait de la pl
       await expect(ecran(page, "Recopier votre code de récupération")).toBeVisible({
         timeout: DELAI,
       });
+      const version = Number(
+        (await page.locator("#feuille-version").textContent()).match(/\d+/)?.[0],
+      );
+      await attendreLaProgression(page, (progression) => progression?.code?.version === version);
     }
   }
   // Le huitième code : l'enveloppe est pleine, la conduite dit la sortie, et la sortie est là.
