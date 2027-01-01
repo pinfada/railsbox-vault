@@ -133,9 +133,9 @@ async function ouvrirParLaPhrase(page) {
     .toBe("ouvert");
 }
 
-/** DÉMARRE l'application, et rend ce que la coquille en publie. */
-async function demarrerLApplication(page) {
-  await page.click("#demarrer-application");
+/** DÉMARRE l'application — d'un clic, ou SEULE après une réouverture (#610) —, et rend ce qu'elle publie. */
+async function demarrerLApplication(page, { seule = false } = {}) {
+  if (!seule) await page.click("#demarrer-application");
   // Le verdict est attendu, QUEL QU'IL SOIT : un refus de démarrage est définitif, et l'attendre
   // dix minutes de plus n'apprendrait rien. L'égalité exigée ensuite dit lequel est arrivé.
   await expect(page.locator("#cycle-etat")).toHaveText(
@@ -461,7 +461,13 @@ test("une page Rails réelle est servie dans le cadre, cliquée, soumise, et rel
   session = await ouvrirLaCoquille(context, journal);
   expect((await releve(session.page)).etat, "la coquille rouvre VERROUILLÉE").toBe("verrouille");
   await ouvrirParLaPhrase(session.page);
-  const second = await demarrerLApplication(session.page);
+  // Rouvrir suffit (#610) : l'application DOIT repartir sans clic. La borne est courte : sans ce départ,
+  // l'épreuve attendrait le budget entier d'un démarrage que personne n'a demandé.
+  await expect(
+    session.page.locator("#cycle-etat"),
+    "l'application n'est pas repartie seule après la réouverture",
+  ).toHaveText(/^cycle:(demarrage-en-cours|application-demarree)/, { timeout: 60_000 });
+  const second = await demarrerLApplication(session.page, { seule: true });
   expect(second.demarree).toBe(true);
   expect(second.installation.installee, "le disque applicatif n'est pas réinstallé").toBe(false);
   mesures.secondBootMs = second.bootMs;
