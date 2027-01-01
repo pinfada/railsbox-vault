@@ -51,6 +51,18 @@ async function creerEtAfficherLeCode(page) {
   await expect(ecran(page, "Recopier votre code de récupération")).toBeVisible({ timeout: DELAI });
   const code = ((await page.getByText(FORME_DU_CODE).textContent()) ?? "").trim();
   expect(code).toMatch(FORME_DU_CODE);
+  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite", {
+    timeout: DELAI,
+  });
+  await expect
+    .poll(
+      async () => {
+        const progression = await lireLaProgression(page).catch(() => null);
+        return progression?.etapeAtteinte >= 4 && progression?.code?.rendu === true;
+      },
+      { timeout: DELAI },
+    )
+    .toBe(true);
   return code;
 }
 
@@ -161,15 +173,6 @@ test("Chromium et Firefox : une panne de LECTURE après une sonde RÉUSSIE (inve
   }
   await ouvrirLaCoquille(page);
   const code = await creerEtAfficherLeCode(page);
-
-  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite", {
-    timeout: DELAI,
-  });
-  await expect
-    .poll(async () => (await lireLaProgression(page).catch(() => null))?.code?.rendu, {
-      timeout: DELAI,
-    })
-    .toBe(true);
 
   // La sonde du prochain Worker réussit (un appel passe), puis toute lecture rejette `UnknownError`.
   etat.laisserPasser = 1;
