@@ -302,10 +302,24 @@ export async function verifierControleCourriels(manifeste) {
     assert.equal(liste.ids.length, 1);
     [identifiant] = liste.ids;
     assert.match(identifiant, /^[0-9]{20}-[0-9a-f]{32}$/);
-    assert.deepEqual(await froid.agir("ajouter"), { en_attente: true });
-    const complet = await froid.ctl("lire", { id: identifiant });
     const message = JSON.stringify({ texte: temoin }).padEnd(64 * 1024);
-    assert.equal(complet, `{"message":${message}}`);
+    const attendu = `{"message":${message}}`;
+    const [complet, depot] = await Promise.all([
+      froid.ctl("lire", { id: identifiant }),
+      froid.agir("ajouter"),
+    ]);
+    assert.ok(
+      complet === attendu,
+      "le message de 64 Kio arrive entier pendant la demande concurrente",
+    );
+    assert.deepEqual(depot, { en_attente: true });
+    const apresDepot = JSON.parse(await froid.ctl("lister")).ids;
+    assert.equal(apresDepot.length, 2);
+    assert.equal(apresDepot[1], identifiant);
+    assert.ok(
+      (await froid.ctl("lire", { id: identifiant })) === attendu,
+      "l’identifiant relit le même message après le dépôt",
+    );
     etat = await froid.vm.capturerEtat();
   } finally {
     await froid.vm.arreter();
