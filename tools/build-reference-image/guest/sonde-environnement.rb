@@ -67,7 +67,10 @@ module VaultEnvironnement
       contenu = JSON.generate(texte: texte)
       contenu = contenu.ljust(taille) if taille
       nom = format("%020d-%032x.json", numero, numero)
-      File.binwrite(File.join(VaultEnvironnement::COURRIER, nom), contenu)
+      dossier = VaultEnvironnement::COURRIER
+      DepotCourriels.avec_verrou(dossier) do
+        DepotCourriels.publier(dossier, nom, contenu)
+      end
     end
 
     def self.constat_controle(chemin)

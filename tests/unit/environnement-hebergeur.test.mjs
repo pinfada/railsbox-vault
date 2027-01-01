@@ -1132,6 +1132,61 @@ test(
 );
 
 test(
+  "la sonde ne voit ni le témoin ni le vrai courriel avant leur publication",
+  {
+    skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Rails 8.1.4.1 absent",
+  },
+  () => {
+    assert.deepEqual(
+      ruby(
+        `
+    ${GEMMES_COURRIEL}
+    require "active_job"
+    require "tmpdir"
+    ${MESSAGE_TEMOIN}
+    Dir.mktmpdir do |racine|
+      VaultEnvironnement.send(:remove_const, :COURRIER)
+      VaultEnvironnement.const_set(:COURRIER, racine)
+      sonde = VaultEnvironnement::Sonde
+      observations = []
+      File.singleton_class.prepend(Module.new do
+        define_method(:binwrite) do |chemin, contenu, **options|
+          mode = options.fetch(:mode, File::WRONLY | File::CREAT | File::TRUNC)
+          File.open(chemin, mode, 0o600) { |fichier| fichier.binmode; fichier.write(contenu) }
+        end
+        define_method(:open) do |chemin, *options, &bloc|
+          next super(chemin, *options) unless bloc
+
+          super(chemin, *options) do |fichier|
+            if File.dirname(chemin) == racine && options.first.is_a?(Integer) &&
+               (options.first & File::WRONLY) != 0
+              observations << [sonde.courrier_retenu?("témoin"), sonde.courrier_retenu?("courriel")]
+            end
+            bloc.call(fichier)
+          end
+        end
+      end)
+      sonde.ecrire_temoin(1, "témoin")
+      message.contenu = "courriel"
+      VaultEnvironnement::DepotCourriels.new(location: racine).deliver!(message)
+      [observations, sonde.courrier_retenu?("témoin"), sonde.courrier_retenu?("courriel")]
+    end
+  `,
+        { VAULT_SONDE: "1" },
+      ),
+      [
+        [
+          [false, false],
+          [true, false],
+        ],
+        true,
+        true,
+      ],
+    );
+  },
+);
+
+test(
   "la sonde laisse un job en file jusqu’à la levée de sa barrière",
   {
     skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Rails 8.1.4.1 absent",
