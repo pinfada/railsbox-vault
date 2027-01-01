@@ -124,7 +124,22 @@ test("une tranche valide mais vide, ou une table vide, est refusée par le moteu
 });
 
 test("les tranches d'hébergement répartissent tous les mutants, y compris les épreuves Rails", () => {
-  const entrees = LOTS.flat().filter((e) => e.startsWith("environnement-hebergeur@"));
+  const tranchesParLot = LOTS.flatMap((lot, index) =>
+    lot
+      .filter((entree) => entree.startsWith("environnement-hebergeur@"))
+      .map((entree) => ({
+        lot: index + 1,
+        entree,
+      })),
+  );
+  assert.deepEqual(tranchesParLot, [
+    { lot: 3, entree: "environnement-hebergeur@1/5" },
+    { lot: 3, entree: "environnement-hebergeur@2/5" },
+    { lot: 6, entree: "environnement-hebergeur@3/5" },
+    { lot: 6, entree: "environnement-hebergeur@4/5" },
+    { lot: 6, entree: "environnement-hebergeur@5/5" },
+  ]);
+  const entrees = tranchesParLot.map(({ entree }) => entree);
   const morceaux = entrees.map((e) => filtrerParTranche(MUTATIONS_HEBERGEUR, e.split("@")[1]));
   assert.equal(morceaux.flat().length, MUTATIONS_HEBERGEUR.length);
   assert.equal(new Set(morceaux.flat()).size, MUTATIONS_HEBERGEUR.length);
