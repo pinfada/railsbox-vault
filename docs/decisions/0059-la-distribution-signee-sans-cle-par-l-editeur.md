@@ -322,6 +322,19 @@ pouvait priver la personne de son application en servant une version mal signée
 5. **Une migration interrompue** se reprend avec la version installée vérifiée, sur le geste de la
    personne. Si cette version ne peut pas la terminer, `MISE_A_JOUR_INTERROMPUE` est dit, et rien ne
    démarre.
+6. **Une étiquette demandée par un lien** (`&tag=vX.Y.Z`) est exigée de la version installée aussi,
+   comme hors connexion : un lien qui nomme une version n'en ouvre pas une autre.
+
+**Le plancher et la cible portent sur le paquet démarré (relecture de la PR #583).** Deux défauts
+plus anciens que ce ticket, présents en ligne et hors connexion, devenaient plus faciles à atteindre
+sous une version refusée. Ils sont fermés dans la décision de déphasage, pour tous les chemins.
+
+- La vérification ne jugeait que le paquet courant. « Plus tard » pouvait donc démarrer le paquet
+  précédent sous le plancher signé, contre le § 4. Il n'est plus offert dans ce cas ; la mise à jour
+  le reste.
+- Une migration interrompue pouvait reprendre avec une version plus ancienne que celle qui avait
+  commencé, à schéma égal. La reprise exige maintenant la version visée ou une plus récente
+  ([ADR 0042](0042-le-dephasage-de-versions-le-schema-decide-avant-le-boot.md), note du 2027-01-01).
 
 **Un défaut corrigé en route.** Le descripteur scellé d'une application lue par le relais
 (`/distributions/github.com/<owner>/<repo>/`) était refusé à l'ouverture. Une telle application ne

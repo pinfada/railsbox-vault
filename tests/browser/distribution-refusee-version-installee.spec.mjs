@@ -279,7 +279,7 @@ for (const { cas, version, code, dit } of [
     cas: "autre éditeur",
     version: "autreEditeur",
     code: C.editeurInattendu,
-    dit: "signée par un autre éditeur",
+    dit: "l'éditeur ou le numéro de version n'est pas celui attendu",
   },
   {
     cas: "racine de confiance dépassée",
@@ -451,4 +451,63 @@ test("migration interrompue : la reprise se fait avec la version vérifiée, jam
   await expect(bandeau).toBeVisible();
   await expect(page.locator("main"), "terminée, jamais « à jour »").not.toContainText(/est à jour/);
   exigerRienDeRefuseTelecharge(origine);
+});
+
+test("« Plus tard » sous une version refusée : un paquet précédent sous le plancher ne démarre pas", async ({
+  context,
+}) => {
+  // Le descripteur RÉEL de la 1.1.0 porte son précédent, la 1.0.0 : celle du volume, retirée ici.
+  const origine = await coffreInstalle(context, {
+    app: { version: "1.0.0", schema: SCHEMA_1_0 },
+    plancher: VERSION_INSTALLEE,
+  });
+  origine.etat.servie = origine.versions.nonSignee;
+  const page = await rouvrir(context);
+  const { dephasage } = await releve(page);
+  await cliquerEtAttendre(
+    page,
+    "#demarrer-application",
+    `cycle:demarrage-refuse:${C.applicationNonServie}`,
+  );
+  expect(await demarrages(page)).toEqual([]);
+  expect(dephasage).toMatchObject({ issue: "mettre-a-jour", plusTard: false });
+
+  // La personne garde deux issues, et la page les dit : sauvegarder, ou mettre à jour.
+  await expect(page.locator("#plus-tard")).toBeHidden();
+  await expect(page.locator("#sauvegarder-avant-mise-a-jour")).toBeEnabled();
+  await expect(page.locator("#mise-a-jour-texte")).toContainText("faites une sauvegarde");
+  await expect(page.locator("#mise-a-jour-plus-tard-texte")).toContainText(
+    "il faut la mettre à jour",
+  );
+  await expect(page.locator("#mise-a-jour-plus-tard-texte")).toContainText(
+    "données restent intactes",
+  );
+  await cliquerEtAttendre(page, "#mettre-a-jour-l-application", "cycle:application-demarree");
+  expect(await demarrages(page)).toEqual([
+    expect.objectContaining({ version: VERSION_INSTALLEE, horsConnexion: true }),
+  ]);
+});
+
+test("migration interrompue vers une version plus récente que l'installée : elle n'est pas reprise", async ({
+  context,
+}) => {
+  // Même schéma que la cible : seule la VERSION dit que la 1.1.0 n'est pas celle qui migrait.
+  const origine = await coffreInstalle(context, {
+    app: {
+      version: "1.0.0",
+      schema: SCHEMA_1_0,
+      migration: { version: "1.3.0", schema: SCHEMA_1_1 },
+    },
+  });
+  origine.etat.servie = origine.versions.nonSignee;
+  const page = await rouvrir(context);
+  const { dephasage } = await releve(page);
+  expect(dephasage).toMatchObject({ issue: "refus", code: C.miseAJourInterrompue });
+  await expect(page.locator("#mettre-a-jour-l-application")).toBeHidden();
+  await cliquerEtAttendre(
+    page,
+    "#demarrer-application",
+    `cycle:demarrage-refuse:${C.miseAJourInterrompue}`,
+  );
+  expect(await demarrages(page)).toEqual([]);
 });

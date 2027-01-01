@@ -501,7 +501,7 @@ const MESSAGES = Object.freeze({
   [CODES_REFUS_COQUILLE.migrationEchouee]:
     "La migration des données a échoué dans la machine virtuelle : Rails n'est pas lancé, le marqueur de schéma n'a pas bougé.",
   [CODES_REFUS_COQUILLE.miseAJourInterrompue]:
-    "Une mise à jour commencée ne peut reprendre qu'avec une version plus récente que celle du coffre, d'un schéma au moins égal à celui visé : cette origine n'en sert pas. Rien n'est démarré.",
+    "Une mise à jour commencée ne peut reprendre qu'avec la version visée ou une plus récente, d'un schéma au moins égal au sien : cette origine n'en sert pas. Rien n'est démarré.",
   [CODES_REFUS_COQUILLE.miseAJourAReprendre]:
     "Une mise à jour commencée ne se termine que par le geste « Reprendre la mise à jour » : « Démarrer » ne la reprend pas. Rien n'est démarré.",
   [CODES_REFUS_COQUILLE.marqueurDeSchemaInvalide]:

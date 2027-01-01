@@ -34,6 +34,10 @@ const { ETATS_DU_VOLUME } = await import("../../src/coquille/etat-de-la-coquille
 const { FICHIER_DE_SAUVEGARDE } = await import("../../src/coquille/portabilite-du-coffre.mjs");
 const { IDENTIFIANT_DU_COFFRE, IDENTIFIANT_DU_VOLUME_COQUILLE } =
   await import("../../src/coquille/identites-du-coffre.mjs");
+const { lireEtPreparer } = await import("../../src/coquille/preparation-du-demarrage.mjs");
+const { manifestSidecarName } = await import("../../src/vm/opfs-sync-access.mjs");
+const { manifesteAvecIntention, parseManifest, serializeManifest } =
+  await import("../../src/vm/volume-manifest.mjs");
 const { ARCHIVE_ERROR_CODES } = await import("../../src/vm/archive-errors.mjs");
 const { STORAGE_ERROR_CODES } = await import("../../src/vm/storage-errors.mjs");
 const { SECTOR_SIZE } = await import("../../src/vm/block-geometry.mjs");
@@ -61,6 +65,7 @@ const {
   poserLeVolumeCoquille,
   primitivesDe,
   supportDe,
+  descripteurDEpreuve,
 } = await import("./support-coffre-de-la-coquille.mjs");
 
 /** Un Worker de confiance réduit à ce que le module emploie : son état, ses réponses. */
@@ -248,6 +253,38 @@ test("SAUVEGARDER puis RESTAURER ailleurs : le disque de Rails se relit, ouvert 
     secteur.every((octet) => octet === MOTIF_DE_RAILS),
     "le disque restauré ne relit pas Rails",
   );
+});
+
+test("une migration COMMENCÉE survit à la sauvegarde et à la restauration : une version sous sa cible ne la reprend pas (#583)", async () => {
+  // Coffre 1.0.0 (S1), intention 1.2.0 (S2), restauré là où le descripteur rangé est une 1.1.0 de schéma S2.
+  const S2 = "20261001000000";
+  const { banc } = await coffreOuvert();
+  const fichier = manifestSidecarName("application");
+  const cible = { version: "1.2.0", schema: S2 };
+  const commence = manifesteAvecIntention(parseManifest(banc.lire(fichier)), cible);
+  await banc.ecrire(fichier, serializeManifest(commence));
+  const { archive } = await sauvegarde(workerSur(banc));
+  const neuf = magasin();
+  const ailleurs = workerSur(neuf, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+  await ailleurs.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "c2");
+  const restaure = parseManifest(neuf.lire(fichier));
+  assert.deepEqual(restaure.app.migration, cible, "l'intention est dans la sauvegarde");
+
+  const reprendre = (version) => {
+    const descripteur = descripteurDEpreuve();
+    descripteur.application = { ...descripteur.application, version, schema: S2 };
+    return lireEtPreparer({
+      cleDeVolume: async () => new Uint8Array(32),
+      nom: "application",
+      miseAJour: true,
+      delaiMs: 1,
+      lire: async () => ({ present: true, descripteur, horsConnexion: { rangeLe: 1 } }),
+      lireManifeste: async () => restaure,
+      distribution: { magasin: null },
+    });
+  };
+  assert.equal((await reprendre("1.1.0")).rendu?.code, CODES_REFUS_COQUILLE.miseAJourInterrompue);
+  assert.equal((await reprendre("1.2.0")).prepare.migration, true);
 });
 
 test("une archive ALTÉRÉE et une archive TRONQUÉE sont refusées, chacune sous son code, sans rien écrire", async () => {

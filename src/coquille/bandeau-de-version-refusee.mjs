@@ -13,7 +13,8 @@ const REFUS_DITS = Object.freeze({
   [C.distributionNonSignee]:
     "Cette adresse propose une version de l'application qui n'est pas signée par l'éditeur de ce coffre.",
   [C.editeurInattendu]:
-    "Cette adresse propose une version de l'application signée par un autre éditeur que celui de ce coffre.",
+    "Cette adresse propose une version de l'application dont l'éditeur ou le numéro de version n'est " +
+    "pas celui attendu pour ce coffre.",
   [C.racineDeConfianceDepassee]:
     "Cette adresse propose une version de l'application que cette version de RailsBox Vault, trop " +
     "ancienne, ne peut pas vérifier.",
@@ -33,7 +34,7 @@ function versionUtilisee({ application, dephasage, refusee, options }) {
   if (!(tourne || attend) || typeof refusee.version !== "string") return "";
   const date = dateDeLaVersionGardee(refusee.rangeLe, options);
   const verifiee = date === null ? "" : `, vérifiée le ${date}`;
-  return ` L'application utilise la version déjà installée : ${refusee.version}${verifiee}.`;
+  return ` Vous gardez la version déjà installée : ${refusee.version}${verifiee}.`;
 }
 
 /**

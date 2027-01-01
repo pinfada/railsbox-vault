@@ -196,6 +196,7 @@ test("#563 : l'adresse sert une version non signée, l'application installée d�
   });
   const second = await demarrer(page);
   expect(second.installation.installee, "le disque applicatif n'est pas réinstallé").toBe(false);
+  expect(second.instantaneUtilise, "un boot à FROID, pas une reprise").toBe(false);
   expect(second.distributionRefusee).toMatchObject({ code: C.distributionNonSignee, version });
   expect(second.horsConnexion, "l'adresse a répondu").toBeNull();
   chronologie.etape("version-installee-demarree", { bootMs: second.bootMs });
