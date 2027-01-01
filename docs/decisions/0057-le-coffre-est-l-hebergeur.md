@@ -122,6 +122,12 @@ ne reproduit pas l'infrastructure que l'application déclare.
 | Envoi par réseau                                        | Le coffre n'a pas de réseau sortant.                         | Le courrier livré est retenu sous `/app/var/courrier`, sur le disque de données. Un échec d'écriture remonte à Rails.                 |
 | Cable entre processus                                   | `async` ne relie que le processus Puma.                      | Le guest n'a qu'un processus Puma (`WEB_CONCURRENCY=0`).                                                                              |
 
+- La rétention concerne les livraisons d'Action Mailer. Une application qui utilise directement la
+  gemme `mail` garde son transport. Une tentative d'envoi peut échouer sans signal si l'application
+  a désactivé `raise_delivery_errors`.
+- Action Mailer instancie le transport demandé avant que le coffre le remplace. Si le constructeur
+  lève une erreur, par exemple faute de clé d'API, la livraison s'arrête avant la rétention.
+
 ## Risques
 
 - **Un nom d'infrastructure qui porte des données.** Une base nommée `cache` avec le chemin de

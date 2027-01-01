@@ -348,9 +348,9 @@ jobs:
   mutations-lot:
     name: Mutations (lot ${{ matrix.lot }})
     runs-on: ubuntu-latest
-    # Aucune image ni VM ici : chaque campagne ne joue que `node --test` sur des fonctions pures de
-    # `src/`. Quinze minutes pour un lot attendu sous 450 s : le plafond mord encore, et chaque lot
-    # reste sous la moitié de ce plafond.
+    # Les campagnes lancent leurs épreuves avec `node --test`. Le lot 3 joue aussi des épreuves
+    # avec Ruby et Rails. Tous les lots tournent hors machine virtuelle, avec une cible de 450 s
+    # et un plafond de 15 minutes.
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -378,7 +378,7 @@ jobs:
         if: matrix.lot == 3
         run:
           gem install --no-document mail:2.9.1 railties:8.1.4.1 actionmailer:8.1.4.1
-          solid_queue:1.7.2 sqlite3:2.10.2
+          activerecord:8.1.4.1 solid_queue:1.7.2 sqlite3:2.10.2
       - name: Épreuves d'hébergement avec Rails
         if: matrix.lot == 3
         env:
