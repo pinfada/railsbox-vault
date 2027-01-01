@@ -350,7 +350,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
 - [ADR 0063 — origines du cadre et de la CSP issues de la publication (#401)](docs/decisions/0063-origines-applicatives-de-la-publication.md)
 - [ADR 0064 — accélérer la création du disque OPFS (#347)](docs/decisions/0064-disque-opfs-rapide.md)
-- [ADR 0065 — les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage (proposé, #443)](docs/decisions/0065-courriels-visibles-et-dependances-annoncees.md)
+- [ADR 0065 — les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage (#443)](docs/decisions/0065-courriels-visibles-et-dependances-annoncees.md)
 
 </details>
 
