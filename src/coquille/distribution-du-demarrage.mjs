@@ -167,6 +167,23 @@ function descripteurDesOctets(octets) {
   }
 }
 
+/** Le repli sans étiquette explicite peut relire le résultat exact de « Plus tard ». */
+function descripteurNonConcordant(lu, lue, tagAttendu) {
+  const retenu = JSON.stringify(lu.descripteur);
+  const descripteurDifferent = JSON.stringify(lue.objet) !== retenu;
+  return (
+    descripteurDifferent &&
+    (lu.horsConnexion === undefined ||
+      tagAttendu !== null ||
+      lue.objet.precedent === undefined ||
+      !formeDuDescripteur(lue.objet, {
+        prefixeAttendu: lu.descripteur.prefixeDesArtefacts,
+        autoriserParametres: true,
+      }).valide ||
+      JSON.stringify(descripteurDuPaquet(lue.objet, PAQUETS_SERVIS.precedent)) !== retenu)
+  );
+}
+
 /** Le plancher à persister, ou `null` : celui qui dépasse le plancher vu. */
 function plancherARelever(nouveauPlancher, plancherVu) {
   if (typeof nouveauPlancher !== "string") return null;
@@ -211,23 +228,7 @@ export async function appliquerLaDistribution({
   if (signee === null) return refus("bundle-absent");
   const lue = descripteurDesOctets(signee.octets);
   if (lue === null) return refus("descripteur-illisible");
-  const retenu = JSON.stringify(lu.descripteur);
-  const descripteurDifferent = JSON.stringify(lue.objet) !== retenu;
-  // Le repli sans étiquette explicite peut relire le résultat exact de « Plus tard ». Le lecteur en
-  // ligne et les liens qui demandent une étiquette exigent toujours le descripteur complet.
-  if (
-    descripteurDifferent &&
-    (lu.horsConnexion === undefined ||
-      tagAttendu !== null ||
-      lue.objet.precedent === undefined ||
-      !formeDuDescripteur(lue.objet, {
-        prefixeAttendu: lu.descripteur.prefixeDesArtefacts,
-        autoriserParametres: true,
-      }).valide ||
-      JSON.stringify(descripteurDuPaquet(lue.objet, PAQUETS_SERVIS.precedent)) !== retenu)
-  ) {
-    return refus("descripteur-different");
-  }
+  if (descripteurNonConcordant(lu, lue, tagAttendu)) return refus("descripteur-different");
   const racineChargee = await racineDe(racine);
   if (racineChargee === null) return refus("racine-illisible");
   const verdict = await verifierDistributionSignee(
@@ -246,10 +247,14 @@ export async function appliquerLaDistribution({
     const { epinglage } = etat;
     await rangerLEpinglage({ magasin, cleDeVolume, epinglage, plancherSigne: releve });
   }
+  return verdictPourLePaquet(lu, verdict, releve, signee);
+}
+
+/** Après le verdict de la signature, le plancher juge aussi la version du paquet démarré. */
+function verdictPourLePaquet(lu, verdict, releve, signee) {
   if (!verdict.ok) {
     return refus(verdict.raison, verdict.code, releve === null ? {} : { plancherSigne: releve });
   }
-  // Le certificat nomme l'étiquette du descripteur complet. Le plancher juge aussi ce qui démarre.
   if (
     verdict.nouveauPlancher !== null &&
     comparerVersions(lu.descripteur.application.version, verdict.nouveauPlancher) < 0
