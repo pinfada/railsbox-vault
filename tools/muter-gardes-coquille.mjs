@@ -59,6 +59,7 @@ const EPREUVE_DEVERROUILLAGE = "tests/unit/coquille-deverrouillage.test.mjs";
 const EPREUVE_RELAIS = "tests/unit/coquille-relais-http.test.mjs";
 const EPREUVE_POLITIQUE_DU_CADRE = "tests/unit/coquille-politique-du-cadre.test.mjs";
 const EPREUVE_ROUTAGE = "tests/unit/coquille-routage-du-cadre.test.mjs";
+const EPREUVE_CONTROLEUR = "tests/unit/coquille-controleur-du-cadre.test.mjs";
 const EPREUVE_FRONTIERE_APPLICATIVE = "tests/unit/coquille-frontiere-applicative.test.mjs";
 const EPREUVE_RELAIS_DU_WORKER = "tests/unit/coquille-relais-du-worker.test.mjs";
 
@@ -771,6 +772,39 @@ export const MUTATIONS = Object.freeze([
     avant: '  if (destination !== "iframe") return { issue: ISSUES_DU_ROUTAGE.reseau };\n',
     apres: "",
     epreuves: [EPREUVE_ROUTAGE],
+  },
+  // --- Les Workers PARTAGÉS (#616, ADR 0068) --------------------------------------------------------
+  {
+    nom: "un Worker PARTAGÉ est refusé",
+    garde: "routerLaRequete — la destination `sharedworker`",
+    fichier: ROUTAGE,
+    avant: '  if (destination === "sharedworker") {\n',
+    apres: "  if (false) {\n",
+    epreuves: [EPREUVE_ROUTAGE],
+  },
+  {
+    nom: "aucun Worker ne naît d'un `blob:`, que le Service Worker ne verrait pas",
+    garde: "POLITIQUE_DU_CADRE — `script-src` sans `blob:`",
+    fichier: RELAIS,
+    avant: "  \"script-src 'self' 'unsafe-inline'\",\n",
+    apres: "  \"script-src 'self' 'unsafe-inline' blob:\",\n",
+    epreuves: [EPREUVE_POLITIQUE_DU_CADRE],
+  },
+  {
+    nom: "l'application ne s'ouvre pas sous un Service Worker d'avant le refus",
+    garde: "porteLesGardes — l'adresse du contrôleur, version des gardes comprise",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant: "  return `${pathname}${search}` === ADRESSE_DU_SERVICE_WORKER;\n",
+    apres: "  return `${pathname}${search}` !== null;\n",
+    epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "un Service Worker à jour qui ne vient jamais se dit, au lieu de laisser un cadre vide",
+    garde: "attendreLeControle — le rejet au bout du délai",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant: '      rejete(new DOMException("aucun contrôleur à jour", "TimeoutError"));\n',
+    apres: "      resolu();\n",
+    epreuves: [EPREUVE_CONTROLEUR],
   },
   // --- Le relais côté WORKER DE CONFIANCE (revues de la PR #203 : sécurité 3, intégration 7) ------
   //

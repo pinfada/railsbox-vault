@@ -211,6 +211,15 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
 `tools/moteur-de-mutation.mjs` recopie désormais `apps/reference` dans l'atelier, car
 `fabriquer-paquet.mjs` lit l'identité de la référence au chargement.
 
+### Les Workers partagés refusés dans le cadre (#616, ADR 0068)
+
+- **`tests/browser/coquille-workers-partages.spec.mjs`** (projets `service-applicatif-*`) : le vrai
+  courtier et le vrai Service Worker, sous une coquille simulée. Un Worker partagé est refusé, le
+  Worker dédié né du même script démarre, et un navigateur tenu par l'ancien Service Worker n'ouvre
+  l'application que sous le nouveau.
+- **`tests/unit/coquille-controleur-du-cadre.test.mjs`** : sous quel contrôleur le courtier attend,
+  ouvre ou refuse. Quatre mutants de la campagne `coquille` tiennent ces gardes.
+
 ### Le hors ligne du magasin d'artefacts (#247, lot D1g ; ADR 0044 § 6, ADR 0046)
 
 Deux campagnes tiennent le magasin, rejouées par `tools/rejouer-les-campagnes.mjs` et donc par le

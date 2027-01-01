@@ -21,6 +21,16 @@ export const CONTRAT_DU_CADRE = Object.freeze({
   version: 1,
 });
 
+/**
+ * L'ADRESSE du Service Worker, avec la version de ses GARDES (#616, ADR 0068). Le courtier n'ouvre
+ * l'application que sous un contrôleur de cette adresse-là : un navigateur d'avant le refus des Workers
+ * partagés est encore contrôlé par l'ancien. Une garde neuve, sur laquelle la coquille compte, change ce nombre.
+ */
+export const ADRESSE_DU_SERVICE_WORKER = "/service-worker-du-cadre.mjs?gardes=2";
+
+/** Le temps laissé à ce Service Worker pour prendre la main. Au-delà, le cadre dit son refus. */
+export const DELAI_DU_CONTROLE_MS = 60_000;
+
 export const TYPES_DU_CADRE = Object.freeze({
   /** Le Service Worker demande au courtier de relayer une requête. */
   demande: "cadre.relayer",
