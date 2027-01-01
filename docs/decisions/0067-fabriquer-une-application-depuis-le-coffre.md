@@ -30,7 +30,7 @@ public dans le coffre, et que la fabrication se fasse sans autre geste. Le moteu
 | Ce que vit la personne   | Elle colle l'adresse, appuie sur « Préparer », attend dans le coffre | Elle passe par une page GitHub, se connecte, valide, puis revient | Elle se connecte, installe une application GitHub, accepte des droits d'écriture |
 | Compte GitHub            | Non                                                                  | Oui                                                               | Oui                                                                              |
 | À héberger               | Un dépôt public, une fonction chez Cloudflare, déjà notre hébergeur  | Un dépôt public                                                   | Une application GitHub et une fonction pour son secret                           |
-| Minutes de CI            | Environ 17 par fabrication, gratuites sur un dépôt public            | Les mêmes                                                         | Les mêmes, sur le compte de la personne                                          |
+| Minutes de CI            | 11 à 17 par fabrication, gratuites sur un dépôt public               | Les mêmes                                                         | Les mêmes, sur le compte de la personne                                          |
 | Abus, et sa borne        | Tout visiteur peut demander : plafonds ci-dessous                    | Il faut un compte ; mêmes plafonds                                | Chacun use son propre quota                                                      |
 | Secret, et où il vit     | Un jeton limité à l'atelier, chez Cloudflare                         | Aucun                                                             | Un jeton qui écrit dans le code de la personne, présent dans la page             |
 | Signature dans le coffre | Règle nouvelle (décision 4)                                          | La même règle nouvelle                                            | Règle actuelle, inchangée                                                        |
@@ -117,9 +117,11 @@ n'est fabriquée que sur demande. Les coffres existants la reçoivent comme une 
 
 ## Décision 6 — L'attente et l'échec
 
-Le coffre annonce la durée, puis montre l'étape en cours. La personne peut fermer la page : désigner
-le même projet la ramène au même endroit. Un échec n'est pas rejoué tant que le projet n'a pas
-changé.
+Le coffre annonce un quart d'heure à vingt minutes, puis montre l'étape en cours. L'attente comprend
+la file de GitHub, 4 min 21 s dans l'essai, sans doute parce que la CI de ce dépôt occupait les
+machines. Les vingt travaux simultanés d'un compte gratuit seraient partagés avec l'atelier. La
+personne peut fermer la page : désigner le même projet la ramène au même endroit. Un échec n'est pas
+rejoué tant que le projet n'a pas changé.
 
 L'atelier publie un **code** pris dans une liste fermée. La phrase appartient à la coquille, qui
 n'affiche jamais un texte venu de la fabrication : projet introuvable ou privé, sans application
@@ -153,7 +155,9 @@ Avec un atelier, un seul compte les touche toutes.
 
 ## Ce qui est prouvé, lu, et non établi
 
-- **Prouvé par l'essai.** @@PROUVE@@
+- **Prouvé par l'essai.** Notre fixture a été désignée, lancée par l'API, fabriquée et relue en 18
+  min 35 s. Le coffre la refuse telle quelle, car elle n'est pas signée. Il l'accepte avec une
+  signature **simulée**. Une signature réelle n'est acceptée que pour notre `v1.1.0`, déjà publiée.
 - **Lu dans les documentations.** Les droits exigés, les quotas, les conditions de GitHub et les
   tarifs. Les adresses sont dans le dossier d'essai.
 - **Non établi.** Une vraie signature par un atelier : elle demande un dépôt, un workflow et une
@@ -187,8 +191,8 @@ sans geste de développeur, sans jeton et sans fonction nouvelle.
 ## Pour décider
 
 **Ce qui sera vrai.** La personne colle l'adresse d'un projet GitHub dans le coffre. S'il est prêt,
-il s'ouvre. Sinon elle appuie sur « Préparer », attend @@ATTENTE@@, et l'application s'ouvre. Elle
-n'a pas besoin de compte GitHub.
+il s'ouvre. Sinon elle appuie sur « Préparer », attend entre un quart d'heure et vingt minutes, et
+l'application s'ouvre. Elle n'a pas besoin de compte GitHub.
 
 **Ce qui ne sera pas encore vrai.** Seuls les projets de votre liste seront acceptés. Un navigateur
 ne garde qu'un coffre, donc une application à la fois.

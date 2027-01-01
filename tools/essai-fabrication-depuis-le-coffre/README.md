@@ -19,7 +19,32 @@ pas de dépôt à elle : une branche temporaire `essai/597-fixture` en portait l
 workflow existant `distribuer-application.yml` a servi d'atelier, sans modification. Le rôle du
 service qui détiendrait le jeton était tenu par la connexion GitHub déjà présente sur le poste.
 
-@@PASSAGE@@
+| Moment                                                                                                                            | Depuis le début |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| La personne valide l'adresse du projet                                                                                            | 0 s             |
+| Le dépôt est examiné, sans jeton                                                                                                  | 0,1 s           |
+| La fabrication est lancée par l'API ([exécution 53071442399](https://github.com/pinfada/railsbox-vault/actions/runs/53071442399)) | 1,3 s           |
+| Une machine se libère, après 4 min 21 s de file                                                                                   | 4 min 22 s      |
+| La fabrication se termine, après 10 min 42 s de machine                                                                           | 15 min 4 s      |
+| Le suivi sans jeton l'apprend                                                                                                     | 17 min 4 s      |
+| La distribution est téléchargée, ses cinq morceaux relus contre leurs empreintes (203 Mo)                                         | 18 min 35 s     |
+| Le coffre décide                                                                                                                  | 18 min 35 s     |
+
+**Ce que le coffre décide**, avec son code actuel et les octets reçus :
+
+- **telle quelle**, il refuse : `DISTRIBUTION_NON_SIGNEE`, raison `bundle-absent` ;
+- **avec une signature simulée**, il accepte la version 1.0.0. La simulation ne remplace que le
+  vérificateur Sigstore. L'empreinte signée, l'identité, l'étiquette et le plancher sont vérifiés ;
+- **sans simulation**, le même code accepte notre distribution `v1.1.0`, déjà publiée et signée par
+  notre workflow de publication. Ce cas ne passe pas par un atelier.
+
+Ce passage est unique. Il ne dit rien de la dispersion. Trois exécutions de décembre, par l'essai de
+distribution, ont pris de 11 min 15 s à 16 min 34 s de machine, d'où l'intervalle de 11 à 17
+minutes.
+
+**Le suivi public retarde.** GitHub laisse garder ces réponses une minute en cache. L'essai, qui
+lisait une fois par minute, a vu l'étape en cours 2 min 30 s après son début, et la fin 2 minutes
+après. L'écran d'attente ne doit pas promettre la seconde.
 
 ### Un premier lancement en échec
 
@@ -68,7 +93,7 @@ en CI sur une application issue de la même fixture (`tests/e2e/application-exte
 | Créer une fourche ou régler Pages demande « Administration : écriture »                                                           | [Droits des jetons](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)                                                                                                                                                      |
 | L'échange de connexion exige le secret de l'application, même avec PKCE ; la connexion par code d'appareil s'en passe             | [Jetons d'utilisateur](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [applications OAuth](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)            |
 | 60 lectures par heure et par adresse sans jeton, 5 000 avec celui d'une application installée                                     | [Quotas de l'API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)                                                                                                                                                                                    |
-| Machines standard gratuites sur un dépôt public ; sinon 0,006 $ la minute, soit environ 0,10 $ par fabrication                    | [Facturation](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [tarifs](https://docs.github.com/en/billing/reference/actions-runner-pricing)                                                                                                              |
+| Machines standard gratuites sur un dépôt public ; sinon 0,006 $ la minute, soit 0,10 $ au plus par fabrication                    | [Facturation](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [tarifs](https://docs.github.com/en/billing/reference/actions-runner-pricing)                                                                                                              |
 | 20 travaux simultanés pour un compte gratuit                                                                                      | [Limites d'Actions](https://docs.github.com/en/actions/reference/limits)                                                                                                                                                                                                              |
 | Un travail lancé par l'API peut écrire dans le cache partagé, sauf `cache-mode`                                                   | [Cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)                                                                                                                                                                                        |
 | Le rang d'une exécution monte toujours et ne change pas si on la rejoue                                                           | [Contextes](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)                                                                                                                                                                                              |
@@ -94,8 +119,8 @@ en CI sur une application issue de la même fixture (`tests/e2e/application-exte
 **A. Atelier, bouton du coffre.**
 
 1. « Quel projet voulez-vous ouvrir ? » Elle colle l'adresse.
-2. « `joelgaff/home-hq` n'est pas encore prêt. Le préparer prend environ un quart d'heure. » Elle
-   appuie sur « Préparer ». Si le projet est prêt, cet écran n'apparaît pas.
+2. « `joelgaff/home-hq` n'est pas encore prêt. Le préparer prend un quart d'heure à vingt minutes. »
+   Elle appuie sur « Préparer ». Si le projet est prêt, cet écran n'apparaît pas.
 3. « Préparation en cours, étape 2 sur 4. Vous pouvez fermer cette page. »
 4. « L'application est prête », avec le nom du projet et « son auteur ne l'a ni préparée ni vérifiée
    ». Elle choisit sa phrase secrète.
@@ -119,8 +144,8 @@ validation, puis revient au coffre. Sa demande reste publique, sous son nom.
 > open-source Rails applications so that they run locally in a browser. I plan a dedicated public
 > repository whose workflow packages a public, open-source licensed repository, signs the result
 > with an artifact attestation, and publishes it as a release. A user would request a package from
-> our web page, which would call `workflow_dispatch`. We would cap this at 20 runs a day of about 17
-> minutes each, and build each revision only once. Is this use allowed on standard GitHub-hosted
+> our web page, which would call `workflow_dispatch`. We would cap this at 20 runs a day, each up to
+> 17 minutes long, and build each revision only once. Is this use allowed on standard GitHub-hosted
 > runners under the Actions terms, in particular the clauses on serverless applications and on
 > activity unrelated to the repository's own software project? If not, what would make it
 > acceptable?

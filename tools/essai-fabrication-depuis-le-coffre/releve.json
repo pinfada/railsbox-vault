@@ -1,0 +1,131 @@
+{
+  "jour": "2027-01-01T02:06:19.014Z",
+  "source": {
+    "ok": true,
+    "depot": "pinfada/railsbox-vault",
+    "idDepot": "1343699083",
+    "commit": "be8db24c9e1a88f92e7f37d8a6e53d0cac42e24f",
+    "licence": "MIT"
+  },
+  "execution": 53071442399,
+  "suivi": {
+    "conclusion": "success",
+    "secondesDeCi": 642,
+    "parEtape": [
+      {
+        "nom": "Récupérer l’outillage à la révision du workflow appelé",
+        "secondes": 5
+      },
+      {
+        "nom": "Fabriquer le runtime et le paquet",
+        "secondes": 501
+      },
+      {
+        "nom": "Fabriquer l’instantané et assembler la distribution",
+        "secondes": 116
+      },
+      {
+        "nom": "Déposer la distribution",
+        "secondes": 7
+      }
+    ],
+    "refusSansJeton": 0
+  },
+  "coffre": {
+    "telleQuelle": {
+      "ok": false,
+      "code": "VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE",
+      "raison": "bundle-absent",
+      "version": null
+    },
+    "signatureSimulee": {
+      "ok": true,
+      "code": null,
+      "raison": null,
+      "version": "1.0.0"
+    }
+  },
+  "etapes": [
+    {
+      "etape": "projet désigné",
+      "secondes": 0,
+      "depot": "pinfada/railsbox-vault"
+    },
+    {
+      "etape": "projet examiné, sans jeton",
+      "secondes": 0.1,
+      "ok": true,
+      "depot": "pinfada/railsbox-vault",
+      "idDepot": "1343699083",
+      "commit": "be8db24c9e1a88f92e7f37d8a6e53d0cac42e24f",
+      "licence": "MIT"
+    },
+    {
+      "etape": "fabrication lancée",
+      "secondes": 1.3,
+      "execution": 53071442399
+    },
+    {
+      "etape": "avancement",
+      "secondes": 422.7,
+      "courante": "Fabriquer le runtime et le paquet"
+    },
+    {
+      "etape": "avancement",
+      "secondes": 844,
+      "courante": "Fabriquer l’instantané et assembler la distribution"
+    },
+    {
+      "etape": "fabrication finie",
+      "secondes": 1024.2,
+      "conclusion": "success",
+      "secondesDeCi": 642,
+      "parEtape": [
+        {
+          "nom": "Récupérer l’outillage à la révision du workflow appelé",
+          "secondes": 5
+        },
+        {
+          "nom": "Fabriquer le runtime et le paquet",
+          "secondes": 501
+        },
+        {
+          "nom": "Fabriquer l’instantané et assembler la distribution",
+          "secondes": 116
+        },
+        {
+          "nom": "Déposer la distribution",
+          "secondes": 7
+        }
+      ],
+      "refusSansJeton": 0
+    },
+    {
+      "etape": "distribution reçue",
+      "secondes": 1114.7,
+      "application": {
+        "id": "gh-1343699083",
+        "version": "1.0.0",
+        "schema": "20261128130928"
+      },
+      "morceaux": 5,
+      "octets": 203279602
+    },
+    {
+      "etape": "décision du coffre",
+      "secondes": 1114.7,
+      "telleQuelle": {
+        "ok": false,
+        "code": "VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE",
+        "raison": "bundle-absent",
+        "version": null
+      },
+      "signatureSimulee": {
+        "ok": true,
+        "code": null,
+        "raison": null,
+        "version": "1.0.0"
+      }
+    }
+  ]
+}
