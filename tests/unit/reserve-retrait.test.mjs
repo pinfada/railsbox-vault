@@ -45,6 +45,9 @@ const coquille = (surcharges = {}) =>
   });
 /** Le geste, avec des délais courts. */
 const retirer = (o) => retirerLaCopie({ delaiMs: DELAI_MS, ...o });
+/** Borne une attente : un geste qui ne rend jamais la main rougit sur une ASSERTION, pas sur le délai de la suite. */
+const borne = (promesse) =>
+  Promise.race([promesse, attendre(DELAI_MS * 20).then(() => "le geste ne rend pas la main")]);
 /** Un conteneur comme WebKit dans un onglet touché (#558) : `getRegistration("/")` ne rend rien, `ready` si. */
 function conteneurAveugle(inscription) {
   const conteneur = new FauxConteneur({ inscription });
@@ -158,10 +161,7 @@ test("`ready` et `getRegistration` qui ne répondent jamais sont BORNÉS : le ge
   const conteneur = new FauxConteneur({ inscription: null });
   conteneur.getRegistration = () => new Promise(() => {});
   Object.defineProperty(conteneur, "ready", { get: () => new Promise(() => {}) });
-  const issue = await Promise.race([
-    retirer({ conteneur, caches: cachesDe(["reserve-x"]) }),
-    attendre(DELAI_MS * 20).then(() => "bloqué"),
-  ]);
+  const issue = await borne(retirer({ conteneur, caches: cachesDe(["reserve-x"]) }));
   assert.deepEqual(issue, { desinscrite: false, caches: [], motif: "impossible" });
 });
 
@@ -191,7 +191,7 @@ test("`unregister()` qui rend `false`, qui rejette ou qui ne répond pas : rien 
     const inscription = coquille();
     inscription.unregister = unregister;
     const caches = cachesDe(["reserve-x"]);
-    const issue = await retirer({ conteneur: new FauxConteneur({ inscription }), caches });
+    const issue = await borne(retirer({ conteneur: new FauxConteneur({ inscription }), caches }));
     assert.deepEqual(issue, { desinscrite: false, caches: [], motif: "impossible" });
     assert.deepEqual(caches.supprimes, []);
   }
@@ -240,16 +240,19 @@ test("un vidage COUPÉ après la désinscription n'annule pas le retrait : un ca
 test("LE BOUTON recharge la page quand la copie est partie, et seulement alors ; sinon il dit pourquoi (#561)", async () => {
   const jouer = async (inscription) => {
     const vu = [];
-    await appliquerLeGesteDeRetrait({
+    const partie = await appliquerLeGesteDeRetrait({
       conteneur: new FauxConteneur({ inscription }),
       caches: cachesDe(["reserve-x"]),
       delaiMs: DELAI_MS,
       recharger: () => vu.push("recharger"),
       dire: (motif) => vu.push(motif),
     });
-    return vu;
+    return [partie, ...vu];
   };
-  assert.deepEqual(await jouer(coquille()), ["recharger"]);
-  assert.deepEqual(await jouer(null), ["impossible"]);
-  assert.deepEqual(await jouer(coquille({ active: swDeLaCoquille(() => 3) })), ["autres-fenetres"]);
+  assert.deepEqual(await jouer(coquille()), [true, "recharger"]);
+  assert.deepEqual(await jouer(null), [false, "impossible"]);
+  assert.deepEqual(await jouer(coquille({ active: swDeLaCoquille(() => 3) })), [
+    false,
+    "autres-fenetres",
+  ]);
 });

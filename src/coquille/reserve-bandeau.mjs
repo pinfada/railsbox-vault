@@ -20,7 +20,8 @@ export const TEXTES_DU_RETRAIT_SANS_EFFET = Object.freeze({
 });
 
 /**
- * @param {{ document: any, surRetrait: () => void | Promise<void> }} o
+ * @param {{ document: any, surRetrait: () => unknown }} o `surRetrait` rend `true` (ou sa promesse)
+ *   quand la copie est partie : la page va se recharger, et le geste reste fermé jusque-là.
  */
 export function monterLeBandeau({ document, surRetrait }) {
   const section = document.createElement("section");
@@ -41,14 +42,16 @@ export function monterLeBandeau({ document, surRetrait }) {
   retrait.setAttribute("role", "alert");
   let gesteEnCours = false;
   retirer.addEventListener("click", async () => {
-    // Un second appui pendant le geste trouverait l'inscription déjà partie et annoncerait un échec à tort.
+    // Un second appui pendant le geste, ou pendant le rechargement qui le suit, trouverait l'inscription déjà
+    // partie et annoncerait un échec à tort.
     if (gesteEnCours) return;
     gesteEnCours = true;
     retrait.textContent = "";
+    let copiePartie = false;
     try {
-      await surRetrait();
+      copiePartie = (await surRetrait()) === true;
     } finally {
-      gesteEnCours = false;
+      gesteEnCours = copiePartie;
     }
   });
   section.append(etat, refus, retirer, retrait);

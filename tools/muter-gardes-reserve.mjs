@@ -601,6 +601,22 @@ export const MUTATIONS = Object.freeze([
     epreuves: [T.bandeau],
   },
   {
+    nom: "29t · le geste se rouvre après un retrait réussi, pendant le rechargement (#561)",
+    garde: "monterLeBandeau — geste fermé une fois la copie partie",
+    fichier: BANDEAU,
+    avant: "      gesteEnCours = copiePartie;\n",
+    apres: "      gesteEnCours = false;\n",
+    epreuves: [T.bandeau],
+  },
+  {
+    nom: "29u · le geste ne dit pas au bandeau que la copie est partie (#561)",
+    garde: "appliquerLeGesteDeRetrait — issue rendue",
+    fichier: RETRAIT,
+    avant: "  return desinscrite;\n",
+    apres: "",
+    epreuves: [T.retrait],
+  },
+  {
     nom: "30 · la migration supprime un cache d'un préfixe NON listé",
     garde: "estDuProduit — anciens préfixes nommés",
     fichier: SW,

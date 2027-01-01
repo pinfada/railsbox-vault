@@ -112,12 +112,27 @@ test("un retrait sans effet est DIT, effacé à l'appui suivant, et un second ap
   assert.equal(retrait.textContent, TEXTES_DU_RETRAIT_SANS_EFFET["autres-fenetres"]);
   const premier = bouton.ecouteurs.click();
   assert.equal(retrait.textContent, "", "l'ancien message ne reste pas pendant un nouvel essai");
-  await bouton.ecouteurs.click();
+  // Compté SANS attendre le second appui : s'il relançait le geste, il ne se réglerait jamais.
+  const second = bouton.ecouteurs.click();
   assert.equal(appuis, 1);
   finir();
-  await premier;
+  await Promise.all([premier, second]);
   bouton.ecouteurs.click();
   assert.equal(appuis, 2, "le geste reste rejouable");
+});
+
+test("une fois la copie PARTIE, le geste reste fermé jusqu'au rechargement ; un retrait sans effet ou une erreur le rouvrent (#561)", async () => {
+  const document = faireUnDocument();
+  let appuis = 0;
+  const issues = [() => false, () => Promise.reject(new Error("panne")), () => true, () => false];
+  monterLeBandeau({ document, surRetrait: async () => issues[appuis++]() });
+  const [, , bouton] = document.body.enfants[0].enfants;
+  await bouton.ecouteurs.click();
+  await assert.rejects(bouton.ecouteurs.click(), /panne/);
+  await bouton.ecouteurs.click();
+  assert.equal(appuis, 3, "rejouable tant que la copie n'est pas partie");
+  await bouton.ecouteurs.click();
+  assert.equal(appuis, 3, "plus rien après un retrait réussi");
 });
 
 test("les textes du retrait sans effet disent que RIEN n'a été supprimé, et n'invitent jamais à effacer les données du site (#561)", () => {

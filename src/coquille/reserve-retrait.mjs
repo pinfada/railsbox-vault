@@ -96,9 +96,13 @@ export async function retirerLaCopie({
   return { desinscrite: true, caches: supprimes, motif: null };
 }
 
-/** Ce que fait le bouton : retirer, puis recharger ; si rien n'a pu être retiré, rester là et le dire. */
+/**
+ * Ce que fait le bouton : retirer, puis recharger ; si rien n'a pu être retiré, rester là et le dire.
+ * Rend `true` quand la copie est partie.
+ */
 export async function appliquerLeGesteDeRetrait({ recharger, dire, ...retrait }) {
   const { desinscrite, motif } = await retirerLaCopie(retrait);
   if (desinscrite) recharger();
   else dire(motif);
+  return desinscrite;
 }

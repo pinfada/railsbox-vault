@@ -72,7 +72,7 @@ test("GESTE « Retirer la copie » : l'inscription de la coquille et les `reserv
   });
   expect(issue.desinscrite).toBe(true);
   expect(issue.caches).toHaveLength(1);
-  expect(encore).toMatchObject({ desinscrite: false, caches: [] });
+  expect(encore).toEqual({ desinscrite: false, caches: [], motif: "impossible" });
   const apres = await temoinsVivants(page);
   expect(apres.inscriptions, "l'inscription distincte survit").toContain("/autre/");
   expect(apres.inscriptions).not.toContain("/");
@@ -453,6 +453,45 @@ test("LE VRAI BOUTON quand le navigateur refuse de désinscrire (`false`, erreur
   await hors.goto(`${origine.origine}/index.html`).catch(() => {});
   expect(await constater(hors)).toEqual({ coquille: "prete" });
   await origine.demarrer();
+});
+
+test("SECOND APPUI pendant le rechargement qui suit un retrait réussi : aucun échec n'est annoncé à tort (#561)", async ({
+  browserName,
+}) => {
+  navigateur = await ouvrirUnNavigateur(browserName);
+  const page = await navigateur.page();
+  await visiter(page, origine);
+  // Le rechargement est RETENU, comme sur un réseau lent : l'ancienne page reste affichée. Cinq secondes, car
+  // l'inscription est partie et le second geste ne renonce qu'après sa borne de trois secondes (`ready`).
+  let retenu = false;
+  await page.route("**/index.html", async (route) => {
+    if (!retenu) {
+      retenu = true;
+      await new Promise((resoudre) => setTimeout(resoudre, 5_000));
+    }
+    await route.continue();
+  });
+  // Les appuis et le relevé vivent DANS la page : Playwright suspend `evaluate` pendant un rechargement.
+  await page.evaluate(() => {
+    window.__avantLeGeste = true;
+    sessionStorage.setItem("annonces", "[]");
+    sessionStorage.setItem("appuis", "0");
+    setInterval(() => {
+      const texte = document.querySelector("#reserve-retrait").textContent;
+      const annonces = JSON.parse(sessionStorage.getItem("annonces"));
+      if (texte !== "") sessionStorage.setItem("annonces", JSON.stringify([...annonces, texte]));
+      document.querySelector("#retirer-la-copie").click();
+      sessionStorage.setItem("appuis", String(Number(sessionStorage.getItem("appuis")) + 1));
+    }, 50);
+  });
+  expect(await jusqua(() => aRecharge(page).catch(() => false))).toBe(true);
+  expect(await constater(page)).toEqual({ coquille: "prete" });
+  expect(retenu, "témoin : le rechargement a bien été retenu").toBe(true);
+  const [annonces, appuis] = await page.evaluate(() =>
+    ["annonces", "appuis"].map((cle) => JSON.parse(sessionStorage.getItem(cle))),
+  );
+  expect(appuis, "témoin : des appuis ont eu lieu pendant l'attente").toBeGreaterThan(5);
+  expect(annonces, "le retrait a réussi : rien à annoncer").toEqual([]);
 });
 
 test("COUPURE entre la désinscription et le vidage : le cache orphelin n'est pas servi, l'ouverture suivante réinstalle et démarre (#561)", async ({
