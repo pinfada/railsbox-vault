@@ -132,24 +132,17 @@ export async function ouvrirLeDisque({ name, cle, openHandle }) {
 /** Plafond de l'en-tête lu pour le refus anticipé : celui que `readArchive` admet. */
 const EN_TETE_D_ARCHIVE_MAX = 1024 * 1024;
 
+/** Lit un fichier observé sans le créer ni prendre son handle d'écriture. */
+async function lireLesPremiersOctets(nom, longueur) {
+  const fichier = await openOpfsVolumeFile(nom);
+  return new Uint8Array(await fichier.slice(0, longueur).arrayBuffer());
+}
+
 /** Les primitives du SUPPORT réel. Une épreuve sous Node les remplace par un magasin double. */
 export const PRIMITIVES_OPFS = Object.freeze({
   observer: statOpfsVolume,
-  async lireEnTete(nom) {
-    try {
-      const fichier = await openOpfsVolumeFile(nom);
-      return new Uint8Array(await fichier.slice(0, EN_TETE_OCTETS).arrayBuffer());
-    } catch {
-      return null;
-    }
-  },
-  async lireVoisin(nom) {
-    try {
-      return await readSidecarBytes(nom);
-    } catch {
-      return null;
-    }
-  },
+  lireEnTete: (nom) => lireLesPremiersOctets(nom, EN_TETE_OCTETS),
+  lireVoisin: (nom) => readSidecarBytes(nom, { readFile: lireLesPremiersOctets }),
   retirer: removeOpfsVolume,
   /**
    * Le VERROU du volume `coquille` : le handle exclusif que l'ouverture prend, pris par une restauration

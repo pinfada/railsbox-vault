@@ -544,6 +544,7 @@ test("un refus d'inventaire montre le refus ; une restauration coupée montre la
   const refus = (code) => ({ pointeur: null, coffre: COFFRE.refuse, refus: code });
   assert.equal(ecranCourant(refus(CODES_REFUS_COQUILLE.coffreAnterieur)), "refuse");
   assert.equal(ecranCourant(refus(CODES_REFUS_COQUILLE.coffreServiSansManifeste)), "refuse");
+  assert.equal(ecranCourant(refus(CODES_REFUS_COQUILLE.enveloppeManquante)), "refuse");
   assert.equal(ecranCourant(refus(CODES_REFUS_COQUILLE.restaurationInterrompue)), "restaurer");
 });
 

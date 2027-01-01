@@ -635,6 +635,43 @@ test("CRÉATION : un échec AVANT l'ouvreur rend le verrou pris — jamais un ha
 
 // --- La création RECONSTATE l'emplacement sous le verrou (revue de la PR #314, constat 1) ----------------
 
+test("une création interrompue après l'enveloppe reprend avec la même clé", async () => {
+  const w = await workerDeverrouillage();
+  await poserLEnveloppe(w.banc, { avecRecuperation: false });
+  const avant = octets(w.banc, ENVELOPPE);
+  await w.deverrouiller(await messageDePhrase());
+  assert.equal(w.interne.etat, ETATS_DU_VOLUME.ouvert);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+  assert.equal((await w.banc.stat(VOLUME)).present, true);
+});
+
+test("une enveloppe illisible est refusée et conservée", async () => {
+  const w = await workerDeverrouillage();
+  await w.banc.ecrire(ENVELOPPE, new Uint8Array([0xff]));
+  const avant = octets(w.banc, ENVELOPPE);
+  await assert.rejects(w.deverrouiller(await messageDePhrase()), {
+    code: ENVELOPPE_ERROR_CODES.illisible,
+  });
+  assert.deepEqual(w.ouvertures, []);
+  assert.deepEqual(octets(w.banc, ENVELOPPE), avant);
+});
+
+test("sans l'enveloppe, la phrase et le code rendent le même refus avant toute ouverture", async () => {
+  const w = await workerDeverrouillage();
+  await installerLeDisque(w.banc);
+  const disque = octets(w.banc, "application");
+  const manifeste = octets(w.banc, "application.manifest");
+  for (const message of [await messageDePhrase(), messageDeCode("abc")]) {
+    await assert.rejects(w.deverrouiller(message), {
+      code: CODES_REFUS_COQUILLE.enveloppeManquante,
+    });
+  }
+  assert.deepEqual(w.ouvertures, []);
+  assert.equal((await w.banc.stat(ENVELOPPE)).present, false);
+  assert.deepEqual(octets(w.banc, "application"), disque);
+  assert.deepEqual(octets(w.banc, "application.manifest"), manifeste);
+});
+
 /** Une restauration INTERROMPUE : le disque est versé, ni manifeste ni enveloppe — le coffre n'est pas né. */
 async function restaurationInterrompue(banc) {
   await installerLeDisque(banc);
@@ -730,7 +767,7 @@ test("CRÉATION : la clé de volume tirée est EFFACÉE quand la prise du handle
   );
 });
 
-test("CRÉATION face à un emplacement dont l'état a CHANGÉ pendant l'attente (un disque s'est installé) : refusée, aucune enveloppe neuve", async () => {
+test("CRÉATION face à un manifeste apparu pendant l'attente : refusée, aucune enveloppe neuve", async () => {
   const banc = magasin();
   const b = await workerDeverrouillage({ banc });
   const retenue = b.retenir("*");
@@ -746,7 +783,7 @@ test("CRÉATION face à un emplacement dont l'état a CHANGÉ pendant l'attente 
 
   assert.equal(
     erreur?.code,
-    CODES_REFUS_COQUILLE.emplacementOccupe,
+    CODES_REFUS_COQUILLE.enveloppeManquante,
     String(erreur?.code ?? erreur),
   );
   assert.equal(banc.store.sizeOf(ENVELOPPE), 0, "aucune enveloppe neuve pour ce disque");

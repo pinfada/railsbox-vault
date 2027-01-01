@@ -36,7 +36,9 @@ import {
   generationJournalName,
   instantaneSidecarName,
   manifestSidecarName,
+  migrationJournalName,
   temoinSequenceName,
+  voisinsDunVolume,
 } from "../vm/opfs-sync-access.mjs";
 import { parseManifest } from "../vm/volume-manifest.mjs";
 
@@ -51,7 +53,7 @@ export const FICHIER_DE_SAUVEGARDE = "coquille-sauvegarde";
  * de déverrouillage. Chacun a UNE cause, et un refus qui ne nomme qu'elle.
  */
 export const ETATS_DE_L_EMPLACEMENT = Object.freeze({
-  /** Rien : ni enveloppe, ni volume `application`, ni volume `coquille`. On peut restaurer. */
+  /** Aucun fichier du coffre, hormis le fichier vide que la prise du verrou peut laisser. */
   vide: "vide",
   /** Un coffre de cette version : il s'ouvre, il se sauvegarde, on ne restaure pas par-dessus. */
   coffre: "coffre",
@@ -69,6 +71,8 @@ export const ETATS_DE_L_EMPLACEMENT = Object.freeze({
    * écrit depuis (revue de la PR #208, constat 6).
    */
   coffreServiSansManifeste: "coffre-servi-sans-manifeste",
+  /** Des fichiers du coffre sont présents mais son enveloppe manque. On les conserve. */
+  enveloppeManquante: "enveloppe-manquante",
   /** Une restauration COUPÉE : le disque est là, le coffre n'est pas né. Le même geste répare. */
   restaurationInterrompue: "restauration-interrompue",
 });
@@ -111,46 +115,64 @@ export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }
   if (manifeste !== null && !declareLeVolumeDuCoffre(manifeste)) {
     return ETATS_DE_L_EMPLACEMENT.disqueDUnAutreCoffre;
   }
-  if (manifeste !== null) return ETATS_DE_L_EMPLACEMENT.coffre;
-  const interrompue = enveloppe
-    ? disque && (await enveloppeRestaureeIntacte(lireVoisin))
-    : disque || coquille;
-  if (!interrompue) return enveloppe ? ETATS_DE_L_EMPLACEMENT.coffre : ETATS_DE_L_EMPLACEMENT.vide;
-  // La signature d'une restauration coupée vaut aussi pour un coffre restauré, SERVI, dont le
-  // manifeste s'est perdu : la réparation effacerait ce qui a été écrit depuis (revue de la PR #208,
-  // constat 6). Un disque qui porte une trace de service n'est jamais réparé.
-  if (disque && (await aServiDepuisLaRestauration(observer, coquille))) {
-    return ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste;
+  if (manifeste !== null) {
+    return enveloppe ? ETATS_DE_L_EMPLACEMENT.coffre : ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   }
-  return ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
+  if (enveloppe) {
+    // Une enveloppe ordinaire permet de reprendre une création ou une installation interrompue.
+    // Une page de récupération et un disque sans manifeste lisible signalent une restauration.
+    if (!disque || !(await enveloppeRestaureeIntacte(lireVoisin))) {
+      return ETATS_DE_L_EMPLACEMENT.coffre;
+    }
+    return coquille || (await unFichierEstPresent(observer, TRACES_DE_SERVICE))
+      ? ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste
+      : ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
+  }
+  return constaterSansEnveloppe({ observer, disque, coquille });
 }
 
-/**
- * Les TRACES DE SERVICE du disque applicatif : ce qu'aucune restauration n'écrit, et que la première
- * ouverture écrit.
- *
- * Une restauration verse le disque, l'enveloppe, l'engagement et le manifeste — et RETIRE le journal
- * de génération, le témoin et l'instantané du volume qu'elle remplace (`createOpfsImportTarget`).
- * Le volume `coquille` n'existe pas encore : il naît au premier déverrouillage. Chacune de ces traces
- * dit donc que le coffre a été ouvert après sa restauration — le journal de génération et le témoin
- * sont la racine et la séquence des écritures postérieures.
- *
- * @param {(nom: string) => Promise<{ present: boolean }>} observer
- * @param {boolean} coquille le volume `coquille` est-il présent ?
- */
-async function aServiDepuisLaRestauration(observer, coquille) {
-  if (coquille) return true;
-  for (const trace of TRACES_DE_SERVICE) {
-    if ((await observer(trace)).present) return true;
+/** Distingue les fichiers laissés par une restauration coupée des données à conserver. */
+async function constaterSansEnveloppe({ observer, disque, coquille }) {
+  // Un fichier de manifeste peut être présent et illisible. Une restauration écrit le manifeste
+  // après l'enveloppe, donc ce fichier sans enveloppe ne vient pas d'une simple interruption.
+  if ((await observer(MANIFESTE_DU_DISQUE)).present) {
+    return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
+  }
+  if (await unFichierEstPresent(observer, TRACES_DE_SERVICE)) {
+    return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
+  }
+  if (disque && coquille) return ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
+  // La restauration écrit le disque en premier. Son absence d'enveloppe peut donc être normale
+  // jusqu'à la reprise. La réparation du petit volume seul est aussi disponible depuis l'ADR 0039.
+  if (disque || coquille) return ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
+  return (await unFichierEstPresent(observer, VOISINS_RESTANTS))
+    ? ETATS_DE_L_EMPLACEMENT.enveloppeManquante
+    : ETATS_DE_L_EMPLACEMENT.vide;
+}
+
+async function unFichierEstPresent(observer, noms) {
+  for (const nom of noms) {
+    if ((await observer(nom)).present) return true;
   }
   return false;
 }
 
-/** Les voisins du disque applicatif qu'une restauration retire, et que le service écrit. */
+const MANIFESTE_DU_DISQUE = manifestSidecarName(NOM_DU_VOLUME_APPLICATIF);
+
+/** Les voisins du disque qu'une restauration retire et dont le service laisse une trace. */
 const TRACES_DE_SERVICE = Object.freeze([
   generationJournalName(NOM_DU_VOLUME_APPLICATIF),
   temoinSequenceName(NOM_DU_VOLUME_APPLICATIF),
   instantaneSidecarName(NOM_DU_VOLUME_APPLICATIF),
+]);
+
+const VOISINS_RESTANTS = Object.freeze([
+  ...voisinsDunVolume(NOM_DU_VOLUME_APPLICATIF).filter((nom) => !TRACES_DE_SERVICE.includes(nom)),
+  ...voisinsDunVolume(VOLUME_DE_LA_COQUILLE).filter((nom) => nom !== ENVELOPPE_DU_COFFRE),
+  migrationJournalName(NOM_DU_VOLUME_APPLICATIF),
+  migrationJournalName(VOLUME_DE_LA_COQUILLE),
+  manifestSidecarName(VOLUME_DE_LA_COQUILLE),
+  FICHIER_DE_SAUVEGARDE,
 ]);
 
 /**
@@ -169,7 +191,7 @@ export function declareLeVolumeDuCoffre(manifeste) {
 
 /** Le manifeste du volume `application`, analysé, ou `null` s'il est absent ou illisible. */
 async function manifesteLisible(lireVoisin) {
-  const octets = await lireVoisin(manifestSidecarName(NOM_DU_VOLUME_APPLICATIF));
+  const octets = await lireVoisin(MANIFESTE_DU_DISQUE);
   if (octets === null) return null;
   try {
     return parseManifest(octets);
@@ -224,6 +246,9 @@ export function refusDOuverture(etat) {
   if (etat === ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste) {
     return CODES_REFUS_COQUILLE.coffreServiSansManifeste;
   }
+  if (etat === ETATS_DE_L_EMPLACEMENT.enveloppeManquante) {
+    return CODES_REFUS_COQUILLE.enveloppeManquante;
+  }
   if (etat === ETATS_DE_L_EMPLACEMENT.restaurationInterrompue) {
     return CODES_REFUS_COQUILLE.restaurationInterrompue;
   }
@@ -239,16 +264,10 @@ export function refusDOuverture(etat) {
 export function decisionDeRestauration(etat) {
   if (etat === ETATS_DE_L_EMPLACEMENT.vide) return { code: null, reparer: false };
   if (etat === ETATS_DE_L_EMPLACEMENT.restaurationInterrompue) return { code: null, reparer: true };
-  if (etat === ETATS_DE_L_EMPLACEMENT.anterieur) {
-    return { code: CODES_REFUS_COQUILLE.coffreAnterieur, reparer: false };
-  }
-  if (etat === ETATS_DE_L_EMPLACEMENT.disqueDUnAutreCoffre) {
-    return { code: CODES_REFUS_COQUILLE.disqueDUnAutreCoffre, reparer: false };
-  }
-  if (etat === ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste) {
-    return { code: CODES_REFUS_COQUILLE.coffreServiSansManifeste, reparer: false };
-  }
-  return { code: CODES_REFUS_COQUILLE.emplacementOccupe, reparer: false };
+  return {
+    code: refusDOuverture(etat) ?? CODES_REFUS_COQUILLE.emplacementOccupe,
+    reparer: false,
+  };
 }
 
 /** Les gestes qui mutent ou exportent le coffre : aucun n'est admis ailleurs que sur le canal privilégié. */
