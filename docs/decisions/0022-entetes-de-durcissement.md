@@ -1,6 +1,6 @@
 # ADR 0022 — La coquille sert `Referrer-Policy` et `Permissions-Policy` ; HSTS est écarté du code et confié à l'exploitant
 
-- Statut : accepté
+- Statut : accepté · amendé le 2026-12-31 (#126)
 - Date : 2026-09-04
 - Issue : #104 · Invariants : `SEC-ORIGIN-001`, `VAULT-DIST-001` · Jalon 2
 
@@ -56,6 +56,10 @@ document **émet** et ce qu'il **peut**. Ce sont des politiques de contenu, et e
    conséquence à écrire est l'autre moitié : une capacité refusée dans le conteneur **ne peut plus**
    être accordée au cadre par un `allow=` ; le jour où le produit voudrait en accorder une, il
    faudra rouvrir cet ADR.
+
+   **Corrigé le 2026-12-31 : vrai sous Chromium, faux sous WebKit et sous Firefox avec les réglages
+   par défaut du Firefox de Playwright.** Voir
+   l'[amendement](#amendement-du-2026-12-31--leffet-mesuré-126).
 
 4. **`Strict-Transport-Security` est inerte partout où ce dépôt sait mesurer.** Le serveur de test
    sert en `http:` (4173/4174), le témoin d'en-têtes aussi (4193/4194/4195), et RFC 6797 § 7.2 exige
@@ -163,15 +167,8 @@ coquille par comparaison littérale, et l'absence décidée sur l'origine applic
   Playwright) : l'épreuve est écrite pour les trois et rattachée aux projets par défaut de
   `playwright.config.mjs`, mais seul Chromium l'a exécutée ici, et sous la version 141 au lieu de la
   151 de la matrice. **Non exécuté : moteur indisponible.** La CI du dépôt installe les trois.
-- **L'effet de `Permissions-Policy` n'est mesuré nulle part.** Ce qui est éprouvé est qu'elle est
-  **servie**, sur la bonne origine et avec la bonne valeur — pas qu'un moteur refuse effectivement
-  `getUserMedia` sous elle. Une sonde honnête demanderait un témoin négatif que le sans-tête ne
-  fournit pas : caméra et micro échouent de toute façon dans ce contexte, et une sonde qui verrait «
-  refusé » des deux côtés ne prouverait rien. `document.featurePolicy` n'existe que sur un moteur.
-  C'est du **travail découvert**, suivi par **#126**, pas une propriété acquise. Ce que #126 vise en
-  premier n'est d'ailleurs pas « la caméra est refusée à la coquille » — la coquille n'appelle rien,
-  et un balayage le vérifie — mais le risque résiduel n°1 ci-dessous : la non-réoctroyabilité par
-  `allow=` au cadre applicatif, qui n'est aujourd'hui qu'une lecture de la spécification.
+- **L'effet de `Permissions-Policy` n'était pas mesuré** quand cette décision a été prise. Il l'est
+  depuis **#126** : voir l'amendement ci-dessous.
 - **Le balayage du fait 2 porte sur le dépôt, pas sur le v86 épinglé.** `vendor/v86/artefacts/`
   n'est pas versionné et était absent ici : `libv86.mjs` n'a pas été relu à la recherche d'API de
   capture. L'ADR 0010 l'a inspecté pour `SharedArrayBuffer`, pas pour celles-ci. Ce que #104 a
@@ -182,12 +179,11 @@ coquille par comparaison littérale, et l'absence décidée sur l'origine applic
 
 ## Risques résiduels
 
-1. **La `Permissions-Policy` de la coquille ferme une porte qu'un `allow=` ne rouvrira plus** (fait
-   3). Aucune capacité n'est perdue aujourd'hui ; le jour où le produit voudra accorder l'une des
-   trois au cadre applicatif, il faudra rouvrir cet ADR plutôt que poser un `allow=` qui resterait
-   sans effet — et le mode de panne serait silencieux. Cette phrase est une lecture de la
-   spécification, non une mesure : **#126** porte le protocole qui la vérifierait, témoin positif
-   compris.
+1. **Sous WebKit, et sous Firefox avec les réglages par défaut du Firefox de Playwright, la
+   `Permissions-Policy` de la coquille ne ferme rien** (mesuré par #126). Un `allow=` posé sur le
+   cadre applicatif lui redonne la capacité. La seule barrière y est l'absence d'`allow=`, qu'aucune
+   épreuve ne garde sur les cadres du produit (**#557**). Sous Chromium, la porte est bien fermée :
+   un `allow=` seul reste sans effet.
 2. **Le durcissement générique s'arrête à trois en-têtes.** `X-Frame-Options` (redondant avec
    `frame-ancestors`), `Cross-Origin-Embedder-Policy` (écarté sur mesure par l'ADR 0010, hors
    périmètre de #104) et `Clear-Site-Data` ne sont pas examinés ici.
@@ -195,7 +191,7 @@ coquille par comparaison littérale, et l'absence décidée sur l'origine applic
    cliquet : rien dans la chaîne ne peut vérifier une propriété d'un domaine qui n'existe pas
    encore. Le jour où une origine réelle est servie, une sonde d'hébergement pourrait la relever —
    c'est du travail découvert.
-4. **L'effet de `Permissions-Policy` reste non mesuré** (voir ci-dessus).
+4. **La mesure porte sur les moteurs de Playwright**, pas sur Safari ni Firefox publiés.
 
 ## Conditions de réouverture
 
@@ -208,7 +204,51 @@ Cette décision est révisée par un nouvel ADR si l'un de ces faits est établi
 - une origine réelle est mise en service, ce qui rend HSTS mesurable : la décision 6 devra alors
   dire si l'en-tête revient dans la chaîne, et sous quelle forme, plutôt que rester une consigne ;
 - un moteur de la matrice cible n'applique pas `no-referrer` comme mesuré, ou applique
-  `Permissions-Policy` d'une façon qui casse un usage du runtime.
+  `Permissions-Policy` d'une façon qui casse un usage du runtime ;
+- Firefox ou WebKit se met à appliquer `Permissions-Policy` :
+  `tests/browser/permissions-policy-frontiere.spec.mjs` rougit alors.
+
+## Amendement du 2026-12-31 — l'effet mesuré (#126)
+
+Relevé complet et protocole :
+[`docs/mesures/2026-12-31-permissions-policy-coquille.md`](../mesures/2026-12-31-permissions-policy-coquille.md).
+Épreuve : `tests/browser/permissions-policy-frontiere.spec.mjs`, sur les trois moteurs, avec de faux
+périphériques et un témoin positif.
+
+### Ce que la mesure apprend
+
+Avec les réglages par défaut du Firefox de Playwright, et ceux de ses deux autres moteurs :
+
+| Question                                                        | Chromium 156 | Firefox 157 | WebKit 27.2 |
+| --------------------------------------------------------------- | ------------ | ----------- | ----------- |
+| L'en-tête refuse-t-il la capacité à la coquille ?               | oui          | **non**     | **non**     |
+| `allow=` la redonne-t-il au cadre applicatif malgré l'en-tête ? | non          | **oui**     | **oui**     |
+| Un cadre d'une autre origine sans `allow=` est-il refusé ?      | oui          | oui         | oui         |
+
+**Seul le premier cadre est reproduit**, celui que la coquille crée. Celui que le courtier crée pour
+l'application n'est pas mesuré.
+
+La préférence `dom.security.featurePolicy.header.enabled` de Firefox 157, désactivée par défaut,
+fait appliquer l'en-tête : sous `…=()`, la coquille et le cadre sont alors refusés. La source de
+Firefox 162.0 la nomme `dom.security.permissionsPolicy.header.enabled`, désactivée aussi. Ce que
+fait le Firefox publié n'est pas mesuré.
+
+La limite « non réoctroyable » du fait 3 n'est donc pas celle qui était écrite. Aux réglages
+mesurés, elle vaut pour un moteur sur trois. Ce qui protège le cadre applicatif partout est la liste
+d'autorisation par défaut, `self`, tant que le produit ne pose aucun `allow=`.
+
+### Ce que cela change
+
+- **Aucun en-tête n'est modifié.** La décision 3 tient : l'en-tête reste une défense en profondeur,
+  **établie pour Chromium seulement** aux réglages par défaut. Il ne doit plus être présenté comme
+  un refus sur tous les moteurs.
+- **Accorder un jour une capacité au cadre** demande deux gestes sous Chromium : un `allow=` sur le
+  cadre, et un en-tête qui nomme `self` **et** l'origine applicative, par exemple
+  `camera=(self "https://app.example")`. L'origine applicative seule ne suffit pas. Sous WebKit, et
+  sous Firefox aux réglages par défaut, l'`allow=` suffit déjà. Ce geste reste soumis à un nouvel
+  ADR.
+- La révision éventuelle de la politique, et un garde-fou contre un `allow=` involontaire, sont
+  suivis par **#557**.
 
 ## Alternatives rejetées
 

@@ -1569,8 +1569,21 @@ politiques de contenu, et le contenu du territoire applicatif vient du guest (AD
 - **`Permissions-Policy: camera=(), microphone=(), geolocation=()`** refuse trois capacités que
   personne n'appelle dans ce dépôt, à liste d'autorisation vide — `()` ne désigne personne, pas même
   `self`. Elle est délibérément **courte** : un refus en bloc fermerait des capacités jamais
-  mesurées, et la panne serait silencieuse et dans le guest. Ce qui est éprouvé est qu'elle est
-  **servie** ; son effet sur un moteur ne l'est pas, et l'ADR le dit ;
+  mesurées, et la panne serait silencieuse et dans le guest. **Ce refus ne vaut pas sur tous les
+  moteurs** (#126, moteurs de Playwright, faux périphériques) :
+  - sous **Chromium**, la coquille est refusée, et un `allow=` ne redonne pas la capacité au cadre
+    applicatif ;
+  - sous **WebKit**, et sous **Firefox** avec les réglages par défaut du Firefox de Playwright,
+    l'en-tête n'a **aucun effet** : la coquille obtient la capacité, et un `allow=` la donnerait au
+    cadre. Une préférence de Firefox, désactivée par défaut, fait appliquer l'en-tête ;
+  - sur les trois moteurs, un cadre d'une autre origine **sans** `allow=` est refusé. Le produit
+    n'en pose pas. Sous les deux moteurs ci-dessus, c'est la seule barrière, et aucune épreuve ne la
+    garde sur les cadres du produit (#557).
+
+  Safari et Firefox publiés ne sont pas mesurés. Seul le premier cadre, celui de la coquille, est
+  reproduit. Épreuve : `tests/browser/permissions-policy-frontiere.spec.mjs` ;
+  [relevé](docs/mesures/2026-12-31-permissions-policy-coquille.md) ;
+
 - **`Strict-Transport-Security` est écarté du code**, et gardé absent par des épreuves sur les deux
   rôles et les deux arbres. Tout ce que ce dépôt sait servir est en `http:`, où RFC 6797 § 7.2 exige
   du navigateur qu'il l'ignore ; et HSTS engage un **domaine**, y compris le sous-domaine applicatif

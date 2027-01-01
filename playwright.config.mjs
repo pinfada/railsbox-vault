@@ -153,6 +153,8 @@ const DEVERROUILLAGE_COQUILLE = [
 const CYCLE_DE_VIE = [
   "**/coquille-cycle-de-vie.spec.mjs",
   "**/entetes-durcissement.spec.mjs",
+  // L'EFFET de la `Permissions-Policy` de la coquille, faux périphériques à l'appui (#126).
+  "**/permissions-policy-frontiere.spec.mjs",
   // Le bloc « Mettre à jour » et les refus de déphasage (#236 T2) : décidés avant tout boot.
   "**/coquille-mise-a-jour.spec.mjs",
   // Un premier démarrage interrompu (#250) : reconnu, dit, et repris.
