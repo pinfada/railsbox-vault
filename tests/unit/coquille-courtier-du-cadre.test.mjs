@@ -102,6 +102,12 @@ test("pendant un boot, le cadre n'émet AUCUNE requête ; la première page est 
     contentWindow: {
       location: { pathname: "/", search: "", replace: (chemin) => navigations.push(chemin) },
     },
+    contentDocument: {
+      readyState: "complete",
+      documentElement: {
+        dataset: { cadre: "attente", cadreCode: "CADRE_APPLICATION_EN_ATTENTE" },
+      },
+    },
     setAttribute() {},
   });
   const faits = [];

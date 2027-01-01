@@ -137,6 +137,6 @@
     "contient": "la page d'attente laisse la place à l'application",
     "ticket": 603,
     "cause": "Sur main 2f6e999, le refus de la première page et l'unique annonce du démarrage passent par deux canaux. Ordres forcés : annonce puis refus, 4 échecs sur 4 (Chromium et Firefox) ; refus puis annonce, 1 échec sur 2 sous Chromium, 0 sur 2 sous Firefox. Dans le premier cas rien ne redemandait la page ; dans le second, la navigation demandée pendant le chargement se perdait. Non établi : la règle interne de Chromium qui l'écarte.",
-    "correction": "Le courtier compte les annonces et redemande une page d'attente, une fois chargée, dès qu'une annonce est arrivée depuis sa demande. Aucun délai ajouté. Après correction : 60 succès sur 60, trois ordres, deux moteurs."
+    "correction": "Le courtier lit le document affiché : si c'est la page d'attente, chargée, et que l'application n'est plus connue comme arrêtée, il la redemande une fois. La règle est relue à l'annonce et à la fin du chargement. Aucun délai ajouté."
   }
 ]

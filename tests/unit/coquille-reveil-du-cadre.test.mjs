@@ -51,6 +51,8 @@ async function monde() {
   const postes = [];
   const port = Object.assign(new EventTarget(), { postMessage: (message) => postes.push(message) });
   const navigations = [];
+  /** Ce que la dernière NAVIGATION a reçu : c'est le document que la fin du chargement affichera. */
+  let rendue = null;
   const parDessus = [];
   let enVol = true;
   const replace = (chemin) => {
@@ -60,6 +62,7 @@ async function monde() {
   };
   const cadre = Object.assign(new EventTarget(), {
     contentWindow: { location: { pathname: "/", search: "", replace } },
+    contentDocument: { readyState: "complete", documentElement: { dataset: {} } },
     setAttribute() {},
   });
   monterLaCoquilleDeCadre({
@@ -69,24 +72,36 @@ async function monde() {
     publier() {},
   });
   await tour();
-  return {
+  const m = {
     navigations,
     parDessus,
     relayees: () => postes.length,
     demander(methode = "GET") {
-      const data = { ...enveloppe(TYPES_DU_CADRE.demande), methode, chemin: "/" };
-      serviceWorker.dispatchEvent(evenement("message", { data, ports: [{ postMessage() {} }] }));
+      return m.emettre(methode, "/", (reponse) => (rendue = reponse));
+    },
+    /** Une SOUS-RESSOURCE : sa réponse ne change pas le document affiché. */
+    charge: (chemin) => m.emettre("GET", chemin, () => {}),
+    emettre(methode, chemin, postMessage) {
+      const data = { ...enveloppe(TYPES_DU_CADRE.demande), methode, chemin };
+      serviceWorker.dispatchEvent(evenement("message", { data, ports: [{ postMessage }] }));
       return postes.at(-1).correlation;
     },
     dire: (type, champs) =>
       port.dispatchEvent(evenement("message", { data: enveloppeDeMessage(type, champs) })),
     /** La personne recharge elle-même la page : une navigation est en vol. */
-    recharger: () => (enVol = true),
+    recharger() {
+      enVol = true;
+      cadre.contentDocument = { ...cadre.contentDocument, readyState: "loading" };
+    },
     charger() {
       enVol = false;
+      const attente = { cadre: "attente", cadreCode: "CADRE_APPLICATION_EN_ATTENTE" };
+      const dataset = rendue?.type === TYPES_DU_CADRE.attente ? attente : {};
+      cadre.contentDocument = { readyState: "complete", documentElement: { dataset } };
       cadre.dispatchEvent(new Event("load"));
     },
   };
+  return m;
 }
 
 const enveloppe = (type) => ({
@@ -188,4 +203,43 @@ test("un formulaire refusé n'est pas REJOUÉ : seule la page est redemandée", 
   m.charger();
   assert.deepEqual(m.navigations, ["/"]);
   assert.equal(m.relayees(), 1);
+});
+
+test("une réponse d'ARRIÈRE-PLAN n'efface pas l'attente de la page affichée", async () => {
+  const m = await monde();
+  const fond = m.charge("/arriere-plan");
+  refuser(m, m.demander());
+  m.charger();
+  servir(m, fond);
+  annoncer(m);
+  assert.deepEqual(m.navigations, ["/"]);
+});
+
+test("le refus d'une IMAGE ne remplace jamais une page de l'application", async () => {
+  const m = await monde();
+  servir(m, m.demander());
+  const image = m.charge("/image.png");
+  annoncer(m);
+  refuser(m, image);
+  m.charger();
+  annoncer(m);
+  assert.deepEqual(m.navigations, []);
+  assert.deepEqual(m.parDessus, []);
+});
+
+test("deux annonces coup sur coup : la même page d'attente n'est redemandée qu'une fois", async () => {
+  const m = await monde();
+  refuser(m, m.demander());
+  m.charger();
+  annoncer(m);
+  annoncer(m);
+  assert.deepEqual(m.navigations, ["/"]);
+  assert.deepEqual(m.parDessus, []);
+});
+
+test("la page d'attente de CE dépôt porte les marques que le courtier lit", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sw = await readFile(join(RACINE, "public/service-worker-du-cadre.mjs"), "utf8");
+  assert.match(sw, /data-cadre="\$\{etat\}" data-cadre-code="\$\{echapper\(code\)\}"/u);
+  assert.match(sw, /etat: "attente",[\s\S]*?code: "CADRE_APPLICATION_EN_ATTENTE"/u);
 });

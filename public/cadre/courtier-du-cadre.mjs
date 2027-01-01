@@ -34,9 +34,11 @@
 //     définitif — une annonce réveille l'attente quel que soit ce qui s'est passé avant.
 //
 // Le refus et l'annonce viennent par deux canaux, donc dans un ordre ou dans l'autre (#603). UNE règle
-// tient les deux : une page d'attente AFFICHÉE est redemandée dès qu'une annonce est arrivée depuis sa
-// demande. Elle est relue aux deux seuls instants où sa réponse change : une annonce, et la fin du
-// chargement du cadre. Chaque annonce donne une redemande au plus, toujours un GET.
+// tient les deux : si le cadre AFFICHE la page d'attente et que l'application n'est plus connue comme
+// arrêtée, la page est redemandée. Elle est relue à chaque annonce et à chaque fin de chargement du cadre.
+//
+// C'est le document affiché qui dit s'il est la page d'attente, jamais la réponse à une requête : une image
+// refusée ou une réponse d'arrière-plan n'en savent rien. Une page de l'application n'est donc pas remplacée.
 
 import { CONTRAT_DU_CADRE, TYPES_DU_CADRE, origineDistincteDuParent } from "./contrat-du-cadre.mjs";
 import {
@@ -137,23 +139,12 @@ function brancherLeCourtier(port, publier) {
   let attendDepuis = null;
   /** Combien d'annonces de barrière sont arrivées : chaque demande retient ce compte en partant. */
   let annonces = 0;
-  /** La dernière page rendue « en attente » : les annonces connues à sa demande, et si elle est affichée. */
-  let pageEnAttente = null;
-  /** REDEMANDE la page du cadre. Posé quand le cadre existe. */
-  let redemanderLaPage = () => {};
+  /** LA règle du réveil (en tête de fichier). Posée quand le cadre existe. */
+  let reveiller = () => {};
 
-  /** Rend « en attente », et retient la page que le cadre va donc afficher. */
-  const rendreLAttente = (rendre, annoncesALaDemande) => {
+  const repondreEnAttente = (rendre) => {
     attendDepuis ??= performance.now();
-    pageEnAttente = { annoncesALaDemande, affichee: false };
     rendre({ type: TYPES_DU_CADRE.attente, depuisMs: performance.now() - attendDepuis });
-  };
-
-  /** LA règle du réveil (en tête de fichier), relue à chaque annonce et à chaque fin de chargement. */
-  const reveiller = () => {
-    if (!pageEnAttente?.affichee || pageEnAttente.annoncesALaDemande === annonces) return;
-    pageEnAttente = null;
-    redemanderLaPage();
   };
 
   port.addEventListener("message", (event) => {
@@ -181,13 +172,12 @@ function brancherLeCourtier(port, publier) {
         // doit être relayée.
         if (attente.annoncesALaDemande === annonces) application = APPLICATION.enAttente;
         publier({ attente: "application-non-demarree" });
-        return rendreLAttente(attente.rendre, attente.annoncesALaDemande);
+        return repondreEnAttente(attente.rendre);
       }
       return attente.rendre({ type: TYPES_DU_CADRE.refus, code: decode.message.code });
     }
     application = APPLICATION.demarree;
     attendDepuis = null;
-    pageEnAttente = null;
     publier({ attente: null });
     attente.rendre({
       type: TYPES_DU_CADRE.reponse,
@@ -209,7 +199,7 @@ function brancherLeCourtier(port, publier) {
     // Tant que l'application ne tourne pas, RIEN ne part sur le port : ni la coquille, ni le Worker
     // de confiance, ni le guest ne voient passer une requête qui ne peut pas aboutir.
     if (application === APPLICATION.enAttente) {
-      return rendreLAttente((rendue) => reponse.postMessage(rendue), annonces);
+      return repondreEnAttente((rendue) => reponse.postMessage(rendue));
     }
 
     correlationSuivante += 1;
@@ -233,14 +223,18 @@ function brancherLeCourtier(port, publier) {
   return {
     /**
      * Suit le cadre. Une navigation demandée pendant une autre vers la même adresse peut être perdue
-     * sous Chromium : la page n'est donc redemandée qu'une fois chargée.
+     * sous Chromium : seule une page d'attente entièrement CHARGÉE est redemandée, et une seule fois.
      */
     suivreLeCadre: (cadre, chemin) => {
-      redemanderLaPage = () => redemander(cadre, chemin);
-      cadre.addEventListener("load", () => {
-        if (pageEnAttente !== null) pageEnAttente.affichee = true;
-        reveiller();
-      });
+      let redemandee = null;
+      reveiller = () => {
+        const attente = pageDAttenteAffichee(cadre);
+        if (attente === null || attente === redemandee) return;
+        if (application === APPLICATION.enAttente) return;
+        redemandee = attente;
+        redemander(cadre, chemin);
+      };
+      cadre.addEventListener("load", () => reveiller());
     },
   };
 }
@@ -307,6 +301,17 @@ function encadrerLApplication({ document, emplacement, publier }) {
   emplacement.append(cadre);
   publier({ cadreServi: chemin });
   return { cadre, chemin };
+}
+
+/**
+ * Le document du cadre, s'il est la page d'attente du coffre et qu'il a fini de charger ; `null` sinon.
+ * Ses deux marques sont celles que le Service Worker du cadre écrit (`reponseDAttente`).
+ */
+function pageDAttenteAffichee(cadre) {
+  const affiche = cadre.contentDocument;
+  if (affiche?.readyState !== "complete") return null;
+  const { cadre: etat, cadreCode } = affiche.documentElement?.dataset ?? {};
+  return etat === "attente" && cadreCode === "CADRE_APPLICATION_EN_ATTENTE" ? affiche : null;
 }
 
 /**
