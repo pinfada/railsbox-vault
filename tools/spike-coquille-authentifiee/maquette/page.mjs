@@ -22,12 +22,25 @@ navigator.serviceWorker.addEventListener("message", ({ data }) => {
   if (data?.type !== "verdict-du-worker-actif") return;
   etat.verdicts.push(data.verdict);
   if (!data.verdict.signee) fermerLaSaisie("version non signée");
+  else if (CONFIG.gardes.page) ouvrirLaSaisie();
 });
 function fermerLaSaisie(cause) {
   etat.saisieOuverte = false;
   etat.cause = cause;
   document.querySelector("#phrase").disabled = true;
   afficher(`Refus : ${cause}`);
+}
+
+function ouvrirLaSaisie() {
+  if (etat.cause) return; // un refus ne se défait pas pendant la vie de la page
+  etat.saisieOuverte = true;
+}
+/** Garde de la PAGE : aucune saisie avant que la mise à jour soit réglée, et signée s'il y en a une. */
+async function garderLaPage() {
+  const inscription = await navigator.serviceWorker.ready;
+  await inscription.update().catch(() => {});
+  await new Promise((fin) => setTimeout(fin, 300)); // `updatefound` peut suivre `update()` de peu
+  if (!inscription.installing && !inscription.waiting) ouvrirLaSaisie();
 }
 
 async function premiereVisite() {
@@ -65,6 +78,7 @@ document.querySelector("#ouverture").addEventListener("submit", async (evenement
 if (navigator.serviceWorker.controller) {
   afficher(`Coquille ${CONFIG.version}`);
   etat.prete = true;
+  if (CONFIG.gardes.page) await garderLaPage();
 } else if (!CONFIG.sansInscription) {
   await premiereVisite();
 }

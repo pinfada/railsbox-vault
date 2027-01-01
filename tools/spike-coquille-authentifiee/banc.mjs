@@ -13,7 +13,7 @@ import { chromium, firefox, webkit } from "@playwright/test";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 export const MOTEURS = { chromium, firefox, webkit };
-export const PORT = 4593;
+export const PORT = Number(process.env.PORT_571 ?? 4593);
 
 const sha256 = (octets) => createHash("sha256").update(octets).digest("hex");
 const lireFichier = (chemin) => readFileSync(join(ICI, chemin));

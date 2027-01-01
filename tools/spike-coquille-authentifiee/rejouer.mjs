@@ -59,7 +59,9 @@ async function jouer(epreuve, moteur, port) {
 /** Plusieurs épreuves à la fois : chacune a son port, donc son origine et son hébergeur. */
 const file = moteurs.flatMap((moteur) =>
   epreuves
-    .filter((e) => correspond(e.id) && (!e.moteurs || e.moteurs.includes(moteur)))
+    // Une épreuve LONGUE ne se joue que si on la nomme.
+    .filter((e) => correspond(e.id) && (!e.longue || filtres.includes(e.id)))
+    .filter((e) => !e.moteurs || e.moteurs.includes(moteur))
     .map((epreuve) => ({ epreuve, moteur })),
 );
 const resultats = [];

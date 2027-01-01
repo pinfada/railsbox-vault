@@ -95,10 +95,8 @@ if (CONFIG.gardes.workerActif) {
   });
 }
 if (CONFIG.gardes.sabordage) {
-  self.registration.addEventListener("updatefound", async () => {
-    const verdict = await verifierLeCandidat().catch(() => ({ signee: false }));
-    if (!verdict.signee) journal.sabordage = await self.registration.unregister();
-  });
+  // La forme la plus forte : se désinscrire au premier signe, sans même prendre le temps de vérifier.
+  self.registration.addEventListener("updatefound", () => self.registration.unregister());
 }
 self.addEventListener("message", (evenement) => {
   if (evenement.data?.type === "tenir") {
