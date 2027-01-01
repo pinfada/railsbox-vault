@@ -31,6 +31,10 @@ l'export et GenealogyApp, et #45 (fermée) ne citait la signature que comme trav
 porte ; sa conception attend une décision du mainteneur. **Ce risque n'a aujourd'hui aucune
 défense.**
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée.
+
 **Les textes.** Les états 1 à 4 du § 8, et le refus `RESERVE_PERIMEE`, viennent du Worker EN
 ATTENTE, que rien n'authentifie. Leurs textes n'invitent plus à l'adopter (« Fermez toutes les
 fenêtres du coffre, puis rouvrez-le ») et ne l'attribuent plus à l'éditeur. Ils disent que la

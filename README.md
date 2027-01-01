@@ -111,7 +111,9 @@ sont dans la [viabilité](docs/viabilite.md). La matrice complète est dans la
   inaccessible : RailsBox Vault ne possède aucun séquestre.
 - la coquille, qui reçoit la phrase, n'est authentifiée par rien : ni SRI, ni empreinte embarquée,
   ni signature. Un hébergeur ou une CI compromis peut publier une coquille qui reçoit la phrase au
-  prochain déverrouillage (#347).
+  prochain déverrouillage (#347). Un site web ordinaire ne peut pas l'empêcher ; ce risque est
+  accepté pour des données non sensibles seulement
+  ([ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)).
 
 Le détail, les conséquences et les scénarios couverts figurent dans le
 [modèle de menace](SECURITY.md). L'usage sur des données sensibles reste fermé par ses conditions.
@@ -351,6 +353,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0063 — origines du cadre et de la CSP issues de la publication (#401)](docs/decisions/0063-origines-applicatives-de-la-publication.md)
 - [ADR 0064 — accélérer la création du disque OPFS (#347)](docs/decisions/0064-disque-opfs-rapide.md)
 - [ADR 0065 — les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage (#443)](docs/decisions/0065-courriels-visibles-et-dependances-annoncees.md)
+- [ADR 0066 — la page du coffre n'est pas authentifiée : risque accepté pour le MVP, coquille installée ensuite (proposé, #347)](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)
 - [ADR 0067 — ouvrir un projet GitHub depuis le coffre : une liste fermée de projets publiés d'avance (#597)](docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md)
 
 </details>
