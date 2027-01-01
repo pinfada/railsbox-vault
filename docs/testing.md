@@ -6,6 +6,22 @@ Les deux contrôles protégés, **Qualité et tests** et **Campagnes de mutation
 s’exécuter sur chaque PR et sur `main`. Les niveaux ci-dessous rendent le premier résultat plus tôt.
 Un passage ciblé ne permet jamais de déduire qu'un autre scénario a réussi.
 
+Sur une PR de texte seul, le plan autorise le formatage, la vérification des destinations locales
+des liens Markdown et les épreuves ciblées. Les deux contrôles protégés exigent le succès du plan et
+de ce travail, et attendent que les travaux lourds soient ignorés. Sur la voie complète, ils exigent
+le succès de chaque travail prévu et vérifient les attestations de chaque tranche navigateur et de
+chaque lot de mutation. Un travail attendu qui est ignoré, annulé, en échec ou absent rend le
+contrôle rouge. Le récapitulatif indique le résultat attendu à côté du résultat obtenu.
+
+La liste des chemins admissibles se trouve dans `tools/strategie/textes-ci.mjs` et décide de la voie
+de **Vérifications**. Les documents lus par une épreuve, utilisés par une fabrication ou liés depuis
+la coquille publiée gardent la suite complète de ce workflow. Un nouvel ADR la garde aussi, car une
+épreuve compare les fichiers de `docs/decisions/` à l’index du README. La modification ou l’ajout
+d’un Markdown de `docs/` ou de la racine ne suffit pas à lancer le parcours court ou les lots de
+**Reprise MVP**. Un diff vide, un chemin inconnu ou une suppression conserve les règles de
+qualification habituelles. Sur `main` et lors d'un lancement manuel, **Vérifications** joue la suite
+complète. Les nocturnes et lancements manuels de **Reprise MVP** jouent les huit lots.
+
 | Niveau | Quand                                                                       | Commande ou job                                              | Objectif de retour |
 | ------ | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ |
 | T0     | Pendant l’écriture                                                          | `npm run test:watch` ou `npm run test:t0`                    | 30 s               |
@@ -2523,9 +2539,14 @@ intermédiaires que personne ne fusionne.
 **Déclenchement actuel.** À chaque ouverture, réouverture et mise à jour de PR, le job de sélection
 lit le diff. Un brouillon à risque connu joue le parcours court et les tests ciblés. Le passage en
 revue ou un nouveau commit sur une PR prête à risque lance les huit lots. Une suppression ou un
-impact inconnu impose ces lots dès le brouillon. Le label `recette` permet de les demander
-indépendamment des chemins. Un autre label ne doit ni lancer ni annuler la qualification en cours.
-Les contrôles protégés restent indépendants de ce choix.
+impact inconnu impose ces lots dès le brouillon. Quand un de ces événements de PR arrive, la
+présence du libellé `recette` impose la qualification complète, même sur une PR de texte. Les ajouts
+et retraits de libellés ne déclenchent aucune exécution. GitHub Actions permet de choisir les types
+d'événements, sans filtre sur le nom du libellé. Les contrôles déjà verts ne valent pas
+qualification complète. « Re-run jobs » rejoue l’ancien événement et ne tient donc pas compte d’un
+libellé ajouté depuis. Pour forcer la qualification immédiatement, déclencher **Reprise MVP** avec
+`gh workflow run reprise.yml --ref <branche>`. Le lancement manuel joue la tête de la branche de la
+PR. L’exécution de PR joue la fusion proposée avec sa branche de base.
 
 La nuit et sur déclenchement manuel, la qualification est toujours complète. Les exécutions
 obsolètes sont annulées pour la même référence. Voir

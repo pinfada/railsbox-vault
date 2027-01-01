@@ -33,29 +33,27 @@ on:
   schedule:
     - cron: "41 4 * * *"
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, labeled]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
 
 concurrency:
-  group:
-    reprise-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name !=
-    'recette' && github.run_id || 'validation' }}
+  group: reprise-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   plan:
     name: Sélection selon le diff
-    if: github.event.action != 'labeled' || github.event.label.name == 'recette'
     outputs:
       court: ${{ steps.plan.outputs.court }}
       complet: ${{ steps.plan.outputs.complet }}
       cible: ${{ steps.plan.outputs.cible }}
+      texte_seul: ${{ steps.plan.outputs.texte_seul }}
     env:
       VAULT_BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
       VAULT_ACTION: ${{ github.event.action || github.event_name }}
-      VAULT_LABEL: ${{ github.event.label.name }}
+      VAULT_RECETTE: ${{ contains(github.event.pull_request.labels.*.name, 'recette') }}
       VAULT_BROUILLON: ${{ github.event.pull_request.draft }}
     # PROVISOIRE (#295) : même image que la qualification, avec les bibliothèques WebKit.
     runs-on: ubuntu-24.04
@@ -79,11 +77,11 @@ jobs:
   retour:
     name: Tests ciblés T0 et T2
     needs: plan
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.texte_seul == 'false'
     env:
       VAULT_BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
       VAULT_ACTION: ${{ github.event.action || github.event_name }}
-      VAULT_LABEL: ${{ github.event.label.name }}
+      VAULT_RECETTE: ${{ contains(github.event.pull_request.labels.*.name, 'recette') }}
       VAULT_BROUILLON: ${{ github.event.pull_request.draft }}
     # PROVISOIRE (#295) : même image que la qualification, avec les bibliothèques WebKit.
     runs-on: ubuntu-24.04
