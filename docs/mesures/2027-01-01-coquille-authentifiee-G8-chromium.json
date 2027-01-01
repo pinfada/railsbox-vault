@@ -1,0 +1,32 @@
+{
+  "contrat": "spike-coquille-571/1",
+  "date": "2027-01-01T00:03:22.093Z",
+  "machine": {
+    "plateforme": "linux x64",
+    "node": "v24.22.1"
+  },
+  "resultats": [
+    {
+      "id": "G8",
+      "titre": "tenir la main sans relâche : combien de temps le remplaçant impatient attend-il ?",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 301053,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le remplacement finit par avoir lieu, malgré un événement toujours en cours"
+        },
+        {
+          "ok": true,
+          "message": "témoin : il a bien été retenu plus d'une minute (≈ 1 s sans rien tenir)"
+        }
+      ],
+      "mesures": {
+        "remplacementApresSecondes": 301
+      }
+    }
+  ]
+}

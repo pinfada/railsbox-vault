@@ -1,0 +1,728 @@
+{
+  "contrat": "spike-coquille-571/1",
+  "date": "2027-01-01T00:15:03.246Z",
+  "machine": {
+    "plateforme": "linux x64",
+    "node": "v24.22.1"
+  },
+  "resultats": [
+    {
+      "id": "A3",
+      "titre": "script piégé patient : le navigateur l'installe comme une version signée et l'applique à la réouverture",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 7055,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "signée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "signée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A6",
+      "titre": "le script piégé s'exécute dès son installation, même s'il échoue exprès et n'est jamais activé",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3520,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le coffre chiffré rangé dans IndexedDB est lu et envoyé"
+        },
+        {
+          "ok": true,
+          "message": "le fichier de l'OPFS est lu et envoyé"
+        },
+        {
+          "ok": true,
+          "message": "le fichier de l'OPFS est effacé"
+        },
+        {
+          "ok": true,
+          "message": "l'ancienne coquille est toujours active et rien n'est en attente : aucune trace"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête n'a vu aucun changement de contrôleur"
+        }
+      ],
+      "mesures": {
+        "opfsDisponible": true,
+        "butin": {
+          "indexedDb": 28,
+          "opfs": "octets chiffrés du volume"
+        }
+      }
+    },
+    {
+      "id": "A7",
+      "titre": "navigateur relancé : la version en attente prend la place dès l'ouverture suivante",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 12009,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée après la relance"
+        },
+        {
+          "ok": true,
+          "message": "piégée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "piégée : appliquée après la relance"
+        }
+      ],
+      "mesures": {
+        "visitesApresRelance-signée": [
+          "v2",
+          "v2",
+          "v2"
+        ],
+        "visitesApresRelance-piégée": [
+          "piégée",
+          "piégée",
+          "piégée"
+        ]
+      }
+    },
+    {
+      "id": "G1",
+      "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 7293,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans nouvelle version, la saisie s'ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée est reconnue"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la saisie reste ouverte"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée s'applique à la réouverture"
+        },
+        {
+          "ok": true,
+          "message": "la version non signée est vue comme telle"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "MAIS elle est installée quand même : la refuser n'est pas à la portée du Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "ET elle s'applique à la réouverture, sans sa signature"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C1",
+      "titre": "un module importé tard entre dans le Worker honnête qui détient la clé",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 2833,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : le coffre est ouvert en mémoire"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet ; la page affichée est toujours l'honnête"
+        },
+        {
+          "ok": true,
+          "message": "le Worker honnête lit encore le coffre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : sans import tardif, rien ne fuit"
+        },
+        {
+          "ok": true,
+          "message": "l'import tardif du Worker honnête reçoit le code du piège"
+        },
+        {
+          "ok": true,
+          "message": "le contenu en clair part chez l'hébergeur"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C2",
+      "titre": "témoin de C1 : le module importé AVANT la prise de contrôle reste celui de la coquille",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 2684,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "importé tôt : honnête"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet"
+        },
+        {
+          "ok": true,
+          "message": "réimporté : toujours honnête"
+        },
+        {
+          "ok": true,
+          "message": "le coffre se lit"
+        },
+        {
+          "ok": true,
+          "message": "rien ne fuit"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C3",
+      "titre": "lier le coffre à l'identité de la coquille : l'accident est refusé, le menteur ouvre",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 4336,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille liée ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : une autre phrase est refusée"
+        },
+        {
+          "ok": true,
+          "message": "une autre coquille qui dit son vrai nom est refusée, bonne phrase comprise"
+        },
+        {
+          "ok": true,
+          "message": "la coquille piégée qui déclare le nom attendu ouvre le coffre"
+        },
+        {
+          "ok": true,
+          "message": "et elle a reçu la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "J1",
+      "titre": "un témoin extérieur voit une coquille piégée servie à tous, pas une coquille servie à une seule personne",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3550,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille publiée est au journal"
+        },
+        {
+          "ok": true,
+          "message": "servie à tous, la coquille piégée est détectée"
+        },
+        {
+          "ok": true,
+          "message": "la personne visée reçoit le piège"
+        },
+        {
+          "ok": true,
+          "message": "au même instant, le témoin extérieur lit une coquille conforme"
+        },
+        {
+          "ok": true,
+          "message": "une autre personne reçoit la coquille honnête"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P1",
+      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 1811,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la page est bien contrôlée"
+        },
+        {
+          "ok": true,
+          "message": "`ready` rend l'inscription"
+        },
+        {
+          "ok": true,
+          "message": "getRegistration a rendu : http://127.0.0.1:5088/sw.mjs"
+        }
+      ],
+      "mesures": {
+        "lecture": {
+          "controleur": "http://127.0.0.1:5088/sw.mjs",
+          "parReady": "http://127.0.0.1:5088/sw.mjs",
+          "parGet": "http://127.0.0.1:5088/sw.mjs"
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "titre": "attaque patiente sur les trois moteurs : la version piégée non signée s'installe et s'applique",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3558,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la mise à jour non signée est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "installée et en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "appliquée à la réouverture, une fois les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "la page piégée reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P3",
+      "titre": "remplacement immédiat sur les trois moteurs : `skipWaiting` + `clients.claim` prend le contrôle sans geste",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3729,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le Worker piégé prend le contrôle de l'onglet ouvert (controllerchange)"
+        },
+        {
+          "ok": true,
+          "message": "un import tardif du Worker de confiance reçoit désormais le code du piège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A3",
+      "titre": "script piégé patient : le navigateur l'installe comme une version signée et l'applique à la réouverture",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 5059,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "signée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "signée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A6",
+      "titre": "le script piégé s'exécute dès son installation, même s'il échoue exprès et n'est jamais activé",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 1531,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le coffre chiffré rangé dans IndexedDB est lu et envoyé"
+        },
+        {
+          "ok": true,
+          "message": "l'ancienne coquille est toujours active et rien n'est en attente : aucune trace"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête n'a vu aucun changement de contrôleur"
+        }
+      ],
+      "mesures": {
+        "opfsDisponible": false,
+        "butin": {
+          "indexedDb": 28,
+          "opfs": "illisible : UnknownError"
+        }
+      }
+    },
+    {
+      "id": "A7",
+      "titre": "navigateur relancé : la version en attente prend la place dès l'ouverture suivante",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 10987,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée après la relance"
+        },
+        {
+          "ok": true,
+          "message": "piégée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "piégée : appliquée après la relance"
+        }
+      ],
+      "mesures": {
+        "visitesApresRelance-signée": [
+          "v2",
+          "v2",
+          "v2"
+        ],
+        "visitesApresRelance-piégée": [
+          "piégée",
+          "piégée",
+          "piégée"
+        ]
+      }
+    },
+    {
+      "id": "G1",
+      "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 3162,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans nouvelle version, la saisie s'ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée est reconnue"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la saisie reste ouverte"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée s'applique à la réouverture"
+        },
+        {
+          "ok": true,
+          "message": "la version non signée est vue comme telle"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "MAIS elle est installée quand même : la refuser n'est pas à la portée du Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "ET elle s'applique à la réouverture, sans sa signature"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C1",
+      "titre": "un module importé tard entre dans le Worker honnête qui détient la clé",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 968,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : le coffre est ouvert en mémoire"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet ; la page affichée est toujours l'honnête"
+        },
+        {
+          "ok": true,
+          "message": "le Worker honnête lit encore le coffre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : sans import tardif, rien ne fuit"
+        },
+        {
+          "ok": true,
+          "message": "l'import tardif du Worker honnête reçoit le code du piège"
+        },
+        {
+          "ok": true,
+          "message": "le contenu en clair part chez l'hébergeur"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C2",
+      "titre": "témoin de C1 : le module importé AVANT la prise de contrôle reste celui de la coquille",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 965,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "importé tôt : honnête"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet"
+        },
+        {
+          "ok": true,
+          "message": "réimporté : toujours honnête"
+        },
+        {
+          "ok": true,
+          "message": "le coffre se lit"
+        },
+        {
+          "ok": true,
+          "message": "rien ne fuit"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "J1",
+      "titre": "un témoin extérieur voit une coquille piégée servie à tous, pas une coquille servie à une seule personne",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 1789,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille publiée est au journal"
+        },
+        {
+          "ok": true,
+          "message": "servie à tous, la coquille piégée est détectée"
+        },
+        {
+          "ok": true,
+          "message": "la personne visée reçoit le piège"
+        },
+        {
+          "ok": true,
+          "message": "au même instant, le témoin extérieur lit une coquille conforme"
+        },
+        {
+          "ok": true,
+          "message": "une autre personne reçoit la coquille honnête"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P1",
+      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 898,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la page est bien contrôlée"
+        },
+        {
+          "ok": true,
+          "message": "`ready` rend l'inscription"
+        },
+        {
+          "ok": true,
+          "message": "getRegistration a rendu : http://127.0.0.1:5098/sw.mjs"
+        }
+      ],
+      "mesures": {
+        "lecture": {
+          "controleur": "http://127.0.0.1:5098/sw.mjs",
+          "parReady": "http://127.0.0.1:5098/sw.mjs",
+          "parGet": "http://127.0.0.1:5098/sw.mjs"
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "titre": "attaque patiente sur les trois moteurs : la version piégée non signée s'installe et s'applique",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 1769,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la mise à jour non signée est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "installée et en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "appliquée à la réouverture, une fois les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "la page piégée reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P3",
+      "titre": "remplacement immédiat sur les trois moteurs : `skipWaiting` + `clients.claim` prend le contrôle sans geste",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 968,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le Worker piégé prend le contrôle de l'onglet ouvert (controllerchange)"
+        },
+        {
+          "ok": true,
+          "message": "un import tardif du Worker de confiance reçoit désormais le code du piège"
+        }
+      ],
+      "mesures": {}
+    }
+  ]
+}

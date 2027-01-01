@@ -62,7 +62,7 @@ export const epreuves = [
       );
       t.constater(refusee?.saisieOuverte === false, "la page honnête ferme la saisie");
       t.constater(
-        (await inscriptionVue(v2)).attente === "installed",
+        await jusqua(async () => (await inscriptionVue(v2))?.attente === "installed"),
         "MAIS elle est installée quand même : la refuser n'est pas à la portée du Worker actif",
       );
       t.constater(

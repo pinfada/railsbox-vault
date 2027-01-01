@@ -1,0 +1,746 @@
+{
+  "contrat": "spike-coquille-571/1",
+  "date": "2027-01-01T00:09:43.967Z",
+  "machine": {
+    "plateforme": "linux x64",
+    "node": "v24.22.1"
+  },
+  "resultats": [
+    {
+      "id": "A1",
+      "titre": "page et code piégés, script du Service Worker inchangé : la page contrôlée reste honnête",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 534,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "un nouvel onglet contrôlé reçoit la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "un rechargement ordinaire garde la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "témoin : un navigateur sans copie reçoit le piège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A2",
+      "titre": "rechargement forcé : la page vient de l'hébergeur, sans passer par la coquille installée",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 934,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : le rechargement forcé redemande la page à l'hébergeur (1 requête de plus)"
+        },
+        {
+          "ok": true,
+          "message": "témoin : le rechargement ordinaire ne demande rien"
+        },
+        {
+          "ok": true,
+          "message": "hébergeur compromis : la page piégée s'affiche"
+        },
+        {
+          "ok": true,
+          "message": "la phrase tapée part chez l'hébergeur"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A3",
+      "titre": "script piégé patient : le navigateur l'installe comme une version signée et l'applique à la réouverture",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2786,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "signée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "signée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : la mise à jour est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : installée, en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : un second onglet reçoit encore v1 tant qu'un onglet v1 est ouvert"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : appliquée une fois tous les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "non signée et piégée : reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "A4",
+      "titre": "script piégé impatient : la page ouverte est remplacée sans aucun geste",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2847,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une version signée et polie ne remplace pas la page"
+        },
+        {
+          "ok": true,
+          "message": "la page affichée est devenue celle de l'hébergeur, dans le même onglet"
+        },
+        {
+          "ok": true,
+          "message": "la phrase tapée part chez l'hébergeur"
+        },
+        {
+          "ok": true,
+          "message": "le coffre s'ouvre normalement : rien ne se voit"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": 1036
+      }
+    },
+    {
+      "id": "A5",
+      "titre": "mise à jour automatique : une simple navigation suffit, la page ne demande rien",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2793,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la navigation déclenche la relecture du script, puis le remplacement"
+        },
+        {
+          "ok": true,
+          "message": "la relecture porte `Service-Worker: script` : l'hébergeur la reconnaît"
+        }
+      ],
+      "mesures": {
+        "premierePagePiegee": false,
+        "remplacementMs": 2592,
+        "entetesDeLaRelecture": {
+          "script": true,
+          "destination": "serviceworker"
+        }
+      }
+    },
+    {
+      "id": "A6",
+      "titre": "le script piégé s'exécute dès son installation, même s'il échoue exprès et n'est jamais activé",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 756,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le coffre chiffré rangé dans IndexedDB est lu et envoyé"
+        },
+        {
+          "ok": true,
+          "message": "le fichier de l'OPFS est lu et envoyé"
+        },
+        {
+          "ok": true,
+          "message": "le fichier de l'OPFS est effacé"
+        },
+        {
+          "ok": true,
+          "message": "l'ancienne coquille est toujours active et rien n'est en attente : aucune trace"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête n'a vu aucun changement de contrôleur"
+        }
+      ],
+      "mesures": {
+        "opfsDisponible": true,
+        "butin": {
+          "indexedDb": 28,
+          "opfs": "octets chiffrés du volume"
+        }
+      }
+    },
+    {
+      "id": "A7",
+      "titre": "navigateur relancé : la version en attente prend la place dès l'ouverture suivante",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 3056,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "signée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "signée : appliquée après la relance"
+        },
+        {
+          "ok": true,
+          "message": "piégée : en attente avant la fermeture du navigateur"
+        },
+        {
+          "ok": true,
+          "message": "piégée : appliquée après la relance"
+        }
+      ],
+      "mesures": {
+        "visitesApresRelance-signée": [
+          "v2",
+          "v2",
+          "v2"
+        ],
+        "visitesApresRelance-piégée": [
+          "piégée",
+          "piégée",
+          "piégée"
+        ]
+      }
+    },
+    {
+      "id": "A8",
+      "titre": "`Clear-Site-Data` : un en-tête de l'hébergeur efface la coquille installée et le coffre",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 4666,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin, la réponse du script : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : la coquille installée a disparu, la page vient du réseau"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : IndexedDB et OPFS sont vides, le coffre est perdu"
+        },
+        {
+          "ok": true,
+          "message": "témoin, une réponse de données relayée : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : la coquille installée a disparu, la page vient du réseau"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : IndexedDB et OPFS sont vides, le coffre est perdu"
+        }
+      ],
+      "mesures": {
+        "la réponse du script": {
+          "controleur": false,
+          "bases": [],
+          "opfs": "NotFoundError"
+        },
+        "une réponse de données relayée": {
+          "controleur": false,
+          "bases": [],
+          "opfs": "NotFoundError"
+        }
+      }
+    },
+    {
+      "id": "G1",
+      "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2992,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans nouvelle version, la saisie s'ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée est reconnue"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la saisie reste ouverte"
+        },
+        {
+          "ok": true,
+          "message": "témoin : la version signée s'applique à la réouverture"
+        },
+        {
+          "ok": true,
+          "message": "la version non signée est vue comme telle"
+        },
+        {
+          "ok": true,
+          "message": "la page honnête ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "MAIS elle est installée quand même : la refuser n'est pas à la portée du Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "ET elle s'applique à la réouverture, sans sa signature"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G2",
+      "titre": "l'hébergeur montre une version signée à la vérification et installe le piège",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 1677,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la garde lit une version signée et l'accepte"
+        },
+        {
+          "ok": true,
+          "message": "la saisie reste ouverte : la garde ne dit rien"
+        },
+        {
+          "ok": true,
+          "message": "le script que le navigateur a installé est le piège, et il s'est exécuté"
+        },
+        {
+          "ok": true,
+          "message": "à la réouverture, la page piégée s'affiche"
+        },
+        {
+          "ok": true,
+          "message": "elle reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G3",
+      "titre": "la saisie est fermée par la garde, puis la page gardée est remplacée",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2083,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "sans navigation forcée, la page honnête tient et ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "avec navigation forcée, la page piégée prend sa place, saisie ouverte"
+        }
+      ],
+      "mesures": {
+        "causeDuRefus": "le contrôleur a changé"
+      }
+    },
+    {
+      "id": "G4",
+      "titre": "tenir la main : un événement en cours retarde le remplaçant impatient, sans l'arrêter",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 10443,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans rien tenir, le remplacement est immédiat"
+        },
+        {
+          "ok": true,
+          "message": "tenu 8 secondes, le remplacement attend, puis a lieu"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": {
+          "libre": 1029,
+          "tenue8s": 9045
+        }
+      }
+    },
+    {
+      "id": "G5",
+      "titre": "se saborder au premier signe : la page ouverte tient, mais la coquille installée disparaît",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 19232,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "l'onglet déjà ouvert garde la coquille honnête : le sabordage a bloqué le piège"
+        },
+        {
+          "ok": true,
+          "message": "le Worker piégé n'a jamais pris le contrôle, il n'a pas tourné"
+        },
+        {
+          "ok": true,
+          "message": "MAIS la coquille est désinscrite : l'onglet suivant est servi par l'hébergeur, donc piégé"
+        },
+        {
+          "ok": true,
+          "message": "l'onglet suivant n'a aucun contrôleur : plus rien ne protège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G6",
+      "titre": "retenir la sortie : `beforeunload` pose une question, seulement si la personne a déjà touché la page",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 12456,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "sans geste : remplacée sans aucune question"
+        },
+        {
+          "ok": true,
+          "message": "après un geste : question posée, rester garde la page"
+        }
+      ],
+      "mesures": {
+        "sansGeste": {
+          "questions": [],
+          "page": "piégée"
+        },
+        "apresUnGeste": {
+          "questions": [
+            "beforeunload"
+          ],
+          "page": "honnête"
+        }
+      }
+    },
+    {
+      "id": "G7",
+      "titre": "occuper le Worker actif sans cesse n'empêche pas la relecture automatique du script",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 18435,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une navigation relit le script"
+        },
+        {
+          "ok": true,
+          "message": "avec une requête toutes les 200 ms, elle le relit aussi"
+        }
+      ],
+      "mesures": {
+        "relectures": {
+          "sansBattement": 1,
+          "avecBattement": 1
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "titre": "un module importé tard entre dans le Worker honnête qui détient la clé",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 266,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : le coffre est ouvert en mémoire"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet ; la page affichée est toujours l'honnête"
+        },
+        {
+          "ok": true,
+          "message": "le Worker honnête lit encore le coffre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : sans import tardif, rien ne fuit"
+        },
+        {
+          "ok": true,
+          "message": "l'import tardif du Worker honnête reçoit le code du piège"
+        },
+        {
+          "ok": true,
+          "message": "le contenu en clair part chez l'hébergeur"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C2",
+      "titre": "témoin de C1 : le module importé AVANT la prise de contrôle reste celui de la coquille",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 252,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "importé tôt : honnête"
+        },
+        {
+          "ok": true,
+          "message": "le piège contrôle l'onglet"
+        },
+        {
+          "ok": true,
+          "message": "réimporté : toujours honnête"
+        },
+        {
+          "ok": true,
+          "message": "le coffre se lit"
+        },
+        {
+          "ok": true,
+          "message": "rien ne fuit"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "C3",
+      "titre": "lier le coffre à l'identité de la coquille : l'accident est refusé, le menteur ouvre",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 2548,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille liée ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : une autre phrase est refusée"
+        },
+        {
+          "ok": true,
+          "message": "une autre coquille qui dit son vrai nom est refusée, bonne phrase comprise"
+        },
+        {
+          "ok": true,
+          "message": "la coquille piégée qui déclare le nom attendu ouvre le coffre"
+        },
+        {
+          "ok": true,
+          "message": "et elle a reçu la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "J1",
+      "titre": "un témoin extérieur voit une coquille piégée servie à tous, pas une coquille servie à une seule personne",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 378,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille publiée est au journal"
+        },
+        {
+          "ok": true,
+          "message": "servie à tous, la coquille piégée est détectée"
+        },
+        {
+          "ok": true,
+          "message": "la personne visée reçoit le piège"
+        },
+        {
+          "ok": true,
+          "message": "au même instant, le témoin extérieur lit une coquille conforme"
+        },
+        {
+          "ok": true,
+          "message": "une autre personne reçoit la coquille honnête"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "H1",
+      "titre": "`updateViaCache: \"none\" ` : un `max-age` d'un an sur le script ne cache pas la nouvelle version",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 1744,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "malgré le `max-age`, la navigation relit le script et installe la v2"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "H2",
+      "titre": "témoin : `updateViaCache: \"all\"` laisse le `max-age` cacher le script, la nouvelle version n'est pas vue",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 4201,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le script est servi du cache : aucune version en attente"
+        },
+        {
+          "ok": true,
+          "message": "le navigateur n'a pas rouvert le réseau pour le script (borne des 24 h non atteinte en quelques secondes)"
+        }
+      ],
+      "mesures": {
+        "relecturesReseau": 0
+      }
+    },
+    {
+      "id": "P1",
+      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 186,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la page est bien contrôlée"
+        },
+        {
+          "ok": true,
+          "message": "`ready` rend l'inscription"
+        },
+        {
+          "ok": true,
+          "message": "getRegistration a rendu : http://127.0.0.1:4961/sw.mjs"
+        }
+      ],
+      "mesures": {
+        "lecture": {
+          "controleur": "http://127.0.0.1:4961/sw.mjs",
+          "parReady": "http://127.0.0.1:4961/sw.mjs",
+          "parGet": "http://127.0.0.1:4961/sw.mjs"
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "titre": "attaque patiente sur les trois moteurs : la version piégée non signée s'installe et s'applique",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 1339,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la mise à jour non signée est acceptée"
+        },
+        {
+          "ok": true,
+          "message": "installée et en attente, sans consulter le Worker actif"
+        },
+        {
+          "ok": true,
+          "message": "appliquée à la réouverture, une fois les onglets fermés"
+        },
+        {
+          "ok": true,
+          "message": "la page piégée reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P3",
+      "titre": "remplacement immédiat sur les trois moteurs : `skipWaiting` + `clients.claim` prend le contrôle sans geste",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 251,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "le Worker piégé prend le contrôle de l'onglet ouvert (controllerchange)"
+        },
+        {
+          "ok": true,
+          "message": "un import tardif du Worker de confiance reçoit désormais le code du piège"
+        }
+      ],
+      "mesures": {}
+    }
+  ]
+}
