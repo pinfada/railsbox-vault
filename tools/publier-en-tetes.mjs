@@ -12,6 +12,7 @@
 //
 // COEP reste absent : l'ADR 0010 l'écarte sur mesure, et rien dans #45 ne rouvre cette question.
 
+import { CHEMIN_DE_L_EFFACEMENT } from "../src/coquille/contrat-du-vidage.mjs";
 import { PREFIXE_EPINGLAGE_V86, securityHeaders } from "./serve-headers.mjs";
 
 /** Origines de démonstration. L'ADR 0002 les emploie déjà dans sa cartographie des canaux. */
@@ -81,6 +82,19 @@ const CHEMIN_REPRESENTATIF = "/index.html";
 export const DIMENSION_NON_UNIFORME = "Cache-Control";
 
 /**
+ * L'en-tête d'UN SEUL CHEMIN (#603, ADR 0069) : celui qui efface le stockage de l'adresse applicative.
+ *
+ * Ce n'est pas une seconde dimension non uniforme. Le cliquet l'admet sur ce chemin de cet arbre, et le
+ * refuse partout ailleurs : sur la coquille, il effacerait le coffre.
+ */
+export const EN_TETE_D_UN_SEUL_CHEMIN = Object.freeze({
+  arbre: "application",
+  chemin: CHEMIN_DE_L_EFFACEMENT,
+  nom: "Clear-Site-Data",
+  decidePar: "ADR 0069",
+});
+
+/**
  * Blocs du fichier `_headers`, un par NATURE D'ARTEFACT servie dans l'arbre (ADR 0023).
  *
  * `motif` est le motif du format `_headers` ; `cheminRepresentatif` est un chemin que ce motif
@@ -88,8 +102,11 @@ export const DIMENSION_NON_UNIFORME = "Cache-Control";
  * La règle la plus générale vient d'abord. La préparation Pages explicite les remplacements pour
  * un hébergeur qui concatène les valeurs.
  *
+ * `seulement` : le bloc n'écrit que ces en-têtes, les autres venant du bloc général. Pages CONCATÈNE deux
+ * valeurs du même en-tête, et cet arbre n'a pas de préparation qui les retire.
+ *
  * @type {readonly { arbre: string, motif: string, cheminRepresentatif: string, nature: string,
- *                   justification: string }[]}
+ *                   justification: string, seulement?: readonly string[] }[]}
  */
 export const REGLES_DE_CACHE = Object.freeze([
   Object.freeze({
@@ -127,6 +144,17 @@ export const REGLES_DE_CACHE = Object.freeze([
       "guest. `no-store` y reste servi, mais comme une DÉCISION : ce que nous servons de cette " +
       "origine ne doit pas s'attarder dans un cache partagé, et ce que le guest sert de la sienne " +
       "reste gouverné par ses propres en-têtes.",
+  }),
+  Object.freeze({
+    arbre: EN_TETE_D_UN_SEUL_CHEMIN.arbre,
+    motif: EN_TETE_D_UN_SEUL_CHEMIN.chemin,
+    cheminRepresentatif: EN_TETE_D_UN_SEUL_CHEMIN.chemin,
+    seulement: Object.freeze([EN_TETE_D_UN_SEUL_CHEMIN.nom]),
+    nature: "Effacement du stockage applicatif (ADR 0069)",
+    justification:
+      "Cette réponse-ci, et elle seule, demande au navigateur d'effacer ce que la dernière " +
+      "application a laissé sur cette origine. La page de vidage la demande avant que la coquille " +
+      "n'en ouvre une autre ; aucun document ne la porte.",
   }),
 ]);
 
@@ -276,10 +304,12 @@ export function signatureDeComparaison(enTetes) {
  */
 export function cheminsHorsUniformite(arbre, chemins, options = {}) {
   const reference = signatureDeComparaison(enTetesDePublication(arbre, options));
-  return chemins.filter(
-    (chemin) =>
-      signatureDeComparaison(enTetesDePublication(arbre, options, `/${chemin}`)) !== reference,
-  );
+  return chemins.filter((chemin) => {
+    const enTetes = enTetesDePublication(arbre, options, `/${chemin}`);
+    const { arbre: admis, chemin: seul, nom } = EN_TETE_D_UN_SEUL_CHEMIN;
+    if (arbre === admis && `/${chemin}` === seul) delete enTetes[nom];
+    return signatureDeComparaison(enTetes) !== reference;
+  });
 }
 
 /**
@@ -376,7 +406,10 @@ export function rendreFichierHeaders(arbre, options = {}) {
     lignes.push(`# nature: ${regle.nature}`, regle.motif);
     // Chaque bloc porte tous les en-têtes dans l'arbre logique. Un hébergeur qui remplace le bloc
     // entier conserve ainsi la CSP. La préparation Pages adapte ce fichier à la concaténation.
-    lignes.push(...Object.entries(enTetes).map(([nom, valeur]) => `  ${nom}: ${valeur}`));
+    const ecrits = Object.entries(enTetes).filter(
+      ([nom]) => regle.seulement === undefined || regle.seulement.includes(nom),
+    );
+    lignes.push(...ecrits.map(([nom, valeur]) => `  ${nom}: ${valeur}`));
   }
   return `${lignes.join("\n")}\n`;
 }

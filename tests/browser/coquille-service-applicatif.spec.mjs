@@ -29,6 +29,7 @@
 // c'est ce qui rend ce fichier jouable sur les trois.
 
 import { expect, test } from "../support/test.mjs";
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 
 import { NOMBRE_DE_SONDES } from "../../public/coquille-epreuve/marqueurs.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "../../src/coquille/refus-de-coquille.mjs";
@@ -43,6 +44,7 @@ const FIXTURE = "/coquille-epreuve/hostile.html";
 async function ouvrirLaCoquille(page, { documentApplicatif = FIXTURE } = {}) {
   const url = new URL("/index.html?vue=complete", SHELL_ORIGIN);
   url.searchParams.set("document-applicatif", documentApplicatif);
+  await poserUnCoffreVerrouille(page);
   await page.goto(url.toString());
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
 }

@@ -632,6 +632,8 @@ test("TOUTE réponse du canal privilégié est appariable : aucune ne peut reste
     TYPES_PRIVILEGIES.parametresDemandes,
     TYPES_PRIVILEGIES.parametresSaisis,
     TYPES_PRIVILEGIES.parametresFermes,
+    TYPES_PRIVILEGIES.vidageDemande,
+    TYPES_PRIVILEGIES.vidageRendu,
   ]);
   for (const type of Object.values(TYPES_PRIVILEGIES)) {
     assert.equal(

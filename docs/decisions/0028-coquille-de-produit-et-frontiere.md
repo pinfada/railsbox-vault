@@ -19,6 +19,12 @@ aucune défense.** Le reste de cette décision ne change pas.
 est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
 une coquille non signée.
 
+## Note datée du 01/01/2027 — sans coffre, aucun cadre (#603)
+
+La coquille crée le cadre applicatif quand un coffre existe, et non plus à chaque chargement
+([ADR 0069](0069-vider-avant-la-naissance-d-un-coffre.md)). Le canal privilégié est toujours établi
+avant lui, et une page n'en crée qu'un.
+
 ## Contexte
 
 La frontière était **décidée** depuis l'ADR 0002 — document applicatif sur une origine distincte,

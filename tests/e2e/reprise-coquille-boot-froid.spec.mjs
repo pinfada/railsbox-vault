@@ -7,9 +7,10 @@
 //
 // ## Ce qu'il prouve, dans l'ordre où il le prouve
 //
-//  1. la coquille se monte, encadre le document applicatif sur l'origine distincte et lui transfère
-//     un port — l'acquis de #161, rejoué ici sous les artefacts réels ;
-//  2. un GESTE de l'utilisateur ouvre le coffre par une phrase (Argon2id, #162) ;
+//  1. la coquille se monte et, sans coffre, n'encadre rien (ADR 0069, décision 1) ;
+//  2. un GESTE de l'utilisateur ouvre le coffre par une phrase (Argon2id, #162) : la coquille encadre
+//     alors le document applicatif sur l'origine distincte et lui transfère un port — l'acquis de
+//     #161, rejoué ici sous les artefacts réels ;
 //  3. un second geste DÉMARRE l'application : la coquille installe le disque de l'image de
 //     référence dans un volume chiffré, ouvre ce volume sous la clé développée de son enveloppe,
 //     puis boote v86, le guest, Rails et le pont série DANS le Worker de confiance. Rails écrit, une
@@ -270,12 +271,32 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
 
   const contrat = JSON.parse(readFileSync(CHEMIN_CONTRAT, "utf8"));
 
-  // --- 1. La coquille se monte, et encadre le document applicatif sur l'AUTRE origine -------------
+  // --- 1. La coquille se monte ; sans coffre, elle n'encadre RIEN (ADR 0069, décision 1) ----------
   let session = await ouvrirLaCoquille(context);
-  // « Prête » dit que le cadre est CRÉÉ. Ce qui suit — le chargement du document, son annonce, le
-  // port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux origines,
-  // et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare `servi`
-  // quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
+  // L'adresse applicative n'est encadrée qu'une fois vidée, à la naissance du coffre. La coquille est
+  // déjà « prête » : l'absence est un état, pas une attente qui n'aurait pas encore abouti.
+  const sansCoffre = await releve(session.page);
+  expect(sansCoffre.cadreApplicatif).toBe("non-cree");
+  expect(sansCoffre.portOctroye).toBe(false);
+  await expect(session.page.locator("#document-applicatif")).toHaveCount(0);
+  expect(sansCoffre.cycle.map(({ etape }) => etape)).toEqual([
+    "identites",
+    "exclusiviteEtCanal",
+    "backendPuisVm",
+    "cadreEtPort",
+  ]);
+  // L'étape 4 est conclue sans être franchie : le journal dit ce qui n'a pas eu lieu, et pourquoi.
+  expect(sansCoffre.cycle.at(-1)).toMatchObject({
+    issue: ISSUES_DETAPE.differee,
+    motif: "aucun-coffre",
+  });
+
+  // --- 2. Un geste ouvre le coffre : le document applicatif est encadré sur l'AUTRE origine --------
+  await ouvrirParLaPhrase(session.page);
+  // « Ouvert » ne dit pas que le document a répondu. Ce qui suit — le chargement du document, son
+  // annonce, le port transféré, la première réponse d'état — est une SUITE d'allers-retours entre deux
+  // origines, et l'attendre est ce qui distingue une mesure d'une course. Le document se déclare
+  // `servi` quand il a reçu son port ET la réponse à sa question : c'est le dernier maillon.
   await expect(session.page.frameLocator("#document-applicatif").locator("html")).toHaveAttribute(
     "data-document-applicatif",
     "servi",
@@ -287,15 +308,17 @@ test("le cycle de vie assemblé boote Rails dans la coquille, se VERROUILLE, et 
   );
   expect(initial.cadreApplicatif).toBe("charge");
   expect(initial.portOctroye).toBe(true);
-  expect(initial.cycle.map(({ etape }) => etape)).toEqual([
-    "identites",
-    "exclusiviteEtCanal",
-    "backendPuisVm",
-    "cadreEtPort",
+  // Le journal garde les DEUX conclusions de l'étape 4 : la même suite, puis sa révision « franchie ».
+  expect(initial.cycle.slice(0, sansCoffre.cycle.length)).toEqual(sansCoffre.cycle);
+  expect(initial.cycle.slice(sansCoffre.cycle.length)).toEqual([
+    expect.objectContaining({
+      etape: "cadreEtPort",
+      issue: ISSUES_DETAPE.franchie,
+      revision: true,
+    }),
   ]);
 
-  // --- 2 et 3. Un geste ouvre le coffre, un second démarre l'application --------------------------
-  await ouvrirParLaPhrase(session.page);
+  // --- 3. Un second geste démarre l'application ---------------------------------------------------
   const premier = await demarrerLApplication(session.page);
   await testInfo.attach("premier-demarrage.json", {
     body: JSON.stringify(premier, null, 2),

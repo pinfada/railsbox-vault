@@ -10,6 +10,7 @@
 // un onglet hors coffre ou dans un leurre ne fait bouger le compte du coffre A.
 
 import { expect, test } from "../support/test.mjs";
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 
 import { ENTETES_DE_L_HEBERGEUR_APPLICATIF } from "../../src/coquille/relais-http.mjs";
 import { APP_ORIGIN, SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
@@ -23,6 +24,7 @@ const SANS_COURTIER_SOUS_WEBKIT =
 
 async function ouvrirUneCoquille(contexte) {
   const page = await contexte.newPage();
+  await poserUnCoffreVerrouille(page);
   await page.goto(new URL("/index.html?vue=complete", SHELL_ORIGIN).toString());
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
   return page;

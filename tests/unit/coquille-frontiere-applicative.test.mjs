@@ -33,13 +33,15 @@ function emettre(cible, type, champs = {}) {
   cible.dispatchEvent(Object.assign(new Event(type), champs));
 }
 
-function monterLaFrontiere(t, relayerRequete) {
+function monterLaFrontiere(t, { relayerRequete, onglet = { sessionAVider: false } } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let maintenant = 0;
   t.mock.method(performance, "now", () => maintenant);
   let observer = null;
+  const adresses = [];
+  let retenues = 0;
   const cadre = Object.assign(new EventTarget(), {
-    contentWindow: { postMessage() {} },
+    contentWindow: { postMessage: (message) => adresses.push(message.type) },
     setAttribute() {},
     remove() {
       cadre.parentNode = null;
@@ -117,12 +119,13 @@ function monterLaFrontiere(t, relayerRequete) {
       },
       cycle: { estMort: () => workerMort },
       verrouillage: { signalerActivite() {} },
+      repere: { retenir: () => (retenues += 1) },
     },
   });
-  frontiere.creerLeCadre(`${ORIGINE}/`);
-  const annoncer = (origine = ORIGINE) =>
+  frontiere.creerLeCadre(`${ORIGINE}/`, onglet);
+  const annoncer = (origine = ORIGINE, constat = {}) =>
     emettre(window, "message", {
-      data: enveloppeDeMessage(TYPES_APPLICATIFS.annonce),
+      data: enveloppeDeMessage(TYPES_APPLICATIFS.annonce, constat),
       ports: [],
       origin: origine,
       source: cadre.contentWindow,
@@ -140,6 +143,8 @@ function monterLaFrontiere(t, relayerRequete) {
       ports: [],
     });
   return {
+    adresses,
+    retenues: () => retenues,
     frontiere,
     cadre,
     port,
@@ -437,6 +442,32 @@ test("les en-têtes gardés en file respectent la liste et les variantes de cass
   assert.deepEqual(banc.transmissions[32].entetes, { accept: "text/plain" });
 });
 
+test("un onglet à EFFACER n'obtient le port qu'après l'avoir dit ; l'onglet n'est retenu qu'alors", (t) => {
+  // `null` : une décision absente fait effacer.
+  for (const onglet of [{ sessionAVider: true }, null, {}]) {
+    const f = monterLaFrontiere(t, { onglet });
+    f.annoncer();
+    f.annoncer(ORIGINE, { sessionVide: "oui" });
+    assert.deepEqual(f.adresses, Array(2).fill(TYPES_APPLICATIFS.sessionAVider));
+    assert.equal(f.rapport.portOctroye, false);
+    assert.equal(f.retenues(), 0);
+    f.annoncer("https://autre.example", { sessionVide: true });
+    assert.equal(f.rapport.portOctroye, false);
+    f.annoncer(ORIGINE, { sessionVide: true });
+    assert.equal(f.adresses.at(-1), TYPES_APPLICATIFS.octroi);
+    assert.equal(f.rapport.portOctroye, true);
+    assert.equal(f.retenues(), 1);
+    t.mock.reset();
+  }
+});
+
+test("un onglet déjà effacé pour ce coffre reçoit le port à la première annonce", (t) => {
+  const f = monterLaFrontiere(t);
+  f.annoncer();
+  assert.deepEqual(f.adresses, [TYPES_APPLICATIFS.octroi]);
+  assert.equal(f.retenues(), 0);
+});
+
 for (const [motif, trames, code] of [
   ["taille", "@VLT1 RSB r1 33554432\n", C.reponseHttpTropGrande],
   ["délai", "", C.gesteRompu],
@@ -470,15 +501,14 @@ for (const [motif, trames, code] of [
         },
       }),
     });
-    const banc = monterLaFrontiere(
-      t,
-      (requete) =>
+    const banc = monterLaFrontiere(t, {
+      relayerRequete: (requete) =>
         new Promise((resolve, reject) => {
           const correlation = requete.chemin.slice(1);
           reglements.set(correlation, { resolve, reject });
           ecouter({ data: enveloppeDeMessage(TYPES_RELAIS.requete, { ...requete, correlation }) });
         }),
-    );
+    });
     banc.annoncer();
     for (let rang = 0; rang < RELAIS_EN_VOL_MAXIMUM; rang += 1) banc.demander(`active-${rang}`);
     banc.demander("premiere-attente");

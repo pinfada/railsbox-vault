@@ -296,9 +296,14 @@ export const SOURCES_APPLICATION = Object.freeze([
     depuis: "public/cadre",
     vers: "cadre",
     role:
-      "Les deux modules de la coquille de cadre : le contrat interne qui relie le Service Worker " +
-      "au courtier, et le courtier lui-même. Aucun des deux n'est une frontière — ils vivent tous " +
-      "deux dans le territoire du guest — et leur en-tête le dit.",
+      "La coquille de cadre : le contrat interne qui relie le Service Worker au courtier, le courtier " +
+      "lui-même, et la page de vidage avec la réponse qui efface (ADR 0069). Aucun n'est une " +
+      "frontière — ils vivent tous dans le territoire du guest — et leur en-tête le dit.",
+  }),
+  Object.freeze({
+    depuis: "src/coquille/contrat-du-vidage.mjs",
+    vers: "src/coquille/contrat-du-vidage.mjs",
+    role: "Le contrat de la page de vidage (ADR 0069), publié des deux côtés : deux chemins, deux messages, trois durées.",
   }),
   Object.freeze({
     depuis: "src/coquille/contrat-de-messages.mjs",

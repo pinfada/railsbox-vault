@@ -3368,6 +3368,8 @@ sont deux remèdes distincts.
 | `VAULT_COQUILLE_RESERVE_PERIMEE`               | au démarrage : une révocation est ÉTABLIE — le contrôleur ACTIF porte un plancher supérieur à la séquence courante (`plancher`) ou est un script de retrait (`retrait`). Une annonce venue d'un Service Worker EN ATTENTE non signé ne refuse plus le déverrouillage (ADR 0048 § 9, amendé par ADR 0059 § 5)                           | recharger ou rouvrir une fois les fenêtres fermées                                                                                        |
 | `VAULT_COQUILLE_DISTRIBUTION_NON_SIGNEE`       | distribution signée (#347, ADR 0059 § 3) : aucun bundle, bundle illisible, signature invalide, ou version/plancher malformé pour un coffre dont l'éditeur est épinglé. Refusé avant installation ou mise à jour                                                                                                                        | la version actuelle et les données ne sont pas touchées                                                                                   |
 | `VAULT_COQUILLE_EDITEUR_INATTENDU`             | distribution signée (#347, ADR 0059 § 2 & § 3) : identité du signataire différente de l'épinglage (égalité stricte sur émetteur, runner, dépôt, `idDepot`, `refs/tags/<tag>`, SAN, Build Signer URI), version ≠ étiquette, ou épinglage scellé altéré / substitué / plancher en recul                                                  | la version actuelle et les données ne sont pas touchées                                                                                   |
+| `VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE`  | création ou restauration d'un coffre (#603, ADR 0069) : ce qu'une application a laissé sur l'adresse applicative n'a pas été relu vide ; refusé sous le verrou, avant la première écriture                                                                                                                                             | fermer les autres onglets, recharger et recommencer, puis relancer le navigateur                                                          |
+| `VAULT_COQUILLE_EFFACEMENT_NON_SERVI`          | création ou restauration d'un coffre (#603, ADR 0069) : la réponse qui efface les cookies de l'adresse applicative n'est pas arrivée, ou est arrivée sans son en-tête ; refusé sous le verrou, avant la première écriture                                                                                                              | réessayer plus tard ; l'exploitant vérifie l'en-tête servi                                                                                |
 | `VAULT_COQUILLE_RACINE_DE_CONFIANCE_DEPASSEE`  | distribution signée (#347, ADR 0059 § 3 & § 7) : la racine de confiance embarquée ne connaît pas l'AC ou le journal du bundle, ou sa période de validité est dépassée                                                                                                                                                                  | mettre à jour la coquille, puis recommencer ; la version installée démarre à la place si elle est vérifiée (#563)                         |
 
 **Les TYPES de la coquille, par canal.** `tests/unit/coquille-types-documentes.test.mjs` exige que
@@ -3380,6 +3382,13 @@ Le démarrage v4 utilise trois annonces sur le canal privilégié (ADR 0060).
 - `vault.coquille.parametres-saisis` rend le même identifiant avec les valeurs facultatives ou un
   abandon. Le Worker traite ce message pendant que le démarrage attend la saisie.
 - `vault.coquille.parametres-fermes` indique que l'attente liée à cet identifiant est terminée.
+
+Avant d'écrire un coffre, le Worker fait vider l'adresse applicative (ADR 0069).
+
+- `vault.coquille.vidage-demande` part du Worker, qui tient le verrou du volume et a constaté la
+  place libre.
+- `vault.coquille.vidage-rendu` rend `vide`. Le Worker traite ce message pendant que la création ou
+  la restauration l'attend. Seul `true` permet d'écrire.
 
 | Canal                              | Type                                              | Sens                                                             | ADR              |
 | ---------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------- | ---------------- |
@@ -3416,6 +3425,7 @@ Le démarrage v4 utilise trois annonces sur le canal privilégié (ADR 0060).
 | privilégié                         | `vault.coquille.barriere-privee`                  | poussée du Worker                                                | 0028             |
 | privilégié                         | `vault.coquille.refus-prive`                      | réponse de tout refus                                            | 0028             |
 | restreint (coquille ↔ application) | `vault.coquille.annonce`                          | application → coquille, sur `window`                             | 0028             |
+| restreint                          | `vault.coquille.session-a-vider`                  | coquille → application, sur `window`, sans port                  | 0069             |
 | restreint                          | `vault.coquille.octroi`                           | coquille → application, sur `window`                             | 0028             |
 | restreint                          | `vault.coquille.etat`                             | demande admise                                                   | 0028             |
 | restreint                          | `vault.coquille.etat-reponse`                     | réponse                                                          | 0028             |

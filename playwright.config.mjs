@@ -187,6 +187,36 @@ const SERVICE_APPLICATIF = [
 ];
 
 /**
+ * LE VIDAGE DE L'ADRESSE APPLICATIVE avant la naissance d'un coffre (#603, ADR 0069). Playwright coupe le
+ * cloisonnement du stockage par site sous Chromium et Firefox (#615) : ces projets le remettent, sans quoi
+ * l'épreuve décrirait un navigateur que personne n'utilise.
+ */
+const STOCKAGE_APPLICATIF = ["**/coquille-stockage-applicatif.spec.mjs"];
+const AVEC_CLOISONNEMENT = Object.freeze({
+  // Sans ce retrait, Chromium retient le cadre et l'image qu'un AUTRE site demande à cette machine : aucune
+  // requête ne part, et l'épreuve du site hostile ne mesurerait que le lien.
+  chromium: {
+    ...CHROMIUM_COMPLET,
+    launchOptions: {
+      ...CHROMIUM_COMPLET.launchOptions,
+      args: CHROMIUM_COMPLET.launchOptions.args.map(
+        (argument) => `${argument},LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests`,
+      ),
+    },
+  },
+  firefox: {
+    browserName: "firefox",
+    launchOptions: {
+      firefoxUserPrefs: {
+        "network.cookie.cookieBehavior": 5,
+        "network.cookie.CHIPS.enabled": true,
+      },
+    },
+  },
+  webkit: { browserName: "webkit" },
+});
+
+/**
  * Distribution refusée quand une version est déjà installée (#563, #605 ; ADR 0059 § 3) :
  * le coffre réel est créé et rouvert dans l'OPFS sous Chromium et Firefox (WebKit éphémère rejette
  * `navigator.storage.getDirectory()`, mesuré dans `coquille-stockage-indetermine.spec.mjs`).
@@ -339,6 +369,7 @@ export default defineConfig({
         ...DEVERROUILLAGE_COQUILLE,
         ...CYCLE_DE_VIE,
         ...SERVICE_APPLICATIF,
+        ...STOCKAGE_APPLICATIF,
         ...DISTRIBUTION_REFUSEE,
         ...PERSISTANCE,
         ...RESERVE,
@@ -403,6 +434,11 @@ export default defineConfig({
       name: `service-applicatif-${nom}`,
       use: { browserName: nom },
       testMatch: SERVICE_APPLICATIF,
+    })),
+    ...MOTEURS_CONNUS.map((nom) => ({
+      name: `stockage-applicatif-${nom}`,
+      use: AVEC_CLOISONNEMENT[nom],
+      testMatch: STOCKAGE_APPLICATIF,
     })),
     ...["chromium", "firefox"].map((nom) => ({
       name: `distribution-refusee-${nom}`,

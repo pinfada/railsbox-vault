@@ -85,6 +85,11 @@ function obtenirLePort() {
   return new Promise((rendre) => {
     window.addEventListener("message", (event) => {
       const decode = decoderMessage(event.data);
+      if (decode.ok && decode.type === TYPES_APPLICATIFS.sessionAVider) {
+        sessionStorage.clear();
+        const videe = enveloppeDeMessage(TYPES_APPLICATIFS.annonce, { sessionVide: true });
+        return parent.postMessage(videe, "*");
+      }
       if (!decode.ok || decode.type !== TYPES_APPLICATIFS.octroi || !event.ports[0]) return;
       const port = event.ports[0];
       port.addEventListener("message", surMessageDuPort);

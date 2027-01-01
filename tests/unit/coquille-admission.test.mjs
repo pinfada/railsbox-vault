@@ -439,3 +439,23 @@ test("un couple publié invalide refuse le cadre", () => {
     );
   }
 });
+
+test("#603 : un lien ne fait pas charger une réponse RÉSERVÉE, dont celle qui efface le stockage", () => {
+  for (const reserve of [
+    "/cadre/vider.txt",
+    "/cadre/vidage.html",
+    "/cadre/vider.txt?x=1",
+    "/cadre/vider.txt#x",
+    "/c%61dre/vider.txt",
+    "/cadre/vider%2etxt",
+    "/src/coquille/contrat-du-vidage.mjs",
+    "/service-worker-du-cadre.mjs",
+    "/index.html",
+    "/inventaire.json",
+    "/%E0%A4%A",
+  ]) {
+    assert.equal(cheminApplicatifAdmis(reserve), null, reserve);
+  }
+  assert.equal(cheminApplicatifAdmis("/document-applicatif.html"), "/document-applicatif.html");
+  assert.equal(cheminApplicatifAdmis("/cadres/7?vue=%2Fcadre%2F"), "/cadres/7?vue=%2Fcadre%2F");
+});

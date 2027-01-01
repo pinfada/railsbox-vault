@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 import { demarrer } from "../../tools/publier-servir.mjs";
 import {
   MAUVAIS,
@@ -106,6 +107,7 @@ test("PUBLICATION : le courtier reçoit le port sur l’origine applicative déc
     }
     navigateur = await ouvrirUnNavigateur(browserName);
     const page = await navigateur.page();
+    await poserUnCoffreVerrouille(page, origineCoquille);
     const releve = await visiter(page, { origine: origineCoquille }, "/?vue=complete");
     expect(releve.rapport.origineApplicative).toBe(origineApplication);
     const cadre = page.locator("#document-applicatif");

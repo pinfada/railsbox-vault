@@ -79,6 +79,7 @@ function workerSur(
     primitives = null,
     eprouves = banc.eprouves ?? [],
     identifiantEmplacement = null,
+    vider = async () => {},
   } = {},
 ) {
   const reponses = [];
@@ -106,6 +107,7 @@ function workerSur(
     },
     oublierLeMoyenRetenu: () => {},
     exigerUnVolumeAtteignable: () => {},
+    vider,
     primitives: primitives ?? primitivesDe(banc, { ouvrirLeDisque }),
   });
   return { portabilite, interne, reponses, arrets };
@@ -322,6 +324,50 @@ test("une archive ALTÉRÉE et une archive TRONQUÉE sont refusées, chacune sou
       assert.equal((await ailleurs.stat(nom)).present, false, `${nom} a été écrit malgré le refus`);
     }
   }
+});
+
+test("RESTAURER vide l'adresse applicative une fois, après tous les refus et avant d'écrire (#603)", async () => {
+  const { banc } = await coffreOuvert();
+  const { archive } = await sauvegarde(workerSur(banc));
+  const octets = new Uint8Array(await archive.arrayBuffer());
+  const alteree = octets.slice();
+  alteree[12 + new DataView(octets.buffer).getUint32(8, false) + 100] ^= 0x01;
+  const ailleurs = magasin();
+  const fichiers = async () => {
+    const tous = ["application", "application.manifest", "coquille.cles"];
+    return (await Promise.all(tous.map((nom) => ailleurs.stat(nom)))).filter((un) => un.present);
+  };
+  const vidages = [];
+  let vide = false;
+  const vider = async () => {
+    vidages.push(await fichiers());
+    assert.equal(ailleurs.store.isOpen("coquille"), true, "le verrou est tenu pendant le vidage");
+    if (!vide) throw Object.assign(new Error("non vide"), { code: "NON_VIDE" });
+  };
+  const w = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null, vider });
+  const restaurer = (fichier) =>
+    w.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive: fichier }, "r");
+
+  assert.equal(
+    (await echec(restaurer(new File([alteree], "a")))).code,
+    ARCHIVE_ERROR_CODES.digestMismatch,
+  );
+  assert.deepEqual(vidages, [], "une archive abîmée ne fait rien vider");
+
+  assert.equal((await echec(restaurer(archive))).code, "NON_VIDE");
+  assert.deepEqual(vidages, [[]], "rien n'est écrit avant le vidage");
+  assert.deepEqual(
+    await fichiers(),
+    [],
+    "un vidage manqué ne laisse aucun coffre à moitié restauré",
+  );
+  assert.equal(ailleurs.store.isOpen("coquille"), false, "le verrou est rendu");
+
+  vide = true;
+  await restaurer(archive);
+  assert.equal(w.reponses.at(-1).corps.restauree, true);
+  assert.equal((await echec(restaurer(archive))).code, CODES_REFUS_COQUILLE.emplacementOccupe);
+  assert.equal(vidages.length, 2, "une place prise ne fait rien vider");
 });
 
 test("on ne restaure JAMAIS par-dessus un coffre, ouvert ou non", async () => {

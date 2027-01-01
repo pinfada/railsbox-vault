@@ -53,6 +53,7 @@
 
 import { GESTES_ADMIS } from "/src/coquille/admission-applicative.mjs";
 import { ETATS_DU_VOLUME } from "/src/coquille/etat-de-la-coquille.mjs";
+import { creerLeRepereDeNaissance } from "/src/coquille/repere-de-naissance.mjs";
 import { creerCanalDeConfiance } from "./coquille/canal-de-confiance.mjs";
 import { creerFrontiereApplicative } from "./coquille/frontiere-applicative.mjs";
 import { creerVerrouillageEtFinsDOnglet } from "./coquille/verrouillage-et-fins-d-onglet.mjs";
@@ -200,6 +201,13 @@ const encadree = window.top !== window.self;
 // sa propre construction : seuls des gestes plus tardifs (un message, un geste de l'utilisateur, une
 // fin d'onglet) le font.
 const pont = {};
+
+// À qui est le `sessionStorage` de cet onglet (#603, ADR 0069) : la frontière et le cycle le demandent.
+pont.repere = creerLeRepereDeNaissance({
+  ouvrirLaRacine: () => navigator.storage.getDirectory(),
+  session: () => sessionStorage,
+  tirer: () => crypto.randomUUID(),
+});
 
 // Étape 2 : l'écouteur de `window`, avant que quoi que ce soit puisse poster.
 pont.frontiere = creerFrontiereApplicative({ rapport, publier, mesurer, emplacementDuCadre, pont });

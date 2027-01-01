@@ -418,9 +418,22 @@ test("l'en-tête d'une archive dit si elle décrit le volume du COFFRE : son ide
 
 test("la cible du coffre pose l'enveloppe là où le Worker la lit, et refuse une archive qui n'en porte pas", async () => {
   const ecrites = [];
-  const base = { commitRecoveryEnvelope: async () => ecrites.push("a-cote-du-disque"), open: 1 };
-  const cible = cibleDuCoffre(base, { ecrireLEnveloppe: async (octets) => ecrites.push(octets) });
-  assert.equal(cible.open, 1, "les autres gestes de la cible sont ceux de createOpfsImportTarget");
+  const base = {
+    commitRecoveryEnvelope: async () => ecrites.push("a-cote-du-disque"),
+    inspect: 1,
+    open: async (options) => ({ ouverte: options, vidages }),
+  };
+  let vidages = 0;
+  const cible = cibleDuCoffre(base, {
+    ecrireLEnveloppe: async (octets) => ecrites.push(octets),
+    avantDEcrire: async () => (vidages += 1),
+  });
+  assert.deepEqual(await cible.open("o"), { ouverte: "o", vidages: 1 }, "vider, puis ouvrir");
+  assert.equal(
+    cible.inspect,
+    1,
+    "les autres gestes de la cible sont ceux de createOpfsImportTarget",
+  );
   const page = new Uint8Array([1, 2, 3]);
   await cible.commitRecoveryEnvelope(page);
   assert.deepEqual(ecrites, [page]);

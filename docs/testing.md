@@ -238,9 +238,28 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
   courtier et le vrai Service Worker, sous une coquille simulée. Un Worker partagé est refusé, le
   Worker dédié né du même script démarre, et un navigateur tenu par l'ancien Service Worker n'ouvre
   l'application que sous le nouveau. Une application ouverte dans un autre onglet garde son service
-  pendant la mise à jour, et une inscription qui n'aboutit pas se dit au bout de 60 secondes.
+  pendant la mise à jour, et une inscription qui n'aboutit pas se dit au bout de 60 secondes. Sous
+  Chromium, le refus est lu dans le Service Worker lui-même : le navigateur perd parfois l'événement
+  `error` dû à la page.
 - **`tests/unit/coquille-controleur-du-cadre.test.mjs`** : sous quel contrôleur le courtier attend,
   ouvre ou refuse. Sept mutants de la campagne `coquille` tiennent ces gardes.
+
+### Le vidage avant la naissance d'un coffre (#603, ADR 0069)
+
+- **`tests/browser/coquille-stockage-applicatif.spec.mjs`** (projets `stockage-applicatif-*`) : le
+  parcours d'une personne, avec le coffre réel et le **cloisonnement du stockage d'un navigateur
+  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Sous WebKit, seule
+  la page de vidage est jouée, dans un profil sur disque : aucun coffre ne s'y ouvre.
+- **Suites Node** : `coquille-vidage-avant-naissance` (la création),
+  `coquille-portabilite-du-worker` (la restauration), `coquille-page-de-vidage` (ce qui fait
+  répondre « non vide »).
+- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 34 gardes,
+  dont l'en-tête servi sans `"cookies"` et l'en-tête qui porterait de nouveau `"storage"`.
+- **Un site hostile** : un lien, un cadre et une image vers la réponse qui efface. Le stockage du
+  cadre survit sur les trois moteurs ; le coffre est comparé octet par octet sous Chromium et
+  Firefox.
+- **Sans coffre, aucun cadre.** Une épreuve de la frontière qui n'ouvre rien pose d'abord un coffre
+  verrouillé (`tests/support/coffre-pose.mjs`).
 
 ### Le hors ligne du magasin d'artefacts (#247, lot D1g ; ADR 0044 § 6, ADR 0046)
 

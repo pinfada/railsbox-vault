@@ -40,6 +40,8 @@ export const CONDUITE_GENERIQUE = "L'opération a été refusée. " + REESSAYER_
 /** Les codes que chaque geste peut rendre ; un code peut appartenir à plusieurs gestes. */
 export const CODES_DU_CHEMIN = Object.freeze({
   deverrouillage: Object.freeze([
+    C.stockageApplicatifNonVide,
+    C.effacementNonServi,
     E.cleRefusee,
     E.rejeu,
     E.absente,
@@ -156,6 +158,8 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.emplacementOccupe,
     C.archiveDUnAutreCoffre,
     C.archiveSansRecuperation,
+    C.stockageApplicatifNonVide,
+    C.effacementNonServi,
     C.restaurationInterrompue,
     C.coffreServiSansManifeste,
     C.enveloppeManquante,
