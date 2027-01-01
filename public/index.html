@@ -348,6 +348,11 @@
       -->
       <section data-bloc="espace-de-travail" aria-label="Votre application" hidden>
         <!--
+          Le BANDEAU d'une version refusée (#563, ADR 0059 § 3) : la version servie n'a pas passé la
+          vérification, et le coffre utilise la version déjà installée. Vide, il ne se voit pas.
+        -->
+        <p id="version-refusee" role="status"></p>
+        <!--
           Tant que l'application n'a pas démarré, le cadre est replié et CE paragraphe le dit (#242,
           défaut 11) : un rectangle blanc ne dit rien. Le parcours écrit le texte et l'état.
         -->

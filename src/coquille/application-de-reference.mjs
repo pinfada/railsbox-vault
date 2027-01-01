@@ -48,7 +48,7 @@ import {
   prefixeDuCatalogue,
 } from "./descripteur-applicatif.mjs";
 import { adressesDuRuntime } from "./adresses-du-runtime.mjs";
-import { horsConnexionPublie } from "./hors-connexion.mjs";
+import { distributionRefuseePubliee, horsConnexionPublie } from "./hors-connexion.mjs";
 import { constaterPourLaPage, lireEtPreparer } from "./preparation-du-demarrage.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
 import { daterCreationContinue } from "../vm/opfs-creation-continue.mjs";
@@ -464,6 +464,8 @@ export function compteRenduPublie(rendu) {
     miseAJour: miseAJourPubliee(rendu.miseAJourApplicative, rendu.schema),
     // La date de la dernière vérification de la version démarrée hors connexion, ou `null` (#247, D1g).
     horsConnexion: valeursSimples(rendu.horsConnexion),
+    // La version servie a été REFUSÉE et c'est la version installée qui tourne (#563), ou `null`.
+    distributionRefusee: valeursSimples(rendu.distributionRefusee),
   };
 }
 
@@ -600,12 +602,14 @@ async function conclureLeDemarrage({ nom, prepare, descripteur, installation, re
   };
   // Hors connexion, la date de la dernière vérification est dite à la personne (#247, D1g).
   const horsConnexion = horsConnexionPublie(lu);
+  const { version } = descripteur.application;
+  const distributionRefusee = distributionRefuseePubliee({ lu, version });
   return {
     demarree: true,
     installation,
     fermer,
     requeteHttp,
-    compte: { ...compte, miseAJourApplicative, horsConnexion },
+    compte: { ...compte, miseAJourApplicative, horsConnexion, distributionRefusee },
   };
 }
 

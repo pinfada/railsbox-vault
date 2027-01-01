@@ -35,6 +35,7 @@ import {
   sceller,
 } from "./descripteur-scelle.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
+import { resoudreFragment } from "./lien-distribution.mjs";
 import { CODES_REFUS_COQUILLE as C, messageDeRefus } from "./refus-de-coquille.mjs";
 
 /**
@@ -71,12 +72,15 @@ const sansDescripteur = (code, motif = messageDeRefus(code)) => ({
  *
  * @param {{ magasin: { lireLeDescripteurScelle(): Promise<Uint8Array | null> } | null,
  *           cleDeVolume: () => Promise<Uint8Array>,
+ *           prefixeDeDistribution?: string | null,
  *           signaler?: (message: string) => void }} entrees
+ *   `prefixeDeDistribution` : celui du dépôt lu par le relais, ou `null` pour le chemin `/artifacts/`
  * @returns {() => Promise<object>}
  */
 export function repliHorsConnexion({
   magasin,
   cleDeVolume,
+  prefixeDeDistribution = null,
   signaler = (message) => globalThis.console?.warn(message),
 }) {
   return async () => {
@@ -100,6 +104,7 @@ export function repliHorsConnexion({
       const { descripteur, manifesteV86, rangeLe, distribution } = await ouvrirLeDescripteurScelle({
         octets,
         cle,
+        prefixeDeDistribution,
       });
       // La distribution signée rangée avec lui (#347) : de quoi le REVÉRIFIER, sans réseau.
       return {
@@ -182,9 +187,11 @@ export function lireLeDescripteurDuDemarrage({
   fragment = "",
   distribution = false,
 }) {
+  const resolu = resoudreFragment(fragment);
+  const prefixeDeDistribution = resolu.mode === "distribution" ? resolu.lien.prefixeRelais : null;
   return lireLeDescripteur({
     recuperer,
-    repliHorsConnexion: repliHorsConnexion({ magasin, cleDeVolume }),
+    repliHorsConnexion: repliHorsConnexion({ magasin, cleDeVolume, prefixeDeDistribution }),
     fragment,
     ...(distribution ? { distribution } : {}),
   });
@@ -206,11 +213,45 @@ export function refusDuRepli({ lu, manifeste }) {
 
 /**
  * Ce que la page et le compte rendu publient du repli : la date de la dernière vérification et la
- * version — des valeurs simples —, ou `null` quand l'origine a répondu.
+ * version — des valeurs simples —, ou `null` quand l'origine a répondu. Une version installée relue parce
+ * que la version servie est REFUSÉE (#563) n'est pas « hors connexion » : l'origine a répondu.
  *
  * @param {object} lu
  */
 export function horsConnexionPublie(lu) {
   if (lu.horsConnexion === undefined || lu.horsConnexion === true || !lu.present) return null;
+  if (lu.distributionRefusee !== undefined) return null;
   return { rangeLe: lu.horsConnexion.rangeLe, version: lu.descripteur.application.version };
+}
+
+/**
+ * LIT la version INSTALLÉE quand l'origine a répondu par une version refusée (#563, ADR 0059 § 3).
+ *
+ * C'est le chemin hors connexion, et aucun autre : la lecture se fait sans réseau, donc le descripteur
+ * scellé est ouvert sous la clé du coffre, lié au préfixe demandé, et rien de l'origine n'y entre.
+ *
+ * @param {{ cleDeVolume: () => Promise<Uint8Array>, magasin?: object | null, fragment?: string }} entrees
+ */
+export function lireLeDescripteurInstalle({ cleDeVolume, magasin, fragment }) {
+  return lireLeDescripteurDuDemarrage({
+    cleDeVolume,
+    recuperer: async () => {
+      throw new TypeError("version installée : rien n'est demandé au réseau");
+    },
+    magasin,
+    fragment,
+    distribution: true,
+  });
+}
+
+/**
+ * Ce que la page et le compte rendu publient d'une version REFUSÉE à la place de laquelle la version
+ * installée est utilisée : le code du refus, la version installée et la date de sa dernière vérification.
+ * `null` quand rien n'a été refusé.
+ *
+ * @param {{ lu: object, version?: string | null }} entrees `version` : celle du coffre, ou celle démarrée
+ */
+export function distributionRefuseePubliee({ lu, version = null }) {
+  if (lu.distributionRefusee === undefined) return null;
+  return { code: lu.distributionRefusee, version, rangeLe: lu.horsConnexion.rangeLe };
 }

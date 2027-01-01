@@ -4,6 +4,15 @@
 // pouvait plus accueillir la lecture du descripteur rangé, son refus typé et son rangement. Ce module
 // enchaîne ce que `demarrerLaVm` et `dephasagePourLaPage` font AVANT tout boot : lire le descripteur
 // (l'origine d'abord, le rangé seulement si elle est injoignable), décider du déphasage, refuser.
+//
+// ## Une version REFUSÉE n'arrête pas la version INSTALLÉE (#563, ADR 0059 § 3)
+//
+// Quand l'éditeur est épinglé et que la version servie est refusée par la vérification, la version
+// installée est relue exactement comme hors connexion : descripteur scellé sous la clé du coffre,
+// signature, identité épinglée, plancher — celui que la version refusée a pu relever compris. Si elle ne
+// passe pas, le refus de la version servie reste le seul dit. De la version refusée, rien ne sert : ni ses
+// octets, ni son paquet, ni sa version. Une origine qui répond par une erreur n'ouvre toujours aucun repli
+// (ADR 0046) : ici, c'est la vérification qui a refusé.
 
 import {
   constaterLeDephasage,
@@ -18,18 +27,47 @@ import {
   lireLEtatDEpinglage,
 } from "./distribution-du-demarrage.mjs";
 import { resoudreFragment } from "./lien-distribution.mjs";
+import { ISSUES_DU_DEPHASAGE } from "./dephasage.mjs";
 import {
+  distributionRefuseePubliee,
   horsConnexionPublie,
   lireLeDescripteurDuDemarrage,
+  lireLeDescripteurInstalle,
   rangerLeDescripteur,
   refusDuRepli,
 } from "./hors-connexion.mjs";
 import { CODES_REFUS_COQUILLE as C, messageDeRefus } from "./refus-de-coquille.mjs";
 import { ouvrirLeMagasinOpfs } from "../vm/magasin-opfs.mjs";
 
-/** Un démarrage REFUSÉ par le déphasage, avant ou pendant le boot : son code, son message, la décision. */
+/**
+ * Un démarrage REFUSÉ par le déphasage, avant ou pendant le boot : son code, son message, la décision.
+ *
+ * `prepare.distributionRefusee` (#563) : la version servie a été refusée, et c'est la version installée
+ * qui ne peut pas démarrer. Un fichier qui lui manque ne se dit pas « l'adresse ne répond pas » : le
+ * refus de la version servie est dit, et sa conduite dit que rien ne démarre.
+ */
 export function refusDeDemarrage(code, prepare) {
-  return { demarree: false, code, motif: messageDeRefus(code), dephasage: prepare.dephasage };
+  const { dephasage, distributionRefusee } = prepare;
+  const dit =
+    distributionRefusee !== undefined && code === C.horsLigneArtefactAbsent
+      ? distributionRefusee
+      : code;
+  return { demarree: false, code: dit, motif: messageDeRefus(dit), dephasage };
+}
+
+/**
+ * Le code à DIRE quand la version installée, relue à la place d'une version refusée, ne démarre pas.
+ *
+ * C'est celui de la version refusée : les codes du déphasage et du hors connexion parlent de ce que
+ * l'adresse sert, ou de son silence, et seraient faux ici. Deux exceptions, vraies telles quelles : une
+ * mise à jour que la personne doit reprendre ou demander, et une migration interrompue sans suite.
+ *
+ * @param {{ lu: object, code: string, issue?: string }} entrees
+ */
+function codeSousUneVersionRefusee({ lu, code, issue }) {
+  if (lu.distributionRefusee === undefined) return code;
+  if (issue === ISSUES_DU_DEPHASAGE.miseAJour || code === C.miseAJourInterrompue) return code;
+  return lu.distributionRefusee;
 }
 
 /**
@@ -56,6 +94,9 @@ function fragmentEtTagEffectifs(fragment, etat) {
  * Si le coffre a un éditeur ÉPINGLÉ (#347, ADR 0059), vérifie que le descripteur lu est SIGNÉ par lui.
  * Rend `{ lu }` — enrichi de la distribution vérifiée, à ranger avec le descripteur — ou `{ refus }`.
  * Sans épinglage (`etat === null`), ou sans descripteur à juger, `lu` passe tel quel : rien ne change.
+ *
+ * Le refus d'une version SERVIE rend aussi `installee` : l'état d'épinglage sous lequel juger la version
+ * installée, avec le plancher que la version refusée a pu relever (#563).
  */
 async function distributionVerifiee({
   lu,
@@ -77,9 +118,14 @@ async function distributionVerifiee({
     cleDeVolume,
     persister,
   });
-  return verdict.ok
-    ? { lu: { ...lu, distribution: verdict.distribution } }
-    : { refus: verdict.code };
+  if (verdict.ok) {
+    // Le plancher EFFECTIF suit la lecture : la décision le tient sur le paquet qu'elle fait démarrer.
+    const { distribution: signee, nouveauPlancher } = verdict;
+    return { lu: { ...lu, distribution: signee, plancherSigne: nouveauPlancher } };
+  }
+  if (lu.horsConnexion !== undefined) return { refus: verdict.code };
+  const plancherSigne = verdict.plancherSigne ?? etat.plancherSigne;
+  return { refus: verdict.code, installee: { etat: { ...etat, plancherSigne } } };
 }
 
 /** Lit le descripteur sous l'épinglage du coffre avant toute décision ou reprise. */
@@ -121,6 +167,36 @@ export async function lireLeDescripteurVerifie({
 }
 
 /**
+ * Lit la version SERVIE et, si la vérification la refuse, la version INSTALLÉE (#563, ADR 0059 § 3).
+ *
+ * L'étiquette demandée par un lien est exigée de la version installée aussi, comme hors connexion : un
+ * lien qui nomme une version n'en ouvre pas une autre. Un lien vers un autre dépôt n'ouvre rien : le
+ * descripteur scellé reste lié au préfixe demandé.
+ */
+async function lireLaServieOuLInstallee(entrees) {
+  const servie = await lireLeDescripteurVerifie(entrees);
+  if (servie.installee === undefined) return servie;
+  const { etat } = servie.installee;
+  const { cleDeVolume, distribution, persister } = entrees;
+  const magasin = entrees.magasin ?? ouvrirLeMagasinOpfs();
+  const { fragmentEffectif, tagAttendu } = fragmentEtTagEffectifs(entrees.fragment, etat);
+  const lu = await lireLeDescripteurInstalle({ cleDeVolume, magasin, fragment: fragmentEffectif });
+  const installee = await distributionVerifiee({
+    lu,
+    etat,
+    tagAttendu,
+    distribution,
+    cleDeVolume,
+    magasin,
+    persister,
+  });
+  if (installee.refus !== undefined || installee.lu.present !== true) {
+    return { refus: servie.refus };
+  }
+  return { lu: { ...installee.lu, distributionRefusee: servie.refus } };
+}
+
+/**
  * LIT le descripteur et PRÉPARE le démarrage. Rend `{ lu, prepare }` pour poursuivre, ou `{ rendu }` :
  * la réponse d'un démarrage refusé avant tout boot, qui n'a écrit aucun octet du volume.
  *
@@ -149,7 +225,7 @@ export async function lireEtPreparer({
   fragment = "",
   distribution = {},
 }) {
-  const verifiee = await lireLeDescripteurVerifie({
+  const verifiee = await lireLaServieOuLInstallee({
     cleDeVolume,
     fragment,
     distribution,
@@ -168,10 +244,17 @@ export async function lireEtPreparer({
   // du volume ait été écrit.
   const prepare = await preparerLeDemarrage({ lu, nom, miseAJour, delaiMs, lireManifeste });
   if (prepare.sansApplication) return { rendu: { demarree: false, motif: prepare.motif } };
-  if (prepare.refus !== undefined) return { rendu: refusDeDemarrage(prepare.refus, prepare) };
+  const { issue } = prepare.dephasage;
+  if (prepare.refus !== undefined) {
+    const code = codeSousUneVersionRefusee({ lu, code: prepare.refus, issue });
+    return { rendu: refusDeDemarrage(code, prepare) };
+  }
   const refus = refusDuRepli({ lu, manifeste: prepare.manifeste });
-  if (refus !== null) return { rendu: refusDeDemarrage(refus, prepare) };
-  return { lu, prepare };
+  if (refus !== null) {
+    return { rendu: refusDeDemarrage(codeSousUneVersionRefusee({ lu, code: refus }), prepare) };
+  }
+  if (lu.distributionRefusee === undefined) return { lu, prepare };
+  return { lu, prepare: { ...prepare, distributionRefusee: lu.distributionRefusee } };
 }
 
 /** La décision publiée d'un refus du repli : aucun coffre, aucune version, un code — et rien à démarrer. */
@@ -186,6 +269,7 @@ function refusPublieHorsConnexion(code) {
     reprise: false,
     cible: null,
     horsConnexion: null,
+    distributionRefusee: null,
   };
 }
 
@@ -213,7 +297,7 @@ function lireLePourLaPage({ lire, cleDeVolume, recuperer, magasin, fragment, sur
 export async function constaterPourLaPage(entrees) {
   const { nom, cleDeVolume, magasin, lireManifeste, fragment = "", distribution = {} } = entrees;
   // Le constat NE PERSISTE RIEN : seul le démarrage écrit le plancher.
-  const verifiee = await lireLeDescripteurVerifie({
+  const verifiee = await lireLaServieOuLInstallee({
     cleDeVolume,
     fragment,
     distribution,
@@ -231,8 +315,24 @@ export async function constaterPourLaPage(entrees) {
     ...(lireManifeste === undefined ? {} : { lireManifeste }),
   });
   const refus = refusDuRepli({ lu, manifeste });
-  if (refus !== null) return refusPublieHorsConnexion(refus);
-  return { ...decisionPubliee(decision), horsConnexion: horsConnexionPublie(lu) };
+  if (refus !== null) {
+    return refusPublieHorsConnexion(codeSousUneVersionRefusee({ lu, code: refus }));
+  }
+  const publiee = decisionPubliee(decision);
+  const code =
+    publiee.issue === ISSUES_DU_DEPHASAGE.refus
+      ? codeSousUneVersionRefusee({ lu, code: publiee.code })
+      : publiee.code;
+  return {
+    ...publiee,
+    code,
+    horsConnexion: horsConnexionPublie(lu),
+    // Le refus de la version servie est dit UNE fois : par la conduite s'il est le code, sinon par le bandeau.
+    distributionRefusee:
+      code !== null && code === lu.distributionRefusee
+        ? null
+        : distributionRefuseePubliee({ lu, version: publiee.coffre?.version ?? null }),
+  };
 }
 
 /**

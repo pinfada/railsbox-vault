@@ -1702,6 +1702,24 @@ html[data-travail-pret="true"] [data-application="attente"] > * {
   }
 }
 
+/* Le bandeau d'une version refusée (#563) : en tête de l'application, dans le flux, jamais par-dessus. */
+#version-refusee {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--fond);
+  border-inline-start: 3px solid var(--laiton);
+}
+#version-refusee:empty {
+  display: none;
+}
+html[data-travail-pret="true"] #version-refusee {
+  align-self: stretch;
+  flex-shrink: 0;
+  margin: 0;
+  border-bottom: 1px solid var(--separateur);
+  font-size: 14px;
+}
+
 #rappel-de-recuperation:not([hidden]) {
   margin: 12px 0;
   padding: 10px 12px;

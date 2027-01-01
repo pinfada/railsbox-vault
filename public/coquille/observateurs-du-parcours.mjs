@@ -12,6 +12,7 @@ import {
   conduiteDUnRefusSansCodeConnu,
   conduiteHumaine,
 } from "/src/coquille/conduites-du-parcours.mjs";
+import { texteDeLaVersionRefusee } from "/src/coquille/bandeau-de-version-refusee.mjs";
 import {
   conduiteApplicationEtrangere,
   conduiteDuDemarrageEchoue,
@@ -252,6 +253,7 @@ export function brancherLesObservateurs({
 
   function surRapport() {
     const rapport = lireJson("coquille-rapport");
+    dire("version-refusee", texteDeLaVersionRefusee(rapport)); // tant que le refus tient (#563)
     if (rapport.relais?.premiereReussite === true) noterLaPremiereReponse();
     if (!ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
     const nouveaux = refusDeRelaisAAnnoncer({
