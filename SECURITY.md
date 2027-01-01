@@ -117,6 +117,13 @@ fenêtre au cadre attendu. [ADR 0063](docs/decisions/0063-origines-applicatives-
 - **deux applications partageant l'origine applicative** : mesuré par #46 (quatorze sondes sur
   dix-sept aboutissent, effacement des données et désinscription du Service Worker compris), accepté
   tant qu'une seule application est publiée (ADR 0018 décision 3) ;
+- **un Worker partagé lancé avant la mise à jour qui les refuse** (#616,
+  [ADR 0068](docs/decisions/0068-refuser-les-workers-partages.md)). Aucun nouveau Worker partagé ne
+  démarre dans un cadre sous le nouveau contrôleur. Mais sous Chromium, celui qu'une application
+  avait prolongé exprès (`extendedLifetime`) avant la mise à jour ne peut pas être arrêté : il peut
+  réécrire dans le stockage de l'adresse applicative pendant environ cinq minutes après la
+  disparition de sa dernière page. Il n'atteint ni le volume, ni les clés, ni l'adresse de la
+  coquille ;
 - **le TEMPS de la coquille.** Un document applicatif hostile peut poster autant de messages qu'il
   veut, et chacun est décodé et compté : le fil d'exécution que la coquille partage avec lui n'est
   pas défendu, et ne peut pas l'être — un document encadré occupe de toute façon le processus qui

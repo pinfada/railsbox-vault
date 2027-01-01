@@ -355,6 +355,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0065 — les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage (#443)](docs/decisions/0065-courriels-visibles-et-dependances-annoncees.md)
 - [ADR 0066 — la page du coffre n'est pas authentifiée : risque accepté pour le MVP, coquille installée ensuite (proposé, #347)](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)
 - [ADR 0067 — ouvrir un projet GitHub depuis le coffre : une liste fermée de projets publiés d'avance (#597)](docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md)
+- [ADR 0068 — refuser les Workers partagés aux applications (#616)](docs/decisions/0068-refuser-les-workers-partages.md)
 
 </details>
 

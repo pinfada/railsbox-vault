@@ -45,6 +45,7 @@ import {
   ISSUES_DU_ROUTAGE,
   elaguerLesLiaisons,
   presencesNecessaires,
+  releveAdmise,
   routerLaRequete,
 } from "./src/coquille/routage-du-cadre.mjs";
 
@@ -53,11 +54,9 @@ let liaisons = new Map();
 /** Clients liés déjà vus dans `clients.matchAll()` : seuls ceux-là peuvent être élagués (#257). */
 let liaisonsVues = new Set();
 
-self.addEventListener("install", () => {
-  // Il prend la main TOUT DE SUITE : un cadre qui attendrait la fermeture de l'onglet pour activer
-  // son Service Worker ne servirait jamais sa première page.
-  self.skipWaiting();
-});
+// AUCUN `skipWaiting` à l'installation (#616, ADR 0068). À la première visite, rien n'est à remplacer et le
+// navigateur l'active aussitôt. À une mise à jour, prendre la main d'office couperait l'application ouverte
+// dans un autre onglet : le courtier demande donc la RELÈVE, et elle peut être refusée.
 
 self.addEventListener("activate", (event) => {
   // Et il réclame les clients DÉJÀ ouverts : le courtier s'est chargé avant lui, par construction.
@@ -71,7 +70,14 @@ self.addEventListener("message", (event) => {
   // Réclamer un client ne lui donne rien d'autre que d'être intercepté : c'est ce qui arrive déjà à
   // tout document ouvert après l'activation. Le geste est donc sans capacité, et ouvert à tous.
   if (donnee.type === TYPES_DU_CADRE.reclamer) event.waitUntil(self.clients.claim());
+  if (donnee.type === TYPES_DU_CADRE.releve) event.waitUntil(prendreLaReleve(event));
 });
+
+/** REMPLACE l'ancien Service Worker, ou dit au courtier qu'un autre onglet est en service. */
+async function prendreLaReleve({ source, ports: [reponse] }) {
+  if (releveAdmise(await presencesDesCandidats(), source?.id)) return self.skipWaiting();
+  reponse?.postMessage(enveloppeDuCadre(TYPES_DU_CADRE.releveRefusee));
+}
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);

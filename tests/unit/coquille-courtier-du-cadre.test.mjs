@@ -39,6 +39,10 @@ function emetteur() {
       if (!ecouteurs.has(type)) ecouteurs.set(type, []);
       ecouteurs.get(type).push(ecouteur);
     },
+    removeEventListener(type, ecouteur) {
+      const restants = (ecouteurs.get(type) ?? []).filter((autre) => autre !== ecouteur);
+      ecouteurs.set(type, restants);
+    },
     emettre(type, evenement) {
       for (const ecouteur of ecouteurs.get(type) ?? []) ecouteur(evenement);
     },
@@ -46,7 +50,7 @@ function emetteur() {
 }
 
 const serviceWorker = Object.assign(emetteur(), {
-  controller: {},
+  controller: { scriptURL: "https://app.exemple/service-worker-du-cadre.mjs?gardes=2" },
   register: async () => ({}),
 });
 Object.defineProperty(globalThis, "navigator", {
