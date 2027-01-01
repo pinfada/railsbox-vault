@@ -818,6 +818,30 @@ html[data-travail-pret="true"] #version-de-l-application {
   padding: 2px 12px;
   font-size: 12px;
 }
+/* L'annonce d'un geste réussi (#610) prend sa place AU-DESSUS du cadre, qui se resserre : elle ne
+   recouvre jamais l'application. */
+#annonce-du-geste:has(> p:not(:empty)) {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  font-size: 14px;
+  background: var(--fond);
+  border-bottom: 1px solid var(--separateur);
+}
+#annonce-du-geste > p {
+  flex: 1;
+  margin: 0;
+}
+#annonce-du-geste > button {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+#annonce-du-geste > p:empty + button {
+  display: none;
+}
 /* L'ATTENTE du démarrage occupe la place de l'application, et dit la promesse en clair. */
 html[data-travail-pret="true"] [data-application="attente"] {
   justify-content: center;

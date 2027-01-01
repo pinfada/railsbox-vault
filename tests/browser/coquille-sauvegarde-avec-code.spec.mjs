@@ -171,7 +171,7 @@ test("étape 6 : sans code, aucun fichier ; le code reçu et ressaisi, un clic l
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouillerEtRecharger(page);
   await ouvrirParLaPhrase(page);
-  await expect(ecran(page, SAUVEGARDER)).toBeVisible({ timeout: DELAI });
+  await allerALaSauvegarde(page);
 
   await bouton(page, "Sauvegarder mon coffre").click();
   await exigerLeCodeDAbord(page, fichiers);
@@ -244,7 +244,6 @@ test("« Sauvegarder d'abord » avant une mise à jour : le code, puis le fichie
   await bouton(page, "Sauvegarder d'abord").click({ timeout: DELAI });
   await exigerLeCodeDAbord(page, fichiers);
   await recevoirVerifierSauvegarder(page, fichiers);
-  await bouton(page, "Revenir à mon application").click();
   await expect(bouton(page, "Mettre à jour l'application")).toBeVisible();
 });
 
@@ -296,7 +295,8 @@ test("un code perdu avant d'être ressaisi ne compte pas : le nouveau code se v�
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouillerEtRecharger(page);
   await ouvrirParLaPhrase(page);
-  await bouton(page, "Sauvegarder mon coffre").click({ timeout: DELAI });
+  await allerALaSauvegarde(page);
+  await bouton(page, "Sauvegarder mon coffre").click();
   await exigerLeCodeDAbord(page, fichiers);
   await recevoirLeCode(page);
   await attendreLEcriture(page);
@@ -343,13 +343,23 @@ test("un code remis mais jamais ressaisi ne suffit pas : « Sauvegarder d'abord 
   await sauvegarderParUnClic(page, fichiers);
 });
 
+/** Rouvrir ramène à l'application, qui échoue faute de noyau (#610) ; « Continuer » mène à l'étape 6. */
+async function allerALaSauvegarde(page) {
+  await expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, {
+    timeout: DELAI,
+  });
+  await bouton(page, "Continuer : Sauvegarder votre coffre").click();
+  await expect(ecran(page, SAUVEGARDER)).toBeVisible();
+}
+
 /** La sauvegarde est demandée depuis l'étape 6, sans code : la personne arrive aux écrans du code. */
 async function demanderDepuisLEtape6(page, fichiers) {
   await coffreInstalleSansCode(page);
   await bouton(page, "Continuer : Verrouiller et rouvrir").click();
   await verrouillerEtRecharger(page);
   await ouvrirParLaPhrase(page);
-  await bouton(page, "Sauvegarder mon coffre").click({ timeout: DELAI });
+  await allerALaSauvegarde(page);
+  await bouton(page, "Sauvegarder mon coffre").click();
   await expect(ecran(page, RECEVOIR)).toBeVisible({ timeout: DELAI });
   expect(fichiers, "aucun fichier sans code vérifié").toHaveLength(0);
 }

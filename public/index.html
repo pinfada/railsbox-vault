@@ -359,6 +359,15 @@
         <p id="cycle-description" role="status">
           L'application n'est pas encore démarrée : elle s'affichera ici.
         </p>
+        <!--
+          Ce que le dernier geste du coffre a réussi (#610), dit AU-DESSUS de l'application qui revient :
+          le panneau du coffre, où la réussite s'écrit aussi, est alors fermé. La région reste rendue, vide :
+          un lecteur d'écran ne lit que ce qui arrive dans une région déjà présente.
+        -->
+        <div id="annonce-du-geste">
+          <p id="annonce-du-geste-texte" role="status"></p>
+          <button id="fermer-l-annonce" type="button">Fermer l'annonce</button>
+        </div>
         <!-- La version de l'application, toujours dite, en une ligne discrète (QA de #249, Q3). -->
         <p id="version-de-l-application"></p>
         <div id="cadre-applicatif"></div>

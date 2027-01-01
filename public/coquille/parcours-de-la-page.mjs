@@ -45,6 +45,7 @@ import {
 } from "/src/coquille/parcours.mjs";
 import { creerLaBarreDuCoffre } from "./barre-du-coffre.mjs";
 import { brancherLesObservateurs } from "./observateurs-du-parcours.mjs";
+import { garderLeFocus } from "./retour-a-l-application.mjs";
 import { memoriserLaPremiereReponse, monterLeRappel } from "./rappel-de-recuperation.mjs";
 import { surveillerLaPression } from "./pression-du-bouton.mjs";
 import { ancreSaisie } from "/src/coquille/interface-de-deverrouillage.mjs";
@@ -285,7 +286,7 @@ export function creerParcoursDeLaPage({
    */
   function etapeAContinuer(ecranId) {
     const cible = etapeApres(ecranId, "continuer", etat.pointeur, etat.progression.etapeAtteinte);
-    return ecranId === "travailler" && cible !== null ? ETAPES[cible - 1] : etapeSuivante(ecranId);
+    return cible === null ? etapeSuivante(ecranId) : ETAPES[cible - 1];
   }
 
   function rendreOuSuisJe(ecranId) {
@@ -339,9 +340,9 @@ export function creerParcoursDeLaPage({
 
   /**
    * L'aide est un conteneur neutre, et un repli nommé seulement quand Rails est prêt (revue de la PR
-   * #216, constat 7). Ses paragraphes sont DÉPLACÉS d'un conteneur à l'autre, jamais recréés : leurs
-   * identifiants restent ceux que `dire` écrit. Le focus posé sur le résumé qui disparaît revient au
-   * titre, pour ne pas tomber au document.
+   * #216, constat 7) — jamais à « Révoquer », irréversible : son explication se lit sans geste. Ses
+   * paragraphes sont DÉPLACÉS, jamais recréés : leurs identifiants restent ceux que `dire` écrit. Le
+   * focus posé sur le résumé qui disparaît revient au titre, pour ne pas tomber au document.
    */
   function mettreLAideEnForme(enRepli) {
     const actuelle = noeud("parcours-aide");
@@ -469,10 +470,10 @@ export function creerParcoursDeLaPage({
     dire("sauvegarde-annonce", accueil.annonceDeSauvegarde(rapport)); // AVANT le geste (#269)
     // L'application démarrée reste à l'écran à TOUTES les étapes (ADR 0043) : l'écran d'une étape
     // qui ne la nomme pas ne la masque plus, il s'ajoute dans le panneau du coffre.
-    const cycleLu = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement ?? null;
-    const applicationVisible = cycleLu === "application-demarree" && !etat.applicationArretee;
+    const ligneDuCycle = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement ?? null;
+    const demarree = ligneDuCycle === "application-demarree" && !etat.applicationArretee;
     etat.blocsVisibles =
-      applicationVisible && !visibles.includes("espace-de-travail")
+      demarree && !visibles.includes("espace-de-travail")
         ? [...visibles, "espace-de-travail"]
         : visibles;
     appliquerLesBlocs();
@@ -484,8 +485,6 @@ export function creerParcoursDeLaPage({
     marquerLePrincipal(ecranId);
     // Replier les conseils au début du démarrage, pendant que les gestes longs sont fermés (#251).
     // Le cadre reste à sa place afin de garder son document et son port restreint.
-    const ligneDuCycle = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement ?? null;
-    const demarree = ligneDuCycle === "application-demarree" && !etat.applicationArretee;
     direLEspaceDeTravail(demarree, rapport, ligneDuCycle === "demarrage-en-cours");
     const auTravail = demarree || ligneDuCycle === "demarrage-en-cours";
     // « L'application d'abord » suit l'état « application démarrée », à toutes les étapes (ADR 0043).
@@ -499,7 +498,7 @@ export function creerParcoursDeLaPage({
       doc.documentElement.dataset.travailPret = modeTravail;
       if (travailPret && focusSurDemarrage) noeud("parcours-titre").focus();
     }
-    mettreLAideEnForme(travailPret && !etat.codeDemande);
+    mettreLAideEnForme(travailPret && !etat.codeDemande && ecranId !== "revoquer");
     placerLesGestes(travailPret);
     if (!vueComplete) {
       rendreLeRappel({
@@ -516,7 +515,8 @@ export function creerParcoursDeLaPage({
     fermerLesGestesEnCours();
     // Le focus suit un CHANGEMENT d'écran, jamais le premier affichage (ADR 0040, § 5).
     const premierAffichage = precedent === null || precedent === "chargement";
-    if (precedent !== ecranId && !premierAffichage && deplacerLeFocus && !vueComplete) {
+    if (etat.retourEnCours) garderLeFocus({ doc, noeud, etat, travailPret });
+    else if (precedent !== ecranId && !premierAffichage && deplacerLeFocus && !vueComplete) {
       noeud("parcours-titre").focus();
     }
   }

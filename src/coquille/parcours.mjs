@@ -452,10 +452,9 @@ export const ECRANS_AVEC_RETOUR = Object.freeze([
  * Où mène un geste réussi, depuis un écran. Rend l'étape atteinte, ou `null` si le geste ne déplace
  * pas la personne.
  *
- * Une ouverture de ROUTINE mène à l'application : l'étape 4. Seules trois ouvertures sont des
- * EXERCICES de la visite, et avancent : celle de l'étape 5 (verrouiller puis rouvrir), celle de
- * l'étape 8 (récupérer par le code) et celle qui éprouve la feuille — qui mène à 4
- * elle aussi. « Continuer » depuis l'application mène à la prochaine étape NON jouée.
+ * TOUTE ouverture mène à l'application : l'étape 4 (#610). Celles qui sont un exercice de la visite
+ * marquent l'étape suivante comme atteinte (`etapeExercee`), et « Continuer », depuis l'application,
+ * y mène : la prochaine étape NON jouée.
  *
  * @param {string} ecranId
  * @param {string} evenement
@@ -469,16 +468,29 @@ export function etapeApres(ecranId, evenement, pointeur, etapeAtteinte = 4) {
     "creer:commencer": 2,
     "creer:j-ai-une-sauvegarde": 7,
     "choisir:ouverture": 4,
-    "code-verifier:ouverture": pointeur === 5 ? 6 : 4,
+    "code-verifier:ouverture": 4,
     "travailler:continuer": prochaineEtapeNonJouee(etapeAtteinte),
-    "rouvrir:ouverture": pointeur === 5 ? 6 : 4,
+    "travailler-sans-application:continuer": prochaineEtapeNonJouee(etapeAtteinte),
+    "rouvrir:ouverture": 4,
     "sauvegarder:continuer": 7,
     "restaurer-ailleurs:continuer": 8,
     "restaurer:restauree": 8,
-    "recuperer:ouverture": pointeur === 8 ? 9 : 4,
+    "recuperer:ouverture": 4,
   };
   const cible = transitions[`${ecranId}:${evenement}`];
   return cible === undefined ? null : cible;
+}
+
+/**
+ * L'étape que le geste réussi OUVRE dans la visite, sans y conduire (#610) : rouvrir à l'étape 5,
+ * sauvegarder à l'étape 6, récupérer par le code à l'étape 8. `null` pour un geste de routine.
+ *
+ * @param {string} ecranId l'écran d'où le geste est parti
+ * @param {number | null} pointeur l'étape montrée avant le geste
+ */
+export function etapeExercee(ecranId, pointeur) {
+  const exercices = { 5: ["rouvrir", "code-verifier"], 6: ["sauvegarder"], 8: ["recuperer"] };
+  return exercices[pointeur]?.includes(ecranId) ? pointeur + 1 : null;
 }
 
 /** La prochaine étape que la visite n'a pas encore jouée, depuis l'application. */
