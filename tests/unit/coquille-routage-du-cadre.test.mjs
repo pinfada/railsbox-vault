@@ -249,3 +249,34 @@ test("l'élagage rend de NOUVELLES collections et ne touche pas à celles qu'il 
   assert.notEqual(elague.liaisons, liaisons);
   assert.notEqual(elague.vus, vus);
 });
+
+test("un Worker PARTAGÉ est refusé partout : lié ou non, réservé ou non, avec ou sans courtier (#616)", () => {
+  // Sous Chromium, il peut survivre cinq minutes à la dernière page de l'application (ADR 0068).
+  for (const presences of [[], [A], [A, B], [MUET]]) {
+    for (const reserve of [false, true]) {
+      for (const clientId of ["", "page-de-a"]) {
+        const rendu = routerLaRequete({
+          mode: "same-origin",
+          destination: "sharedworker",
+          clientId,
+          liaisons: new Map([["page-de-a", A.id]]),
+          presences,
+          reserve,
+        });
+        assert.deepEqual(rendu, {
+          issue: ISSUES_DU_ROUTAGE.refus,
+          code: CODES_DU_ROUTAGE.workerPartage,
+        });
+      }
+    }
+  }
+  // Un Worker DÉDIÉ meurt avec sa page : il n'est pas concerné.
+  const dedie = routerLaRequete({
+    mode: "same-origin",
+    destination: "worker",
+    clientId: "page-de-a",
+    liaisons: new Map([["page-de-a", A.id]]),
+    presences: [A],
+  });
+  assert.deepEqual(dedie, { issue: ISSUES_DU_ROUTAGE.relayer, courtier: A.id });
+});
