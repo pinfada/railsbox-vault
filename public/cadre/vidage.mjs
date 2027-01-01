@@ -3,9 +3,9 @@
 // La coquille encadre cette page avant de créer le cadre de l'application, le volume tenu. Deux voies, dans
 // cet ordre, parce que chacune laisse quelque chose (docs/mesures/2027-01-01-vidage-stockage-applicatif.md) :
 //
-//  1. une réponse qui porte `Clear-Site-Data` : elle atteint ce qu'un script ne sait pas énumérer, comme
-//     un cookie posé sur un chemin que seule l'application précédente connaît ;
-//  2. un effacement par script : WebKit laisse parfois `localStorage` après la première.
+//  1. une réponse qui porte `Clear-Site-Data: "cookies"` : elle atteint ce qu'un script ne sait pas
+//     énumérer, un cookie posé sur un chemin que seule l'application précédente connaît ;
+//  2. un effacement par script, pour tout le reste.
 //
 // Une promesse tenue n'est pas une preuve : la page répond « vide » après une relecture, jamais avant.
 // Aucun nom choisi par l'application n'est connu ici : tout est énuméré.
@@ -14,12 +14,25 @@ import {
   CHEMIN_DE_L_EFFACEMENT,
   DELAI_DE_L_EFFACEMENT_MS,
   DELAI_DE_RELECTURE_MS,
+  MOTIF_EFFACEMENT_REFUSE,
   TYPES_DU_VIDAGE,
 } from "/src/coquille/contrat-du-vidage.mjs";
 
 const INTERVALLE_DE_RELECTURE_MS = 50;
-/** Un cache que cette page pose, et que seule la réponse qui efface doit retirer. */
+/** Le début du nom des cookies que cette page pose, et que seule la réponse qui efface doit retirer. */
 const TEMOIN = "vault-temoin-d-effacement";
+/** Les façons de poser un cookie dans un cadre : selon le moteur et ses réglages, certaines sont refusées. */
+const ATTRIBUTS_DE_COOKIE = Object.freeze([
+  "",
+  "; SameSite=None; Secure",
+  "; SameSite=None; Secure; Partitioned",
+]);
+
+const nomsDesCookies = ({ document }) =>
+  document.cookie
+    .split(";")
+    .map((paire) => paire.split("=")[0].trim())
+    .filter(Boolean);
 
 /** L'ancien système de fichiers de Chromium (`webkitRequestFileSystem`), rendu en promesses. */
 function ancienSystemeDeFichiers(monde) {
@@ -66,11 +79,6 @@ async function cles(iterable) {
  */
 function mecanismes(monde) {
   const { document, navigator, indexedDB, caches } = monde;
-  const nomsDesCookies = () =>
-    document.cookie
-      .split(";")
-      .map((paire) => paire.split("=")[0].trim())
-      .filter(Boolean);
   const racineOpfs = () => navigator.storage.getDirectory();
   const liste = [];
   for (const nom of ["localStorage", "sessionStorage"]) {
@@ -81,14 +89,10 @@ function mecanismes(monde) {
   liste.push(
     {
       nom: "cookies",
-      lister: nomsDesCookies,
+      lister: () => nomsDesCookies(monde),
       vider: (noms) => {
         for (const nom of noms) {
-          for (const attributs of [
-            "",
-            "; SameSite=None; Secure",
-            "; SameSite=None; Secure; Partitioned",
-          ]) {
+          for (const attributs of ATTRIBUTS_DE_COOKIE) {
             document.cookie = `${nom}=; path=/; max-age=0${attributs}`;
           }
         }
@@ -164,18 +168,24 @@ async function attendreQue(vrai, delaiMs) {
 
 /**
  * Demande la réponse qui efface, et PROUVE qu'elle a effacé. Chromium retire l'en-tête de ce qu'un script
- * peut lire : un hébergeur qui l'aurait perdu en route ne se verrait pas. Un TÉMOIN posé juste avant doit
- * donc avoir disparu, avant tout effacement par script.
+ * peut lire : un hébergeur qui l'aurait perdu en route ne se verrait pas. Des cookies TÉMOINS posés juste
+ * avant doivent donc avoir disparu, avant tout effacement par script.
+ *
+ * Aucun n'a pu être posé : ce navigateur refuse tout cookie dans ce cadre. Rien n'est alors prouvé de
+ * l'en-tête, mais l'application, dans le même cadre, ne peut ni poser ni lire un cookie (ADR 0069, limites).
  */
 async function effacerParEnTete(monde, delaiMs) {
   try {
-    await monde.caches.open(TEMOIN);
+    for (const [rang, attributs] of ATTRIBUTS_DE_COOKIE.entries()) {
+      monde.document.cookie = `${TEMOIN}-${rang}=1; path=/; max-age=60${attributs}`;
+    }
     const reponse = await monde.fetch(CHEMIN_DE_L_EFFACEMENT, {
       cache: "no-store",
       signal: AbortSignal.timeout(delaiMs),
     });
     if (!reponse.ok) return false;
-    return await attendreQue(async () => !(await monde.caches.has(TEMOIN)), delaiMs);
+    const temoins = () => nomsDesCookies(monde).filter((nom) => nom.startsWith(TEMOIN));
+    return await attendreQue(() => temoins().length === 0, delaiMs);
   } catch {
     return false;
   }
@@ -193,7 +203,7 @@ export async function viderPuisRelire(
   } = {},
 ) {
   if (!(await effacerParEnTete(monde, delaiDeLEffacementMs)))
-    return { vide: false, motif: "effacement-refuse" };
+    return { vide: false, motif: MOTIF_EFFACEMENT_REFUSE };
   const liste = mecanismes(monde);
   await Promise.all(
     liste.map(async ({ lister, vider }) => {

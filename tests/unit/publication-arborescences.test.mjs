@@ -528,8 +528,9 @@ test("la réponse qui EFFACE est un seul chemin du seul arbre applicatif (#603, 
     assert.equal(enTetes["Clear-Site-Data"], undefined, `l'application efface à ${chemin}`);
   }
   const blocs = analyserHeaders(rendreFichierHeaders("application", ORIGINES));
+  // Les cookies, et rien d'autre : avec "storage", un lien extérieur effacerait les brouillons.
   // Le bloc n'écrit QUE cet en-tête : Pages concatène, et deux CSP identiques en feraient une fausse.
-  assert.deepEqual(blocs.at(-1).enTetes, [["Clear-Site-Data", '"cache", "cookies", "storage"']]);
+  assert.deepEqual(blocs.at(-1).enTetes, [["Clear-Site-Data", '"cookies"']]);
   assert.deepEqual(cheminsHorsUniformite("application", ["cadre/vider.txt"], ORIGINES), []);
 });
 

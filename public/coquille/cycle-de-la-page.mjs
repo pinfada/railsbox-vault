@@ -96,11 +96,11 @@ export function creerCycle({
   /** VIDE l'adresse applicative à la demande du Worker, juste avant qu'il écrive un coffre. */
   async function viderLAdresseApplicative() {
     // Sans adresse applicative, aucune application ne s'affiche ici : il n'y a rien à vider.
-    if (rapport.origineApplicative === null) return true;
+    if (rapport.origineApplicative === null) return { vide: true };
     if (encadre) {
       rapport.vidageManque = { motif: "cadre-present" };
       publier();
-      return false;
+      return { vide: false };
     }
     const debut = performance.now();
     const { vide, motif, reste } = await viderParLaPage({
@@ -110,7 +110,7 @@ export function creerCycle({
     rapport.mesures.vidageMs = Math.round(performance.now() - debut);
     if (!vide) rapport.vidageManque = { motif, reste };
     publier();
-    return vide;
+    return { vide, motif };
   }
 
   /** La poignée de l'interface, une fois montée. Elle ne détient aucune clé. */

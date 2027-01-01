@@ -75,9 +75,9 @@ const HORS_PERIMETRE = [];
 const SOUS_SURVEILLANCE = [
   {
     fichier: "src/coquille/conduites-du-parcours.mjs",
-    lignes: 734,
+    lignes: 736,
     motif:
-      "#603 (01/01/2027) y inscrit deux fois le code `VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE`, pour la création et pour la restauration ; sa conduite vit dans `conduites-de-l-installation.mjs`. " +
+      "#603 (01/01/2027) y inscrit deux fois les codes `VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE` et `VAULT_COQUILLE_EFFACEMENT_NON_SERVI`, pour la création et pour la restauration ; leurs conduites vivent dans `conduites-de-l-installation.mjs`. " +
       "#351 (28/11/2026) y ajoute une ligne : le code `VAULT_COQUILLE_APPLICATION_EN_ECHEC` dans la liste du geste « démarrer » ; la conduite de sa cause vit à part (`cause-du-demarrage.mjs`). " +
       "#299 (18/11/2026) y inscrit cinq codes de la réserve (+5 lignes), refusés AVANT le parcours : ils sont hors du chemin, avec leur motif. #239 et #240 (18/09/2026) le font passer de 700 à 716 lignes : la conduite de la phrase trop " +
       "courte, et celle de l'enveloppe pleine, qui dit désormais sa sortie. #231 (18/11/2026) le fait " +

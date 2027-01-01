@@ -405,6 +405,8 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
    * sous le verrou du volume, avant la première écriture : aucun coffre n'est créé ni restauré.
    */
   stockageApplicatifNonVide: "VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE",
+  /** Le même moment, une autre cause : le site n'a pas servi la réponse qui efface, ou l'a servie sans effet. */
+  effacementNonServi: "VAULT_COQUILLE_EFFACEMENT_NON_SERVI",
 });
 
 /** Les messages en français, un par code. Ils décrivent le REFUS, jamais l'état de l'appareil. */
@@ -547,6 +549,8 @@ const MESSAGES = Object.freeze({
     "Cette coquille est trop ancienne pour vérifier la nouvelle version. Elle n'est pas installée. Votre version actuelle et vos données ne sont pas touchées.",
   [CODES_REFUS_COQUILLE.stockageApplicatifNonVide]:
     "Le coffre n'est pas créé : ce que laisse une application précédente dans ce navigateur n'a pas pu être effacé.",
+  [CODES_REFUS_COQUILLE.effacementNonServi]:
+    "Le coffre n'est pas créé : le site n'a pas envoyé la réponse qui prépare ce navigateur.",
 });
 
 /** Tous les codes, triés. Sert au cliquet d'exhaustivité et aux épreuves. */

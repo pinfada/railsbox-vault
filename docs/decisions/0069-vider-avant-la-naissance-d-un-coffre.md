@@ -36,10 +36,13 @@ appartenait le stockage, retirer un cadre déjà créé, et se tromper dans des 
    coffre qu'après la réponse « vide ». Aucun autre onglet ne peut alors faire naître un coffre.
 3. **Le vidage vient après tous les refus connus d'avance** : phrase trop faible, distribution
    refusée, fichier de sauvegarde abîmé, espace insuffisant, place déjà prise. Un geste refusé
-   n'efface rien.
+   **avant le vidage** n'efface rien. Un geste qui échoue pendant ou après a pu effacer : la
+   relecture peut trouver un reste alors que le script a déjà supprimé une partie des brouillons.
 4. **Un vidage manqué ne laisse aucun coffre.** Le Worker rend le verrou et refuse sous
    `VAULT_COQUILLE_STOCKAGE_APPLICATIF_NON_VIDE`. L'écran dit de fermer les autres onglets, de
-   recharger la page et de recommencer, puis de relancer le navigateur.
+   recharger la page et de recommencer, puis de relancer le navigateur. Si c'est le site qui n'a pas
+   servi la réponse attendue, le refus est `VAULT_COQUILLE_EFFACEMENT_NON_SERVI` : l'écran le dit,
+   et demande seulement de réessayer plus tard.
 5. **Un coffre déjà présent ne change rien.** Ni vidage, ni attente, ni requête de plus.
 6. **Un navigateur qui ne dit pas s'il a un coffre garde l'ordre d'avant** : le cadre est créé au
    chargement. Si le stockage revient ensuite, ce cadre interdit le vidage : créer et restaurer sont
@@ -50,13 +53,33 @@ Il n'y a ni repère à retenir, ni identité d'application à comparer, ni cadre
 ### Comment vider
 
 La coquille encadre `/cadre/vidage.html`, publiée à l'adresse applicative, et lui transfère un port
-neuf. La page demande `/cadre/vider.txt`, seule réponse qui porte
-`Clear-Site-Data: "cache", "cookies", "storage"`, efface par script ce qui reste, puis **relit**.
-Elle ne répond « vide » qu'après cette relecture. Un mécanisme qui ne se lit pas compte comme plein.
-Chaque voie, seule, laisse quelque chose (mesures de #607).
+neuf. La page demande `/cadre/vider.txt`, seule réponse qui porte `Clear-Site-Data: "cookies"`,
+efface par script tout le reste, puis **relit**. Elle ne répond « vide » qu'après cette relecture.
+Un mécanisme qui ne se lit pas compte comme plein. L'en-tête sert à ce qu'un script ne peut pas
+énumérer : un cookie posé sur un chemin que seule l'application précédente connaît (#607).
 
-Chromium ne montre pas l'en-tête à un script. La page pose donc un témoin avant la demande : s'il
-est encore là après, elle répond « non ».
+Chromium ne montre pas l'en-tête à un script. La page pose donc des cookies témoins avant la
+demande, et ils doivent avoir disparu **avant** l'effacement par script. Un en-tête servi sans
+`"cookies"` est ainsi refusé. Si le navigateur n'admet aucun cookie dans ce cadre (le WebKit
+mesuré), **rien n'est prouvé de l'en-tête** : on sait seulement que l'application, dans le même
+cadre, ne peut ni poser ni lire un cookie. Si la personne autorise ensuite ces cookies, un ancien
+cookie pourrait réapparaître.
+
+### Ce qu'un lien extérieur peut détruire
+
+La réponse est publique, et un hébergeur statique ne peut pas la conditionner. Mesuré avec le
+cloisonnement du stockage actif, un essai par case, sur ce que l'application garde **dans le cadre
+de la coquille** :
+
+- **Avec les trois directives** (`"cache", "cookies", "storage"`), un lien ouvert depuis un autre
+  site effaçait tout sous Chromium, sauf les cookies cloisonnés ; `localStorage` sous WebKit ; rien
+  sous Firefox. Un cadre ou une image d'un autre site n'effaçait aucun stockage.
+- **Avec `"cookies"` seul**, aucun stockage n'est effacé, sur les trois moteurs. Il reste une perte,
+  sous Chromium : les cookies **non cloisonnés**, par un lien, un cadre ou une image. Au pire,
+  l'application redemande une connexion. Les cookies cloisonnés (`Partitioned`) restent.
+
+C'est pourquoi l'en-tête n'a qu'une directive. Le coffre, ses codes et la réserve sont à l'adresse
+de la coquille, qui n'est jamais visée : une épreuve compare leurs octets avant et après.
 
 La coquille ne porte jamais cet en-tête, qui effacerait le coffre. La règle de publication le refuse
 partout ailleurs que sur ce chemin, et un lien `?document-applicatif=` ne peut pas le faire charger.
@@ -78,7 +101,7 @@ l'application, ou si Firefox fige l'adresse.
 - **Un coffre créé avant ce changement n'est pas vidé.** Son application peut encore lire ce qu'une
   application antérieure a laissé dans ce navigateur. Cela cesse au coffre suivant.
 - **Un Worker partagé lancé avant la mise à jour** qui les refuse peut réécrire après le vidage,
-  sous Chromium ([ADR 0068](https://github.com/pinfada/railsbox-vault/pull/636)).
+  sous Chromium ([ADR 0068](0068-refuser-les-workers-partages.md)).
 - **Deux applications ouvertes en même temps** ne sont pas séparées : la règle « une origine par
   application » (ADR 0018) ne change pas.
 
@@ -91,13 +114,20 @@ l'application, ou si Firefox fige l'adresse.
 - **Constaté sous WebKit** : la page de vidage seule. Aucun coffre ne s'y ouvre, et ce WebKit n'est
   pas Safari.
 - **Non établi** : Safari, et l'en-tête chez l'hébergeur.
-  `curl -I https://railsbox-vault-app.pages.dev/cadre/vider.txt` doit montrer `clear-site-data`.
-  S'il manquait, aucune fuite, mais aucun coffre ne se créerait.
+  `curl -sI https://<préversion applicative>/cadre/vider.txt` doit montrer
+  `clear-site-data: "cookies"`, et **ni** `"cache"`, **ni** `"storage"`. Sans `"cookies"`, aucun
+  coffre ne se créerait là où un cadre admet des cookies. Avec `"storage"`, un lien extérieur
+  effacerait des brouillons. Contrôle décrit dans la
+  [politique de publication](../release-policy.md).
 - **Temps ajouté** à la création : 30 à 277 ms avec un seul onglet, 613 ms au pire, sur un bac à
   sable partagé. C'est un ordre de grandeur, pas une preuve de vitesse.
 
 ## Options écartées
 
+- **Les trois directives dans l'en-tête.** Un lien extérieur effacerait les brouillons, et le script
+  efface déjà tout ce que `"storage"` effaçait.
+- **Refuser le chemin dans le Service Worker du cadre.** Une visite directe a son propre stockage,
+  donc pas ce Service Worker : il ne la voit pas.
 - **Vider au chargement de la page.** Un onglet oublié l'empêche (0 vidage sur 12), et une simple
   visite effacerait les brouillons de qui vient restaurer.
 - **Vider au démarrage de l'application** (#607). Il faut retenir à qui est le stockage.

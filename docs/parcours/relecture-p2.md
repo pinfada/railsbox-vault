@@ -1182,6 +1182,8 @@ faire.
 - Votre coffre n'a pas été créé : ce qu'une application a laissé dans ce navigateur n'a pas pu être
   effacé. Fermez les autres onglets de RailsBox Vault, rechargez cette page, puis recommencez. Si
   cela se répète, fermez complètement votre navigateur et rouvrez-le.
+- Votre coffre n'a pas été créé : le site de RailsBox Vault n'a pas envoyé la réponse attendue.
+  Réessayez plus tard.
 - L'application s'est arrêtée. Cliquez de nouveau sur « Démarrer l'application ».
 - L'application a demandé quelque chose que le coffre ne transmet pas. Revenez à la page précédente
   de l'application et réessayez.

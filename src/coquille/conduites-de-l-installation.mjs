@@ -49,6 +49,12 @@ export function conduitesDeLInstallation(K) {
         "être effacé. Fermez les autres onglets de RailsBox Vault, rechargez cette page, puis " +
         "recommencez. Si cela se répète, fermez complètement votre navigateur et rouvrez-le.",
     ],
+    // Le site n'a pas servi la réponse qui efface : rien, du côté de la personne, n'y changerait quoi que ce soit.
+    [C.effacementNonServi]: [
+      K.recommencer,
+      "Votre coffre n'a pas été créé : le site de RailsBox Vault n'a pas envoyé la réponse " +
+        "attendue. Réessayez plus tard.",
+    ],
     // L'état AMBIGU : un disque anonyme que rien ne prouve être une installation interrompue.
     [C.volumeApplicatifSansManifeste]: [
       K.autre,

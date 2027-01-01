@@ -8,13 +8,22 @@
 export const CHEMIN_DU_VIDAGE = "/cadre/vidage.html";
 export const CHEMIN_DE_L_EFFACEMENT = "/cadre/vider.txt";
 
-/** Ce que l'adresse applicative demande au navigateur d'effacer, et seulement sur le second chemin. */
-export const EFFACEMENT_DEMANDE = '"cache", "cookies", "storage"';
+/**
+ * Ce que l'adresse applicative demande au navigateur d'effacer, et seulement sur le second chemin.
+ *
+ * Les COOKIES, et rien d'autre. Cette réponse est publique : avec `"storage"`, un simple lien posé sur un
+ * autre site effaçait les brouillons d'une application en service (Chromium et WebKit, mesuré). Le script
+ * de la page de vidage efface et relit tout le reste ; seul un cookie posé sur un chemin inconnu lui échappe.
+ */
+export const EFFACEMENT_DEMANDE = '"cookies"';
 
 export const TYPES_DU_VIDAGE = Object.freeze({
   demande: "vault.vidage.demande",
   rendu: "vault.vidage.rendu",
 });
+
+/** Le motif d'une réponse qui n'a pas effacé : le site, et non une ancienne application, est en cause. */
+export const MOTIF_EFFACEMENT_REFUSE = "effacement-refuse";
 
 /** Le temps laissé à la réponse qui efface, puis à la relecture, dans la page de vidage. */
 export const DELAI_DE_L_EFFACEMENT_MS = 4_000;

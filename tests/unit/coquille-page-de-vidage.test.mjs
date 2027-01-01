@@ -19,8 +19,33 @@ const { ecouterLaCoquille, viderPuisRelire } = await import("../../public/cadre/
 const { viderLAdresseApplicative } = await import("../../public/coquille/vidage-applicatif.mjs");
 const { TYPES_DU_VIDAGE } = await import("../../src/coquille/contrat-du-vidage.mjs");
 
-/** Un navigateur feint : `localStorage`, un cache et une base, et une réponse qui efface les caches. */
-function monde({ effacement = "efface", retenu = false, illisible = false } = {}) {
+/** Les cookies d'un cadre : `admet` dit lesquels ce navigateur accepte d'y poser. */
+function cookiesFeints(admet) {
+  const poses = new Map();
+  return {
+    vider: () => poses.clear(),
+    document: {
+      get cookie() {
+        return [...poses].map(([nom, valeur]) => `${nom}=${valeur}`).join("; ");
+      },
+      set cookie(texte) {
+        const [paire, ...attributs] = texte.split("; ");
+        const [nom, valeur] = paire.split("=");
+        if (attributs.includes("max-age=0")) poses.delete(nom);
+        else if (admet(attributs)) poses.set(nom, valeur);
+      },
+    },
+  };
+}
+
+/** Un navigateur feint : `localStorage`, un cache et une base, et une réponse qui efface les cookies. */
+function monde({
+  effacement = "efface",
+  retenu = false,
+  illisible = false,
+  admet = () => true,
+} = {}) {
+  const cookies = cookiesFeints(admet);
   const caches = new Set(["pages"]);
   const bases = new Set(["brouillons"]);
   const textes = (depart) => {
@@ -33,17 +58,17 @@ function monde({ effacement = "efface", retenu = false, illisible = false } = {}
     };
   };
   return {
-    document: { cookie: "" },
+    document: cookies.document,
     localStorage: textes({ getItem: "secret" }),
     sessionStorage: textes({}),
     fetch: async () => {
       if (effacement === "injoignable") throw new TypeError("réseau");
-      if (effacement === "efface") caches.clear();
+      if (effacement === "efface") cookies.vider();
+      // L'hébergeur a perdu la directive `"cookies"` et gardé les deux autres.
+      if (effacement === "sans-cookies") for (const reste of [caches, bases]) reste.clear();
       return { ok: effacement !== "refuse" };
     },
     caches: {
-      open: async (nom) => caches.add(nom),
-      has: async (nom) => caches.has(nom),
       keys: async () => {
         if (illisible) throw new Error("UnknownError");
         return [...caches];
@@ -77,13 +102,24 @@ test("tout est effacé, puis relu : « vide »", async () => {
 test("la réponse qui efface est REFUSÉE, injoignable, ou arrive sans son en-tête : « non »", async () => {
   // « muette » : l'hébergeur répond 200 et a perdu `Clear-Site-Data`. Chromium ne le montre pas à un
   // script : seul le témoin, toujours là, le dit.
-  for (const effacement of ["refuse", "injoignable", "muette"]) {
+  for (const effacement of ["refuse", "injoignable", "muette", "sans-cookies"]) {
     assert.deepEqual(
       await viderPuisRelire(monde({ effacement }), VITE),
       { vide: false, motif: "effacement-refuse" },
       effacement,
     );
   }
+});
+
+test("un seul cookie témoin admis suffit à voir l'en-tête manquer ; aucun admis, le script juge seul", async () => {
+  const cloisonne = (attributs) => attributs.includes("Partitioned");
+  assert.deepEqual(await viderPuisRelire(monde({ effacement: "muette", admet: cloisonne }), VITE), {
+    vide: false,
+    motif: "effacement-refuse",
+  });
+  // Un cadre qui n'admet aucun cookie n'en laisse ni poser ni lire à l'application : rien n'est à prouver.
+  const sansCookie = { effacement: "muette", admet: () => false };
+  assert.deepEqual(await viderPuisRelire(monde(sansCookie), VITE), { vide: true });
 });
 
 test("une base RETENUE par une connexion ouverte est nommée : la promesse ne suffit pas", async () => {

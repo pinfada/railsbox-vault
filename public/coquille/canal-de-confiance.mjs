@@ -180,8 +180,8 @@ export function creerCanalDeConfiance({ rapport, publier, pont }) {
     if (decode.type === TYPES_PRIVILEGIES.vidageDemande) {
       void pont.cycle
         .viderLAdresseApplicative()
-        .then((vide) =>
-          privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.vidageRendu, { vide })),
+        .then((rendu) =>
+          privilegie.port1.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.vidageRendu, rendu)),
         );
       return;
     }

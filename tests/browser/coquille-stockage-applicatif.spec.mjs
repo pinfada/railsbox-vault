@@ -30,6 +30,9 @@ const PHRASE = "une phrase assez longue pour changer d'application";
 const SCHEMA = "20260101000002";
 const VIDE = { localStorage: 0, sessionStorage: 0, indexedDB: 0, caches: 0, opfs: 0, cookies: 0 };
 
+/** Un chemin que seule l'application connaît : aucun script ne peut y retrouver un cookie. */
+const CHEMIN_SECRET = "/src/coquille/";
+
 /** Ce que chaque page applicative exécute : lire ce qu'elle trouve, le dire, puis déposer. */
 const SCRIPT_DE_L_APPLICATION = `
   const lire = async () => ({
@@ -53,6 +56,7 @@ const SCRIPT_DE_L_APPLICATION = `
     await (await caches.open("pages")).put("/note", new Response("secret"));
     await (await navigator.storage.getDirectory()).getFileHandle("secret.txt", { create: true });
     document.cookie = "brouillon=secret; SameSite=None; Secure; Partitioned; path=/";
+    document.cookie = "cache=secret; SameSite=None; Secure; Partitioned; path=${CHEMIN_SECRET}";
   };
   const lu = await lire();
   let depot = "fait";
@@ -129,7 +133,7 @@ function manifeste(id) {
 const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
 const workerDeConfiance = (page) =>
   page.workers().find((w) => new URL(w.url()).pathname === "/runtime-worker.mjs");
-/** L'adresse du coffre sert `etat.application`, et peut cesser de servir la réponse qui efface. */
+/** L'adresse du coffre sert `etat.application`, et peut servir la réponse qui efface SANS son en-tête. */
 async function hebergeur(context) {
   const etat = { application: "app-a", effacements: 0, effacementServi: true };
   await context.route("**/artifacts/**", (route) =>
@@ -150,7 +154,7 @@ async function hebergeur(context) {
   const efface = (url) => url.pathname === "/cadre/vider.txt";
   await context.route(efface, (route) => {
     etat.effacements += 1;
-    return etat.effacementServi ? route.continue() : route.fulfill({ status: 503, body: "" });
+    return etat.effacementServi ? route.continue() : route.fulfill({ status: 200, body: "" });
   });
   return etat;
 }
@@ -278,7 +282,8 @@ test("un coffre NEUF ne trouve rien du précédent ; le même coffre, rouvert, r
   const premiere = await creerUnCoffre(context, "app-a");
   const constatA = await ouvrirLApplication(premiere);
   expect(constatA).toMatchObject({ application: "app-a", lu: VIDE, depot: "fait" });
-  expect(constatA.apres).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
+  const DEPOSE = { localStorage: 1, indexedDB: 1, caches: 1, opfs: 1, cookies: 1 };
+  expect(constatA.apres).toMatchObject(DEPOSE);
   await premiere.close();
 
   // Témoin : le cloisonnement du stockage est celui d'un navigateur livré, pas celui de Playwright.
@@ -293,7 +298,8 @@ test("un coffre NEUF ne trouve rien du précédent ; le même coffre, rouvert, r
   await expect(seconde.locator("#document-applicatif")).toHaveCount(1);
   await deverrouiller(seconde);
   const constatRouvert = await ouvrirLApplication(seconde);
-  expect(constatRouvert.lu).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
+  expect(constatRouvert.lu).toMatchObject(DEPOSE);
+  expect(await cookiesDuCheminSecret(seconde), "témoin : le cookie caché est là").toBe("cache");
   expect((await releve(seconde)).mesures.vidageMs).toBeUndefined();
   expect(origine.effacements).toBe(effacementsAvant);
   await seconde.close();
@@ -304,7 +310,106 @@ test("un coffre NEUF ne trouve rien du précédent ; le même coffre, rouvert, r
   const { vidageMs } = (await releve(troisieme)).mesures;
   await info.attach(`vidage-${info.project.name}.json`, { body: JSON.stringify({ vidageMs }) });
   expect(typeof vidageMs).toBe("number");
+  // Avant que B dépose à son tour.
+  expect(await cookiesDuCheminSecret(troisieme), "le cookie d'un chemin inconnu a disparu").toBe(
+    "",
+  );
   expect(await ouvrirLApplication(troisieme)).toMatchObject({ application: "app-b", lu: VIDE });
+});
+
+/** Les noms lus dans un cadre de la coquille, au chemin que seule l'application A connaît. */
+async function cookiesDuCheminSecret(page) {
+  await page.evaluate(
+    (adresse) =>
+      new Promise((rendre) => {
+        const cadre = Object.assign(document.createElement("iframe"), { id: "chemin-secret" });
+        cadre.setAttribute("sandbox", "allow-scripts allow-same-origin");
+        cadre.addEventListener("load", rendre, { once: true });
+        cadre.src = adresse;
+        document.body.append(cadre);
+      }),
+    `${APP_ORIGIN}${CHEMIN_SECRET}contrat-du-vidage.mjs`,
+  );
+  const cadre = await (await page.locator("#chemin-secret").elementHandle()).contentFrame();
+  const lu = await cadre.evaluate(() => document.cookie);
+  await page.evaluate(() => document.querySelector("#chemin-secret").remove());
+  return lu
+    .split("; ")
+    .map((paire) => paire.split("=")[0])
+    .filter((nom) => nom === "cache")
+    .join();
+}
+
+/** Un AUTRE site : un lien vers la réponse qui efface, puis un cadre et une image qui la demandent. */
+async function visiterUnSiteHostile(contexte) {
+  const site = "http://127.0.0.2:4175/autre-site.html";
+  const cible = `${APP_ORIGIN}/cadre/vider.txt`;
+  const servies = [];
+  contexte.on("response", (reponse) => {
+    if (reponse.url() === cible) servies.push(reponse.request().resourceType());
+  });
+  await contexte.route(site, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><title>autre</title><a href="${cible}">lien</a>
+        <iframe src="${cible}"></iframe><img src="${cible}" alt="">`,
+    }),
+  );
+  const page = await contexte.newPage();
+  await page.goto(site);
+  await page.getByRole("link").click();
+  await page.waitForURL(cible);
+  await page.close();
+  return servies;
+}
+
+test("un LIEN et un cadre d'un autre site n'effacent ni les brouillons, ni le coffre, ni la réserve", async ({
+  context,
+}) => {
+  await hebergeur(context);
+  const premiere = await creerUnCoffre(context, "app-a");
+  const { apres } = await ouvrirLApplication(premiere);
+  expect(apres).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1, cookies: 1 });
+  await premiere.close();
+
+  /** Tout ce que garde l'adresse de la coquille : volume, enveloppes des codes, réserve, caches. */
+  const coquille = await context.newPage();
+  await coquille.goto(`${SHELL_ORIGIN}/src/coquille/contrat-du-vidage.mjs`);
+  const garde = () =>
+    coquille.evaluate(async () => {
+      const fichiers = {};
+      const parcourir = async (dossier, prefixe) => {
+        for await (const [nom, entree] of dossier.entries()) {
+          if (entree.kind === "directory") await parcourir(entree, `${prefixe}${nom}/`);
+          else {
+            const octets = await (await entree.getFile()).arrayBuffer();
+            const somme = new Uint8Array(await crypto.subtle.digest("SHA-256", octets));
+            fichiers[`${prefixe}${nom}`] = `${octets.byteLength}:${somme.join()}`;
+          }
+        }
+      };
+      await parcourir(await navigator.storage.getDirectory(), "");
+      return { fichiers, caches: await caches.keys(), cles: Object.entries(localStorage) };
+    });
+  await coquille.evaluate(async () => {
+    await (await caches.open("reserve-d-epreuve")).put("/r", new Response("octets"));
+    localStorage.setItem("temoin", "coquille");
+  });
+  const avant = await garde();
+  expect(Object.keys(avant.fichiers).some((nom) => nom.includes("coquille.cles"))).toBe(true);
+
+  expect(await visiterUnSiteHostile(context)).toContain("document");
+
+  expect(await garde()).toEqual(avant);
+  await coquille.close();
+  const rouverte = await rouvrir(context);
+  expect((await ouvrirLApplication(rouverte)).lu).toMatchObject({
+    localStorage: 1,
+    indexedDB: 1,
+    caches: 1,
+    opfs: 1,
+    cookies: 1,
+  });
 });
 
 test("sans coffre, une VISITE n'encadre rien et n'efface rien ; le cadre naît avec le coffre", async ({
@@ -364,9 +469,10 @@ test("vidage MANQUÉ à la création : aucun coffre à moitié créé, et un nou
   await page.click("#ouvrir-par-phrase");
   const refus = page.locator("#parcours-refus");
   await expect(refus).toContainText("Votre coffre n'a pas été créé", { timeout: DELAI });
-  await expect(refus).toContainText("Fermez les autres onglets");
+  await expect(refus).toContainText("le site de RailsBox Vault n'a pas envoyé la réponse attendue");
+  await expect(refus).not.toContainText(/application|onglet|navigateur/u);
   expect((await releve(page)).vidageManque.motif).toBe("effacement-refuse");
-  expect((await releve(page)).refusDeRequete[C.stockageApplicatifNonVide]).toBe(1);
+  expect((await releve(page)).refusDeRequete[C.effacementNonServi]).toBe(1);
   expect(await fichiersDuCoffre(page)).toEqual([]);
   await expect(page.locator("iframe"), "aucun cadre, ni de l'application ni du vidage").toHaveCount(
     0,
@@ -397,7 +503,7 @@ test("RESTAURER : un fichier abîmé ne vide rien, un vidage manqué n'écrit ri
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
   expect(await restaurer(page, fichier)).toBe(
-    `portabilite:restauration-refusee:${C.stockageApplicatifNonVide}`,
+    `portabilite:restauration-refusee:${C.effacementNonServi}`,
   );
   expect(await fichiersDuCoffre(page)).toEqual([]);
 
@@ -534,6 +640,11 @@ test("la page de vidage efface tout ce qu'un cadre de la même adresse a laissé
     caches: 1,
     opfs: 1,
   });
+
+  // Un autre site mène à la réponse qui efface : ce que garde le cadre de la coquille y survit.
+  const depose = await dansUnCadre(compter);
+  expect(await visiterUnSiteHostile(durable ?? context)).toContain("document");
+  expect(await dansUnCadre(compter), "un lien extérieur n'efface rien").toEqual(depose);
 
   const rendu = await page.evaluate(async (origineApplicative) => {
     const { viderLAdresseApplicative } = await import("/coquille/vidage-applicatif.mjs");

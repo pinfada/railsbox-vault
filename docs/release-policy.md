@@ -275,6 +275,22 @@ un chargeur apprend les adresses, et une copie périmée en désignerait qui ne 
 qui réécrit `Cache-Control` — GitHub Pages impose `max-age=600`, mesuré par le spike #45 — rend la
 décision inopérante sans qu'aucun cliquet de la chaîne puisse le voir avant la mise en service.
 
+**L'en-tête d'un seul chemin** ([ADR 0069](decisions/0069-vider-avant-la-naissance-d-un-coffre.md)).
+L'arbre applicatif sert `Clear-Site-Data: "cookies"` sur `/cadre/vider.txt`, et nulle part ailleurs.
+Avant de publier, l'exploitant le contrôle sur une **préversion** des deux sites :
+
+```sh
+curl -sI https://<préversion applicative>/cadre/vider.txt | grep -i clear-site-data
+curl -sI https://<préversion applicative>/index.html | grep -i clear-site-data
+curl -sI https://<préversion coquille>/index.html | grep -i clear-site-data
+```
+
+Les trois directives se vérifient sur la première réponse : `"cookies"` **présente**, `"cache"` et
+`"storage"` **absentes**. Sans `"cookies"`, la création d'un coffre est refusée
+(`VAULT_COQUILLE_EFFACEMENT_NON_SERVI`). Avec `"storage"`, un lien posé sur un autre site effacerait
+les brouillons de l'application. Les deux autres commandes ne doivent rien afficher : sur la
+coquille, cet en-tête pourrait effacer le coffre.
+
 ### HSTS est une obligation d'EXPLOITANT, pas un en-tête de la chaîne
 
 `Strict-Transport-Security` n'est servi par aucun outil de ce dépôt, et une épreuve garde cette

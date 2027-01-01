@@ -23,7 +23,10 @@ test.afterEach(fermerLesBancs);
 const ENVELOPPE = "coquille.cles";
 const VOLUME = "coquille";
 const NON_VIDE = { code: CODES_REFUS_COQUILLE.stockageApplicatifNonVide };
-const rendu = (vide) => ({ type: TYPES_PRIVILEGIES.vidageRendu, message: { vide } });
+const rendu = (vide, motif) => ({
+  type: TYPES_PRIVILEGIES.vidageRendu,
+  message: { vide, motif },
+});
 
 test("CRÉER vide sous le verrou, avant la première écriture ; rouvrir ne vide jamais", async () => {
   const vidages = [];
@@ -82,6 +85,10 @@ test("seul un `true` franc laisse écrire ; le reste est un refus typé", async 
     assert.equal(vidage.recevoir(rendu(vide)), true);
     await assert.rejects(attente, NON_VIDE);
   }
+  // Le site n'a pas servi la réponse qui efface : un autre code, parce que la conduite est autre.
+  const nonServi = vidage.demander();
+  vidage.recevoir(rendu(false, "effacement-refuse"));
+  await assert.rejects(nonServi, { code: CODES_REFUS_COQUILLE.effacementNonServi });
   const attente = vidage.demander();
   assert.equal(vidage.recevoir({ type: TYPES_PRIVILEGIES.etat, message: {} }), false);
   vidage.recevoir(rendu(true));
