@@ -4,6 +4,7 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 import { MOTIFS_DE_SCHEMA, creerVeilleurDeSchema } from "../../src/vm/constat-de-schema.mjs";
@@ -104,4 +105,58 @@ test("un marqueur absent se relit null, et une ligne interminable ne grossit pas
   veilleur.ingererSerie(`\n[schema] volume=absent paquet=${N} attendu=absent intention=${N}\n`);
   assert.equal(veilleur.constat().volume, null);
   assert.equal(veilleur.constat().intention, N);
+});
+
+test("le constat garde 4096 versions distinctes et signale une liste incomplète", () => {
+  const veilleur = creerVeilleurDeSchema();
+  const annoncer = (version) =>
+    veilleur.ingererSerie(`[schema] rails : == ${version} Indexer: migrated\n`);
+  const versions = Array.from({ length: 4096 }, (_, index) => String(20260919000000 + index));
+  for (const version of versions) annoncer(version);
+  annoncer(versions[0]);
+  assert.deepEqual(veilleur.constat().commises, versions);
+  assert.notEqual(veilleur.constat().commisesIncompletes, true);
+  annoncer("20270101000001");
+  veilleur.ingererSerie(`[schema] migration jouee de=${M} vers=${N} ms=1\n`);
+  assert.equal(veilleur.constat().commisesIncompletes, true);
+  assert.equal(veilleur.constat().commises.length, 4096);
+  assert.equal(veilleur.constat().migration.jouee, true);
+});
+
+test("les versions conservées ne retiennent pas le texte de leurs lignes", () => {
+  const module = new URL("../../src/vm/constat-de-schema.mjs", import.meta.url).href;
+  const essai = spawnSync(
+    process.execPath,
+    [
+      "--expose-gc",
+      "--input-type=module",
+      "-e",
+      `
+    import assert from "node:assert/strict";
+    import { creerVeilleurDeSchema } from ${JSON.stringify(module)};
+    const veilleur = creerVeilleurDeSchema();
+    const tas = () => { global.gc(); return process.memoryUsage().heapUsed; };
+    const avant = tas();
+    for (let index = 0; index < 4096; index += 1) {
+      const ligne = "[schema] rails : == " + (20260919000000 + index) + " "
+        + "x".repeat(3000) + ": migrated\\n";
+      veilleur.ingererSerie(Buffer.from(ligne).toString());
+    }
+    const retenu = tas() - avant;
+    assert.equal(veilleur.constat().commises.length, 4096);
+    assert.ok(retenu < 5 * 1024 * 1024, \`Tas conservé : \${retenu} octets\`);
+  `,
+    ],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  assert.equal(essai.status, 0, essai.stderr || essai.error?.message);
+});
+
+test("un refus de schéma garde son motif local sans le texte reçu", async () => {
+  const veilleur = creerVeilleurDeSchema();
+  veilleur.ingererSerie("[schema] REFUS divergent texte-prive dGV4dGUtcHJpdmU=\n");
+  await assert.rejects(veilleur.refus, {
+    message: "Le guest refuse de lancer l'application (divergent).",
+    motifDeSchema: MOTIFS_DE_SCHEMA.divergent,
+  });
 });
