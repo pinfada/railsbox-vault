@@ -367,19 +367,18 @@ sérieux de l'autre côté, et il est réel. Il ne l'emporte pas, parce que ce c
 même DEK que le reste et que ce qui protège les deux est identique — mais il est nommé ici pour
 qu'un relecteur externe puisse le peser lui-même.
 
-**Ce qui retire l'instantané n'a pas bougé** : la suppression du volume, la restauration (#12), la
-migration (#13) et toute ouverture qui l'écarte. Les épreuves existantes de ces trois lignes sont
-rejouées telles quelles.
+La suppression du volume, la restauration (#12) et la migration (#13) retirent toujours
+l'instantané. À l'ouverture, le retrait dépend du motif du refus depuis #494.
 
-| Geste                                 | Retire l'instantané  | Depuis                                    |
-| ------------------------------------- | -------------------- | ----------------------------------------- |
-| suppression du volume                 | **oui**              | ADR 0024, décision 8 — inchangé           |
-| restauration depuis une archive (#12) | **oui**              | ADR 0024, décision 8 — inchangé           |
-| migration de format (#13)             | **oui**              | ADR 0024, décision 8 — inchangé           |
-| ouverture qui écarte l'instantané     | **oui**              | ADR 0024, décision 8 — inchangé           |
-| **verrouillage**                      | **non**              | **RÉVISÉ ici** (était « oui » par défaut) |
-| changement de bail d'écriture (#79)   | non — par la liaison | ADR 0024, décision 8 — inchangé           |
-| écriture validée pendant la session   | non — par la liaison | ADR 0024, décision 8 — inchangé           |
+| Geste                                 | Retire l'instantané  | Depuis                                        |
+| ------------------------------------- | -------------------- | --------------------------------------------- |
+| suppression du volume                 | **oui**              | ADR 0024, décision 8 — inchangé               |
+| restauration depuis une archive (#12) | **oui**              | ADR 0024, décision 8 — inchangé               |
+| migration de format (#13)             | **oui**              | ADR 0024, décision 8 — inchangé               |
+| ouverture qui écarte l'instantané     | selon le motif       | ADR 0024, décisions 4 et 8, révisées par #494 |
+| **verrouillage**                      | **non**              | **RÉVISÉ ici** (était « oui » par défaut)     |
+| changement de bail d'écriture (#79)   | non — par la liaison | ADR 0024, décision 8 — inchangé               |
+| écriture validée pendant la session   | non — par la liaison | ADR 0024, décision 8 — inchangé               |
 
 La révision est **constatée sur l'OPFS RÉEL**, et pas seulement dans une table : le scénario de bout
 en bout inventorie l'OPFS de l'origine de confiance après le verrouillage et exige un

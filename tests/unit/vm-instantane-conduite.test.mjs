@@ -4,9 +4,11 @@ import test from "node:test";
 import { CLE_DE_TEST } from "../../src/vm/cle-de-volume.mjs";
 import { octetsEnHex } from "../../src/vm/format-chiffre/octets.mjs";
 import { Scellement } from "../../src/vm/scellement.mjs";
+import { STORAGE_ERROR_CODES } from "../../src/vm/storage-errors.mjs";
 import {
   EN_TETE_OCTETS,
   MARQUEUR_COMPLET,
+  offsetDeLaMarque,
   tailleDeFichier,
 } from "../../src/vm/instantane/fichier-instantane.mjs";
 import { INSTANTANE_ERROR_CODES } from "../../src/vm/instantane/instantane-errors.mjs";
@@ -101,6 +103,90 @@ test("TÉMOIN POSITIF : l'instantané capturé se rouvre et rend l'état v86", a
   assert.equal((await support.etat()).present, true, "un instantané valide n'est PAS retiré");
 });
 
+test("une lecture interrompue garde le même instantané pour la réouverture suivante", async (t) => {
+  const { support } = await supportAvecInstantane();
+  const avant = support.contenu;
+  t.mock.method(
+    support,
+    "lire",
+    async () => {
+      throw new DOMException("Lecture interrompue.", "AbortError");
+    },
+    { times: 1 },
+  );
+
+  const premier = await ouvrir(support);
+  assert.equal(premier.utilise, false);
+  assert.equal(premier.etat, null);
+  assert.equal((await support.etat()).present, true, "le bon instantané doit rester en place");
+  assert.equal(premier.motif, "AbortError");
+  assert.deepEqual(support.contenu, avant);
+
+  const suivant = await ouvrir(support);
+  assert.equal(suivant.utilise, true);
+  assert.deepEqual(suivant.etat, ETAT);
+});
+
+test("une lecture courte malgré une taille suffisante garde le fichier", async (t) => {
+  for (const partie of ["en-tête", "marque", "corps"]) {
+    await t.test(partie, async (t) => {
+      const { support } = await supportAvecInstantane();
+      if (partie === "corps") {
+        t.mock.method(support, "lireDans", async () => 1, { times: 1 });
+      } else {
+        const lire = support.lire;
+        const cible = partie === "en-tête" ? 0 : offsetDeLaMarque(ETAT.byteLength);
+        t.mock.method(support, "lire", (offset, longueur) =>
+          lire(offset, offset === cible ? longueur - 1 : longueur),
+        );
+      }
+
+      const rapport = await ouvrir(support);
+      assert.equal(rapport.utilise, false);
+      assert.equal(rapport.motif, STORAGE_ERROR_CODES.shortRead);
+      assert.equal((await support.etat()).present, true);
+    });
+  }
+});
+
+test("une erreur inconnue du moteur d'ouverture ne vaut pas un sceau refusé", async (t) => {
+  const { support } = await supportAvecInstantane();
+  const scelle = await scellement();
+  t.mock.method(scelle, "ouvrirInstantane", async () => {
+    throw new RangeError("Moteur indisponible.");
+  });
+
+  const rapport = await ouvrirInstantaneDeReprise({
+    scellement: scelle,
+    volume: "donnees",
+    etatPresent: etatPresent(),
+    support,
+  });
+  assert.equal(rapport.utilise, false);
+  assert.equal(rapport.etat, null);
+  assert.equal(rapport.motif, "RangeError");
+  assert.equal(rapport.message, "Moteur indisponible.");
+  assert.equal((await support.etat()).present, true);
+});
+
+test("une réponse de lecture qui ne contient pas d'octets ne condamne pas le fichier", async (t) => {
+  const { support } = await supportAvecInstantane();
+  t.mock.method(support, "lire", async () => ({ byteLength: EN_TETE_OCTETS }), { times: 1 });
+  const rapport = await ouvrir(support);
+  assert.equal(rapport.utilise, false);
+  assert.equal(rapport.motif, STORAGE_ERROR_CODES.supportFailure);
+  assert.equal((await support.etat()).present, true);
+});
+
+test("un état présent invalide ne prouve pas que le fichier est mal formé", async () => {
+  const { support } = await supportAvecInstantane();
+  const rapport = await ouvrir(support, { empreinteRegion: null });
+  assert.equal(rapport.utilise, false);
+  assert.equal(rapport.motif, "Error");
+  assert.equal((await support.etat()).present, true);
+  assert.equal((await ouvrir(support)).utilise, true);
+});
+
 test("le CORPS est lu dans UN SEUL tampon, étiquette comprise", async () => {
   // Correction de revue : la lecture allouait un tampon de `longueurEtat` pour le corps, puis
   // `assembler` en allouait un second de `longueurEtat + 16` pour y recopier corps ET étiquette.
@@ -189,6 +275,24 @@ test("TÉMOIN POSITIF du format : la version qui a scellé ouvre", async () => {
   const rapport = await ouvrir(support, { formatVolume: 3 });
   assert.equal(rapport.motif, null, rapport.message ?? "");
   assert.equal(rapport.utilise, true);
+});
+
+test("le fichier est retiré quand le format du volume ne permet pas de reprise", async () => {
+  const { support } = await supportAvecInstantane();
+  const scelleAncien = await Scellement.ouvrir({
+    volume: VOLUME_TEXTE,
+    cleOctets: CLE_DE_TEST,
+    formatVersion: 3,
+  });
+  const rapport = await ouvrirInstantaneDeReprise({
+    scellement: scelleAncien,
+    volume: "donnees",
+    etatPresent: etatPresent(),
+    support,
+  });
+  assert.equal(rapport.utilise, false);
+  assert.equal(rapport.motif, STORAGE_ERROR_CODES.domaineAbsentDuFormat);
+  assert.equal((await support.etat()).present, false);
 });
 
 test("un instantané d'un AUTRE volume est écarté et retiré", async () => {
@@ -320,6 +424,7 @@ test("un corps plus court que la longueur DÉCLARÉE est INCOMPLET, jamais compl
   const rapport = await ouvrir(tronque);
   assert.equal(rapport.utilise, false);
   assert.equal(rapport.motif, INSTANTANE_ERROR_CODES.incomplet);
+  assert.equal((await tronque.etat()).present, false);
 });
 
 test("la capture ne consomme AUCUN compteur : sa clé est à usage unique (#182)", async () => {

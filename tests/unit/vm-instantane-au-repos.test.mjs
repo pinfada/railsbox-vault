@@ -60,13 +60,20 @@ function horlogeDeRepos(t) {
   };
 }
 
-function installerOpfs(t, store) {
+function installerOpfs(t, store, lireInstantane) {
   const dossier = {
     async getFileHandle(nom, { create }) {
       if (!create && store.sizeOf(nom) === 0) throw new DOMException("absent", "NotFoundError");
       return {
         getFile: async () => ({ size: store.sizeOf(nom) }),
-        createSyncAccessHandle: () => store.openHandle(nom),
+        async createSyncAccessHandle() {
+          const handle = await store.openHandle(nom);
+          if (nom === VOISIN && lireInstantane) {
+            const lire = handle.read;
+            handle.read = (...args) => lireInstantane(lire, ...args);
+          }
+          return handle;
+        },
       };
     },
     async removeEntry(nom) {
@@ -134,6 +141,11 @@ function emulateur(banc) {
       return ETAT.slice().buffer;
     }
 
+    async restore_state(etat) {
+      assert.deepEqual(new Uint8Array(etat), ETAT);
+      banc.gestes.push("restaure");
+    }
+
     serial0_send(ligne) {
       banc.trames.push(ligne);
       const [, verbe, id] = ligne.trim().split(" ");
@@ -151,10 +163,14 @@ function repondre(banc, id) {
   );
 }
 
-async function demarrer(t, options = {}) {
+function environnement(t, lireInstantane) {
   const horloge = horlogeDeRepos(t);
   const store = createSyncAccessStore();
-  installerOpfs(t, store);
+  installerOpfs(t, store, lireInstantane);
+  return { horloge, store };
+}
+
+async function demarrer(t, options = {}, { horloge, store } = environnement(t)) {
   const banc = {
     gestes: [],
     trames: [],
@@ -207,6 +223,89 @@ async function capturer(banc) {
   await tour();
 }
 
+function abandonner(banc) {
+  banc.abandonne = true;
+  for (const nom of [VOLUME, generationJournalName(VOLUME), temoinSequenceName(VOLUME)]) {
+    banc.store.abandon(nom);
+  }
+  // Un nouveau Worker aurait son propre registre des volumes ouverts.
+  libererVolume(VOLUME);
+}
+
+test(
+  "une capture au repos remplace l'instantané que le support refuse toujours de lire",
+  { timeout: 2_000 },
+  async (t) => {
+    let ancienneCapture;
+    let refus = 0;
+    const contexte = environnement(t, (lire, ...args) => {
+      if (ancienneCapture?.equals(Buffer.from(contexte.store.snapshot(VOISIN)))) {
+        refus += 1;
+        return 2 ** 32 - 5; // FILE_ERROR_ACCESS_DENIED rendu par Chromium.
+      }
+      return lire(...args);
+    });
+    const initial = await demarrer(t, {}, contexte);
+    await capturer(initial);
+    await initial.session.fermer({ capturer: false });
+    ancienneCapture = Buffer.from(contexte.store.snapshot(VOISIN));
+
+    const aFroid = await demarrer(t, { reprendreParInstantane: true }, contexte);
+    assert.equal(aFroid.session.usedSnapshot, false);
+    assert.equal(aFroid.session.instantane.motif, "VAULT_STORAGE_SUPPORT_FAILURE");
+    assert.equal(refus, 1, "le démarrage à froid suit le premier refus de lecture");
+    assert.deepEqual(Buffer.from(contexte.store.snapshot(VOISIN)), ancienneCapture);
+
+    await capturer(aFroid);
+    await aFroid.session.fermer({ capturer: false });
+    assert.notDeepEqual(Buffer.from(contexte.store.snapshot(VOISIN)), ancienneCapture);
+
+    const suivant = await demarrer(t, { reprendreParInstantane: true }, contexte);
+    assert.equal(suivant.session.usedSnapshot, true);
+    assert.ok(suivant.gestes.includes("restaure"));
+    assert.equal(refus, 1, "la lecture refusée ne se répète pas après le remplacement");
+  },
+);
+
+test(
+  "une écriture acquittée après un démarrage à froid périme l'instantané conservé",
+  { timeout: 2_000 },
+  async (t) => {
+    let interrompre = false;
+    const contexte = environnement(t, (lire, ...args) => {
+      if (interrompre) {
+        interrompre = false;
+        throw new DOMException("Lecture interrompue.", "AbortError");
+      }
+      return lire(...args);
+    });
+    const initial = await demarrer(t, {}, contexte);
+    await capturer(initial);
+    await initial.session.fermer({ capturer: false });
+    const ancien = contexte.store.snapshot(VOISIN);
+
+    interrompre = true;
+    const options = { reprendreParInstantane: true };
+    const aFroid = await demarrer(t, options, contexte);
+    assert.equal(aFroid.session.usedSnapshot, false);
+    assert.equal(aFroid.session.instantane.motif, "AbortError");
+    assert.deepEqual(contexte.store.snapshot(VOISIN), ancien);
+
+    const donnees = new Uint8Array(512).fill(7);
+    await new Promise((resoudre) => aFroid.adapter.set(0, donnees, resoudre));
+    await new Promise((resoudre, rejeter) => aFroid.adapter.flush(resoudre, rejeter));
+    abandonner(aFroid);
+    assert.deepEqual(contexte.store.snapshot(VOISIN), ancien);
+
+    const suivant = await demarrer(t, options, contexte);
+    assert.equal(suivant.session.usedSnapshot, false, "la mémoire périmée ne doit pas servir");
+    assert.equal(suivant.session.instantane.motif, "VAULT_INSTANTANE_ECART_GENERATION");
+    assert.ok(suivant.session.instantane.generation > aFroid.session.instantane.generation);
+    assert.equal(contexte.store.sizeOf(VOISIN), 0);
+    assert.deepEqual(await suivant.backend.read(0, donnees.byteLength), donnees);
+  },
+);
+
 test(
   "la première réponse Rails déclenche une capture VLTSNP02 réutilisable après une coupure",
   { timeout: 2_000 },
@@ -223,12 +322,7 @@ test(
     assert.equal(new TextDecoder().decode(banc.store.snapshot(VOISIN).subarray(0, 8)), "VLTSNP02");
     assert.equal(banc.adapter.status().quiesce, false);
     assert.equal(banc.horloge.enAttente(), 0);
-    banc.abandonne = true;
-    for (const nom of [VOLUME, generationJournalName(VOLUME), temoinSequenceName(VOLUME)]) {
-      banc.store.abandon(nom);
-    }
-    // Un nouveau Worker aurait son propre registre des volumes ouverts.
-    libererVolume(VOLUME);
+    abandonner(banc);
     const backend = await banc.ouvrir();
     try {
       const instantane = await ouvrirInstantanePourReprise({

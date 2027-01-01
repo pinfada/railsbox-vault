@@ -580,8 +580,9 @@ Cinq pièces, dans `src/vm/instantane/` et `src/vm/` :
   **marque de complétude posée à la FIN**, après le corps et après une barrière. Un fichier tronqué
   par une coupure n'a pas de marque ;
 - **`instantane-de-reprise.mjs`** — la conduite : capturer, relire, ÉCARTER. L'ouverture rend un
-  RAPPORT et ne lève pas, parce que tous les refus mènent au même geste et que l'appelant a besoin
-  du MOTIF pour le publier ;
+  rapport dont l'appelant publie le motif s'il démarre à froid. Une erreur qui établit que le
+  fichier est inutilisable déclenche son retrait. Une panne de lecture ou une erreur inconnue laisse
+  le fichier en place (ADR 0024, décision 4) ;
 - **`v86-buffer-adapter.mjs`** — la QUIESCENCE, qui amende l'ADR 0003 sur deux gestes exactement.
 
 **La quiescence est le filet de la capture, pas une preuve d'arrêt.** Elle refuse de s'établir tant
