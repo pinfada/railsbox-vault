@@ -18,7 +18,11 @@ import { IDENTIFIANT_DU_COFFRE, VOLUME_DE_LA_COQUILLE } from "./identites-du-cof
 import { NOM_DU_VOLUME_APPLICATIF } from "./application-de-reference.mjs";
 import { MOYENS_SERVIS } from "./moyens-de-deverrouillage.mjs";
 import { OCTET_DOMAINE_RECUPERATION } from "../vm/enveloppe/cle-de-racine.mjs";
-import { PAGE_OCTETS, decoderPage } from "../vm/enveloppe/fichier-enveloppe.mjs";
+import {
+  PAGE_OCTETS,
+  TAILLE_FICHIER_ENVELOPPE,
+  decoderPage,
+} from "../vm/enveloppe/fichier-enveloppe.mjs";
 import {
   ARCHIVE_MAGIC,
   CONSISTENCY_KINDS,
@@ -101,7 +105,7 @@ export const COHERENCE_DE_LA_SAUVEGARDE = Object.freeze({
  * @returns {Promise<string>} une valeur de `ETATS_DE_L_EMPLACEMENT`
  */
 export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }) {
-  const enveloppe = (await observer(ENVELOPPE_DU_COFFRE)).present;
+  const enveloppe = await observer(ENVELOPPE_DU_COFFRE);
   const disque = (await observer(NOM_DU_VOLUME_APPLICATIF)).present;
   // Un fichier de taille NULLE n'est pas un volume : un volume né porte toujours son en-tête, et
   // `openOpfsSyncAccess` CRÉE le fichier qu'il ouvre — le verrou d'une restauration ou d'une création
@@ -117,18 +121,23 @@ export async function constaterLEmplacement({ observer, lireEnTete, lireVoisin }
     return ETATS_DE_L_EMPLACEMENT.disqueDUnAutreCoffre;
   }
   if (manifeste !== null) {
-    return enveloppe ? ETATS_DE_L_EMPLACEMENT.coffre : ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
+    return enveloppe.present
+      ? ETATS_DE_L_EMPLACEMENT.coffre
+      : ETATS_DE_L_EMPLACEMENT.enveloppeManquante;
   }
-  if (enveloppe) {
-    // Une enveloppe ordinaire permet de reprendre une création ou une installation interrompue.
-    // Une page de récupération et un disque sans manifeste lisible signalent une restauration.
-    if (!disque || !(await enveloppeRestaureeIntacte(lireVoisin))) {
-      return ETATS_DE_L_EMPLACEMENT.coffre;
-    }
+  if (!enveloppe.present) return constaterSansEnveloppe({ observer, disque, coquille });
+  if (!disque || enveloppe.size > TAILLE_FICHIER_ENVELOPPE) return ETATS_DE_L_EMPLACEMENT.coffre;
+
+  const octets = enveloppe.size === 0 ? new Uint8Array(0) : await lireVoisin(ENVELOPPE_DU_COFFRE);
+  if (octets?.byteLength !== enveloppe.size) return ETATS_DE_L_EMPLACEMENT.coffre;
+  if (porteLaPageDUneRestauration(octets)) {
     return coquille || (await uneTraceDeServiceEstPresente(observer))
       ? ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste
       : ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;
   }
+  // Dès qu'une page entière tient dans le fichier, on garde les clés en cas de doute, y compris
+  // si cette page ne se lit pas. Un fichier plus court ne contient aucune page utilisable.
+  if (octets.byteLength >= PAGE_OCTETS) return ETATS_DE_L_EMPLACEMENT.coffre;
   return constaterSansEnveloppe({ observer, disque, coquille });
 }
 
@@ -233,17 +242,21 @@ async function volumeCoquilleAnterieur(lireEnTete) {
 }
 
 /**
- * L'enveloppe du coffre est-elle ENCORE la page qu'une restauration a posée, jamais mutée ?
+ * Le fichier porte-t-il la page lisible d'une restauration, sans octets d'une autre page ?
  *
  * La restauration écrit la page de l'archive — domaine `recuperation` — AVANT le manifeste. Toute
- * mutation ultérieure (créer un moyen, révoquer) réécrit une page du domaine `enveloppe`. Une page
- * `recuperation` à côté d'un disque sans manifeste ne peut donc venir que d'une restauration coupée.
+ * mutation ultérieure (créer un moyen, révoquer) écrit une page du domaine `enveloppe`. Le moindre
+ * octet dans la seconde page laisse un doute, même si la première page est celle de l'archive.
  */
-async function enveloppeRestaureeIntacte(lireVoisin) {
-  const octets = await lireVoisin(ENVELOPPE_DU_COFFRE);
-  if (octets === null || octets.byteLength < PAGE_OCTETS) return false;
+export function porteLaPageDUneRestauration(octets) {
+  if (octets === null || octets.byteLength > TAILLE_FICHIER_ENVELOPPE) return false;
   const lue = decoderPage(octets.subarray(0, PAGE_OCTETS));
-  return lue.valide && lue.page.domaine === OCTET_DOMAINE_RECUPERATION;
+  return (
+    lue.valide &&
+    lue.page.domaine === OCTET_DOMAINE_RECUPERATION &&
+    lue.page.identifiantVolume === IDENTIFIANT_DU_COFFRE &&
+    octets.subarray(PAGE_OCTETS).every((octet) => octet === 0)
+  );
 }
 
 /**

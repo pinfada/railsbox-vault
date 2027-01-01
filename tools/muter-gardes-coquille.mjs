@@ -1453,7 +1453,9 @@ export const MUTATIONS = Object.freeze([
     garde: "constaterLEmplacement — présence de l'enveloppe avec un manifeste valide",
     fichier: PORTABILITE,
     avant:
-      "    return enveloppe ? ETATS_DE_L_EMPLACEMENT.coffre : ETATS_DE_L_EMPLACEMENT.enveloppeManquante;\n",
+      "    return enveloppe.present\n" +
+      "      ? ETATS_DE_L_EMPLACEMENT.coffre\n" +
+      "      : ETATS_DE_L_EMPLACEMENT.enveloppeManquante;\n",
     apres: "    return ETATS_DE_L_EMPLACEMENT.coffre;\n",
     epreuves: [EPREUVE_PORTABILITE, EPREUVE_WORKER_DEVERROUILLAGE],
   },
@@ -1589,10 +1591,38 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "une installation coupée n'est jamais prise pour une restauration coupée",
-    garde: "enveloppeRestaureeIntacte — le domaine `recuperation` de la page",
+    garde: "porteLaPageDUneRestauration — le domaine `recuperation` de la page",
     fichier: PORTABILITE,
-    avant: "  return lue.valide && lue.page.domaine === OCTET_DOMAINE_RECUPERATION;\n",
-    apres: "  return lue.valide;\n",
+    avant: "    lue.page.domaine === OCTET_DOMAINE_RECUPERATION &&\n",
+    apres: "",
+    epreuves: [EPREUVE_PORTABILITE],
+  },
+  {
+    nom: "#587 des octets dans la seconde page protègent l'enveloppe",
+    garde: "porteLaPageDUneRestauration — la seconde page vide",
+    fichier: PORTABILITE,
+    avant: "    octets.subarray(PAGE_OCTETS).every((octet) => octet === 0)\n",
+    apres: "    true\n",
+    epreuves: [EPREUVE_PORTABILITE],
+  },
+  {
+    nom: "#587 un octet de clés permet de reprendre, sauf sur un coffre en service",
+    garde: "constaterLEmplacement — constats de service pour les clés incomplètes",
+    fichier: PORTABILITE,
+    avant:
+      "  if (octets.byteLength >= PAGE_OCTETS) return ETATS_DE_L_EMPLACEMENT.coffre;\n" +
+      "  return constaterSansEnveloppe({ observer, disque, coquille });",
+    apres:
+      "  if (octets.byteLength >= PAGE_OCTETS) return ETATS_DE_L_EMPLACEMENT.coffre;\n" +
+      "  return ETATS_DE_L_EMPLACEMENT.restaurationInterrompue;",
+    epreuves: [EPREUVE_PORTABILITE],
+  },
+  {
+    nom: "#587 une page entière illisible reste en place",
+    garde: "constaterLEmplacement — protection en cas de doute",
+    fichier: PORTABILITE,
+    avant: "  if (octets.byteLength >= PAGE_OCTETS) return ETATS_DE_L_EMPLACEMENT.coffre;\n",
+    apres: "",
     epreuves: [EPREUVE_PORTABILITE],
   },
   {
@@ -1629,16 +1659,16 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "la réparation retire l'enveloppe avant le disque, jamais l'inverse",
-    garde: "restaurer — l'ordre des retraits de la réparation (revue #208, constat 3)",
+    garde: "retirerLesRestes — l'ordre des retraits de la réparation (revue #208, constat 3)",
     fichier: "public/portabilite-du-worker.mjs",
     avant:
-      "      for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);\n" +
-      "      await prim.viderLeVolume(verrou);\n" +
-      "      await prim.retirer(NOM_DU_VOLUME_APPLICATIF);\n",
+      "  for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);\n" +
+      "  await prim.viderLeVolume(verrou);\n" +
+      "  await prim.retirer(NOM_DU_VOLUME_APPLICATIF);\n",
     apres:
-      "      await prim.retirer(NOM_DU_VOLUME_APPLICATIF);\n" +
-      "      for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);\n" +
-      "      await prim.viderLeVolume(verrou);\n",
+      "  await prim.retirer(NOM_DU_VOLUME_APPLICATIF);\n" +
+      "  for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);\n" +
+      "  await prim.viderLeVolume(verrou);\n",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
@@ -2924,10 +2954,18 @@ export const MUTATIONS = Object.freeze([
     fichier: PORTABILITE_DU_WORKER,
     avant:
       "          await contexte.vider();\n" +
-      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n",
+      "          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);\n",
     apres:
-      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n" +
+      "          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);\n" +
       "          await contexte.vider();\n",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
+  },
+  {
+    nom: "#587 des clés lisibles ne sont jamais remplacées par une autre sauvegarde",
+    garde: "restaurerSousLeVerrou — la comparaison des clés avant le vidage",
+    fichier: PORTABILITE_DU_WORKER,
+    avant: "          if (garderLesCles) await exigerLesMemesCles(archive, cles);\n",
+    apres: "",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {

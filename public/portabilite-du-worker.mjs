@@ -40,6 +40,7 @@ import {
   constaterLEmplacement,
   decisionDeRestauration,
   enTeteDArchive,
+  porteLaPageDUneRestauration,
   refusDOuverture,
   refusPendantUnGesteLong,
 } from "/src/coquille/portabilite-du-coffre.mjs";
@@ -53,11 +54,14 @@ import { inventorierEnveloppe, revoquerToutSauf } from "/src/vm/enveloppe-de-cle
 import {
   construireEnveloppeDeRecuperation,
   fichierDEnveloppeDepuisLaPage,
+  PAGE_OCTETS,
+  TAILLE_FICHIER_ENVELOPPE,
 } from "/src/vm/enveloppe-de-recuperation.mjs";
 import { BlockJournal } from "/src/vm/block-journal.mjs";
 import { openOpfsVolume } from "/src/vm/opfs-block-backend.mjs";
 import { ouvrirVolumeBrut } from "/src/vm/opfs-volume-brut.mjs";
 import { STORAGE_ERROR_CODES, StorageError } from "/src/vm/storage-errors.mjs";
+import { toStorageError } from "/src/vm/opfs-error-mapping.mjs";
 import { createOpfsArchiveSink } from "/src/vm/opfs-archive-sink.mjs";
 import { createOpfsImportTarget } from "/src/vm/opfs-import-target.mjs";
 import {
@@ -66,13 +70,10 @@ import {
   openOpfsVolumeFile,
   removeOpfsVolume,
   statOpfsVolume,
+  VOLUME_DIRECTORY,
   voisinsDunVolume,
 } from "/src/vm/opfs-sync-access.mjs";
-import {
-  readSidecarBytes,
-  readVolumeManifest,
-  writeSidecarBytes,
-} from "/src/vm/opfs-volume-open.mjs";
+import { readSidecarBytes, readVolumeManifest } from "/src/vm/opfs-volume-open.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "/src/vm/storage-budget.mjs";
 import { budgetQuiCedeLeMagasin } from "/src/vm/magasin-opfs.mjs";
 import {
@@ -150,6 +151,31 @@ function lireVoisinSansCreer(nom) {
     : readSidecarBytes(nom, primitives);
 }
 
+/** Publie un voisin entier à la fermeture du flux, puis franchit sa barrière de durabilité. */
+async function ecrireVoisinDeRestauration(nom, octets) {
+  try {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle(VOLUME_DIRECTORY);
+    const fichier = await dossier.getFileHandle(nom, { create: true });
+    const flux = await fichier.createWritable();
+    try {
+      await flux.write(octets);
+      await flux.close();
+    } catch (cause) {
+      await flux.abort().catch(() => {});
+      throw cause;
+    }
+    const handle = await openOpfsSyncAccess(nom);
+    try {
+      handle.flush();
+    } finally {
+      handle.close();
+    }
+  } catch (cause) {
+    throw toStorageError(cause, { operation: "write-sidecar", volume: nom });
+  }
+}
+
 /** Les primitives du SUPPORT réel. Une épreuve sous Node les remplace par un magasin double. */
 export const PRIMITIVES_OPFS = Object.freeze({
   observer: statOpfsVolume,
@@ -166,14 +192,14 @@ export const PRIMITIVES_OPFS = Object.freeze({
     handle.truncate(0);
     handle.flush();
   },
-  ecrireVoisin: writeSidecarBytes,
+  ecrireVoisin: ecrireVoisinDeRestauration,
   ouvrirLeDisque,
   async ouvrirLePuits(nom) {
     const handle = await openOpfsSyncAccess(nom);
     return { handle, puits: createOpfsArchiveSink(handle, { volume: nom }) };
   },
   fichier: openOpfsVolumeFile,
-  cibleDImport: (nom) => createOpfsImportTarget(nom),
+  cibleDImport: (nom) => createOpfsImportTarget(nom, { writeManifest: ecrireVoisinDeRestauration }),
   budget: () =>
     globalThis.navigator?.storage === undefined
       ? null
@@ -427,13 +453,15 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     const decision = decisionDeRestauration(await constaterLEmplacement(prim));
     if (decision.code !== null) throw refus(decision.code);
     const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);
+    const cles = decision.reparer ? await prim.lireVoisin(ENVELOPPE_DU_COFFRE) : null;
+    const garderLesCles = porteLaPageDUneRestauration(cles);
     let octetsRecuperables = 0;
     const cible = cibleDuCoffre(
       {
         ...base,
         async inspect() {
           const etat = await base.inspect();
-          if (!decision.reparer) return etat;
+          if (!decision.reparer || garderLesCles) return etat;
           // La réparation remplace le disque. Le voisin manifeste, lui, reste soumis au contrôle
           // de l'import : un manifeste illisible est refusé avec les fichiers encore en place.
           octetsRecuperables = etat.size;
@@ -441,12 +469,15 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
         },
       },
       {
-        ecrireLEnveloppe: (page) =>
-          prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
+        async ecrireLEnveloppe(page) {
+          if (garderLesCles && cles.byteLength === TAILLE_FICHIER_ENVELOPPE) return;
+          await prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page));
+        },
         async avantDEcrire() {
           // L'import a déjà vérifié l'archive entière, le manifeste local et la place disponible.
+          if (garderLesCles) await exigerLesMemesCles(archive, cles);
           await contexte.vider();
-          if (decision.reparer) await retirerLesRestes(prim, verrou);
+          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);
         },
       },
     );
@@ -455,6 +486,7 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
       source: sourceDuFichier(archive),
       target: cible,
       expectations,
+      overwrite: garderLesCles,
       budget: budget && {
         reserve: (octets) => budget.reserve(Math.max(0, octets - octetsRecuperables)),
       },
@@ -481,6 +513,15 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     });
   } finally {
     verrou.close();
+  }
+}
+
+async function exigerLesMemesCles(archive, cles) {
+  // La page de récupération, validée par l'import, est en queue du fichier qu'il vient de lire.
+  const page = new Uint8Array(await archive.slice(-PAGE_OCTETS).arrayBuffer());
+  const attendues = fichierDEnveloppeDepuisLaPage(page);
+  if (!cles.every((octet, index) => octet === attendues[index])) {
+    throw refus(CODES_REFUS_COQUILLE.emplacementOccupe);
   }
 }
 
