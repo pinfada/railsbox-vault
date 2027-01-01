@@ -331,6 +331,17 @@ test(
   },
 );
 
+test("une conversion HTML vide signale la perte de contenu", { skip: !NOKOGIRI }, () => {
+  const projection = ruby(`
+    ${MESSAGE_TEMOIN}
+    message.define_singleton_method(:mime_type) { "text/html" }
+    message.contenu = "<script>secret</script>"
+    VaultEnvironnement::DepotCourriels.projeter(message)
+  `);
+  assert.equal(projection.texte, "");
+  assert.ok(projection.retraits.includes("contenu"));
+});
+
 test(
   "la boîte garde vingt messages distincts et signale chaque retrait",
   { skip: SANS_RUBY },
@@ -403,7 +414,7 @@ test(
 
 test("au démarrage seul l'ancien courrier est retiré, sans suivre les liens", () => {
   const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
-  const commande = init.match(/^rm -rf -- \/app\/var\/courrier$/m)?.[0];
+  const commande = init.match(/rm -rf -- \/app\/var\/courrier\b/)?.[0];
   assert.ok(commande, "le démarrage doit supprimer le chemin exact");
   const montage = init.indexOf("mount -t ext4 -o barrier=1");
   assert.ok(montage >= 0 && init.indexOf(commande) > montage);
@@ -446,6 +457,62 @@ test("au démarrage seul l'ancien courrier est retiré, sans suivre les liens", 
   }
 });
 
+test("un ancien dossier non effaçable laisse le démarrage continuer", () => {
+  const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
+  const bloc = init.slice(init.indexOf("# Anciens courriels,"), init.indexOf("# L'ÉTAT du disque"));
+  const resultat = spawnSync(
+    "sh",
+    [
+      "-eu",
+      "-c",
+      `
+    dossier=$(mktemp -d)
+    trap 'chmod -R u+w "$dossier"; rm -rf "$dossier"' EXIT
+    cd "$dossier"
+    mkdir courrier
+    touch courrier/nom-confidentiel
+    chmod 500 courrier
+    ${bloc.replace("/app/var/courrier", "./courrier")}
+    test -f courrier/nom-confidentiel
+    echo démarrage
+  `,
+    ],
+    { encoding: "utf8", ...(process.getuid?.() === 0 ? { uid: 65534 } : {}) },
+  );
+  assert.equal(resultat.status, 0, resultat.stderr);
+  assert.match(resultat.stdout, /anciens courriels.*démarrage/s);
+  assert.doesNotMatch(resultat.stdout + resultat.stderr, /nom-confidentiel/);
+});
+
+test("une boîte impossible à créer ne bloque pas le démarrage", () => {
+  const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
+  const lignes = init.split("\n");
+  const debut = lignes.findIndex((ligne) => ligne.includes("tmpfs /dev/shm")) + 1;
+  const fin = lignes.findIndex((ligne) => ligne.includes("tmpfs /tmp"));
+  const bloc = lignes.slice(debut, fin).join("\n");
+  for (const tmpfs of [0, 1]) {
+    const resultat = spawnSync(
+      "sh",
+      [
+        "-eu",
+        "-c",
+        `
+      mountpoint() { return 0; }
+      awk() { return ${tmpfs}; }
+      mkdir() { echo création; echo nom-confidentiel >&2; return 1; }
+      ${bloc}
+      echo démarrage
+    `,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(resultat.status, 0, resultat.stderr);
+    assert.match(resultat.stdout, /boîte.*démarrage/s);
+    assert.equal(resultat.stdout.includes("création"), tmpfs === 0);
+    assert.doesNotMatch(resultat.stdout + resultat.stderr, /nom-confidentiel/);
+  }
+});
+
 test("la sonde retrouve le corps dans la boîte et compte les messages", { skip: SANS_RUBY }, () => {
   assert.deepEqual(
     ruby(
@@ -482,8 +549,10 @@ test(
     skip: !RAILS_COURRIEL && process.env.VAULT_EXIGER_RAILS !== "1" && "Rails 8.1.4.1 absent",
   },
   () => {
-    const constats = ruby(
-      `
+    for (const niveau of ["INFO", "DEBUG"]) {
+      for (const mode of ["deliver_all_later", "deliver_all_later!"]) {
+        const constats = ruby(
+          `
     ${GEMMES_COURRIEL}
     require "action_mailer/railtie"
     require "stringio"
@@ -535,10 +604,18 @@ test(
         travaux << arguments.last[:exception_object]
       end
 
-      [Logger::INFO, Logger::DEBUG].map do |niveau|
-        Rails.logger.level = niveau
+      begin
+        Rails.logger.level = Logger::${niveau}
         journal.truncate(0)
         journal.rewind
+        lot = %w[code-lot-343251 code-lot-propre-162147 code-lot-methode-583367]
+        ActionMailer.${mode}(
+          CourrierDeConnexion.code(lot[0]),
+          CourrierDuLogiciel.with(jeton: lot[1]).code,
+          CourrierAvecJobParMethode.code(lot[2])
+        )
+        Timeout.timeout(5) { 3.times { erreur = travaux.pop; raise erreur if erreur } }
+        lot_masque = lot.none? { |code| journal.string.include?(code) }
         codes = %w[code-direct-517691 code-rails-617291 code-application-528291 code-parametre-983127 code-methode-517624]
         CourrierDeConnexion.code(codes[0]).deliver_now
         CourrierDeConnexion.code(codes[1]).deliver_later
@@ -553,19 +630,18 @@ test(
           end
         end
         textes = Dir.glob(File.join(dossier, "*.json")).map { |nom| JSON.parse(File.read(nom)).fetch("texte").strip }
-        [codes.none? { |code| journal.string.include?(code) },
-         codes.all? { |code| textes.include?(code) },
+        [lot_masque, codes.none? { |code| journal.string.include?(code) },
+         (codes + lot).all? { |code| textes.include?(code) },
          journal.string.include?("argument-ordinaire-183256"),
          journal.string.include?("Performed LivraisonDuLogiciel")]
       end
     end
   `,
-      { RAILS_ENV: "production" },
-    );
-    assert.deepEqual(constats, [
-      [true, true, true, true],
-      [true, true, true, true],
-    ]);
+          { RAILS_ENV: "production" },
+        );
+        assert.deepEqual(constats, [true, true, true, true, true], `${mode} en ${niveau}`);
+      }
+    }
   },
 );
 
@@ -658,10 +734,6 @@ test(
       class Message; end
     end
     module ActionMailer
-      class MessageDelivery
-        def initialize(mailer) = (@mailer_class = mailer)
-        def deliver_later = nil
-      end
       class Base
         def self.delivery_job = const_get(:Job)
         def self.set_payload_for_mail(payload, mail) = payload.merge!(mail: mail)
@@ -674,13 +746,27 @@ test(
     mailer = Class.new(ActionMailer::Base)
     mailer.const_set(:Job, Class.new(travail))
     mailer::Job.log_arguments = true
-    ActionMailer::MessageDelivery.new(mailer).deliver_later
     payload = {}
     message = Struct.new(:perform_deliveries).new(true)
     mailer.send(:set_payload_for_mail, payload, message)
     [mailer.delivery_job.log_arguments, travail.log_arguments, payload]
   `),
-      [false, true, { perform_deliveries: true }],
+      [
+        false,
+        true,
+        {
+          mail: "",
+          mailer: "",
+          message_id: "",
+          subject: "",
+          to: [],
+          from: [],
+          cc: [],
+          bcc: [],
+          date: null,
+          perform_deliveries: true,
+        },
+      ],
     );
   },
 );
@@ -691,7 +777,6 @@ test("le courrier prend le chemin du coffre après les intercepteurs", { skip: S
       ${FAUX_RAILTIE}
       module ActionMailer
         class Base; end
-        class MessageDelivery; end
       end
       module Mail
         FileDelivery = Struct.new(:settings)

@@ -181,3 +181,6 @@ La décision 3 évolue avec le ticket #591. Le transport retient le courrier dan
 démarrage sur une ancienne sauvegarde. Auparavant, la personne ne pouvait pas lire ces fichiers
 depuis le coffre. La lecture restera indisponible jusqu'au raccordement du canal de contrôle et de
 la coquille. L’effet de la refabrication sur la taille de l’image reste à mesurer.
+
+Si la suppression échoue, l’init le signale sur la série et poursuit le démarrage. Les anciens
+courriels qui restent sur le disque de données sont encore inclus dans les sauvegardes.

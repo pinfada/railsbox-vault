@@ -252,6 +252,24 @@ test("Rails conserve les adaptateurs de jobs :inline et :test", RAILS_REEL, () =
   });
 });
 
+test("un abonné à deliver.action_mailer reçoit les clés usuelles sans contenu", RAILS_REEL, () => {
+  jouerRails({
+    code: `
+      evenements = []
+      ActiveSupport::Notifications.subscribe("deliver.action_mailer") do |*arguments|
+        charge = arguments.last
+        charge[:to].first
+        evenements << charge
+      end
+      CourrierTemoin.sonde("essai abonné").deliver_now
+      abort "le courriel est absent" unless courriel_retenu?("essai abonné")
+      attendu = { mail: "", mailer: "", message_id: "", subject: "", to: [], from: [],
+                  cc: [], bcc: [], date: nil, perform_deliveries: true }
+      abort "notification inattendue" unless evenements == [attendu]
+    `,
+  });
+});
+
 for (const [composant, railties] of [
   ["Action Mailer", 'require "active_job/railtie"'],
   ["Action Mailer et Active Job", 'require "rails"'],

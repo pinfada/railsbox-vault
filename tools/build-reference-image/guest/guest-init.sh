@@ -16,9 +16,13 @@ mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
 mkdir -p /dev/pts /dev/shm /run /tmp /app /var/log
 mountpoint -q /dev/pts || mount -t devpts devpts /dev/pts
 mount -t tmpfs -o mode=1777 tmpfs /dev/shm 2>/dev/null || true
-mountpoint -q /run || mount -t tmpfs tmpfs /run
-awk '$2 == "/run" && $3 == "tmpfs" { trouve = 1 } END { exit !trouve }' /proc/mounts
-mkdir -m 0700 /run/vault-courriels
+if ! {
+  { mountpoint -q /run || mount -t tmpfs tmpfs /run; } &&
+  awk '$2 == "/run" && $3 == "tmpfs" { trouve = 1 } END { exit !trouve }' /proc/mounts &&
+  mkdir -m 0700 /run/vault-courriels
+} 2>/dev/null; then
+  echo "[init] boîte de courriels en mémoire indisponible"
+fi
 mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 
 hostname railsbox-vault-reference
@@ -103,7 +107,9 @@ fi
 
 # Anciens courriels, après montage et avant tout processus applicatif. Sans barre
 # oblique finale : rm retire aussi un lien symbolique cassé et ne suit aucun lien.
-rm -rf -- /app/var/courrier
+if ! rm -rf -- /app/var/courrier 2>/dev/null; then
+  echo "[init] échec de la suppression des anciens courriels"
+fi
 
 # L'ÉTAT du disque de données, relevé à CHAQUE boot (revue #211, constat 5) :
 # options réellement montées, compteur d'erreurs persistant du superbloc (une

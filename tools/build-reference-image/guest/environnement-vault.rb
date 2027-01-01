@@ -177,33 +177,27 @@ module VaultEnvironnement
     end
   end
 
-  # Ces deux entrées sont communes aux courriels simples et paramétrés. On consulte
-  # le job au moment de l'envoi, même si le mailer redéfinit la méthode qui le choisit.
+  # Rails lit ce réglage pour un envoi isolé comme pour un lot.
   module MiseEnFileSansArguments
-    def deliver_later(...)
-      masquer_les_arguments
-      super
-    end
-
-    def deliver_later!(...)
-      masquer_les_arguments
-      super
-    end
-
-    private
-
-    def masquer_les_arguments
-      @mailer_class.delivery_job.log_arguments = false
+    def delivery_job
+      super.tap { |job| job.log_arguments = false }
     end
   end
 
   module CourrierSansContenuDansLesJournaux
     private
 
-    # L'instrumentation Rails encode sinon le MIME complet AVANT la livraison, y compris
-    # à un niveau de journal qui ne l'affiche pas. Elle pourrait échouer avant notre dépôt.
+    def inherited(mailer)
+      # Un mailer peut redéfinir son propre getter au lieu d'utiliser le setter Rails.
+      mailer.singleton_class.prepend(MiseEnFileSansArguments)
+      super
+    end
+
+    # Conserve la forme de l'événement sans encoder le MIME ni lire les adresses.
     def set_payload_for_mail(payload, mail)
-      payload[:perform_deliveries] = mail.perform_deliveries
+      payload.merge!(mail: "", mailer: "", message_id: "", subject: "",
+                     to: [], from: [], cc: [], bcc: [], date: nil,
+                     perform_deliveries: mail.perform_deliveries)
     end
   end
 
@@ -295,7 +289,7 @@ module VaultEnvironnement
     ActiveSupport.on_load(:active_job) { singleton_class.prepend(JobsLocaux) }
     ActiveSupport.on_load(:action_mailer) do
       singleton_class.prepend(CourrierSansContenuDansLesJournaux)
-      ActionMailer::MessageDelivery.prepend(MiseEnFileSansArguments)
+      singleton_class.prepend(MiseEnFileSansArguments)
       Mail::Message.prepend(CourrierLocal)
     end
   end

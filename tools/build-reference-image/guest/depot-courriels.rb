@@ -87,7 +87,11 @@ module VaultEnvironnement
       end
       retraits << "html" if html
       return texte.decoded if texte
-      return texte_du_html(html.decoded) if html
+      if html
+        texte = texte_du_html(html.decoded)
+        retraits << "contenu" if texte.strip.empty?
+        return texte
+      end
 
       retraits << "contenu"
       ""
