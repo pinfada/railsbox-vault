@@ -96,6 +96,7 @@ function bancRetenu(banc) {
 function workerSur(banc, { etat = ETATS_DU_VOLUME.verrouille, kek = null } = {}) {
   const reponses = [];
   const interne = { etat, kek, application: null, barrieres: 0, version: null, revocation: null };
+  interne.eprouves = banc.eprouves ?? [];
   const portabilite = brancherLaPortabilite({
     interne,
     support: () => supportDe(banc, VOLUME),

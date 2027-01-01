@@ -119,6 +119,8 @@ confondrait.
   d'écrire) et la révocation d'urgence (avant d'acquitter). La page remet l'archive au navigateur
   par un lien de téléchargement. La réponse porte la taille, l'empreinte et la cohérence, jamais un
   octet.
+- **Sans code vérifié, aucune sauvegarde** depuis le 1er janvier 2027 : voir la note datée de #609
+  en fin de document, qui remplace le point suivant.
 - **Sans moyen de récupération**, la page le DIT avant de demander l'archive
   (`AVERTISSEMENT_SANS_RECUPERATION` : « une archive prise maintenant ne s'ouvrira nulle part
   ailleurs ») ; le Worker ne refuse pas, et la réponse dit `recuperationEmportee: false`.
@@ -285,3 +287,22 @@ récupération sans toucher la phrase ni la passkey, retire une éventuelle copi
 `coquille-sauvegarde`, ferme le lien `blob:` de sauvegarde de la page et est refusé pendant un geste
 long (`VAULT_COQUILLE_GESTE_EN_COURS`). Voir
 l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).
+
+### Note datée — 2027-01-01 (#609) : aucune sauvegarde sans code vérifié
+
+Décision du propriétaire : « la sauvegarde exige un code de récupération enregistré et vérifié ».
+Une archive faite sans code était annoncée réussie, puis refusée à la restauration.
+
+- **Le Worker de confiance décide.** `vault.coquille.sauvegarder` refuse
+  `VAULT_COQUILLE_SAUVEGARDE_SANS_CODE` avant d'arrêter l'application et avant d'écrire un octet,
+  tant qu'aucun emplacement de récupération ACTIF n'a ouvert ce coffre : preuve de la feuille
+  (secteur 1 du volume `coquille`), ou séance elle-même ouverte par le code. Un code affiché ne
+  suffit pas. L'avertissement de la page disparaît, et `recuperationEmportee` vaut toujours `true`.
+- **Un coffre sans application installée** répond toujours « rien à sauvegarder » d'abord : on ne
+  demande pas un code pour rien.
+- **Après une révocation**, la preuve d'un code retiré ne compte plus : seul un code encore présent
+  dans l'enveloppe, et vérifié, permet de sauvegarder.
+- **Ce que le logiciel ne peut pas savoir** : qu'une feuille vérifiée a été perdue depuis. La
+  révocation d'urgence, puis un nouveau code, est la sortie.
+- Ni le format d'archive, ni l'enveloppe, ni les clés ne changent. Les archives déjà faites se
+  restaurent comme avant.

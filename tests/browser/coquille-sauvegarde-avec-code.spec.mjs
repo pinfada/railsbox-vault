@@ -11,18 +11,14 @@
 // l'application « démarrée » du menu est une ligne d'état simulée. Que Rails RELISE sa donnée après ce
 // chemin est prouvé par `tests/e2e/mise-a-jour-du-paquet.spec.mjs`, sur l'image de référence.
 
-import { createHash } from "node:crypto";
-
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
-import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
+import { descripteur, servirLApplication } from "../support/application-installable.mjs";
 import { lireLaProgression } from "../support/progression-du-parcours.mjs";
 import { expect, test } from "../support/test.mjs";
 
 const PHRASE = "une phrase de sauvegarde assez longue pour la calibration";
 const DELAI = 60_000;
-const OCTETS_DU_DISQUE = 16 * 512;
-const GRAINE = Buffer.alloc(OCTETS_DU_DISQUE, 0x42);
 const FORME_DU_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){6}$/;
 const RECEVOIR = "Recevoir votre code de récupération";
 const RECOPIER = "Recopier votre code de récupération";
@@ -33,58 +29,6 @@ const SAUVEGARDER = "Sauvegarder votre coffre";
 const ecran = (page, titre) => page.getByRole("heading", { level: 2, name: titre, exact: true });
 const bouton = (page, nom) => page.getByRole("button", { name: nom, exact: true });
 const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
-
-/** Une application de banc ; `precedent` : la version d'avant, encore servie. */
-function descripteur({ id = "sauvegarde-test", version = "1.0.0", precedent = null } = {}) {
-  const paquet = (lettre) => ({ nom: "p.ext4", octets: 4096, sha256: lettre.repeat(64) });
-  return {
-    descripteurVersion: 3,
-    application: { id, version, schema: "20260101000002" },
-    runtime: { version: "0.1.0" },
-    rootfs: { nom: "r.ext4", octets: 4096, sha256: "a".repeat(64) },
-    paquet: paquet("b"),
-    graine: {
-      nom: "graine-de-sauvegarde.ext4",
-      octets: OCTETS_DU_DISQUE,
-      sha256: createHash("sha256").update(GRAINE).digest("hex"),
-      disqueOctets: OCTETS_DU_DISQUE,
-    },
-    ...(precedent === null
-      ? {}
-      : {
-          precedent: {
-            application: { id, version: precedent, schema: "20260101000002" },
-            paquet: { ...paquet("d"), nom: "p-avant.ext4" },
-          },
-        }),
-    boot: {
-      cmdline: "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh",
-      memoireOctets: 33554432,
-      kernel: "k",
-      initrd: "i",
-      bios: "seabios.bin",
-      vgaBios: "vgabios.bin",
-      empreintes: EMPREINTES_DU_BOOT_D_EPREUVE,
-    },
-    prefixeDesArtefacts: "/artifacts/sauvegarde-test/",
-  };
-}
-
-/** Sert l'application ; `servie.descripteur` se change en cours d'épreuve. */
-async function servirLApplication(contexte) {
-  const servie = { descripteur: descripteur() };
-  await contexte.route("**/artifacts/application.json", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(servie.descripteur),
-    }),
-  );
-  await contexte.route("**/artifacts/sauvegarde-test/graine-de-sauvegarde.ext4", (route) =>
-    route.fulfill({ status: 200, contentType: "application/octet-stream", body: GRAINE }),
-  );
-  return servie;
-}
 
 /** Tous les fichiers que cette page a remis au navigateur. */
 function compterLesFichiers(page) {
@@ -356,6 +300,38 @@ test("un code perdu avant d'être ressaisi ne compte pas : le nouveau code se v�
   await restaurerAilleurs(browser, chemin, code);
 });
 
+test("un code remis mais jamais ressaisi ne suffit pas : « Sauvegarder d'abord » le fait ressaisir", async ({
+  page,
+  context,
+}) => {
+  const servie = await servirLApplication(context);
+  const fichiers = compterLesFichiers(page);
+  await ouvrirLaCoquille(page, "?vue=complete");
+  await ouvrirParLaPhrase(page);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await page.click("#creer-recuperation");
+  await expect(page.locator("#feuille-code")).toHaveText(FORME_DU_CODE, { timeout: DELAI });
+  const code = (await page.locator("#feuille-code").textContent()).trim();
+  await page.click("#demarrer-application");
+  await expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, {
+    timeout: DELAI,
+  });
+
+  servie.descripteur = descripteur({ version: "1.1.0", precedent: "1.0.0" });
+  await ouvrirLaCoquille(page);
+  await bouton(page, "Choisir un autre moyen d'ouvrir mon coffre").click();
+  await ouvrirParLaPhrase(page);
+  await bouton(page, "Sauvegarder d'abord").click({ timeout: DELAI });
+  await expect
+    .poll(async () => fichiers.length > 0 || (await ecran(page, VERIFIER).isVisible()), {
+      timeout: DELAI,
+    })
+    .toBe(true);
+  expect(fichiers, "aucun fichier sans code vérifié").toHaveLength(0);
+  await ressaisirLeCode(page, code, fichiers);
+  await sauvegardeRemise(page, fichiers);
+});
+
 test("« Revenir à mon application » annule la demande : ouvrir ensuite par le code ne sauvegarde rien", async ({
   page,
   context,
@@ -370,6 +346,8 @@ test("« Revenir à mon application » annule la demande : ouvrir ensuite par le
   await exigerLeCodeDAbord(page, fichiers);
   await bouton(page, "Revenir à mon application").click();
   await expect(ecran(page, TRAVAILLER)).toBeVisible();
-  await expect.poll(async () => (await lireLaProgression(page)).sauvegardeDemandee).toBe(false);
+  await expect
+    .poll(async () => (await lireLaProgression(page)).sauvegardeDemandee ?? false)
+    .toBe(false);
   expect(fichiers).toHaveLength(0);
 });

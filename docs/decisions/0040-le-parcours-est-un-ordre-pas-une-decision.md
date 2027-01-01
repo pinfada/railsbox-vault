@@ -407,3 +407,16 @@ déverrouillage par un script, reçoit le refus d'ordre du Worker
 Le bloc `retirer-codes` (« Retirer les autres codes de récupération ») vit à l'écran `accueil` (hors
 visite, ordre des 9 étapes inchangé), visible uniquement dès que le coffre porte au moins deux
 codes. Voir l'[ADR 0061](0061-retirer-les-codes-que-l-on-n-a-plus.md).
+
+### Note datée — 2027-01-01 (#609) : la sauvegarde mène au code, puis reprend
+
+« Sauvegarder mon coffre » sans code vérifié mène aux écrans existants de l'étape 3, quel que soit
+le chemin : étape 6, accueil, menu « Coffre », « Sauvegarder d'abord » avant une mise à jour, refus
+de démarrer. Une phrase y dit pourquoi et annonce que la sauvegarde se fera ensuite. L'ordre des
+neuf étapes ne change pas, et aucun écran n'est ajouté.
+
+La demande est retenue par un champ facultatif de `parcours.json`, `sauvegardeDemandee`, parce que
+verrouiller recharge la page. Il reste NON PROBANT : falsifié, il fait recliquer une fois sur «
+Sauvegarder mon coffre », que le Worker juge de nouveau. Revenir à l'application, ou ouvrir par un
+autre moyen que le code, annule la demande. La vue complète ne conduit pas : elle affiche le refus
+et sa conduite. Voir l'[ADR 0039](0039-sauvegarder-restaurer-revoquer-depuis-la-coquille.md).

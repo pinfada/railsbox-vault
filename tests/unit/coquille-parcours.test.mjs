@@ -218,6 +218,18 @@ test("la progression écrite ne porte que ses champs : jamais le code, jamais la
   assert.doesNotMatch(JSON.stringify(ecrite), /SECRET/);
 });
 
+test("#609 : la sauvegarde qui attend le code survit au rechargement, et un fichier sans elle reste lisible", () => {
+  const attend = progressionApres(rendue, "sauvegarde-demandee", true);
+  assert.equal(lireProgression(ecrireProgression(attend)).sauvegardeDemandee, true);
+  const faite = progressionApres(attend, "sauvegarde-demandee", false);
+  assert.equal("sauvegardeDemandee" in JSON.parse(ecrireProgression(faite)), false);
+  assert.equal(lireProgression(ecrireProgression(faite)).sauvegardeDemandee, false);
+  assert.equal(progressionApres(attend, "coffre-cree").sauvegardeDemandee, false);
+  assert.equal(progressionApres(attend, "restauree").sauvegardeDemandee, false);
+  const faux = { ...JSON.parse(ecrireProgression(attend)), sauvegardeDemandee: "oui" };
+  assert.deepEqual(lireProgression(JSON.stringify(faux)), PROGRESSION_INITIALE);
+});
+
 test("chaque pas rend une NOUVELLE progression, et un coffre neuf n'hérite d'aucune feuille éprouvée", () => {
   assert.equal(creee.etapeAtteinte, 4);
   assert.deepEqual(rendue.code, { rendu: true, version: 2 });

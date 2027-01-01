@@ -3,6 +3,15 @@
 import { COFFRE, rappelDuCodeEstDu } from "/src/coquille/parcours.mjs";
 import { TEXTES_DE_RECUPERATION as TEXTES } from "/src/coquille/textes-du-parcours.mjs";
 
+/** Les écrans qui mènent au code : une sauvegarde demandée y dit pourquoi elle attend (#609). */
+const ECRANS_DU_CODE = [
+  "code-annonce",
+  "code-feuille",
+  "code-a-verrouiller",
+  "code-a-verifier",
+  "code-verifier",
+];
+
 const MARQUEUR = "premiere-reponse-rails";
 
 export function memoriserLaPremiereReponse(navigateur, vueComplete) {
@@ -118,9 +127,15 @@ export function monterLeRappel({ doc, noeud, dire, etat, allerA, rendre, revocat
         : feuilleEprouvee === null && (ouvert || verrouille) && !eprouveeAvantOuverture;
     const proposer = ouvert && rappelDuCodeEstDu({ premiereReponse, feuilleEprouvee });
     const conseil = aProuver ? moyenSansFeuille(observation.moyens) : "";
-    const message = conseil || (proposer ? TEXTES.rappelDuCode : "");
+    const sauvegardeEnAttente =
+      etat.progression?.sauvegardeDemandee === true &&
+      ECRANS_DU_CODE.includes(etat.ecran) &&
+      (!enModeTravail || menu.open);
+    const message = sauvegardeEnAttente
+      ? TEXTES.avantLaSauvegarde
+      : conseil || (proposer ? TEXTES.rappelDuCode : "");
     rappel.hidden = message === "" && !proposer;
-    bouton.hidden = !proposer;
+    bouton.hidden = !proposer || sauvegardeEnAttente;
     bouton.setAttribute("aria-disabled", String(constat === null));
     dire(texte.id, message);
     dire(bouton.id, aUnCode ? TEXTES.verifierLeCode : TEXTES.enregistrerLeCode);

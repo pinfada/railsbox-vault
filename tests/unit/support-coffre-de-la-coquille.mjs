@@ -99,6 +99,8 @@ export async function poserLEnveloppe(banc, { avecRecuperation = true } = {}) {
     identifiantVolume: IDENTIFIANT_DU_COFFRE,
     kek: KEK,
   });
+  // Ce qu'un Worker retiendrait une fois la feuille vérifiée : la sauvegarde l'exige (#609).
+  banc.eprouves = [moyen.identifiantEmplacement];
   return { support, code: moyen.rendre() };
 }
 

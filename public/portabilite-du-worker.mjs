@@ -48,6 +48,7 @@ import {
   executerRetraitDesCodes,
   retirerCopieResiduelle,
 } from "/src/coquille/retrait-des-codes.mjs";
+import { feuilleEprouvee } from "/src/coquille/preuve-de-la-feuille.mjs";
 import { inventorierEnveloppe, revoquerToutSauf } from "/src/vm/enveloppe-de-cle.mjs";
 import {
   construireEnveloppeDeRecuperation,
@@ -258,6 +259,7 @@ async function sauvegarder(contexte, correlation) {
   const octetsDuManifeste = await prim.lireVoisin(manifestSidecarName(NOM_DU_VOLUME_APPLICATIF));
   if (octetsDuManifeste === null) throw refus(CODES_REFUS_COQUILLE.applicationNonInstallee);
   const manifeste = parseManifest(octetsDuManifeste);
+  await exigerUnCodeVerifie(contexte);
 
   return contexte.enBattant(correlation, async () => {
     // Le POINT DE CONTRÔLE (ADR 0039, décision 3) : l'application est arrêtée d'abord. Rails ne
@@ -282,6 +284,24 @@ async function sauvegarder(contexte, correlation) {
       barrieres: interne.barrieres,
     });
   });
+}
+
+/**
+ * Exige qu'un code ENCORE présent ait ouvert ce coffre (#609), avant d'arrêter l'application et
+ * d'écrire quoi que ce soit : tous les chemins vers une sauvegarde passent ici.
+ *
+ * L'emplacement de la séance compte aussi : ouvert par le code, le coffre vient de le vérifier, même
+ * si la preuve n'a pas pu être relue ou inscrite. Sans cela, un secteur de preuve abîmé interdirait
+ * toute sauvegarde pour toujours. Une phrase ou une passkey n'y change rien : `feuilleEprouvee` ne
+ * retient que les emplacements de récupération.
+ */
+async function exigerUnCodeVerifie({ interne, support }) {
+  const inventaire = await inventorierEnveloppe({
+    support: support(),
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+  });
+  const verifies = [...(interne.eprouves ?? []), interne.identifiantEmplacement];
+  if (!feuilleEprouvee(verifies, inventaire)) throw refus(CODES_REFUS_COQUILLE.sauvegardeSansCode);
 }
 
 /** La taille des tranches dans lesquelles l'archive est détachée de sa copie OPFS. */

@@ -143,6 +143,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
   sauvegarde: Object.freeze([
     C.volumeVerrouille,
     C.applicationNonInstallee,
+    C.sauvegardeSansCode,
     C.gesteEnCours,
     C.disqueDUnAutreCoffre,
     C.enveloppeManquante,
@@ -591,6 +592,11 @@ const TABLE = Object.freeze({
   [C.applicationNonInstallee]: [
     K.recommencer,
     "Il n'y a encore rien à sauvegarder : démarrez l'application une première fois.",
+  ],
+  [C.sauvegardeSansCode]: [
+    K.autre,
+    "Votre coffre n'a pas encore été sauvegardé. Recevez un code de récupération, puis ouvrez le " +
+      "coffre avec ce code : la sauvegarde sera alors possible.",
   ],
 
   // --- Restaurer ---------------------------------------------------------------------------------

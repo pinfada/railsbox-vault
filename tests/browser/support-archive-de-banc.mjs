@@ -15,6 +15,7 @@ import {
   DELAI,
   ouvrirEtImprimerUnCode,
   ouvrirLaCoquille,
+  ouvrirParLeCode,
   releve,
 } from "./support-course-onglets.mjs";
 
@@ -78,6 +79,10 @@ export async function fabriquerUneArchive(navigateur, chemin, baseURL) {
     await expect(page.locator("#cycle-etat")).not.toHaveText(/au-repos|demarrage-en-cours/, {
       timeout: DELAI,
     });
+    // La sauvegarde exige un code VÉRIFIÉ (#609) : le coffre se rouvre par lui avant.
+    await ouvrirLaCoquille(page);
+    await ouvrirParLeCode(page, feuille);
+    await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
     const telechargement = page.waitForEvent("download", { timeout: DELAI });
     await page.click("#sauvegarder-le-coffre");
     let fichier;

@@ -51,7 +51,7 @@ const SONDE_DE_LA_PHASE_MS = 1_000;
  *           dire: (id: string, texte: string) => void, lireJson: (id: string) => object,
  *           pas: (evenement: string, valeur?: unknown) => void,
  *           allerA: (etape: number | null) => void, rendre: () => void,
- *           noterLaPremiereReponse: () => void }} page
+ *           noterLaPremiereReponse: () => void, sauvegardeApresLeCode: object }} page
  */
 export function brancherLesObservateurs({
   noeud,
@@ -63,6 +63,7 @@ export function brancherLesObservateurs({
   rendre,
   revocation,
   noterLaPremiereReponse,
+  sauvegardeApresLeCode,
 }) {
   function conduiteDuRefus(code, rapport) {
     if (code === CODES_REFUS_COQUILLE.applicationEtrangere) {
@@ -103,7 +104,8 @@ export function brancherLesObservateurs({
     if (depuis === "choisir") pas("coffre-cree");
     // Ce que l'ouverture PROUVE de la feuille, c'est le Worker qui l'a constaté, et l'état l'a lu.
     const eprouvee = constat.feuilleEprouvee === true;
-    if (!etat.nouveauCodeDemande || eprouvee) {
+    const parLeCode = eprouvee || depuis === "code-verifier" || depuis === "recuperer";
+    if (!sauvegardeApresLeCode.surOuverture(parLeCode) && (!etat.nouveauCodeDemande || eprouvee)) {
       allerA(etapeApres(depuis, "ouverture", etat.pointeur));
     }
     dire("parcours-attente", "");
@@ -156,6 +158,8 @@ export function brancherLesObservateurs({
     if (ligne.evenement === "sauvegarde-en-cours") {
       const cycle = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement;
       etat.etaitDemarree = cycle === "application-demarree" && !etat.applicationArretee;
+      // Code non vérifié : le Worker refuse AVANT d'arrêter l'application, qui reste affichée (#609).
+      if (revocation.lireLeConstat()?.feuilleEprouvee === false) return;
       etat.applicationArretee = true;
       etat.referenceDesRefus = null;
       return dire("parcours-attente", MESSAGES.sauvegardeEnCours);
@@ -164,8 +168,12 @@ export function brancherLesObservateurs({
       return dire("parcours-attente", MESSAGES.restaurationEnCours);
     }
     dire("parcours-attente", "");
+    // Sans code vérifié, la sauvegarde n'est pas refusée à la personne : elle mène au code (#609).
+    if (ligne.code === CODES_REFUS_COQUILLE.sauvegardeSansCode && sauvegardeApresLeCode.demander())
+      return;
     if (ligne.evenement.endsWith("-refusee")) return refuser(ligne.code);
     if (ligne.evenement === "sauvegarde-prete") {
+      etat.applicationArretee = true;
       const ecrite = lireJson("coquille-rapport").portabilite?.sauvegarde?.taille ?? null;
       reussir(accueil.texteDeSauvegardePrete(etat.etaitDemarree === true, ecrite));
       // Un refus qui TIENT reste affiché après la sauvegarde (Q7) : elle ne l'a pas levé.

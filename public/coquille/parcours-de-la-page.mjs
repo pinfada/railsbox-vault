@@ -47,6 +47,7 @@ import { creerLaBarreDuCoffre } from "./barre-du-coffre.mjs";
 import { brancherLesObservateurs } from "./observateurs-du-parcours.mjs";
 import { memoriserLaPremiereReponse, monterLeRappel } from "./rappel-de-recuperation.mjs";
 import { surveillerLaPression } from "./pression-du-bouton.mjs";
+import { creerLaSauvegardeApresLeCode } from "./sauvegarde-apres-le-code.mjs";
 import { ancreSaisie } from "/src/coquille/interface-de-deverrouillage.mjs";
 import { etatDeLaSaisie } from "/src/coquille/saisie-du-code.mjs";
 import { ecranImposeDeLEtat, observationDeLEtat } from "/src/coquille/ecran-de-la-revocation.mjs";
@@ -156,6 +157,8 @@ export function creerParcoursDeLaPage({
   let ecritureEnCours = null;
   const premiereReponse = memoriserLaPremiereReponse(navigateur, vueComplete);
   const rendreLeRappel = monterLeRappel({ doc, noeud, dire, rendre, etat, allerA, revocation });
+  const page = { doc, noeud, etat, pas, allerA, revocation, vueComplete };
+  const sauvegardeApresLeCode = creerLaSauvegardeApresLeCode(page);
 
   async function fichierDeProgression(creer) {
     const racine = await navigateur.storage.getDirectory();
@@ -307,11 +310,9 @@ export function creerParcoursDeLaPage({
   /**
    * Les boutons d'un geste long sont FERMÉS tant qu'un geste est en cours (#215).
    *
-   * Fermer est IMMÉDIAT ; ROUVRIR attend que la mise en page se soit posée (#251). La fin d'un geste
-   * long change la page — la ligne de progression se retire, les blocs se replient — et rouvrir dans
-   * la même image offrirait un bouton qui bouge encore : une main déjà visée cliquerait à côté, sans
-   * aucun signe. Un bouton fermé, lui, SE VOIT fermé ; la personne attend. Deux images suffisent : la
-   * première applique les écritures, la seconde les mesure posées.
+   * Fermer est IMMÉDIAT ; ROUVRIR attend que la mise en page se soit posée (#251) : rouvrir dans la
+   * même image offrirait un bouton qui bouge encore, et une main déjà visée cliquerait à côté. Deux
+   * images suffisent : la première applique les écritures, la seconde les mesure posées.
    */
   function fermerLesGestesEnCours() {
     if (vueComplete) return;
@@ -329,6 +330,7 @@ export function creerParcoursDeLaPage({
         const bouton = noeud(id);
         if (bouton !== null && bouton.disabled !== maintenant) bouton.disabled = maintenant;
       }
+      if (!maintenant) sauvegardeApresLeCode.reprendre();
     };
     if (enCours) poser();
     else pression.apresDeuxImages("gestes-longs", poser);
@@ -338,10 +340,9 @@ export function creerParcoursDeLaPage({
   }
 
   /**
-   * L'aide est un conteneur neutre, et un repli nommé seulement quand Rails est prêt (revue de la PR
-   * #216, constat 7). Ses paragraphes sont DÉPLACÉS d'un conteneur à l'autre, jamais recréés : leurs
-   * identifiants restent ceux que `dire` écrit. Le focus posé sur le résumé qui disparaît revient au
-   * titre, pour ne pas tomber au document.
+   * L'aide : un conteneur neutre, et un repli nommé quand Rails est prêt (PR #216, constat 7). Ses
+   * paragraphes sont DÉPLACÉS, jamais recréés : `dire` garde leurs identifiants. Le focus posé sur le
+   * résumé qui disparaît revient au titre.
    */
   function mettreLAideEnForme(enRepli) {
     const actuelle = noeud("parcours-aide");
@@ -581,14 +582,12 @@ export function creerParcoursDeLaPage({
   geste("parcours-continuer", () =>
     allerA(etapeApres(etat.ecran, "continuer", etat.pointeur, etat.progression.etapeAtteinte)),
   );
-  // « Revenir à mon application » (#239) : aucun geste du Worker, l'étape 4 seulement. L'application
-  // démarrée le reste ; arrêtée, « Démarrer » choisit entre installation, instantané et boot à froid.
+  // « Revenir à mon application » (#239) : l'étape 4, et aucun geste du Worker.
   geste("parcours-retour-application", () => {
     // La table décide d'abord (e18) : pas de retour pendant l'envoi d'une révocation.
     revocation.appliquer({ type: "revenir-a-l-application" });
   });
-  // « Je n'ai plus cette feuille » : aucun geste n'est envoyé au Worker ici. L'écran revient à
-  // l'annonce, où la personne prépare son papier, et c'est le bouton d'avant qui crée le code.
+  // « Je n'ai plus cette feuille » ne demande rien au Worker : l'écran revient à l'annonce.
   geste("parcours-nouveau-code", () => {
     etat.nouveauCodeDemande = true;
     etat.codeDemande = true;
@@ -597,8 +596,7 @@ export function creerParcoursDeLaPage({
   geste("parcours-garder-ma-feuille", () => {
     etat.nouveauCodeDemande = false;
   });
-  // La recopie n'est plus JUGÉE ici (#239) : la feuille s'éprouve en ouvrant le coffre, verrouillé,
-  // par son code. Le code reste dans le document jusqu'au verrouillage, qui recharge la page.
+  // La recopie n'est plus JUGÉE ici (#239) : la feuille s'éprouve en rouvrant le coffre par son code.
   geste("parcours-code-recopie", () => {
     etat.sousEtatDuCode = SOUS_ETATS_DU_CODE.recopie;
   });
@@ -656,6 +654,7 @@ export function creerParcoursDeLaPage({
     rendre,
     revocation,
     noterLaPremiereReponse: premiereReponse.noter,
+    sauvegardeApresLeCode,
   });
 
   // Ces exécuteurs du magasin reportent les changements d'étape hors de la transition.
@@ -670,6 +669,7 @@ export function creerParcoursDeLaPage({
       if (cible !== null) {
         etat.codeDemande = false;
         etat.nouveauCodeDemande = false;
+        sauvegardeApresLeCode.oublier();
         allerA(cible);
       }
       rendre();

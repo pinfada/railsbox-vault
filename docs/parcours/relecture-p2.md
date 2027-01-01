@@ -485,6 +485,9 @@ Après la première utilisation de l'application, le coffre propose d'enregistre
 > Vérifier mon code de récupération
 >
 > Choisir un autre moyen d'ouvrir mon coffre
+>
+> Avant de sauvegarder, recevez votre code de récupération et vérifiez-le : lui seul ouvrira la
+> sauvegarde sur un autre appareil. La sauvegarde se fera ensuite d'elle-même.
 
 ### Écran : Recevoir votre code de récupération
 
@@ -526,9 +529,8 @@ Messages qui peuvent s'afficher sur cet écran :
 ### Écran : Vérifier votre code de récupération
 
 > Pour être sûr que votre feuille est juste, vous allez vous en servir : verrouillez votre coffre,
-> puis rouvrez-le avec le code que vous venez de recopier. Le code quitte alors cette page. Votre
-> coffre est encore vide : si vous vous êtes trompé en recopiant, votre phrase le rouvre, et rien
-> n'est perdu.
+> puis rouvrez-le avec le code que vous venez de recopier. Le code quitte alors cette page. Si vous
+> vous êtes trompé en recopiant, votre phrase le rouvre, et rien n'est perdu.
 >
 > Ce que vous avez à faire : Cliquez sur « Verrouiller mon coffre », puis ouvrez-le avec le code de
 > votre feuille. Si vous n'avez pas fini de recopier, cliquez d'abord sur « Revoir mon code ».
@@ -1407,6 +1409,8 @@ faire.
 - La page demandée à l'application est trop volumineuse pour être affichée ici.
 - Ce coffre a atteint une limite de sécurité que cette version de RailsBox Vault ne sait pas encore
   renouveler. Rien n'a été perdu. Faites une sauvegarde, puis demandez de l'aide.
+- Votre coffre n'a pas encore été sauvegardé. Recevez un code de récupération, puis ouvrez le coffre
+  avec ce code : la sauvegarde sera alors possible.
 - Cette sauvegarde a été faite sans code de récupération : elle ne peut s'ouvrir nulle part
   ailleurs. Rien n'a été écrit.
 - Cette sauvegarde ne s'ouvre pas par un code de récupération. Rien n'a été écrit.
