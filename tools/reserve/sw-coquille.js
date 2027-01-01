@@ -168,12 +168,18 @@ async function completer(cache, tolerant) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Installation : tout ou rien. Un cache de même identité qui existe déjà n'est JAMAIS supprimé ; un
+// Installation : tout ou rien. Un cache de même identité qui porte des entrées n'est JAMAIS supprimé ; un
 // échec ne supprime que le cache que CETTE installation a créé.
 // ---------------------------------------------------------------------------------------------
 async function installer() {
   if (CONFIG.retrait) return; // le script de retrait n'installe rien
-  const existait = await caches.has(NOM_DU_CACHE);
+  let existait = await caches.has(NOM_DU_CACHE);
+  // Un cache orphelin VIDE ne sert personne, et WebKit en session privée y perd toute écriture sans le dire
+  // (#561) : le Worker deviendrait actif sans réserve. On en recrée un.
+  if (existait && (await (await caches.open(NOM_DU_CACHE)).keys()).length === 0) {
+    await caches.delete(NOM_DU_CACHE);
+    existait = false;
+  }
   const cache = await caches.open(NOM_DU_CACHE);
   try {
     await completer(cache, false);
@@ -346,7 +352,10 @@ self.addEventListener("message", (evenement) => {
     evenement.waitUntil(
       self.clients
         .matchAll({ includeUncontrolled: true, type: "window" })
-        .then((liste) => repondre({ fenetres: liste.length })),
+        // Un cadre n'est pas une fenêtre : Firefox compte le cadre applicatif encore vide (`about:blank`).
+        .then((liste) =>
+          repondre({ fenetres: liste.filter((c) => c.frameType !== "nested").length }),
+        ),
     );
     return;
   }

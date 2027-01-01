@@ -13,7 +13,7 @@
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
 import { monterLeBandeau } from "/src/coquille/reserve-bandeau.mjs";
 import { creerLaReserveDeLaPage } from "/src/coquille/reserve-portail.mjs";
-import { retirerLaCopie } from "/src/coquille/reserve-retrait.mjs";
+import { appliquerLeGesteDeRetrait } from "/src/coquille/reserve-retrait.mjs";
 import { RESERVE_PUBLIEE } from "./reserve-publiee.mjs";
 
 /** La poignée de main : la séquence que le Worker annonce (`reserve-annonce-du-worker.mjs`), ou son silence. */
@@ -47,10 +47,13 @@ export function creerLaReserve({ rapport, publier, terminer, creerLeCanal }) {
   }
   const bandeau = monterLeBandeau({
     document,
-    surRetrait: async () => {
-      await retirerLaCopie({ conteneur: navigator.serviceWorker, caches });
-      location.reload();
-    },
+    surRetrait: () =>
+      appliquerLeGesteDeRetrait({
+        conteneur: navigator.serviceWorker,
+        caches: window.caches,
+        recharger: () => location.reload(),
+        dire: (motif) => bandeau.direLeRetraitSansEffet(motif),
+      }),
   });
   rapport.reserve = {
     sequence: RESERVE_PUBLIEE.sequence,

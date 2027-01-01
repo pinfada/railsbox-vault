@@ -14,6 +14,7 @@ import { ETATS_DE_FRAICHEUR as E } from "../../src/coquille/reserve-fraicheur.mj
 import {
   TEXTE_DU_GESTE_DE_RETRAIT,
   TEXTE_PREPARATION,
+  TEXTES_DU_RETRAIT_SANS_EFFET,
   monterLeBandeau,
 } from "../../src/coquille/reserve-bandeau.mjs";
 import {
@@ -90,6 +91,55 @@ test("`afficher` dit l'état observé, avec son identifiant ; la préparation et
     messageDeRefus(C.reserveAbsente),
     /Ouvrez le coffre dans une fenêtre normale d'un navigateur à jour/,
   );
+});
+
+test("un retrait sans effet est DIT, effacé à l'appui suivant, et un second appui pendant le geste ne compte pas (#561)", async () => {
+  const document = faireUnDocument();
+  let appuis = 0;
+  let finir;
+  const bandeau = monterLeBandeau({
+    document,
+    surRetrait: () => {
+      appuis += 1;
+      return new Promise((resoudre) => {
+        finir = resoudre;
+      });
+    },
+  });
+  const [, , bouton, retrait] = document.body.enfants[0].enfants;
+  assert.equal(retrait.attributs.role, "alert");
+  bandeau.direLeRetraitSansEffet("autres-fenetres");
+  assert.equal(retrait.textContent, TEXTES_DU_RETRAIT_SANS_EFFET["autres-fenetres"]);
+  const premier = bouton.ecouteurs.click();
+  assert.equal(retrait.textContent, "", "l'ancien message ne reste pas pendant un nouvel essai");
+  // Compté SANS attendre le second appui : s'il relançait le geste, il ne se réglerait jamais.
+  const second = bouton.ecouteurs.click();
+  assert.equal(appuis, 1);
+  finir();
+  await Promise.all([premier, second]);
+  bouton.ecouteurs.click();
+  assert.equal(appuis, 2, "le geste reste rejouable");
+});
+
+test("une fois la copie PARTIE, le geste reste fermé jusqu'au rechargement ; un retrait sans effet ou une erreur le rouvrent (#561)", async () => {
+  const document = faireUnDocument();
+  let appuis = 0;
+  const issues = [() => false, () => Promise.reject(new Error("panne")), () => true, () => false];
+  monterLeBandeau({ document, surRetrait: async () => issues[appuis++]() });
+  const [, , bouton] = document.body.enfants[0].enfants;
+  await bouton.ecouteurs.click();
+  await assert.rejects(bouton.ecouteurs.click(), /panne/);
+  await bouton.ecouteurs.click();
+  assert.equal(appuis, 3, "rejouable tant que la copie n'est pas partie");
+  await bouton.ecouteurs.click();
+  assert.equal(appuis, 3, "plus rien après un retrait réussi");
+});
+
+test("les textes du retrait sans effet disent que RIEN n'a été supprimé, et n'invitent jamais à effacer les données du site (#561)", () => {
+  for (const texte of Object.values(TEXTES_DU_RETRAIT_SANS_EFFET)) {
+    assert.match(texte, /Rien n'a été supprimé\./);
+    assert.doesNotMatch(texte, /effac|vide[rz]|nettoy|données|cookies|réglages|historique/i);
+  }
 });
 
 test("les NOMS STABLES : le script du SW écrit le même préfixe que le produit ; l'URL est à la racine ; aucun ancien préfixe", () => {
