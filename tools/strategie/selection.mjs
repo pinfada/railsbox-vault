@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { planifier, qualification, ordonner } from "./plan.mjs";
 import { echecsRecents } from "./bilan.mjs";
 
@@ -31,17 +31,25 @@ if (!fichiers.length) {
 }
 const plan = planifier(
   fichiers,
-  fichiers.filter((f) => !existsSync(f)),
+  fichiers.filter((f) => !lstatSync(f, { throwIfNoEntry: false })?.isFile()),
 );
+const action = process.env.VAULT_ACTION;
 const complet = qualification(plan, {
-  action: process.env.VAULT_ACTION,
-  label: process.env.VAULT_LABEL,
+  action,
+  recette: process.env.VAULT_RECETTE === "true",
   draft: process.env.VAULT_BROUILLON === "true",
 });
+const texteSeul =
+  plan.texteSeul &&
+  !complet &&
+  ["opened", "reopened", "synchronize", "ready_for_review"].includes(action);
 const cible =
   plan.navigateur.some((n) => existsSync("tests/browser/" + n + ".spec.mjs")) || plan.apparence;
 mkdirSync("reports/strategie", { recursive: true });
-writeFileSync("reports/strategie/plan.json", JSON.stringify({ ...plan, complet }, null, 2) + "\n");
+writeFileSync(
+  "reports/strategie/plan.json",
+  JSON.stringify({ ...plan, texteSeul, complet }, null, 2) + "\n",
+);
 const resume =
   [
     "### Sélection des tests",
@@ -54,6 +62,7 @@ const resume =
       plan.court +
       " · Qualification complète · " +
       complet,
+    "CI texte seul · " + texteSeul,
     "Fichiers sans règle · " + plan.inconnus.length,
   ].join("\n\n") + "\n";
 console.log(resume);
@@ -61,7 +70,7 @@ if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMM
 if (process.env.GITHUB_OUTPUT)
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `court=${plan.court}\ncomplet=${complet}\ncible=${cible}\n`,
+    `court=${plan.court}\ncomplet=${complet}\ncible=${cible}\ntexte_seul=${texteSeul}\n`,
   );
 function lancer(args) {
   const resultat = spawnSync(process.execPath, args, { stdio: "inherit" });
