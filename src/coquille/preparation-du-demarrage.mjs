@@ -82,7 +82,14 @@ function fragmentEtTagEffectifs(fragment, etat) {
   if (resolu.mode === "refus") return { refus: C.distributionNonSignee };
   if (resolu.mode === "distribution") {
     if (etat === null) return { refus: C.distributionNonSignee };
-    return { fragmentEffectif: fragment, tagAttendu: resolu.lien.tag };
+    const depotEpingle = etat.epinglage?.depot;
+    const memeDepot = depotEpingle?.toLowerCase() === resolu.lien.depot.toLowerCase();
+    return {
+      fragmentEffectif: memeDepot
+        ? `#ouvrir=github.com/${depotEpingle}${resolu.lien.tag === null ? "" : `&tag=${resolu.lien.tag}`}`
+        : fragment,
+      tagAttendu: resolu.lien.tag,
+    };
   }
   if (fragment === "" && etat !== null && etat.epinglage?.depot !== undefined) {
     return { fragmentEffectif: `#ouvrir=github.com/${etat.epinglage.depot}`, tagAttendu: null };
