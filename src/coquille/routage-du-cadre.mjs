@@ -56,6 +56,11 @@ export const CODES_DU_ROUTAGE = Object.freeze({
    * d'intégration de la PR #203, constat 5).
    */
   cheminReserve: "CADRE_CHEMIN_RESERVE",
+  /**
+   * Un Worker PARTAGÉ (#616, ADR 0068) : sous Chromium, il peut survivre cinq minutes à la dernière page
+   * de l'application, et continuer d'écrire dans le stockage de l'adresse applicative.
+   */
+  workerPartage: "CADRE_WORKER_PARTAGE_REFUSE",
 });
 
 /**
@@ -65,6 +70,7 @@ export const CODES_DU_ROUTAGE = Object.freeze({
  * @param {{ mode: string, destination: string, reserve: boolean, cheminDuCourtier: boolean }} requete
  */
 export function presencesNecessaires({ mode, destination, reserve, cheminDuCourtier }) {
+  if (destination === "sharedworker") return false;
   if (mode !== "navigate") return !reserve;
   if (destination !== "iframe") return false;
   return !cheminDuCourtier;
@@ -125,6 +131,10 @@ export function routerLaRequete({
   reserve = false,
   cheminDuCourtier = false,
 }) {
+  // Avant tout le reste, chemin réservé compris : aucun script ne fait naître un Worker partagé.
+  if (destination === "sharedworker") {
+    return { issue: ISSUES_DU_ROUTAGE.refus, code: CODES_DU_ROUTAGE.workerPartage };
+  }
   const courtiers = presences.filter((presence) => presence.porte === true).map(({ id }) => id);
   const incertains = presences.filter((presence) => presence.porte === null).length;
 
@@ -150,6 +160,23 @@ export function routerLaRequete({
   }
 
   if (destination !== "iframe") return { issue: ISSUES_DU_ROUTAGE.reseau };
+  return routerUneNavigationDeCadre(courtiers, incertains);
+}
+
+/**
+ * Un Service Worker en attente peut-il remplacer l'ancien ? Seulement si aucun AUTRE courtier n'est en
+ * service : il prendrait la main sur lui sans connaître ses liaisons, et l'application ouverte là-bas ne
+ * recevrait plus que des refus (#616). Un candidat muet compte comme en service.
+ *
+ * @param {readonly Presence[]} presences
+ * @param {string} demandeur l'identifiant du courtier qui demande la relève
+ */
+export function releveAdmise(presences, demandeur) {
+  return presences.every(({ id, porte }) => id === demandeur || porte === false);
+}
+
+/** Une navigation de CADRE : au seul courtier, à personne, ou refusée dès que le choix est ambigu. */
+function routerUneNavigationDeCadre(courtiers, incertains) {
   if (courtiers.length + incertains === 0) return { issue: ISSUES_DU_ROUTAGE.reseau };
   if (courtiers.length + incertains > 1) {
     return {

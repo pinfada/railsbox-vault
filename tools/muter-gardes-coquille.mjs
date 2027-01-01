@@ -59,6 +59,7 @@ const EPREUVE_DEVERROUILLAGE = "tests/unit/coquille-deverrouillage.test.mjs";
 const EPREUVE_RELAIS = "tests/unit/coquille-relais-http.test.mjs";
 const EPREUVE_POLITIQUE_DU_CADRE = "tests/unit/coquille-politique-du-cadre.test.mjs";
 const EPREUVE_ROUTAGE = "tests/unit/coquille-routage-du-cadre.test.mjs";
+const EPREUVE_CONTROLEUR = "tests/unit/coquille-controleur-du-cadre.test.mjs";
 const EPREUVE_FRONTIERE_APPLICATIVE = "tests/unit/coquille-frontiere-applicative.test.mjs";
 const EPREUVE_RELAIS_DU_WORKER = "tests/unit/coquille-relais-du-worker.test.mjs";
 
@@ -777,6 +778,64 @@ export const MUTATIONS = Object.freeze([
     fichier: ROUTAGE,
     avant: '  if (destination !== "iframe") return { issue: ISSUES_DU_ROUTAGE.reseau };\n',
     apres: "",
+    epreuves: [EPREUVE_ROUTAGE],
+  },
+  // --- Les Workers PARTAGÉS (#616, ADR 0068) --------------------------------------------------------
+  {
+    nom: "un Worker PARTAGÉ est refusé",
+    garde: "routerLaRequete — la destination `sharedworker`",
+    fichier: ROUTAGE,
+    avant: '  if (destination === "sharedworker") {\n',
+    apres: "  if (false) {\n",
+    epreuves: [EPREUVE_ROUTAGE],
+  },
+  {
+    nom: "aucun Worker ne naît d'un `blob:`, que le Service Worker ne verrait pas",
+    garde: "POLITIQUE_DU_CADRE — `script-src` sans `blob:`",
+    fichier: RELAIS,
+    avant: "  \"script-src 'self' 'unsafe-inline'\",\n",
+    apres: "  \"script-src 'self' 'unsafe-inline' blob:\",\n",
+    epreuves: [EPREUVE_POLITIQUE_DU_CADRE],
+  },
+  {
+    nom: "l'application ne s'ouvre pas sous un Service Worker d'avant le refus",
+    garde: "porteLesGardes — l'adresse du contrôleur, version des gardes comprise",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant: "  return `${pathname}${search}` === ADRESSE_DU_SERVICE_WORKER;\n",
+    apres: "  return `${pathname}${search}` !== null;\n",
+    epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "un Service Worker qui ne s'inscrit pas ou ne vient pas se dit, au lieu de laisser un cadre vide",
+    garde: "prendreLeControle — la borne, posée AVANT l'inscription",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant:
+      '      () => conclure(rejete, new DOMException("aucun contrôleur à jour", "TimeoutError")),\n',
+    apres: "      () => {},\n",
+    epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "un autre onglet en service est NOMMÉ, sans attendre la borne",
+    garde: "demanderLaMain — la relève refusée",
+    fichier: "public/cadre/courtier-du-cadre.mjs",
+    avant: "      if (data?.type === TYPES_DU_CADRE.releveRefusee) surRefus();\n",
+    apres: "",
+    epreuves: [EPREUVE_CONTROLEUR],
+  },
+  {
+    nom: "la mise à jour ne coupe pas l'application ouverte dans un autre onglet",
+    garde: "releveAdmise — les autres courtiers",
+    fichier: ROUTAGE,
+    avant: "id === demandeur || porte === false",
+    apres: "true",
+    epreuves: [EPREUVE_ROUTAGE],
+  },
+  {
+    nom: "un courtier muet compte comme en service",
+    garde: "releveAdmise — la présence incertaine",
+    fichier: ROUTAGE,
+    avant: "id === demandeur || porte === false",
+    apres: "id === demandeur || porte !== true",
     epreuves: [EPREUVE_ROUTAGE],
   },
   // --- Le relais côté WORKER DE CONFIANCE (revues de la PR #203 : sécurité 3, intégration 7) ------

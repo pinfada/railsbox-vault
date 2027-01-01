@@ -117,6 +117,13 @@ test("l'évaluateur MORD : chaque façon d'ouvrir une voie est vue", () => {
   assert.deepEqual(ouvertures(base.replace("frame-src 'none'", "frame-src blob:")), [
     ["frame-src", "blob:"],
   ]);
+  // `script-src` gouverne aussi les Workers : un Worker partagé né d'un `blob:` n'est demandé à personne,
+  // et le Service Worker du cadre ne le verrait pas (#616, ADR 0068).
+  assert.ok(
+    ouvertures(base.replace("script-src 'self'", "script-src 'self' blob:")).some(
+      ([voie, jeton]) => voie === "worker-src" && jeton === "blob:",
+    ),
+  );
 });
 
 test("la politique du CADRE ne laisse AUCUNE voie hors de l'origine (#341)", () => {
