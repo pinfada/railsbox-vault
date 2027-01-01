@@ -14,7 +14,7 @@
 #              contourné, elle échoue bruyamment au lieu d'être repliée en silence ;
 #   cache      `:memory_store` (32 Mio), sauf un cache déjà local ;
 #   jobs       `:async`, dans le processus Puma, sauf `:inline`, `:async` ou `:test` ;
-#   courrier   `:file`, retenu sous /app/var/courrier, sauf `:file` ou `:test` ;
+#   courrier   `:file`, retenu sous /app/var/courrier, sauf `:test` ;
 #   cable      `async` ;
 #   fichiers   ActiveStorage sur `Disk` sous /app/var/storage, si le service déclaré est distant
 #              ou absent.
@@ -40,6 +40,10 @@ module VaultEnvironnement
     ActiveSupport::Cache::MemoryStore ActiveSupport::Cache::FileStore ActiveSupport::Cache::NullStore
   ].freeze
   JOBS_LOCAUX = %i[async inline test].freeze
+  CLASSES_DE_JOBS_LOCALES = %w[
+    ActiveJob::QueueAdapters::AsyncAdapter ActiveJob::QueueAdapters::InlineAdapter
+    ActiveJob::QueueAdapters::TestAdapter
+  ].freeze
   COURRIERS_LOCAUX = %i[file test].freeze
   STOCKAGES_DISTANTS = %w[S3 GCS AzureStorage Mirror].freeze
 
@@ -146,8 +150,31 @@ module VaultEnvironnement
   end
 
   def self.adaptateur_de_jobs(declare)
+    return declare if CLASSES_DE_JOBS_LOCALES.include?(declare.class.name)
+
     nom = declare.is_a?(Symbol) || declare.is_a?(String) ? declare.to_sym : nil
     JOBS_LOCAUX.include?(nom) ? nom : :async
+  end
+
+  # Rails applique sa configuration par ce setter. Le même setter est hérité par les jobs, qui
+  # peuvent aussi changer d'adaptateur après le démarrage.
+  module JobsLocaux
+    def queue_adapter=(adaptateur)
+      super(VaultEnvironnement.adaptateur_de_jobs(adaptateur))
+    end
+  end
+
+  # Mail appelle les intercepteurs juste avant l'envoi, par deliver comme par deliver!.
+  # Après eux, le transport et le chemin du coffre gagnent sur les réglages de chaque message.
+  module CourrierLocal
+    def inform_interceptors
+      super
+      return unless delivery_handler.is_a?(Class) && delivery_handler <= ActionMailer::Base
+      return if delivery_method.instance_of?(Mail::TestMailer)
+
+      delivery_method(Mail::FileDelivery, location: COURRIER)
+      self.raise_delivery_errors = true
+    end
   end
 
   def self.methode_de_courrier(declare)
@@ -235,8 +262,11 @@ module VaultEnvironnement
       end
     end
     const_set(:Railtie, railtie)
+    Sonde.enregistrer_initialiseur(railtie) if const_defined?(:Sonde)
 
     ActiveSupport.on_load(:active_record) { singleton_class.prepend(ConnexionsRepliees) }
+    ActiveSupport.on_load(:active_job) { singleton_class.prepend(JobsLocaux) }
+    ActiveSupport.on_load(:action_mailer) { Mail::Message.prepend(CourrierLocal) }
   end
 
   NOM = Module.instance_method(:name)
@@ -253,6 +283,5 @@ module VaultEnvironnement
   ATTENTE.enable
 end
 
-# La SONDE du banc (`tools/vm/banc-environnement-hebergeur.mjs`) : chargée seulement si le banc pose
-# `VAULT_SONDE=1` sur la ligne de commande du noyau. Le produit ne la pose jamais.
+# La sonde de test est chargée par `VAULT_SONDE=1` sur la ligne de commande du noyau.
 require_relative "sonde-environnement" if ENV["VAULT_SONDE"] == "1"

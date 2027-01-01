@@ -2522,7 +2522,7 @@ intermédiaires que personne ne fusionne.
 
 **Déclenchement actuel.** À chaque ouverture, réouverture et mise à jour de PR, le job de sélection
 lit le diff. Un brouillon à risque connu joue le parcours court et les tests ciblés. Le passage en
-revue ou un nouveau commit sur une PR prête à risque lance les sept lots. Une suppression ou un
+revue ou un nouveau commit sur une PR prête à risque lance les huit lots. Une suppression ou un
 impact inconnu impose ces lots dès le brouillon. Le label `recette` permet de les demander
 indépendamment des chemins. Un autre label ne doit ni lancer ni annuler la qualification en cours.
 Les contrôles protégés restent indépendants de ce choix.
@@ -2581,6 +2581,14 @@ d'AVANT restaurée sur une origine qui sert 1.0.0, où elle s'ouvre. Les descrip
 `context.route`, qui atteint le `fetch` du Worker de confiance (mesuré sous Chromium) : aucun
 fichier partagé avec les autres lots n'est touché. Sept ouvertures, quatre boots de Rails dont un
 qui migre (Rails chargé deux fois) : il a son lot.
+
+**Un HUITIÈME lot, la version refusée (#563, ADR 0059 § 3).** `version-refusee.spec.mjs` installe
+l'application par le relais des distributions dans un coffre épinglé, y écrit une note, puis fait
+servir une version non signée. L'application installée démarre à froid, Rails relit la note, le
+bandeau dit le refus, et aucun fichier n'est demandé au relais hors le pointeur, le descripteur et
+son bundle. Le verdict cryptographique de la version installée est simulé : la CI ne peut pas signer
+son image au nom de l'éditeur. Les vrais bundles et les autres refus sont joués sans machine
+virtuelle par `tests/browser/distribution-refusee-version-installee.spec.mjs`.
 
 **La coupure ENTRE deux migrations** n'est pas jouée ici mais sur l'image réelle, sous Node, par
 `tests/vm/migration-coupee.test.mjs` (`npm run test:vm:reference`) : la graine 1.0.0 bootée sous le

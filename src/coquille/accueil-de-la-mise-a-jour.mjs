@@ -216,13 +216,17 @@ export function texteDeSauvegardePrete(etaitDemarree, taille = null) {
 /**
  * Ce que la ligne de RÉUSSITE dit d'un démarrage abouti : la mise à jour faite et sa version, quand
  * c'est elle qui vient d'aboutir (Q3) — cette ligne reste visible application démarrée, le bloc non.
+ * Jamais « à jour » quand la version servie a été refusée (#563, ADR 0059 § 3) : une mise à jour reprise
+ * depuis la version gardée démarre l'application, elle ne la met pas au niveau de ce qui est proposé.
  *
  * @param {{ application?: object | null }} rapport
  */
 export function texteDeDemarrage(rapport, options = {}) {
   const publiee = rapport?.application?.demarree === true ? rapport.application.miseAJour : null;
   const base =
-    publiee?.geste === true && typeof publiee.versionServie === "string"
+    publiee?.geste === true &&
+    typeof publiee.versionServie === "string" &&
+    (rapport.application.distributionRefusee ?? null) === null
       ? MESSAGES.miseAJourFaite(publiee.versionServie)
       : MESSAGES.applicationDemarree;
   const mention = mentionHorsConnexion(rapport, options);

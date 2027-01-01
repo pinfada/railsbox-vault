@@ -48,7 +48,7 @@ for sous_arbre in app graine; do
   }
 done
 
-UTILISE_MIB="$(du -sm "$TRAVAIL/racine/app" | cut -f1)"
+UTILISE_MIB="$(mio_de_l_arbre "$TRAVAIL/racine/app" "$BLOC")"
 TAILLE_PAQUET_MIB=$((UTILISE_MIB + UTILISE_MIB * MARGE_PAQUET_POURCENT / 100 + MARGE_PAQUET_MIB))
 
 echo "[paquet] paquet.ext4 : ${TAILLE_PAQUET_MIB} Mio (code : ${UTILISE_MIB} Mio, ext4 sans journal)…" >&2
@@ -58,6 +58,7 @@ E2FSPROGS_FAKE_TIME="$DATE_FIGEE" mke2fs -q -t ext4 -b "$BLOC" -U "$UUID_PAQUET"
   -d "$TRAVAIL/racine/app" /sortie/paquet.ext4 "${TAILLE_PAQUET_MIB}M"
 figer_les_dates /sortie/paquet.ext4
 e2fsck -fn /sortie/paquet.ext4 > /dev/null
+relever_espace_libre /sortie/paquet.ext4
 
 echo "[paquet] graine.ext4 : ${TAILLE_GRAINE_MIB} Mio (données, ext4 journalisé)…" >&2
 rm -f /sortie/graine.ext4
@@ -67,5 +68,6 @@ rm -f /sortie/graine.ext4
 mke2fs -q -t ext4 -b "$BLOC" -O has_journal -E lazy_itable_init=0,lazy_journal_init=0 \
   -d "$TRAVAIL/racine/graine" /sortie/graine.ext4 "${TAILLE_GRAINE_MIB}M"
 e2fsck -fn /sortie/graine.ext4 > /dev/null
+relever_espace_libre /sortie/graine.ext4
 
 echo "[paquet] prêts : paquet $(stat -c%s /sortie/paquet.ext4) octets, graine $(stat -c%s /sortie/graine.ext4) octets" >&2
