@@ -347,6 +347,14 @@ erreur ou par un descripteur illisible (ADR 0046 : l'origine qui répond fait fo
 servir une ancienne version signée, encore au-dessus du plancher mais plus ancienne que le volume :
 l'ADR 0042 la refuse, et ce refus n'ouvre pas la version installée.
 
+## Note du 2027-01-01 — la relecture du paquet rangé après « Plus tard » (#579)
+
+Le point 2 de la tranche 3 exige que l'objet à décider égale la lecture des octets signés. Après «
+Plus tard », le repli sans étiquette explicite peut aussi décider d'un objet qui égale exactement le
+descripteur du paquet précédent dérivé de ces octets. Cela vaut hors connexion et quand la version
+servie est refusée (§ 3). La signature du descripteur complet et l'identité de l'éditeur épinglé
+sont revérifiées, et le plancher (§ 4) s'applique à la version du paquet précédent.
+
 ## Ce que l'expérience P2 a établi
 
 Protocole et scripts : `experiences/ck-p2-signature-sans-cle/scripts/`. Résultats bruts :

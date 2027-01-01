@@ -19,8 +19,8 @@
 // Un tag choisi par l'appelant (URL `#ouvrir=…@v1.2.0`) est l'affaire de la tranche 4.
 // Les octets vérifiés sont ceux d'où l'objet à décider est tiré : l'objet servi doit égaler leur lecture.
 //
-// Hors connexion, le descripteur rangé repasse par la MÊME vérification, avec les octets et le bundle
-// rangés avec lui (`descripteur-scelle.mjs`) : un rangé sans bundle — rangé avant l'épinglage — refuse.
+// Hors connexion, les octets et le bundle rangés repassent par la MÊME vérification. Après « Plus
+// tard », le descripteur rangé doit être exactement celui du paquet précédent qu'ils désignent.
 //
 // ## Le plancher : persisté AVANT la décision, monotone
 //
@@ -28,8 +28,12 @@
 // refusée (le plancher d'une ancienne version signée reste signé). Il ne recule jamais. Le constat de la
 // page ne persiste RIEN (`persister: false`) : seul le démarrage écrit.
 
-import { adresseDuDescripteur, SUFFIXE_DU_BUNDLE } from "./descripteur-applicatif.mjs";
-import { comparerVersions } from "./dephasage.mjs";
+import {
+  adresseDuDescripteur,
+  formeDuDescripteur,
+  SUFFIXE_DU_BUNDLE,
+} from "./descripteur-applicatif.mjs";
+import { comparerVersions, PAQUETS_SERVIS } from "./dephasage.mjs";
 import { verifierDistributionSignee } from "./distribution-signee.mjs";
 import {
   deriverCleDEpinglageEditeur,
@@ -38,6 +42,7 @@ import {
   scellerLEpinglage,
 } from "./epinglage-editeur.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "./identites-du-coffre.mjs";
+import { descripteurDuPaquet } from "./mise-a-jour-applicative.mjs";
 import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
 import { ouvrirLeMagasinOpfs } from "../vm/magasin-opfs.mjs";
 
@@ -162,6 +167,23 @@ function descripteurDesOctets(octets) {
   }
 }
 
+/** Le repli sans étiquette explicite peut relire le résultat exact de « Plus tard ». */
+function descripteurNonConcordant(lu, lue, tagAttendu) {
+  const retenu = JSON.stringify(lu.descripteur);
+  const descripteurDifferent = JSON.stringify(lue.objet) !== retenu;
+  return (
+    descripteurDifferent &&
+    (lu.horsConnexion === undefined ||
+      tagAttendu !== null ||
+      lue.objet.precedent === undefined ||
+      !formeDuDescripteur(lue.objet, {
+        prefixeAttendu: lu.descripteur.prefixeDesArtefacts,
+        autoriserParametres: true,
+      }).valide ||
+      JSON.stringify(descripteurDuPaquet(lue.objet, PAQUETS_SERVIS.precedent)) !== retenu)
+  );
+}
+
 /** Le plancher à persister, ou `null` : celui qui dépasse le plancher vu. */
 function plancherARelever(nouveauPlancher, plancherVu) {
   if (typeof nouveauPlancher !== "string") return null;
@@ -206,11 +228,7 @@ export async function appliquerLaDistribution({
   if (signee === null) return refus("bundle-absent");
   const lue = descripteurDesOctets(signee.octets);
   if (lue === null) return refus("descripteur-illisible");
-  // L'objet qui va être DÉCIDÉ est celui que la signature couvre : jamais un descripteur que les octets
-  // vérifiés ne portent pas.
-  if (JSON.stringify(lue.objet) !== JSON.stringify(lu.descripteur)) {
-    return refus("descripteur-different");
-  }
+  if (descripteurNonConcordant(lu, lue, tagAttendu)) return refus("descripteur-different");
   const racineChargee = await racineDe(racine);
   if (racineChargee === null) return refus("racine-illisible");
   const verdict = await verifierDistributionSignee(
@@ -229,8 +247,23 @@ export async function appliquerLaDistribution({
     const { epinglage } = etat;
     await rangerLEpinglage({ magasin, cleDeVolume, epinglage, plancherSigne: releve });
   }
+  return verdictPourLePaquet(lu, verdict, releve, signee);
+}
+
+/** Après le verdict de la signature, le plancher juge aussi la version du paquet démarré. */
+function verdictPourLePaquet(lu, verdict, releve, signee) {
   if (!verdict.ok) {
     return refus(verdict.raison, verdict.code, releve === null ? {} : { plancherSigne: releve });
+  }
+  if (
+    verdict.nouveauPlancher !== null &&
+    comparerVersions(lu.descripteur.application.version, verdict.nouveauPlancher) < 0
+  ) {
+    return refus(
+      "version-sous-plancher",
+      C.applicationAnterieure,
+      releve === null ? {} : { plancherSigne: releve },
+    );
   }
   return Object.freeze({
     ok: true,
