@@ -1,0 +1,69 @@
+{
+  "date": "2027-01-01",
+  "coquille": "https://railsbox-vault-coquille.pages.dev",
+  "signatureSimulee": false,
+  "decision": {
+    "ms": 286,
+    "present": true,
+    "ok": true,
+    "epinglage": {
+      "depot": "pinfada/railsbox-vault-essai-distribution",
+      "idDepot": "1495612764",
+      "workflow": ".github/workflows/ouvrir-dans-un-coffre.yml",
+      "emetteur": "https://token.actions.githubusercontent.com",
+      "runner": "github-hosted"
+    },
+    "tag": "v0.1.1",
+    "version": "0.1.1",
+    "plancherSigne": null,
+    "viaLatest": true
+  },
+  "autreNumeroDeDepot": {
+    "code": "VAULT_COQUILLE_EDITEUR_INATTENDU",
+    "raison": "idDepot"
+  },
+  "sourceNommeeDansLeDescripteurSigne": null,
+  "descripteurAvecSourceAdmisParLeProduit": true,
+  "images": {
+    "ms": 6318,
+    "octets": 323646091,
+    "conformes": [
+      {
+        "nom": "reference-rootfs-206d4820.ext4.gz",
+        "octetsTransferes": 173176016
+      },
+      {
+        "nom": "demo-0.1.1-8f237ec9.ext4.gz",
+        "octetsTransferes": 29653861
+      },
+      {
+        "nom": "demo-0.1.1-graine-7c8d2f23.ext4.gz",
+        "octetsTransferes": 524616
+      },
+      {
+        "nom": "reference-rootfs-vmlinuz",
+        "octetsTransferes": 5740480
+      },
+      {
+        "nom": "reference-rootfs-initrd",
+        "octetsTransferes": 25371941
+      },
+      {
+        "nom": "seabios.bin",
+        "octetsTransferes": 131072
+      },
+      {
+        "nom": "vgabios.bin",
+        "octetsTransferes": 36352
+      },
+      {
+        "nom": "demo-0.1.1-instantane-19ff6e07.v86.gz",
+        "octetsTransferes": 89008729
+      },
+      {
+        "nom": "demo-0.1.1-instantane-delta-247fd61c.bin.gz",
+        "octetsTransferes": 3024
+      }
+    ]
+  }
+}
