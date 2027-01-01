@@ -401,3 +401,67 @@ for (const [geste, appliquer] of [
     expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
   });
 }
+
+/**
+ * LE RÉVEIL DU CADRE (#603). Le refus de la première page et l'annonce du démarrage passent par deux canaux :
+ * ils arrivent dans un ordre ou dans l'autre. La coquille simulée ci-dessous FORCE chaque ordre ; le courtier
+ * et le Service Worker du cadre sont ceux du produit. L'annonce n'est poussée qu'une fois.
+ */
+const COQUILLE_QUI_FORCE_L_ORDRE = `
+  import { TYPES_APPLICATIFS as T, decoderMessage, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
+  import { APP_ORIGIN } from "/src/spike/origin-topology.mjs";
+  const ordre = new URL(location.href).searchParams.get("ordre");
+  globalThis.demandes = [];
+  const cadre = document.createElement("iframe");
+  cadre.id = "document-applicatif";
+  cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  const { port1: port, port2 } = new MessageChannel();
+  const dire = (type, champs) => port.postMessage(enveloppeDeMessage(type, champs));
+  globalThis.annoncer = () => dire(T.barriere, { barrieres: 2 });
+  port.onmessage = ({ data }) => {
+    const { ok, type, message } = decoderMessage(data);
+    if (!ok || type !== T.requeteHttp) return;
+    demandes.push(message.methode + " " + message.chemin);
+    const { correlation } = message;
+    if (demandes.length > 1) {
+      return dire(T.requeteHttpReponse, {
+        correlation, statut: 200, entetes: { "content-type": "text/html" },
+        corps: btoa("<!doctype html><title>x</title><main id='servie'>application</main>"),
+      });
+    }
+    if (ordre === "annonce-puis-refus") annoncer();
+    dire(T.refus, { correlation, code: "${CODES_REFUS_COQUILLE.applicationNonDemarree}", message: "pas encore" });
+    if (ordre === "refus-puis-annonce") annoncer();
+  };
+  addEventListener("message", (event) => {
+    if (event.origin !== APP_ORIGIN || event.source !== cadre.contentWindow) return;
+    if (decoderMessage(event.data).type !== T.annonce) return;
+    cadre.contentWindow.postMessage(enveloppeDeMessage(T.octroi), APP_ORIGIN, [port2]);
+  });
+  cadre.src = APP_ORIGIN + "/document-applicatif.html";
+  document.body.append(cadre);
+`;
+
+for (const ordre of [
+  "annonce-puis-refus",
+  "refus-puis-annonce",
+  "refus-page-affichee-puis-annonce",
+]) {
+  test(`la page d'attente laisse la place à l'application : ${ordre} (#603)`, async ({ page }) => {
+    await page.route("**/coquille-epreuve/coquille-simulee.mjs", (route) =>
+      route.fulfill({ contentType: "text/javascript", body: COQUILLE_QUI_FORCE_L_ORDRE }),
+    );
+    await page.goto(`${SHELL_ORIGIN}/coquille-epreuve/coquille-simulee.html?ordre=${ordre}`);
+    const servi = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+    if (ordre === "refus-page-affichee-puis-annonce") {
+      await expect(servi.locator("html")).toHaveAttribute("data-cadre", "attente", {
+        timeout: 30000,
+      });
+      expect(await page.evaluate(() => globalThis.demandes)).toEqual(["GET /"]);
+      await page.evaluate(() => globalThis.annoncer());
+    }
+    await expect(servi.locator("#servie")).toHaveText("application", { timeout: 15000 });
+    // Une seule redemande : ni boucle, ni navigation de trop.
+    expect(await page.evaluate(() => globalThis.demandes)).toEqual(["GET /", "GET /"]);
+  });
+}
