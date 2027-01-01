@@ -6,8 +6,9 @@
 //
 //  1. rouvrir : le bloc « Mettre à jour l'application » est proposé à l'accueil, AVANT tout boot ;
 //     « Plus tard » laisse l'accueil tel quel, et le coffre s'ouvre en 1.0.0 (la colonne n'existe pas) ;
-//  2. rouvrir : « Sauvegarder d'abord » rend une archive ; « Mettre à jour » boote 1.1.0, joue les
-//     migrations, fait suivre le manifeste ; la note et sa pièce sont relues, la colonne est là ;
+//  2. rouvrir : « Sauvegarder d'abord » ne remet RIEN tant que le code n'est pas ressaisi (#609), puis
+//     un clic rend une archive ; « Mettre à jour » boote 1.1.0, joue les migrations, fait suivre le
+//     manifeste ; la note et sa pièce sont relues, la colonne est là ;
 //  3. rouvrir après la page fermée : plus rien à proposer, aucune migration rejouée, données relues ;
 //  4. l'origine revient à 1.0.0 seul : REFUS `APPLICATION_ANTERIEURE`, sans boot ;
 //     une origine qui sert une autre application : `APPLICATION_ETRANGERE` ;
@@ -156,10 +157,12 @@ const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport"
 const pageServie = (page) =>
   page.frameLocator("#document-applicatif").frameLocator("#application-servie");
 
-async function ouvrirLaCoquille(contexte, origine, erreurs) {
+async function ouvrirLaCoquille(contexte, origine, erreurs, { vueComplete = true } = {}) {
   const page = await contexte.newPage();
   page.on("pageerror", (erreur) => erreurs.push(erreur.message));
-  await page.goto(`${origine}/index.html?vue=complete`, { waitUntil: "load" });
+  await page.goto(`${origine}/index.html${vueComplete ? "?vue=complete" : ""}`, {
+    waitUntil: "load",
+  });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60_000 });
   return page;
 }
@@ -313,19 +316,42 @@ test("un coffre 1.0.0 se met à jour en 1.1.0 sans rien perdre ; « Plus tard »
   await page.close();
 
   // --- 3. Sauvegarder d'abord, puis METTRE À JOUR -------------------------------------------------
-  noter("reouverture-mise-a-jour");
-  page = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE, erreurs);
+  // Par le PARCOURS, comme une personne : le code reçu à l'étape 1 n'a jamais été ressaisi (#609).
+  noter("sauvegarder-d-abord");
+  page = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE, erreurs, { vueComplete: false });
+  const fichiers = [];
+  page.on("download", (remis) => fichiers.push(remis));
+  const bouton = (nom) => page.getByRole("button", { name: nom, exact: true });
+  await bouton("Choisir un autre moyen d'ouvrir mon coffre").click();
   await ouvrirParLaPhrase(page);
   expect((await dephasage(page)).issue).toBe("mettre-a-jour");
-  const telechargement = page.waitForEvent("download", { timeout: BUDGET_PORTABILITE_MS });
-  await page.click("#sauvegarder-avant-mise-a-jour");
-  const fichier = await telechargement;
+  await bouton("Sauvegarder d'abord").click();
+  await expect(
+    page.getByRole("heading", { name: "Vérifier votre code de récupération", exact: true }),
+  ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+  await expect(page.locator("#parcours-progression-etat")).toHaveText("progression:ecrite");
+  await verrouiller(page);
+  await page.getByLabel("Code de récupération", { exact: true }).fill(code);
+  expect(fichiers, "aucun fichier avant la vérification du code").toHaveLength(0);
+  await bouton("Ouvrir mon coffre avec le code").click();
+  await expect(
+    page.getByRole("heading", { name: "Sauvegarder votre coffre", exact: true }),
+  ).toBeVisible({ timeout: BUDGET_DEVERROUILLAGE_MS });
+  expect(fichiers, "aucun fichier sans clic").toHaveLength(0);
+  await bouton("Sauvegarder mon coffre").click();
+  await expect.poll(() => fichiers.length, { timeout: BUDGET_PORTABILITE_MS }).toBe(1);
+  const [fichier] = fichiers;
   await expect(page.locator("#portabilite-etat")).toContainText("portabilite:sauvegarde-prete", {
     timeout: BUDGET_PORTABILITE_MS,
   });
   const archive = testInfo.outputPath("coffre-avant-mise-a-jour.rbvault");
   await fichier.saveAs(archive);
   noter("sauvegarde-avant-mise-a-jour");
+  await page.close();
+  noter("reouverture-mise-a-jour");
+  page = await ouvrirLaCoquille(context, E2E_ORIGIN_COQUILLE, erreurs);
+  await ouvrirParLaPhrase(page);
+  expect((await dephasage(page)).issue).toBe("mettre-a-jour");
   const debutMiseAJour = Date.now();
   await page.click("#mettre-a-jour-l-application");
   expect(await verdictDuDemarrage(page, BUDGET_MISE_A_JOUR_MS)).toBe("cycle:application-demarree");

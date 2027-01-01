@@ -1642,6 +1642,22 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
+    nom: "#609 : aucune sauvegarde sans code de récupération vérifié",
+    garde: "sauvegarder — exigerUnCodeVerifie",
+    fichier: "public/portabilite-du-worker.mjs",
+    avant: "  await exigerUnCodeVerifie(contexte);\n",
+    apres: "",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
+  },
+  {
+    nom: "#609 : le code qui a ouvert la séance est vérifié, même si sa preuve n'a pas pu être inscrite",
+    garde: "exigerUnCodeVerifie — l'emplacement de la séance",
+    fichier: "public/portabilite-du-worker.mjs",
+    avant: "[...(interne.eprouves ?? []), interne.identifiantEmplacement]",
+    apres: "[...(interne.eprouves ?? [])]",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
+  },
+  {
     nom: "la copie de sauvegarde est retirée quand le geste aboutit",
     garde: "ecrireSansLaisserDeCopie — le retrait après succès (revue #208, constat 4)",
     fichier: "public/portabilite-du-worker.mjs",

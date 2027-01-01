@@ -285,6 +285,11 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
   /** Aucune application n'est installée dans ce coffre : il n'y a rien à sauvegarder. */
   applicationNonInstallee: "VAULT_COQUILLE_APPLICATION_NON_INSTALLEE",
   /**
+   * Aucun code de récupération encore présent n'a OUVERT ce coffre : la sauvegarde ne s'ouvrirait pas
+   * ailleurs, ou personne n'a vérifié la feuille qui l'ouvrirait (#609). Aucun fichier n'est écrit.
+   */
+  sauvegardeSansCode: "VAULT_COQUILLE_SAUVEGARDE_SANS_CODE",
+  /**
    * Un geste de portabilité est arrivé pendant un geste LONG — démarrage, installation, reprise,
    * sauvegarde, restauration. Il est refusé, et non mis en attente : une révocation d'urgence qui
    * attendrait la fin d'un boot de deux minutes ne serait plus une urgence.
@@ -489,6 +494,8 @@ const MESSAGES = Object.freeze({
     "Cette archive n'emporte aucun moyen de récupération : une archive que personne n'ouvre ailleurs. Rien n'a été écrit.",
   [CODES_REFUS_COQUILLE.applicationNonInstallee]:
     "Aucune application n'est installée dans ce coffre : il n'y a rien à sauvegarder. Démarrez-la une première fois.",
+  [CODES_REFUS_COQUILLE.sauvegardeSansCode]:
+    "Avant de sauvegarder, créez un code de récupération, verrouillez le coffre, puis ouvrez-le avec ce code. Sans lui, la sauvegarde ne s'ouvrirait nulle part ailleurs. Aucun fichier n'a été écrit.",
   [CODES_REFUS_COQUILLE.gesteEnCours]:
     "Un geste long est en cours (démarrage, installation, sauvegarde ou restauration) : ce geste est refusé, pas mis en attente. Réessayez quand il a abouti.",
   [CODES_REFUS_COQUILLE.applicationEtrangere]:

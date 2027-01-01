@@ -48,6 +48,7 @@ const { ajouterEmplacement, inventorierEnveloppe, ouvrirEnveloppe } =
 const { TYPES_KEK } = await import("../../src/vm/enveloppe/identite-enveloppe.mjs");
 const { openOpfsVolume } = await import("../../src/vm/opfs-block-backend.mjs");
 const { voisinsDunVolume } = await import("../../src/vm/opfs-sync-access.mjs");
+const { creerMoyenDeRecuperation } = await import("../../src/vm/moyen-de-recuperation.mjs");
 const { construireEnveloppeDeRecuperation } =
   await import("../../src/vm/enveloppe-de-recuperation.mjs");
 const { ouvrirVolumeBrut } = await import("../../src/vm/opfs-volume-brut.mjs");
@@ -71,7 +72,14 @@ const {
 /** Un Worker de confiance réduit à ce que le module emploie : son état, ses réponses. */
 function workerSur(
   banc,
-  { etat = ETATS_DU_VOLUME.ouvert, kek = KEK, application = null, primitives = null } = {},
+  {
+    etat = ETATS_DU_VOLUME.ouvert,
+    kek = KEK,
+    application = null,
+    primitives = null,
+    eprouves = banc.eprouves ?? [],
+    identifiantEmplacement = null,
+  } = {},
 ) {
   const reponses = [];
   const interne = {
@@ -81,6 +89,8 @@ function workerSur(
     barrieres: 0,
     version: null,
     revocation: null,
+    eprouves,
+    identifiantEmplacement,
   };
   const arrets = [];
   const portabilite = brancherLaPortabilite({
@@ -414,13 +424,19 @@ async function archiveDUnAutreVolume() {
     identifiantVolume: A.VOLUME_A,
     kek: A.KEK,
   });
-  const brut = await ouvrirVolumeBrut({ name: "etranger", openHandle: source.store.openHandle });
-  const handle = await source.store.openHandle("sortie");
+  const manifest = A.descripteurDeManifeste(A.VOLUME_A);
+  return ecrireUneArchive(source, { nom: "etranger", manifest, recovery });
+}
+
+/** Écrit une archive sans passer par le Worker : ce qu'une version antérieure a pu laisser. */
+async function ecrireUneArchive({ store }, { nom, manifest, recovery }) {
+  const brut = await ouvrirVolumeBrut({ name: nom, openHandle: store.openHandle });
+  const handle = await store.openHandle("sortie");
   try {
     await writeArchive({
       source: backendSource(brut),
       sink: createOpfsArchiveSink(handle, { volume: "sortie" }),
-      manifest: A.descripteurDeManifeste(A.VOLUME_A),
+      manifest,
       consistency: { kind: "handle-exclusif", detail: "épreuve" },
       cle: A.DEK.slice(),
       recovery,
@@ -430,7 +446,7 @@ async function archiveDUnAutreVolume() {
     handle.close();
     await brut.close();
   }
-  return new File([source.store.snapshot("sortie")], "etranger.rbvault");
+  return new File([store.snapshot("sortie")], `${nom}.rbvault`);
 }
 
 test("une archive d'un AUTRE coffre est refusée AVANT tout octet écrit, et l'emplacement reste vide", async () => {
@@ -510,22 +526,88 @@ test("un coffre restauré, SERVI, dont le manifeste se perd n'est jamais répar�
   }
 });
 
-test("une archive SANS récupération est refusée AVANT toute écriture, et la sauvegarde le dit", async () => {
+test("une archive SANS récupération, laissée par une version antérieure, est refusée AVANT toute écriture", async () => {
   const banc = magasin();
   await installerLeDisque(banc);
-  await poserLEnveloppe(banc, { avecRecuperation: false });
-  await poserLeVolumeCoquille(banc, IDENTIFIANT_DU_VOLUME_COQUILLE);
-  const rendu = await sauvegarde(workerSur(banc));
-  // La sauvegarde ne refuse pas : elle DIT qu'elle n'emporte rien.
-  assert.equal(rendu.recuperationEmportee, false);
+  const manifest = parseManifest(banc.lire(manifestSidecarName("application")));
+  const archive = await ecrireUneArchive(banc, { nom: "application", manifest, recovery: null });
 
   const ailleurs = magasin();
   const destination = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
   const erreur = await echec(
-    destination.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive: rendu.archive }, "r"),
+    destination.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "r"),
   );
   assert.equal(erreur.code, CODES_REFUS_COQUILLE.archiveSansRecuperation);
   assert.equal((await ailleurs.stat("application")).present, false);
+});
+
+/** Un refus de sauvegarder : le code rendu, et la preuve que rien n'a été arrêté ni écrit. */
+async function refusDeSauvegarder(banc, options = {}) {
+  const worker = workerSur(banc, { application: { fermer: async () => null }, ...options });
+  const erreur = await echec(
+    worker.portabilite.servir(TYPES_PRIVILEGIES.sauvegarder, {}, "sans-code"),
+  );
+  assert.deepEqual(worker.arrets, [], "l'application n'est pas arrêtée");
+  assert.deepEqual(worker.reponses, [], "aucune archive rendue");
+  assert.equal((await banc.stat(FICHIER_DE_SAUVEGARDE)).present, false, "aucun octet écrit");
+  return erreur.code;
+}
+
+test("#609 : sans code, ou avec un code affiché mais jamais ressaisi, la sauvegarde est refusée avant tout", async () => {
+  const sansCode = magasin();
+  await installerLeDisque(sansCode);
+  await poserLEnveloppe(sansCode, { avecRecuperation: false });
+  assert.equal(await refusDeSauvegarder(sansCode), CODES_REFUS_COQUILLE.sauvegardeSansCode);
+
+  const { banc } = await coffreOuvert();
+  assert.equal(
+    await refusDeSauvegarder(banc, { eprouves: [] }),
+    CODES_REFUS_COQUILLE.sauvegardeSansCode,
+  );
+});
+
+test("#609 : un code perdu puis renouvelé, et une révocation, exigent de vérifier le code QUI RESTE", async () => {
+  const { banc } = await coffreOuvert();
+  const support = supportDe(banc, "coquille");
+  const [perdu] = banc.eprouves;
+  const nouveau = await creerMoyenDeRecuperation({
+    support,
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+    kek: KEK,
+  });
+  // Ni l'ancien ni le nouveau n'ont été ressaisis : afficher un second code ne vérifie rien.
+  assert.equal(
+    await refusDeSauvegarder(banc, { eprouves: [] }),
+    CODES_REFUS_COQUILLE.sauvegardeSansCode,
+  );
+  const verifie = workerSur(banc, { eprouves: [nouveau.identifiantEmplacement] });
+  assert.equal((await sauvegarde(verifie)).recuperationEmportee, true);
+
+  // Ouvert par la PHRASE, le coffre révoque les deux codes : les preuves tombent avec eux.
+  const eprouves = [perdu, nouveau.identifiantEmplacement];
+  await workerSur(banc).portabilite.servir(TYPES_PRIVILEGIES.revoquerEnUrgence, {}, "v");
+  assert.equal(
+    await refusDeSauvegarder(banc, { eprouves }),
+    CODES_REFUS_COQUILLE.sauvegardeSansCode,
+  );
+});
+
+test("#609 : ouvert PAR LE CODE, le coffre se sauvegarde même si la preuve n'a pas pu être inscrite ; par la phrase, non", async () => {
+  const { banc } = await coffreOuvert();
+  const { emplacements } = await inventorierEnveloppe({
+    support: supportDe(banc, "coquille"),
+    identifiantVolume: IDENTIFIANT_DU_COFFRE,
+  });
+  const phrase = emplacements.find((e) => e.typeKek !== TYPES_KEK.recuperation);
+  assert.equal(
+    await refusDeSauvegarder(banc, {
+      eprouves: [],
+      identifiantEmplacement: phrase.identifiantEmplacement,
+    }),
+    CODES_REFUS_COQUILLE.sauvegardeSansCode,
+  );
+  const parLeCode = workerSur(banc, { eprouves: [], identifiantEmplacement: banc.eprouves[0] });
+  assert.equal((await sauvegarde(parLeCode)).recuperationEmportee, true);
 });
 
 test("SAUVEGARDER exige un coffre ouvert ET une application installée", async () => {

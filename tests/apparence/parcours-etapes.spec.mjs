@@ -13,6 +13,7 @@
 // réelle de l'étape 4 prête (aide repliée, cadre remonté, focus) reste l'E2E clavier.
 
 import { LIMITES } from "../../src/coquille/limites-de-cette-version.mjs";
+import { servirLApplication } from "../support/application-installable.mjs";
 import {
   demanderLeCode,
   simulerPremiereReponseRails,
@@ -196,6 +197,54 @@ test("le rappel reste à portée pendant l'utilisation de Rails, à 320 et 1024 
   await expect(rappel).toBeVisible();
   await expect(page.locator("#menu-du-coffre")).toHaveAttribute("open", "");
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`${theme} : sauvegarder sans code vérifié mène au code, puis au fichier (#609), 320 et 1024`, async ({
+    page,
+  }, testInfo) => {
+    await servirLApplication(page.context());
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await ouvrir(page);
+    await bouton(page, "Commencer").click();
+    await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+    await bouton(page, "Créer mon coffre").click();
+    await expect(titre(page, "Travailler dans l'application")).toBeVisible(LONG);
+    await bouton(page, "Démarrer l'application").click();
+    await expect(page.locator("#cycle-etat")).toHaveText(/^cycle:demarrage-refuse/, LONG);
+    await bouton(page, "Continuer : Verrouiller et rouvrir").click();
+    await verrouillerEtRecharger(page);
+    await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+    await bouton(page, "Ouvrir mon coffre").click();
+    await bouton(page, "Sauvegarder mon coffre").click(LONG);
+
+    const annonce = page.locator("#parcours-conseil-recuperation");
+    await expect(titre(page, "Recevoir votre code de récupération")).toBeVisible(LONG);
+    await expect(titre(page, "Recevoir votre code de récupération")).toBeFocused();
+    await expect(annonce).toHaveText(/^Avant de sauvegarder,/);
+    await aucunGroupeSansNom(page, "sauvegarde, recevoir le code");
+    await verifierAux(page, testInfo, `sauvegarde-recevoir-le-code-${theme}`, DEUX_LARGEURS);
+    await bouton(page, "Afficher mon code de récupération").click();
+    await expect(page.locator("#feuille-code")).toHaveText(FORME_DU_CODE, LONG);
+    const code = (await page.locator("#feuille-code").textContent()).trim();
+    await verifierAux(page, testInfo, `sauvegarde-recopier-le-code-${theme}`, DEUX_LARGEURS);
+    await bouton(page, "J'ai recopié mon code").click();
+    await expect(titre(page, "Vérifier votre code de récupération")).toBeVisible();
+    await verifierAux(page, testInfo, `sauvegarde-verrouiller-${theme}`, DEUX_LARGEURS);
+    await verrouillerEtRecharger(page);
+    const champ = page.getByLabel("Code de récupération", { exact: true });
+    await expect(champ).toBeVisible(LONG);
+    await expect(annonce).toHaveText(/^Avant de sauvegarder,/);
+    await verifierAux(page, testInfo, `sauvegarde-ressaisir-le-code-${theme}`, DEUX_LARGEURS);
+    await champ.fill(code);
+    await bouton(page, "Ouvrir mon coffre avec le code").click();
+    await expect(titre(page, "Sauvegarder votre coffre")).toBeVisible(LONG);
+    await expect(annonce).toHaveText(/^Votre code est vérifié/);
+    await verifierAux(page, testInfo, `sauvegarde-a-cliquer-${theme}`, DEUX_LARGEURS);
+    await bouton(page, "Sauvegarder mon coffre").click();
+    await expect(page.locator("#portabilite-etat")).toContainText("sauvegarde-prete", LONG);
+    await verifierAux(page, testInfo, `sauvegarde-faite-${theme}`, DEUX_LARGEURS);
+  });
+}
 
 test("clair et sombre : « Vérifier votre code » après un rechargement, 320 et 1024", async ({
   page,
