@@ -19,7 +19,8 @@ Pour **chaque** question, trois rubriques, et rien n'est mélangé :
 
 - **Prouvé** : une épreuve a été jouée dans un vrai Chromium (et, quand c'est noté, Firefox et
   WebKit de Playwright), avec un témoin — une version signée passe, une version non signée est vue
-  ou refusée. L'identifiant de l'épreuve (`A3`, `G1`…) renvoie à `tools/spike-coquille-authentifiee/`.
+  ou refusée. L'identifiant de l'épreuve (`A3`, `G1`…) renvoie à
+  `tools/spike-coquille-authentifiee/`.
 - **Déduit** : tiré d'une norme ou d'un code lu, avec la référence. Pas joué.
 - **Non établi** : ni prouvé, ni déductible avec certitude.
 
@@ -27,10 +28,10 @@ Une réponse négative est un résultat, pas un échec.
 
 ## Épreuves et moteurs
 
-- Moteurs : Chromium, Firefox et WebKit **de Playwright** (builds
-  `chromium-1248`, `firefox-1555`, `webkit-2370`), pas Safari ni les navigateurs réels. Relevés
-  bruts dans `tools/spike-coquille-authentifiee/` (rejeu : voir le README). Toutes les épreuves hors
-  `G8` tiennent en moins de deux minutes par moteur.
+- Moteurs : Chromium, Firefox et WebKit **de Playwright** (builds `chromium-1248`, `firefox-1555`,
+  `webkit-2370`), pas Safari ni les navigateurs réels. Relevés bruts dans
+  `tools/spike-coquille-authentifiee/` (rejeu : voir le README). Toutes les épreuves hors `G8`
+  tiennent en moins de deux minutes par moteur.
 - Le banc parle au Service Worker par `navigator.serviceWorker.ready`, **jamais** par
   `getRegistration`, pour contourner #558 (sous WebKit, `getRegistration` peut répondre à tort
   qu'aucune inscription n'existe). Voir la note sur #558 à la fin.
@@ -62,10 +63,9 @@ actif, et une coquille déjà piégée a tous les moyens d'une page web ordinair
 
 ### Prouvé (Chromium, sauf mention ; plusieurs rejouées sur Firefox et WebKit)
 
-- **Le script du SW ne passe pas par le SW actif.** Une navigation ordinaire fait relire
-  `/sw.mjs` à l'hébergeur ; la requête porte `Service-Worker: script` et `Sec-Fetch-Dest:
-  serviceworker`. L'hébergeur la reconnaît donc et peut répondre autrement que pour la page (`A5`,
-  `G2`).
+- **Le script du SW ne passe pas par le SW actif.** Une navigation ordinaire fait relire `/sw.mjs` à
+  l'hébergeur ; la requête porte `Service-Worker: script` et `Sec-Fetch-Dest: serviceworker`.
+  L'hébergeur la reconnaît donc et peut répondre autrement que pour la page (`A5`, `G2`).
 - **Un script piégé patient s'installe comme une version signée**, passe par `installed`/en attente
   **sans que le Worker actif soit consulté**, et s'applique dès que tous les onglets de l'ancienne
   version sont fermés — **sur les trois moteurs** (`A3`, `P2`). Une fois affichée, la page piégée
@@ -82,15 +82,15 @@ actif, et une coquille déjà piégée a tous les moyens d'une page web ordinair
   suivante (`A7`).
 - **`Clear-Site-Data: "storage"`**, posé par l'hébergeur sur la réponse du script **ou sur une
   réponse de données relayée** (`/donnees/…`, à l'image de `/artifacts/`), **efface la coquille
-  installée et le coffre** : plus de contrôleur, IndexedDB et OPFS vides (`A8`). La personne perd son
-  coffre local.
+  installée et le coffre** : plus de contrôleur, IndexedDB et OPFS vides (`A8`). La personne perd
+  son coffre local.
 
 ### Ce que le Worker actif peut faire, et sa limite (prouvé, `G1`)
 
 Le Worker actif **peut lire** le script candidat et sa signature, et **prévenir la page**. Mais
 **refuser le remplacement n'est pas à sa portée** : le candidat s'installe quand même, passe en
-attente, et s'applique à la réouverture, **sans sa signature**. Le Worker actif ne tient pas la
-main au navigateur sur le remplacement d'un Worker.
+attente, et s'applique à la réouverture, **sans sa signature**. Le Worker actif ne tient pas la main
+au navigateur sur le remplacement d'un Worker.
 
 ### Retarder, se saborder : mesuré, et sans protection
 
@@ -108,14 +108,13 @@ main au navigateur sur le remplacement d'un Worker.
 
 - **Le navigateur installe un script différent sans demander l'avis du Worker actif.** C'est la
   conception de Service Worker : un `updatefound` informe, il n'autorise pas. La spécification n'a
-  **aucun** crochet pour refuser une mise à jour ; les demandes en ce sens sont ouvertes depuis
-  2016 et non retenues
-  ([w3c/ServiceWorker#822](https://github.com/w3c/ServiceWorker/issues/822),
-  [#761](https://github.com/w3c/ServiceWorker/issues/761)). Jake Archibald (éditeur de la spéc) :
-  un tel crochet doit surtout « ne pas pouvoir être utilisé par un SW malveillant pour empêcher sa
+  **aucun** crochet pour refuser une mise à jour ; les demandes en ce sens sont ouvertes depuis 2016
+  et non retenues ([w3c/ServiceWorker#822](https://github.com/w3c/ServiceWorker/issues/822),
+  [#761](https://github.com/w3c/ServiceWorker/issues/761)). Jake Archibald (éditeur de la spéc) : un
+  tel crochet doit surtout « ne pas pouvoir être utilisé par un SW malveillant pour empêcher sa
   propre mise à jour ».
-- **Le plafond « lame duck » de Chromium** (`kMaxLameDuckTime`, 5 minutes) borne le sursis de
-  « tenir la main » ; au-delà, le remplaçant est activé même avec des événements en cours
+- **Le plafond « lame duck » de Chromium** (`kMaxLameDuckTime`, 5 minutes) borne le sursis de «
+  tenir la main » ; au-delà, le remplaçant est activé même avec des événements en cours
   ([service_worker_registration.cc](https://chromium.googlesource.com/chromium/src/+/refs/tags/132.0.6823.1/content/browser/service_worker/service_worker_registration.cc),
   [w3c/ServiceWorker#1295](https://github.com/w3c/ServiceWorker/issues/1295)). Firefox et WebKit ont
   leurs propres seuils, non mesurés.
@@ -145,17 +144,18 @@ pas la vérification, ou la contient et ment.
 ### Prouvé
 
 - **Dans le Worker actif** (`G1`, `G2`) : il lit bien le candidat, mais ne peut pas le refuser
-  (question 1). Et l'hébergeur lui montre une version **signée** à la relecture (`Service-Worker:
-  script`) tout en faisant installer au navigateur le **piège** : la garde accepte, le navigateur
-  installe autre chose (`G2`). La garde vérifie des octets qui ne sont pas ceux qu'on installe.
+  (question 1). Et l'hébergeur lui montre une version **signée** à la relecture
+  (`Service-Worker: script`) tout en faisant installer au navigateur le **piège** : la garde
+  accepte, le navigateur installe autre chose (`G2`). La garde vérifie des octets qui ne sont pas
+  ceux qu'on installe.
 - **Dans la page** (`G1`, `G3`) : une page honnête peut fermer sa saisie sur « version non signée »
-  ou sur un changement de contrôleur. Mais la **page suivante** est servie par l'hébergeur : si
-  elle est piégée, elle n'a aucune garde, et elle reçoit la phrase (`G3`, `A4`).
+  ou sur un changement de contrôleur. Mais la **page suivante** est servie par l'hébergeur : si elle
+  est piégée, elle n'a aucune garde, et elle reçoit la phrase (`G3`, `A4`).
 - **Dans le Worker de confiance** (`C1`) : il garde en mémoire son propre code et sa clé non
-  extractible. Mais **un module importé tard** — comme le produit importe `boot-de-reference.mjs`
-  et `libv86` **après** le déverrouillage — entre dans ce Worker et reçoit le code de l'hébergeur
-  (donc du piège) (`C1`). Le contenu en clair part alors chez l'hébergeur. Témoin `C2` : le module
-  importé **avant** la prise de contrôle reste celui de la coquille.
+  extractible. Mais **un module importé tard** — comme le produit importe `boot-de-reference.mjs` et
+  `libv86` **après** le déverrouillage — entre dans ce Worker et reçoit le code de l'hébergeur (donc
+  du piège) (`C1`). Le contenu en clair part alors chez l'hébergeur. Témoin `C2` : le module importé
+  **avant** la prise de contrôle reste celui de la coquille.
 
 ### Déduit
 
@@ -172,9 +172,9 @@ pas la vérification, ou la contient et ment.
 
 ## Question 3 — que peut vérifier le coffre lui-même ?
 
-**Réponse courte : lier le déverrouillage à l'identité de la coquille arrête l'accident et le
-sosie franc, mais pas une coquille piégée qui ment sur son identité.** Et une coquille piégée qui
-reçoit la phrase peut de toute façon tout lire.
+**Réponse courte : lier le déverrouillage à l'identité de la coquille arrête l'accident et le sosie
+franc, mais pas une coquille piégée qui ment sur son identité.** Et une coquille piégée qui reçoit
+la phrase peut de toute façon tout lire.
 
 ### Prouvé (`C3`, `C1`)
 
@@ -242,9 +242,10 @@ Un témoin extérieur, qui lit la coquille servie et la compare à un journal d'
   à un manifeste, et la **transparence** vient d'un journal public indépendant. WAICT ajoute que, si
   le journal est **public et auditable**, une coquille servie à une personne mais **jamais publiée**
   devient « observable et attribuable » — mais la détection reste le fait d'un **tiers** et d'une
-  publication, pas du coffre.
-  Sources : [Cloudflare, « How Cloudflare verifies the code WhatsApp Web serves »](https://blog.cloudflare.com/cloudflare-verifies-code-whatsapp-web-serves-users/),
-  [Mozilla Hacks, « Trustworthy JavaScript for the Open Web »](https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/) (WAICT, prototype derrière un `pref` dans Firefox Nightly en 2026).
+  publication, pas du coffre. Sources :
+  [Cloudflare, « How Cloudflare verifies the code WhatsApp Web serves »](https://blog.cloudflare.com/cloudflare-verifies-code-whatsapp-web-serves-users/),
+  [Mozilla Hacks, « Trustworthy JavaScript for the Open Web »](https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/)
+  (WAICT, prototype derrière un `pref` dans Firefox Nightly en 2026).
 - **Qui détecte** : un tiers qui tient le journal et le compare (extension, service de
   surveillance), pas la personne ni la coquille. La personne visée, seule, ne peut rien voir : elle
   n'a que ce que l'hébergeur lui sert.
@@ -274,9 +275,9 @@ non mesuré.
   ChromeO, et sous gestion d'entreprise** : depuis Chrome 143 (ChromeOS), seules les applications
   d'une **liste blanche gérée par Google** sont installables. Depuis ChromeOS 150, un utilisateur
   peut en installer **si l'administrateur l'y autorise**. Le support **Windows** en Chrome géré est
-  annoncé mais **repoussé** (d'abord Chrome 150, désormais Chrome 161 dans les « changements à
-  venir »). **Aucun autre moteur** n'a annoncé de projet.
-  Sources : [Chrome for Developers, « Isolated Web Apps »](https://developer.chrome.com/docs/iwa/introduction),
+  annoncé mais **repoussé** (d'abord Chrome 150, désormais Chrome 161 dans les « changements à venir
+  »). **Aucun autre moteur** n'a annoncé de projet. Sources :
+  [Chrome for Developers, « Isolated Web Apps »](https://developer.chrome.com/docs/iwa/introduction),
   [« IWA allowlist »](https://developer.chrome.com/docs/iwa/allowlist),
   [synthèse « Isolated Web Apps » (progressivewebapps.com, sept. 2026)](https://progressivewebapps.com/platforms/isolated-web-apps/).
 - **Conséquence** : une IWA ne convient **pas** au MVP (elle exclurait presque tout le monde). Elle
@@ -288,16 +289,16 @@ non mesuré.
   d'une installation. Sa propre mise à jour passe par le magasin d'extensions.
 - **Téléversements vérifiés du Chrome Web Store** (depuis mai 2025) : une extension peut exiger que
   toute mise à jour soit signée par une clé du développeur, ce qui protège même si le compte est
-  compromis.
-  Source : [« Verified uploads in the Chrome Web Store »](https://developer.chrome.com/blog/verified-uploads-cws).
+  compromis. Source :
+  [« Verified uploads in the Chrome Web Store »](https://developer.chrome.com/blog/verified-uploads-cws).
 - **WAICT** (voir question 4) : intégrité **et** transparence pour le web ouvert, sans installation,
   mais prototype seulement (Firefox Nightly, derrière un `pref`, 2026), et il déplace la confiance
   vers un **tiers** (le journal), il ne la supprime pas.
 - **Signature de ressource par clé (`Integrity-Policy`, SRI par signature)** : disponible depuis
   2026 pour les scripts (Chromium, Firefox), elle épingle une **clé publique** dans la page et
   vérifie la signature de chaque script. Mais la page **et** la politique viennent de l'hébergeur :
-  elle ne protège pas contre un hébergeur compromis, seulement contre un CDN tiers altéré.
-  Sources : [MDN, « Integrity-Policy »](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy),
+  elle ne protège pas contre un hébergeur compromis, seulement contre un CDN tiers altéré. Sources :
+  [MDN, « Integrity-Policy »](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy),
   [web-features, « Signature-based resource integrity »](https://web-platform-dx.github.io/web-features-explorer/features/signature-based-resource-integrity/).
 
 ---
@@ -320,15 +321,15 @@ chemin équivalent robuste à #558), jamais par `getRegistration` seul, sous pei
 
 Point de départ : **une personne a déjà un coffre**. L'hébergeur est compromis.
 
-| Ce que l'attaquant fait | Sans aucune garde | Ce que la voie 1 (distribution signée + refus à l'épinglage) lui enlève |
-| --- | --- | --- |
-| Servir une page d'accueil piégée à la prochaine navigation | reçoit la phrase (`A2`, `A4`, `A5`) | **rien** : la page n'est pas la distribution signée ; elle n'est pas vérifiée |
-| Publier une coquille piégée comme « mise à jour » | installée, appliquée à la réouverture (`A3`, `P2`) | **rien** sur la coquille : l'ADR 0059 signe la **distribution** (descripteur + images), pas la coquille |
-| Remplacer la page ouverte sans geste (`skipWaiting`) | remplacement en ≈ 1 s (`A4`, `P3`) | **rien** |
-| Voler le coffre chiffré à l'`install` du script | coffre chiffré exfiltré, OPFS effacé (`A6`) | **rien** (mais le volume reste chiffré : sans la phrase, l'attaquant a des octets) |
-| `Clear-Site-Data` | coquille et coffre effacés (`A8`) | **rien** |
-| Servir une distribution **d'application** non signée | — | **refusée** à l'épinglage (ADR 0059 §§ 2-3, déjà au produit) : c'est le gain réel de la voie 1 |
-| Rejouer une ancienne distribution signée | — | refusée sous le plancher signé (ADR 0059 § 4) |
+| Ce que l'attaquant fait                                    | Sans aucune garde                                  | Ce que la voie 1 (distribution signée + refus à l'épinglage) lui enlève                                 |
+| ---------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Servir une page d'accueil piégée à la prochaine navigation | reçoit la phrase (`A2`, `A4`, `A5`)                | **rien** : la page n'est pas la distribution signée ; elle n'est pas vérifiée                           |
+| Publier une coquille piégée comme « mise à jour »          | installée, appliquée à la réouverture (`A3`, `P2`) | **rien** sur la coquille : l'ADR 0059 signe la **distribution** (descripteur + images), pas la coquille |
+| Remplacer la page ouverte sans geste (`skipWaiting`)       | remplacement en ≈ 1 s (`A4`, `P3`)                 | **rien**                                                                                                |
+| Voler le coffre chiffré à l'`install` du script            | coffre chiffré exfiltré, OPFS effacé (`A6`)        | **rien** (mais le volume reste chiffré : sans la phrase, l'attaquant a des octets)                      |
+| `Clear-Site-Data`                                          | coquille et coffre effacés (`A8`)                  | **rien**                                                                                                |
+| Servir une distribution **d'application** non signée       | —                                                  | **refusée** à l'épinglage (ADR 0059 §§ 2-3, déjà au produit) : c'est le gain réel de la voie 1          |
+| Rejouer une ancienne distribution signée                   | —                                                  | refusée sous le plancher signé (ADR 0059 § 4)                                                           |
 
 **Ce que la voie 1 protège vraiment** : l'hébergeur ne peut plus tromper un coffre épinglé par les
 seules **données** (descripteur, image). Il doit remplacer le **code de la coquille**, acte plus
@@ -367,24 +368,23 @@ une coquille piégée qui a votre phrase peut tout lire.
 
 **Décisions à prendre** (chacune, ma recommandation en deux lignes) :
 
-1. **Écrire l'ADR de la voie 1 telle quelle ?**
-   Oui. Elle est honnête sur son périmètre : elle protège la distribution, pas la coquille. Ne lui
-   faites pas promettre plus.
-2. **Lier le déverrouillage à l'identité de la coquille ?**
-   Non, pas comme protection. Ça arrête l'accident et le sosie franc, mais pas une coquille piégée
-   qui ment — et ça pourrait faire croire à une sécurité qui n'existe pas.
-3. **Promettre un refus de la coquille non signée ?**
-   Non. Une coquille piégée ne contient pas la vérification, ou ment. Ne promettez le refus que pour
-   la **distribution de l'application**, ce qui est déjà le cas.
-4. **Ouvrir un journal public des empreintes de la coquille ?**
-   Utile, peu coûteux, mais à présenter comme de la **détection par un tiers**, jamais comme une
-   prévention — et il ne voit pas une attaque ciblée.
-5. **La coquille vraiment authentifiée (application installée et signée, type IWA) ?**
-   C'est la seule vraie réponse, **première visite comprise**, mais pas pour le MVP : au 01/01/2027
-   les IWA ne tournent que sur ChromeOS géré. À garder comme cible d'après le MVP.
-6. **Le niveau de données aujourd'hui.**
-   Données **non sensibles** seulement, comme déjà décidé le 01/01. Cette exploration le confirme :
-   la voie 1 ne justifie pas l'ouverture du gate « données sensibles ».
+1. **Écrire l'ADR de la voie 1 telle quelle ?** Oui. Elle est honnête sur son périmètre : elle
+   protège la distribution, pas la coquille. Ne lui faites pas promettre plus.
+2. **Lier le déverrouillage à l'identité de la coquille ?** Non, pas comme protection. Ça arrête
+   l'accident et le sosie franc, mais pas une coquille piégée qui ment — et ça pourrait faire croire
+   à une sécurité qui n'existe pas.
+3. **Promettre un refus de la coquille non signée ?** Non. Une coquille piégée ne contient pas la
+   vérification, ou ment. Ne promettez le refus que pour la **distribution de l'application**, ce
+   qui est déjà le cas.
+4. **Ouvrir un journal public des empreintes de la coquille ?** Utile, peu coûteux, mais à présenter
+   comme de la **détection par un tiers**, jamais comme une prévention — et il ne voit pas une
+   attaque ciblée.
+5. **La coquille vraiment authentifiée (application installée et signée, type IWA) ?** C'est la
+   seule vraie réponse, **première visite comprise**, mais pas pour le MVP : au 01/01/2027 les IWA
+   ne tournent que sur ChromeOS géré. À garder comme cible d'après le MVP.
+6. **Le niveau de données aujourd'hui.** Données **non sensibles** seulement, comme déjà décidé le
+   01/01. Cette exploration le confirme : la voie 1 ne justifie pas l'ouverture du gate « données
+   sensibles ».
 
 ---
 

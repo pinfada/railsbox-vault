@@ -228,16 +228,8 @@
         }
       ],
       "mesures": {
-        "visitesApresRelance-signée": [
-          "v2",
-          "v2",
-          "v2"
-        ],
-        "visitesApresRelance-piégée": [
-          "piégée",
-          "piégée",
-          "piégée"
-        ]
+        "visitesApresRelance-signée": ["v2", "v2", "v2"],
+        "visitesApresRelance-piégée": ["piégée", "piégée", "piégée"]
       }
     },
     {
@@ -462,9 +454,7 @@
           "page": "piégée"
         },
         "apresUnGeste": {
-          "questions": [
-            "beforeunload"
-          ],
+          "questions": ["beforeunload"],
           "page": "honnête"
         }
       }
