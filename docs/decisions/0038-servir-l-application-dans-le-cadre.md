@@ -462,10 +462,12 @@ d'admettre une requête dans la file.
 
 Les 150 secondes courent dès l'admission par la coquille. Une demande encore en attente à son
 échéance est retirée et reçoit `VAULT_COQUILLE_GESTE_ROMPU`. Le temps déjà passé dans la file est
-déduit du délai de réponse. Une demande transmise qui dépasse son délai garde sa place en cours
-jusqu'au retour du canal de confiance. Cette place évite d'envoyer un appel supplémentaire à un
-Worker qui traite peut-être encore la demande. Un enregistrement déjà transmis peut aboutir même si
-sa réponse arrive après l'échéance.
+déduit du délai de réponse. Si les 192 places sont occupées et que le guest sert une ressource à la
+fois, au-delà d'environ 0,78 seconde par ressource en moyenne, les dernières demandes peuvent
+expirer. Une demande transmise qui dépasse son délai garde sa place en cours jusqu'au retour du
+canal de confiance. Cette place évite d'envoyer un appel supplémentaire à un Worker qui traite
+peut-être encore la demande. Un enregistrement déjà transmis peut aboutir même si sa réponse arrive
+après l'échéance.
 
 Le verrouillage, le retrait et le rechargement du cadre extérieur vident la file. Le rechargement de
 ce cadre arrête définitivement le relais pour la coquille en cours. Le port est octroyé une seule

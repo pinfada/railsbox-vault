@@ -358,6 +358,28 @@ test("une page exécute ses 150 modules demandés ensemble, sans refus ni alerte
   await verifierLaRafale(page, 150, true);
 });
 
+test("une navigation au-delà de 192 demandes est comptée et affiche le refus dans le cadre", async ({
+  page,
+}) => {
+  await ouvrirLaPageDeRessources(page, 192, true);
+  expect((await releveDeLaCoquille(page)).requetesRefusees).toBe(0);
+  const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+  // Les 192 modules attendent encore leur réponse. La navigation est la 193e demande.
+  await application.locator("body").evaluate(() => {
+    location.assign("/page-apres-la-rafale");
+  });
+  const code = CODES_REFUS_COQUILLE.tropDeRequetes;
+  await expect(
+    application.getByRole("heading", { name: "Cette page n'a pas pu être servie" }),
+  ).toBeVisible();
+  await expect(application.getByText(code, { exact: false })).toBeVisible();
+  await expect(application.getByRole("link", { name: "Réessayer" })).toBeVisible();
+  const rapport = await releveDeLaCoquille(page);
+  expect(rapport.requetesRefusees).toBe(1);
+  expect(rapport.refusDeRequete).toEqual({ [code]: 1 });
+  await page.evaluate(() => globalThis.liberer());
+});
+
 for (const [geste, appliquer] of [
   ["retirer le cadre", (cadre) => cadre.remove()],
   [
