@@ -31,6 +31,7 @@ const T = Object.freeze({
   demarrage: "tests/unit/coquille-application-preparee.test.mjs",
   admission: "tests/unit/coquille-admission.test.mjs",
   controleur: "tests/unit/coquille-controleur-du-cadre.test.mjs",
+  reveil: "tests/unit/coquille-reveil-du-cadre.test.mjs",
   publication: "tests/unit/publication-arborescences.test.mjs",
 });
 
@@ -323,6 +324,30 @@ export const MUTATIONS = Object.freeze([
     "  return `${pathname}${search}` === ADRESSE_DU_SERVICE_WORKER;\n",
     "  return `${pathname}${search}` !== null;\n",
     T.controleur,
+  ),
+  mutant(
+    "une annonce pendant le chargement attend la fin du chargement",
+    "reveillerLeCadre — la page en vol",
+    "public/cadre/courtier-du-cadre.mjs",
+    "    if (!charge) return;\n",
+    "",
+    T.reveil,
+  ),
+  mutant(
+    "la fin du chargement redemande la page restée en attente",
+    "reveillerLeCadre — la redemande au chargement",
+    "public/cadre/courtier-du-cadre.mjs",
+    "    if (annonceEnSuspens && courtier.resteAReveiller()) reveiller();\n    else annonceEnSuspens = false;\n",
+    "",
+    T.reveil,
+  ),
+  mutant(
+    "une page servie n'est pas redemandée sous les pieds du lecteur",
+    "reveillerLeCadre — ce qui reste à réveiller",
+    "public/cadre/courtier-du-cadre.mjs",
+    "    if (annonceEnSuspens && courtier.resteAReveiller()) reveiller();\n",
+    "    if (annonceEnSuspens) reveiller();\n",
+    T.reveil,
   ),
 ]);
 

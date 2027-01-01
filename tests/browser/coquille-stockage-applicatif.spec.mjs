@@ -85,6 +85,7 @@ const MACHINE_D_EPREUVE = `
   export async function bootEtVerifier(options) {
     globalThis.demarrages += 1;
     await options.avantLeBoot({ reserveComplete: true });
+    await globalThis.premierRefus;
     const nom = options.manifest.app.id;
     const page = "<!doctype html><html lang='fr'><head><meta charset='utf-8'><title>" + nom +
       "</title></head><body><main>" + nom + "</main><script type='module'>" +
@@ -105,6 +106,20 @@ const MACHINE_D_EPREUVE = `
       },
     };
   }
+`;
+
+/**
+ * L'ORDRE FORCÉ : le démarrage n'aboutit qu'une fois la première page du cadre REFUSÉE, et aussitôt après.
+ * L'annonce du démarrage part donc juste derrière ce refus, pendant que le cadre navigue encore.
+ */
+const DEMARRER_JUSTE_APRES_UN_REFUS = `
+  const poster = MessagePort.prototype.postMessage;
+  globalThis.premierRefus = new Promise((rendre) => {
+    MessagePort.prototype.postMessage = function (message, ...suite) {
+      poster.call(this, message, ...suite);
+      if (message?.code === ${JSON.stringify(C.applicationNonDemarree)}) rendre();
+    };
+  });
 `;
 
 function descripteur(id) {
@@ -148,7 +163,7 @@ const repere = (page) => page.evaluate((cle) => localStorage.getItem(cle), CLE_D
 
 /** L'adresse du coffre sert `etat.application`, et peut cesser de servir la réponse qui efface. */
 async function hebergeur(context) {
-  const etat = { application: "app-a", effacements: 0, effacementServi: true };
+  const etat = { application: "app-a", effacements: 0, effacementServi: true, prelude: "" };
   await context.route("**/artifacts/**", (route) =>
     new URL(route.request().url()).pathname === "/artifacts/application.json"
       ? route.fulfill({
@@ -158,7 +173,10 @@ async function hebergeur(context) {
       : route.fulfill({ status: 404, body: "" }),
   );
   await context.route("**/src/vm/boot-de-reference.mjs", (route) =>
-    route.fulfill({ contentType: "text/javascript; charset=utf-8", body: MACHINE_D_EPREUVE }),
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: etat.prelude + MACHINE_D_EPREUVE,
+    }),
   );
   // Le CHEMIN exact : un motif « **/cadre/vider.txt » prendrait aussi l'adresse de la coquille qui le cite.
   const efface = (url) => url.pathname === "/cadre/vider.txt";
@@ -403,6 +421,15 @@ test("un navigateur d'AVANT : l'application ne s'ouvre que sous le Service Worke
   expect(constat.controleur).toBe(`${APP_ORIGIN}${ADRESSE_DU_SERVICE_WORKER}`);
   expect(constat.partage).toMatch(/^refuse/);
   expect(constat.lu).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
+});
+
+test("une page demandée juste AVANT la mise en service finit par s'afficher", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  origine.prelude = DEMARRER_JUSTE_APRES_UN_REFUS;
+  const page = await creerUnCoffre(context, "app-a");
+  expect((await ouvrirLApplication(page)).application).toBe("app-a");
 });
 
 test("la page de vidage efface tout ce qu'un cadre de la même adresse a laissé", async ({

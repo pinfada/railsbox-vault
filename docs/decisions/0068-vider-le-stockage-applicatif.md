@@ -55,6 +55,11 @@ qu'un coffre est déjà là, le repère d'avant est remis. Dans le doute, « à 
   `/cadre/vider.txt`. Seul le courtier fait exception, avec les bancs d'essai, qui ne sont pas
   publiés.
 
+**Le cadre naît juste avant le démarrage.** L'annonce « l'application tourne » peut donc arriver
+pendant qu'il charge encore sa première page, déjà refusée. Chromium n'exécute pas la redemande
+faite à cet instant, et la page d'attente restait. Le courtier attend maintenant la fin de ce
+chargement, sans délai, puis redemande la page si elle n'a pas été servie.
+
 ## Décision 2 — Ce qui identifie « une autre application »
 
 - **Coffre lié à un éditeur** (ADR 0059) : le numéro du dépôt GitHub et le fichier de fabrication,

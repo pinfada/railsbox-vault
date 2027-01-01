@@ -215,18 +215,20 @@ des liens. Le job requis « Campagnes de mutation » tourne sous Linux et les tu
 
 - **`tests/browser/coquille-stockage-applicatif.spec.mjs`** (projets `stockage-applicatif-*`) : le
   parcours d'une personne, avec le coffre réel et le **cloisonnement du stockage d'un navigateur
-  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Dix épreuves sous
+  livré**, que Playwright coupe (#615). Seule la machine virtuelle est remplacée. Onze épreuves sous
   Chromium et Firefox. Sous WebKit, seule la page de vidage est jouée, dans un profil sur disque :
   aucun coffre ne s'y ouvre.
 - **`tests/browser/coquille-portabilite.spec.mjs`**, deux épreuves « #603 » : une vraie restauration
   dont l'onglet se ferme avant la réponse, avec un repère absent puis identique.
-- **Quatre suites Node** : `coquille-stockage-applicatif` (quand vider, pour quelle application),
+- **Cinq suites Node** : `coquille-stockage-applicatif` (quand vider, pour quelle application),
   `coquille-page-de-vidage` (ce qui fait répondre « non vide »), `coquille-application-preparee` (le
   Worker ne démarre que l'application préparée), `coquille-controleur-du-cadre` (sous quel Service
   Worker le cadre s'ouvre). Cette dernière garde n'est tenue sous Firefox que par la suite Node :
   sans elle, l'épreuve de navigateur n'échoue que sous Chromium.
-- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 35 gardes, 35
+- **Campagne `stockage-applicatif`** (`tools/muter-gardes-stockage-applicatif.mjs`) : 38 gardes, 38
   tuées.
+- **`coquille-reveil-du-cadre`**, la cinquième suite : l'annonce du démarrage arrive pendant que le
+  cadre charge encore. L'épreuve de navigateur force cet ordre ; seul Chromium y perdait la page.
 
 Une épreuve qui ne démarre pas d'application, mais qui a besoin du cadre, le demande dans l'adresse
 : `?document-applicatif=/document-applicatif.html`.

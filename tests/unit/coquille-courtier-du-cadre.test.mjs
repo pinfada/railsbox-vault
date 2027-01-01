@@ -98,12 +98,12 @@ test("pendant un boot, le cadre n'émet AUCUNE requête ; la première page est 
   const repondre = (type, champs) =>
     port.emettre("message", { data: enveloppeDeMessage(type, champs) });
   const navigations = [];
-  const cadre = {
+  const cadre = Object.assign(emetteur(), {
     contentWindow: {
       location: { pathname: "/", search: "", replace: (chemin) => navigations.push(chemin) },
     },
     setAttribute() {},
-  };
+  });
   const faits = [];
   const montee = monterLaCoquilleDeCadre({
     port,
@@ -127,6 +127,7 @@ test("pendant un boot, le cadre n'émet AUCUNE requête ; la première page est 
     correlation: port.postes[0].correlation,
   });
   assert.equal((await premiere).type, TYPES_DU_CADRE.attente);
+  cadre.emettre("load", {}); // la page d'attente a fini de charger
 
   // 2. Le BOOT : le Service Worker sollicite le courtier deux cents fois — rechargements, actifs,
   //    impatience de l'utilisateur. Rien ne part sur le port : ni coquille, ni Worker, ni guest.

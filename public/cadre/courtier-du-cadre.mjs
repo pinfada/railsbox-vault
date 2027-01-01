@@ -224,6 +224,8 @@ function brancherLeCourtier(port, publier) {
     surDemarrage: (reveiller) => {
       surDemarrage = reveiller;
     },
+    /** Une annonce est-elle restée sans suite ? Ni refus, ni page servie depuis. */
+    resteAReveiller: () => application === APPLICATION.inconnue,
   };
 }
 
@@ -253,7 +255,31 @@ async function installerPuisEncadrer({ document, emplacement, publier, courtier 
   }
   publier({ serviceWorker: "actif" });
   const { cadre, chemin } = encadrerLApplication({ document, emplacement, publier });
-  courtier.surDemarrage(() => redemander(cadre, chemin));
+  reveillerLeCadre({ cadre, chemin, courtier });
+}
+
+/**
+ * REDEMANDE la page à l'annonce du démarrage — ou dès que celle en cours a fini de charger.
+ *
+ * Chromium n'exécute pas une navigation demandée pendant une autre vers la même adresse : une page refusée
+ * juste avant la mise en service laissait le cadre sur « en attente » pour toujours (#603). La fin du
+ * chargement est un événement, pas un délai.
+ */
+function reveillerLeCadre({ cadre, chemin, courtier }) {
+  let charge = false;
+  let annonceEnSuspens = false;
+  const reveiller = () => {
+    annonceEnSuspens = !charge;
+    if (!charge) return;
+    charge = false;
+    redemander(cadre, chemin);
+  };
+  cadre.addEventListener("load", () => {
+    charge = true;
+    if (annonceEnSuspens && courtier.resteAReveiller()) reveiller();
+    else annonceEnSuspens = false;
+  });
+  courtier.surDemarrage(reveiller);
 }
 
 function afficherRefusDuServiceWorker(document, emplacement, message) {
