@@ -352,6 +352,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0064 — accélérer la création du disque OPFS (#347)](docs/decisions/0064-disque-opfs-rapide.md)
 - [ADR 0065 — les courriels de l'application se lisent dans la coquille, et ses autres dépendances sont annoncées avant le démarrage (#443)](docs/decisions/0065-courriels-visibles-et-dependances-annoncees.md)
 - [ADR 0067 — ouvrir un projet GitHub depuis le coffre : une liste fermée de projets publiés d'avance (#597)](docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md)
+- [ADR 0068 — vider le stockage de l'application avant d'en ouvrir une autre (#603, #616)](docs/decisions/0068-vider-le-stockage-applicatif.md)
 
 </details>
 

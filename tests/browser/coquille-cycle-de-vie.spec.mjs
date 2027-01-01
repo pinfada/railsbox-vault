@@ -46,10 +46,10 @@ async function releve(page) {
  * dynamiquement sur une autre origine, alors que le signal qui compte est celui que le PRODUIT écrit
  * — la ligne suivante. Le couplage a produit des expirations sur Firefox (revue de la PR #177).
  */
-async function ouvrirLaCoquille(page) {
-  // Le cadre est demandé dès le chargement, sans quoi il attend le démarrage (#603, ADR 0068).
-  const cadre = "document-applicatif=/document-applicatif.html";
-  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete&${cadre}`, { waitUntil: "commit" });
+async function ouvrirLaCoquille(page, { encadree = false } = {}) {
+  // `encadree` : le cadre dès le chargement, sans quoi il attend le démarrage (#603, ADR 0068).
+  const cadre = encadree ? "&document-applicatif=/document-applicatif.html" : "";
+  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete${cadre}`, { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
 }
 
@@ -367,7 +367,7 @@ test("les capacités sont mesurées DANS la coquille, sous la CSP servie", async
 test("l'exclusivité du volume est CONSTATÉE avant qu'un document applicatif existe", async ({
   page,
 }) => {
-  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, { encadree: true });
   const rapport = await releve(page);
   // Le constat est relevé par le Worker à SON évaluation, et il arrive dans la réponse d'état qui
   // établit le canal — donc avant le cadre, par une dépendance et non par une convention.
@@ -574,7 +574,7 @@ test("le verrouillage RECHARGE la coquille, qui revient VERROUILLÉE sans que ri
   page,
 }, info) => {
   await armerLaCapture(page);
-  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, { encadree: true });
   // « Prête » dit que le cadre est CRÉÉ ; son chargement est une suite d'allers-retours entre deux
   // origines, et l'attendre est ce qui distingue une mesure d'une course.
   await expect
@@ -1183,7 +1183,7 @@ test("un verrouillage REFUSÉ ne laisse pas le coffre ouvert : il tue, il retire
   page,
 }, info) => {
   await substituerLeWorker(page, WORKER_QUI_REFUSE_LA_FERMETURE);
-  await ouvrirLaCoquille(page);
+  await ouvrirLaCoquille(page, { encadree: true });
   await expect
     .poll(async () => (await releve(page)).cadreApplicatif, { timeout: DELAI })
     .toBe("charge");
