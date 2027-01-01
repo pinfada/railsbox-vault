@@ -131,5 +131,12 @@
     "ticket": 606,
     "cause": "Sur main 2b80b2f, quatre processus pendant 60 s : 67 passages rouges sur 163, dont 66 échecs de l'échéance E/S et 2 de la lecture suspendue ; Lecture OPFS hors délai pendant une ouverture normale soumise aux mêmes 10 ms que la lecture bloquée. La CI #608 constate aussi l’échec de l’échéance E/S ; le nom de celle de la campagne initiale n'était pas journalisé.",
     "correction": "Garder le délai normal à l'ouverture, puis poser 10 ms pour la lecture suspendue dans les deux épreuves ; le moteur de mutation conserve la sortie de l'enfant quand l'épreuve échoue avant mutation. Après correction : 0 échec sur 500 passages sous quatre processus, Node 24, en 190,8 s."
+  },
+  {
+    "spec": "coquille-parcours",
+    "contient": "la première ouverture mène directement",
+    "ticket": 631,
+    "cause": "Firefox, CI du train #630 (run 53135465512) : l'écran de travail est affiché avant l'écriture de parcours.json, puis la navigation de l'épreuve interrompt cette écriture ; l'URL repart à l'étape 2 au lieu de 4. Retarder createWritable de 400 ms reproduit le même échec sous Chromium et Firefox.",
+    "correction": "Attendre progression:ecrite et relire le pas attendu avant les navigations des épreuves ; le signal seul peut correspondre à une écriture précédente."
   }
 ]
