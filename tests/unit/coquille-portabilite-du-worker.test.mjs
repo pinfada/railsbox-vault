@@ -409,6 +409,76 @@ test("une restauration COUPÉE avant le manifeste se RÉPARE par le même geste"
   assert.ok(secteur.every((octet) => octet === MOTIF_DE_RAILS));
 });
 
+test("#584 une reprise refusée conserve le disque, les clés, l'engagement et le stockage applicatif", async (t) => {
+  const { banc, code } = await coffreOuvert();
+  const { archive } = await sauvegarde(workerSur(banc));
+  const octets = new Uint8Array(await archive.arrayBuffer());
+  octets[octets.length - 1] ^= 1;
+  const alteree = new File([octets], "abimee.rbvault");
+
+  for (const [motif, refus] of [
+    ["archive", ARCHIVE_ERROR_CODES.recuperationAlteree],
+    ["manifeste", "VAULT_IMPORT_TARGET_NOT_EMPTY"],
+    ["quota", "VAULT_IMPORT_SPACE_INSUFFICIENT"],
+    ["vidage", CODES_REFUS_COQUILLE.effacementNonServi],
+  ]) {
+    await t.test(motif, async () => {
+      const ailleurs = magasin();
+      await restaurationCoupeeAvantLeManifeste(ailleurs, archive);
+      if (motif === "manifeste") await ailleurs.ecrire("application.manifest", Uint8Array.of(1));
+      const fichiers = [
+        "application",
+        "application.manifest",
+        "application.engagement",
+        "coquille.cles",
+      ];
+      const relever = () => fichiers.map((nom) => ailleurs.lire(nom));
+      const avant = relever();
+      let vidages = 0;
+      const reprise = workerSur(ailleurs, {
+        etat: ETATS_DU_VOLUME.verrouille,
+        kek: null,
+        primitives: {
+          ...primitivesDe(ailleurs, { ouvrirLeDisque }),
+          budget: () =>
+            motif === "quota"
+              ? {
+                  reserve: async () => ({
+                    state: "insuffisant",
+                    available: 0,
+                    sufficient: false,
+                  }),
+                }
+              : null,
+        },
+        vider: async () => {
+          vidages += 1;
+          assert.deepEqual(relever(), avant, "le vidage est demandé avant le retrait");
+          throw Object.assign(new Error("vidage refusé"), {
+            code: CODES_REFUS_COQUILLE.effacementNonServi,
+          });
+        },
+      });
+      await assert.rejects(
+        reprise.portabilite.servir(
+          TYPES_PRIVILEGIES.restaurer,
+          { archive: motif === "archive" ? alteree : archive },
+          "refus",
+        ),
+        { code: refus },
+      );
+      assert.deepEqual(relever(), avant, "le refus doit conserver les octets déjà présents");
+      assert.equal(vidages, motif === "vidage" ? 1 : 0);
+
+      if (motif === "manifeste") return;
+      const suite = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+      await suite.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "reprise");
+      assert.equal(suite.reponses.at(-1).corps.reparee, true);
+      assert.ok((await relireParLeCode(ailleurs, code)).every((octet) => octet === MOTIF_DE_RAILS));
+    });
+  }
+});
+
 test("une RÉPARATION coupée à CHAQUE rang ne laisse jamais un coffre sans disque, et le même geste la reprend", async () => {
   // Revue de la PR #208, constat 3 : la réparation retirait `application` puis `coquille`. Coupée
   // entre les deux, elle laissait l'enveloppe du domaine `recuperation` SANS disque — un « coffre »

@@ -426,30 +426,38 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
   try {
     const decision = decisionDeRestauration(await constaterLEmplacement(prim));
     if (decision.code !== null) throw refus(decision.code);
-    // La RÉPARATION d'une restauration coupée (ADR 0039, décision 5) : ce qu'elle a laissé ne
-    // s'ouvre par rien — aucun manifeste —, et l'utilisateur tient encore l'archive qui le redonne.
-    //
-    // L'ORDRE est la garde (revue de la PR #208, constat 3) : `coquille` d'abord, qui emporte
-    // l'enveloppe `coquille.cles`, puis le disque. Coupée entre les deux, la réparation laisse un
-    // disque SANS enveloppe — une restauration interrompue, que le même geste reprend. Dans l'ordre
-    // inverse, elle laissait une enveloppe sans disque : un « coffre » que le code ouvrait. Le fichier
-    // `coquille` étant TENU, il est vidé par son handle, après ses voisins ; un fichier vide n'est pas
-    // un volume (`constaterLEmplacement`), et il naîtra neuf au premier déverrouillage.
-    if (decision.reparer) {
-      for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);
-      await prim.viderLeVolume(verrou);
-      await prim.retirer(NOM_DU_VOLUME_APPLICATIF);
-    }
-    const cible = cibleDuCoffre(prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF), {
-      ecrireLEnveloppe: (page) =>
-        prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
-      avantDEcrire: contexte.vider,
-    });
+    const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);
+    let octetsRecuperables = 0;
+    const cible = cibleDuCoffre(
+      {
+        ...base,
+        async inspect() {
+          const etat = await base.inspect();
+          if (!decision.reparer) return etat;
+          // La réparation remplace le disque. Le voisin manifeste, lui, reste soumis au contrôle
+          // de l'import : un manifeste illisible est refusé avec les fichiers encore en place.
+          octetsRecuperables = etat.size;
+          return { ...etat, present: false, size: 0 };
+        },
+      },
+      {
+        ecrireLEnveloppe: (page) =>
+          prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
+        async avantDEcrire() {
+          // L'import a déjà vérifié l'archive entière, le manifeste local et la place disponible.
+          await contexte.vider();
+          if (decision.reparer) await retirerLesRestes(prim, verrou);
+        },
+      },
+    );
+    const budget = prim.budget();
     const rapport = await importArchive({
       source: sourceDuFichier(archive),
       target: cible,
       expectations,
-      budget: prim.budget(),
+      budget: budget && {
+        reserve: (octets) => budget.reserve(Math.max(0, octets - octetsRecuperables)),
+      },
     });
     interne.etat = ETATS_DU_VOLUME.verrouille;
     interne.kek = null;
@@ -474,6 +482,14 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
   } finally {
     verrou.close();
   }
+}
+
+async function retirerLesRestes(prim, verrou) {
+  // Retirer d'abord les clés laisse, en cas de coupure, un disque sans enveloppe et réparable
+  // (ADR 0039). Le petit volume reste sous son verrou : vider le fichier tenu libère ses octets.
+  for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);
+  await prim.viderLeVolume(verrou);
+  await prim.retirer(NOM_DU_VOLUME_APPLICATIF);
 }
 
 /** Les premiers octets d'une archive : le préambule, puis l'en-tête qu'il annonce, borné. */

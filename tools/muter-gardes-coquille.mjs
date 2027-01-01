@@ -2896,8 +2896,10 @@ export const MUTATIONS = Object.freeze([
     avant:
       "    const decision = decisionDeRestauration(await constaterLEmplacement(prim));\n" +
       "    if (decision.code !== null) throw refus(decision.code);\n" +
-      "    // La RÉPARATION",
-    apres: "    const decision = { code: null, reparer: false };\n    // La RÉPARATION",
+      "    const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);",
+    apres:
+      "    const decision = { code: null, reparer: false };\n" +
+      "    const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);",
     epreuves: [EPREUVE_COURSE_PORTABILITE],
   },
   {
@@ -2910,11 +2912,31 @@ export const MUTATIONS = Object.freeze([
   },
   {
     nom: "la réparation vide le volume `coquille` TENU par son handle (#311)",
-    garde: "restaurerSousLeVerrou — `prim.viderLeVolume(verrou)`",
+    garde: "retirerLesRestes — `prim.viderLeVolume(verrou)`",
     fichier: PORTABILITE_DU_WORKER,
-    avant: "      await prim.viderLeVolume(verrou);\n",
+    avant: "  await prim.viderLeVolume(verrou);\n",
     apres: "",
     epreuves: [EPREUVE_COURSE_PORTABILITE],
+  },
+  {
+    nom: "#584 une reprise ne retire les fichiers qu'après le verdict du vidage",
+    garde: "restaurerSousLeVerrou — vidage avant le retrait",
+    fichier: PORTABILITE_DU_WORKER,
+    avant:
+      "          await contexte.vider();\n" +
+      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n",
+    apres:
+      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n" +
+      "          await contexte.vider();\n",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
+  },
+  {
+    nom: "#584 un voisin manifeste malformé est contrôlé avant le vidage",
+    garde: "restaurerSousLeVerrou — le voisin manifeste reste visible à l'import",
+    fichier: PORTABILITE_DU_WORKER,
+    avant: "          return { ...etat, present: false, size: 0 };\n",
+    apres: "          return { present: false, size: 0 };\n",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {
     nom: "un fichier `coquille` de taille nulle n'est pas un volume (#311)",

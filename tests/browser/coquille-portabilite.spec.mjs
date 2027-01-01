@@ -526,6 +526,84 @@ async function reprendreAvecLaBonneSauvegarde(page, chemin, feuille) {
   await attendreLEtat(page, ETATS_DU_VOLUME.ouvert);
 }
 
+/** Arrête le véritable import après la relecture du disque, puis ferme son onglet. */
+async function couperAvantLesCles(context, chemin) {
+  const module = "**/src/vm/volume-import.mjs";
+  const source = await readFile(new URL("../../src/vm/volume-import.mjs", import.meta.url), "utf8");
+  const point = "  await target.commitRecoveryEnvelope(";
+  const suspendu = source.replace(
+    point,
+    `  const signal = new BroadcastChannel("epreuve-coupure-restauration");
+  signal.postMessage("disque-relu");
+  signal.close();
+  await new Promise(() => {});
+${point}`,
+  );
+  expect(suspendu).not.toBe(source);
+  const servir = (route) => route.fulfill({ contentType: "text/javascript", body: suspendu });
+  await context.route(module, servir);
+  const ailleurs = await context.newPage();
+  try {
+    await ouvrirLaCoquille(ailleurs, AUTRE_ORIGINE);
+    await ailleurs.evaluate(() => {
+      const signal = new BroadcastChannel("epreuve-coupure-restauration");
+      signal.onmessage = ({ data }) => {
+        document.documentElement.dataset.coupure = data;
+        signal.close();
+      };
+    });
+    await ailleurs.setInputFiles("#archive-a-restaurer", chemin);
+    await ailleurs.click("#restaurer-le-coffre");
+    await expect(ailleurs.locator("html")).toHaveAttribute("data-coupure", "disque-relu", {
+      timeout: DELAI,
+    });
+  } finally {
+    await ailleurs.close();
+    await context.unroute(module, servir);
+  }
+}
+
+test("#584 une archive abîmée conserve les fichiers après une vraie coupure", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await ouvrirLaCoquille(page);
+  if (await exigerLaLimiteDuMoteur(page)) return;
+  const { chemin, feuille } = await coffreSauvegarde(page);
+  await couperAvantLesCles(context, chemin);
+  const ailleurs = await context.newPage();
+  await ouvrirLeParcours(ailleurs, AUTRE_ORIGINE);
+  await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+  const avant = await empreintesDesFichiers(ailleurs);
+  expect(avant).toHaveProperty("application");
+  const vidages = [];
+  context.on("request", (requete) => {
+    if (new URL(requete.url()).pathname === "/cadre/vider.txt") vidages.push(requete.url());
+  });
+  const buffer = await readFile(chemin);
+  buffer[buffer.length - 1] ^= 1;
+  await restaurer(ailleurs, {
+    name: "abimee.rbvault",
+    mimeType: "application/octet-stream",
+    buffer,
+  });
+  await expect(ailleurs.locator("#portabilite-refus")).toContainText(
+    ARCHIVE_ERROR_CODES.recuperationAlteree,
+  );
+  expect(vidages).toEqual([]);
+  expect(await empreintesDesFichiers(ailleurs)).toEqual(avant);
+  await ouvrirLeParcours(ailleurs, AUTRE_ORIGINE);
+  await expect(ailleurs.locator("#parcours-titre")).toHaveText("Restaurer une sauvegarde");
+  await restaurer(ailleurs, chemin);
+  await expect(ailleurs.locator("#parcours-titre")).toHaveText(
+    "Récupérer votre coffre avec le code",
+  );
+  expect((await releve(ailleurs)).portabilite.restauration.reparee).toBe(true);
+  await ouvrirParLeCode(ailleurs, feuille);
+  await attendreLEtat(ailleurs, ETATS_DU_VOLUME.ouvert);
+});
+
 for (const interruption of ["petit volume seul", "manifeste de restauration vide"]) {
   test(`#487 après une reprise refusée, la bonne sauvegarde rouvre le coffre (${interruption})`, async ({
     page,

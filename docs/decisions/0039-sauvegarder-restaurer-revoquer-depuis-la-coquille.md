@@ -157,10 +157,12 @@ confondrait.
   domaine `recuperation` — la page d'une archive, qu'aucune mutation n'a réécrite. Ces deux
   signatures sont `restaurationInterrompue` (`constaterLEmplacement`). Rien ne s'y ouvre : le
   déverrouillage et l'inventaire rendent `VAULT_COQUILLE_RESTAURATION_INTERROMPUE`, et aucun coffre
-  neuf ne peut être créé par-dessus. Restaurer de nouveau retire les volumes `application` et
-  `coquille` avec leurs voisins, puis restaure. Ce n'est pas une destruction de données : ce qui est
-  retiré ne s'ouvre par rien, et l'utilisateur tient l'archive qui le redonne. Une installation
-  coupée (enveloppe du domaine `enveloppe`) n'est pas réclamée : elle reste à la reprise de #173.
+  neuf ne peut être créé par-dessus. La reprise conserve les fichiers tant que l'import n'a pas
+  vérifié l'archive entière, le voisin manifeste et l'espace nécessaire. Elle demande ensuite le
+  vidage de l'adresse applicative (ADR 0069). Après son accord, elle retire les restes, en
+  commençant par les clés, puis restaure. La vérification réutilise le premier passage de l'import,
+  en blocs de 4 Mio. Une installation coupée (enveloppe du domaine `enveloppe`) n'est pas réclamée :
+  elle reste à la reprise de #173.
 - **Un coffre qui a SERVI n'est jamais réparé** (revue de la PR #208, constat 6). La signature d'une
   restauration coupée vaut aussi pour un coffre restauré, ouvert, écrit, dont le manifeste s'est
   perdu : ouvrir par le code ne réécrit pas l'enveloppe. Ce qui les sépare est une **trace de
