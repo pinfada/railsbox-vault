@@ -12,7 +12,7 @@ const domaines = [
   ],
   [
     /(?:^|[-/])verrouillage|service-applicatif|relais-http|cadre/,
-    "coquille-verrouillage coquille-relais-http",
+    "coquille-verrouillage coquille-relais-http coquille-courtier-du-cadre coquille-reveil-du-cadre",
     "coquille-service-applicatif",
   ],
   [

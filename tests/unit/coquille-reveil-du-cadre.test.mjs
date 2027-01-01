@@ -50,9 +50,10 @@ async function monde() {
   const postes = [];
   const port = Object.assign(new EventTarget(), { postMessage: (message) => postes.push(message) });
   const navigations = [];
+  const parDessus = [];
   let enVol = true;
   const replace = (chemin) => {
-    if (enVol) return;
+    if (enVol) return void parDessus.push(chemin);
     enVol = true;
     navigations.push(chemin);
   };
@@ -69,6 +70,7 @@ async function monde() {
   await tour();
   return {
     navigations,
+    parDessus,
     demander() {
       const data = { ...enveloppe(TYPES_DU_CADRE.demande), methode: "GET", chemin: "/" };
       serviceWorker.dispatchEvent(evenement("message", { data, ports: [{ postMessage() {} }] }));
@@ -121,6 +123,7 @@ test("annonce en vol, mais la page en vol est SERVIE : rien n'est redemandé", a
   servir(m, correlation);
   m.charger();
   assert.deepEqual(m.navigations, []);
+  assert.deepEqual(m.parDessus, [], "la page qui arrive n'est pas coupée par une navigation");
 });
 
 test("une annonce d'AVANT le refus ne réveille rien ; la suivante, page chargée, réveille", async () => {
