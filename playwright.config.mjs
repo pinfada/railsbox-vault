@@ -186,6 +186,13 @@ const SERVICE_APPLICATIF = [
 ];
 
 /**
+ * Distribution refusée quand une version est déjà installée (#563, #605 ; ADR 0059 § 3) :
+ * le coffre réel est créé et rouvert dans l'OPFS sous Chromium et Firefox (WebKit éphémère rejette
+ * `navigator.storage.getDirectory()`, mesuré dans `coquille-stockage-indetermine.spec.mjs`).
+ */
+const DISTRIBUTION_REFUSEE = ["**/distribution-refusee-version-installee.spec.mjs"];
+
+/**
  * PERSISTANCE de stockage : le budget (#9) et la conduite (#42), sur les trois moteurs et sur les
  * TROIS réponses possibles de l'invite Firefox (#168, ADR 0006).
  *
@@ -331,6 +338,7 @@ export default defineConfig({
         ...DEVERROUILLAGE_COQUILLE,
         ...CYCLE_DE_VIE,
         ...SERVICE_APPLICATIF,
+        ...DISTRIBUTION_REFUSEE,
         ...PERSISTANCE,
         ...RESERVE,
       ],
@@ -394,6 +402,11 @@ export default defineConfig({
       name: `service-applicatif-${nom}`,
       use: { browserName: nom },
       testMatch: SERVICE_APPLICATIF,
+    })),
+    ...["chromium", "firefox"].map((nom) => ({
+      name: `distribution-refusee-${nom}`,
+      use: { browserName: nom },
+      testMatch: DISTRIBUTION_REFUSEE,
     })),
     {
       name: "chromium-complet",
