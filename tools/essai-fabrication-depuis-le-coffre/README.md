@@ -4,6 +4,10 @@ Ce dossier porte les preuves et le détail de
 l'[ADR 0067](../../docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md). Rien ici
 n'entre dans le produit. Les relevés datent du 1er janvier 2027.
 
+**L'ADR est accepté, réduit pour le MVP** : un seul projet, que le propriétaire publie depuis son
+propre dépôt. Le passage 1 a exactement cette forme. Les dépôts de préparation, l'étape qui signe et
+les voies 2 et 3 décrivent la suite.
+
 | Fichier                      | Rôle                                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `verifier-prepare.mjs`       | Passage 1 : un dépôt à part, sa vraie signature, le relais publié et le code du produit           |
@@ -29,8 +33,9 @@ préparation, à une différence près : son application vient du même dépôt.
   d'une connexion domestique ;
 - le même paquet, présenté à un coffre qui attend un autre numéro de dépôt, est refusé :
   `VAULT_COQUILLE_EDITEUR_INATTENDU` ;
-- le descripteur signé **ne nomme pas** le projet d'origine. C'est ce que le lot 1 doit ajouter. Le
-  contrôle de forme du produit admet déjà ce champ de plus.
+- le descripteur signé **ne nomme pas** le projet d'origine. C'est ce que le lot 1 doit ajouter,
+  après le MVP : quand l'auteur publie lui-même, la signature suffit. Le contrôle de forme du
+  produit admet déjà ce champ de plus.
 
 ## Passage 2 : désigner, fabriquer, décider, chronométré
 
