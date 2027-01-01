@@ -4,7 +4,7 @@
 #
 #   fabriquer <nom-de-sortie> <ext2|ext4> <sous-arbre|.> [taille-Mio]
 #
-# Sans taille explicite, elle est calculée sur l'occupation réelle plus une
+# Sans taille explicite, elle est calculée sur la taille du contenu plus une
 # marge : un système de fichiers trop juste échoue à la première écriture du
 # guest, un système trop large gonfle l'artefact que tous les visiteurs
 # téléchargent.
@@ -73,7 +73,7 @@ if [ "$BOOT_EXTRAIT" = 1 ]; then
 fi
 
 if [ -z "$TAILLE_MIB" ]; then
-  UTILISE_MIB="$(du -sm "$ARBRE" | cut -f1)"
+  UTILISE_MIB="$(mio_de_l_arbre "$ARBRE" "$BLOC")"
   TAILLE_MIB=$((UTILISE_MIB + UTILISE_MIB * MARGE_POURCENT / 100 + MARGE_MIB))
 fi
 
@@ -104,5 +104,6 @@ figer_les_dates "/sortie/$NOM.$TYPE"
 # Une image que e2fsck refuse n'est pas une image : le guest ne la monterait pas
 # et l'échec n'apparaîtrait qu'au boot, sans diagnostic exploitable.
 e2fsck -fn "/sortie/$NOM.$TYPE" > /dev/null
+relever_espace_libre "/sortie/$NOM.$TYPE"
 
 echo "[fabriquer] $NOM.$TYPE prete ($(stat -c%s "/sortie/$NOM.$TYPE") octets)" >&2
