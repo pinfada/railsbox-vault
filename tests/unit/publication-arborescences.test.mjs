@@ -165,6 +165,7 @@ test("l'origine applicative publie le PROXY, et rien de ce que le guest rend (#1
       "public/document-applicatif.mjs",
       "public/service-worker-du-cadre.mjs",
       "public/cadre",
+      "src/coquille/contrat-du-vidage.mjs",
       "src/coquille/contrat-de-messages.mjs",
       "src/coquille/refus-de-coquille.mjs",
       "src/coquille/origines-de-la-coquille.mjs",
@@ -509,12 +510,27 @@ test("le fichier `_headers` de la coquille porte PLUSIEURS blocs, dont celui de 
     ({ motif }) => motif,
   );
   assert.deepEqual(motifs, ["/*", `${PREFIXE_EPINGLAGE_V86}*`]);
-  // L'arbre applicatif n'a qu'une nature à servir : un second bloc y serait une politique recopiée
-  // d'un arbre à l'autre.
+  // L'arbre applicatif n'a qu'une nature à servir, et UNE réponse qui efface son stockage (ADR 0069).
   assert.deepEqual(
     analyserHeaders(rendreFichierHeaders("application", ORIGINES)).map(({ motif }) => motif),
-    ["/*"],
+    ["/*", "/cadre/vider.txt"],
   );
+});
+
+test("la réponse qui EFFACE est un seul chemin du seul arbre applicatif (#603, ADR 0069)", () => {
+  // Sur la coquille, cet en-tête effacerait le coffre : aucun de ses chemins ne le porte.
+  for (const chemin of ["/index.html", "/cadre/vider.txt", ADRESSE_EPINGLEE]) {
+    const enTetes = enTetesDePublication("coquille", ORIGINES, chemin);
+    assert.equal(enTetes["Clear-Site-Data"], undefined, `la coquille efface à ${chemin}`);
+  }
+  for (const chemin of ["/index.html", "/cadre/vidage.html", "/document-applicatif.html"]) {
+    const enTetes = enTetesDePublication("application", ORIGINES, chemin);
+    assert.equal(enTetes["Clear-Site-Data"], undefined, `l'application efface à ${chemin}`);
+  }
+  const blocs = analyserHeaders(rendreFichierHeaders("application", ORIGINES));
+  // Le bloc n'écrit QUE cet en-tête : Pages concatène, et deux CSP identiques en feraient une fausse.
+  assert.deepEqual(blocs.at(-1).enTetes, [["Clear-Site-Data", '"cache", "cookies", "storage"']]);
+  assert.deepEqual(cheminsHorsUniformite("application", ["cadre/vider.txt"], ORIGINES), []);
 });
 
 test("chaque bloc du `_headers` est COMPLET : aucune sémantique de fusion n'est supposée", () => {

@@ -85,6 +85,9 @@ export const TYPES_PRIVILEGIES = Object.freeze({
   parametresDemandes: "vault.coquille.parametres-demandes",
   parametresSaisis: "vault.coquille.parametres-saisis",
   parametresFermes: "vault.coquille.parametres-fermes",
+  /** VIDE l'adresse applicative avant d'écrire un coffre (#603, ADR 0069) : Worker → page, puis retour. */
+  vidageDemande: "vault.coquille.vidage-demande",
+  vidageRendu: "vault.coquille.vidage-rendu",
   /**
    * REPREND une installation interrompue (#173, ADR 0037) : retire le volume applicatif orphelin
    * et ses voisins, puis réinstalle par le chemin ordinaire de `application`.

@@ -1,0 +1,503 @@
+// L'ADRESSE APPLICATIVE EST VIDE QUAND NAÎT UN COFFRE (#603, ADR 0069).
+//
+// Le parcours est celui d'une personne : elle crée un coffre, démarre son application, la rouvre, perd son
+// coffre, en crée ou en restaure un autre. Le coffre est VRAI — phrase, volume dans l'OPFS, Worker de
+// confiance, courtier, page de vidage. Ce que chaque application LIT est envoyé par elle au guest, comme une
+// page Rails enverrait un formulaire : Playwright n'a pas à entrer dans un cadre imbriqué pour le savoir.
+//
+// Ce qui est REMPLACÉ : la machine virtuelle (`bootEtVerifier`), par un guest qui sert une page et garde ce
+// qu'on lui envoie ; et le manifeste du volume, posé comme une installation l'aurait laissé.
+//
+// Le CLOISONNEMENT du stockage par site, que Playwright coupe (#615), est remis par les projets
+// `stockage-applicatif-*`. Le premier scénario en porte le témoin.
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { expect, test } from "../support/test.mjs";
+import { APPLICATION_SAUVEGARDEE, octetsDUneSauvegarde } from "../support/sauvegarde-de-coffre.mjs";
+import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
+import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
+import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
+import { APP_ORIGIN, SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
+import { SECTOR_SIZE } from "../../src/vm/block-geometry.mjs";
+import { createManifest, serializeManifest } from "../../src/vm/volume-manifest.mjs";
+
+const DELAI = 20_000;
+const PHRASE = "une phrase assez longue pour changer d'application";
+const SCHEMA = "20260101000002";
+const VIDE = { localStorage: 0, sessionStorage: 0, indexedDB: 0, caches: 0, opfs: 0, cookies: 0 };
+
+/** Ce que chaque page applicative exécute : lire ce qu'elle trouve, le dire, puis déposer. */
+const SCRIPT_DE_L_APPLICATION = `
+  const lire = async () => ({
+    localStorage: localStorage.length,
+    sessionStorage: sessionStorage.length,
+    indexedDB: (await indexedDB.databases()).length,
+    caches: (await caches.keys()).length,
+    opfs: (await Array.fromAsync((await navigator.storage.getDirectory()).keys())).length,
+    cookies: document.cookie === "" ? 0 : document.cookie.split(";").length,
+  });
+  const ouvrirLaBase = () => new Promise((rendre, rejeter) => {
+    const requete = indexedDB.open("brouillons", 1);
+    requete.onupgradeneeded = () => requete.result.createObjectStore("textes");
+    requete.onsuccess = () => { requete.result.close(); rendre(); };
+    requete.onerror = () => rejeter(requete.error);
+  });
+  const deposer = async () => {
+    localStorage.setItem("getItem", "un nom choisi pour ne pas être énuméré");
+    sessionStorage.setItem("brouillon", "secret");
+    await ouvrirLaBase();
+    await (await caches.open("pages")).put("/note", new Response("secret"));
+    await (await navigator.storage.getDirectory()).getFileHandle("secret.txt", { create: true });
+    document.cookie = "brouillon=secret; SameSite=None; Secure; Partitioned; path=/";
+  };
+  const lu = await lire();
+  let depot = "fait";
+  try { await deposer(); } catch (erreur) { depot = String(erreur); }
+  await fetch("/constat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ application: document.title, lu, depot, apres: await lire() }),
+  });
+`;
+
+/** Le guest d'épreuve : une page, et ce que la page lui envoie. */
+const MACHINE_D_EPREUVE = `
+  globalThis.constats = [];
+  const octets = (texte) => new TextEncoder().encode(texte);
+  const reponse = (statut, type, texte) => ({
+    statut, entetes: { "content-type": type }, entetesRepetees: [], corps: octets(texte),
+  });
+  export async function bootEtVerifier(options) {
+    await options.avantLeBoot({ reserveComplete: true });
+    const nom = options.manifest.app.id;
+    const page = "<!doctype html><html lang='fr'><head><meta charset='utf-8'><title>" + nom +
+      "</title></head><body><main>" + nom + "</main><script type='module'>" +
+      ${JSON.stringify(SCRIPT_DE_L_APPLICATION)} + "</scr" + "ipt></body></html>";
+    return {
+      volume: options.volume, volumeBytes: 0, bootMilliseconds: 1, healthMilliseconds: 1,
+      usedSnapshot: false, counts: { "flush-ack": 0 }, failures: [], schema: null,
+      fermer: async () => null,
+      requeteHttp: async (methode, chemin, { body }) => {
+        if (chemin === "/constat") {
+          globalThis.constats.push(JSON.parse(new TextDecoder().decode(body)));
+          return reponse(200, "text/plain", "ok");
+        }
+        return reponse(200, "text/html; charset=utf-8", page);
+      },
+    };
+  }
+`;
+
+function descripteur(id) {
+  return {
+    descripteurVersion: 3,
+    application: { id, version: "1.0.0", schema: SCHEMA },
+    runtime: { version: "0.1.0" },
+    rootfs: { nom: "r.ext4", octets: 4096, sha256: "a".repeat(64) },
+    paquet: { nom: "p.ext4", octets: 4096, sha256: "b".repeat(64) },
+    graine: { nom: "g.ext4", octets: 8192, sha256: "c".repeat(64), disqueOctets: 8192 },
+    boot: {
+      cmdline: "root=/dev/sda1 rw console=ttyS0 init=/opt/vault/guest-init.sh",
+      memoireOctets: 33554432,
+      kernel: "k",
+      initrd: "i",
+      bios: "seabios.bin",
+      vgaBios: "vgabios.bin",
+      empreintes: EMPREINTES_DU_BOOT_D_EPREUVE,
+    },
+    prefixeDesArtefacts: "/artifacts/essai/",
+  };
+}
+
+function manifeste(id) {
+  return new TextDecoder().decode(
+    serializeManifest(
+      createManifest({
+        runtime: { version: "0.1.0", artifact: null, minWriter: "0.1.0" },
+        app: { id, version: "1.0.0", schema: SCHEMA },
+        volumeSize: SECTOR_SIZE * 16,
+        volume: { id: IDENTIFIANT_DU_COFFRE, algorithm: "aes-256-gcm" },
+      }),
+    ),
+  );
+}
+
+const releve = async (page) => JSON.parse(await page.locator("#coquille-rapport").textContent());
+const workerDeConfiance = (page) =>
+  page.workers().find((w) => new URL(w.url()).pathname === "/runtime-worker.mjs");
+/** L'adresse du coffre sert `etat.application`, et peut cesser de servir la réponse qui efface. */
+async function hebergeur(context) {
+  const etat = { application: "app-a", effacements: 0, effacementServi: true };
+  await context.route("**/artifacts/**", (route) =>
+    new URL(route.request().url()).pathname === "/artifacts/application.json"
+      ? route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify(descripteur(etat.application)),
+        })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  await context.route("**/src/vm/boot-de-reference.mjs", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: MACHINE_D_EPREUVE,
+    }),
+  );
+  // Le CHEMIN exact : un motif « **/cadre/vider.txt » prendrait aussi l'adresse de la coquille qui le cite.
+  const efface = (url) => url.pathname === "/cadre/vider.txt";
+  await context.route(efface, (route) => {
+    etat.effacements += 1;
+    return etat.effacementServi ? route.continue() : route.fulfill({ status: 503, body: "" });
+  });
+  return etat;
+}
+
+async function charger(context, parametres = "") {
+  const page = await context.newPage();
+  const adresse = `${SHELL_ORIGIN}/index.html?vue=complete${parametres}`;
+  await page.goto(adresse, { waitUntil: "commit" });
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  return page;
+}
+
+async function deverrouiller(page) {
+  await page.fill("#saisie-phrase", PHRASE);
+  await page.click("#ouvrir-par-phrase");
+  await expect
+    .poll(async () => (await releve(page)).dephasage?.issue ?? null, { timeout: DELAI })
+    .not.toBeNull();
+}
+
+/** Ouvre ou crée le coffre par `geste`, puis pose le manifeste que l'installation de `id` y laisserait. */
+async function poserLeManifeste(page, id, geste) {
+  await geste();
+  await page.evaluate(async (texte) => {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle("vault-volumes", { create: true });
+    const flux = await (
+      await dossier.getFileHandle("application.manifest", { create: true })
+    ).createWritable();
+    await flux.write(texte);
+    await flux.close();
+  }, manifeste(id));
+}
+
+async function creerUnCoffre(context, id) {
+  const page = await charger(context);
+  await poserLeManifeste(page, id, () => deverrouiller(page));
+  return page;
+}
+
+async function rouvrir(context) {
+  const page = await charger(context);
+  await deverrouiller(page);
+  return page;
+}
+
+/** Démarre, et attend la ligne d'état qui conclut. */
+async function demarrer(page) {
+  await page.click("#demarrer-application");
+  const ligne = page.locator("#cycle-etat");
+  await expect(ligne).toHaveText(/^cycle:(application-demarree|demarrage-refuse)/, {
+    timeout: DELAI,
+  });
+  return ligne.textContent();
+}
+
+/** Démarre l'application, et rend ce qu'elle a dit au guest. */
+async function ouvrirLApplication(page) {
+  expect(await demarrer(page)).toBe("cycle:application-demarree");
+  await expect
+    .poll(() => workerDeConfiance(page).evaluate(() => globalThis.constats.length), {
+      timeout: DELAI,
+    })
+    .toBe(1);
+  return workerDeConfiance(page).evaluate(() => globalThis.constats[0]);
+}
+
+/** Le coffre disparaît de ce navigateur ; le stockage de l'adresse applicative, lui, reste. */
+async function effacerLeCoffre(context) {
+  const page = await context.newPage();
+  await page.goto(`${SHELL_ORIGIN}/src/coquille/contrat-du-vidage.mjs`);
+  await page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    for await (const nom of racine.keys()) await racine.removeEntry(nom, { recursive: true });
+  });
+  await page.close();
+}
+
+test.beforeEach(({ browserName }) => {
+  test.skip(
+    browserName === "webkit" && !test.info().title.startsWith("la page de vidage"),
+    "WebKit : aucun coffre ne s'y ouvre (pas d'OPFS synchrone), docs/compatibility.md",
+  );
+});
+
+const fichiersDuCoffre = (page) =>
+  page.evaluate(async () => {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle("vault-volumes", { create: true });
+    const noms = [];
+    for await (const [nom, fichier] of dossier.entries()) {
+      // Le fichier vide est celui que la prise du verrou laisse : il n'est pas un volume.
+      if ((await fichier.getFile()).size > 0) noms.push(nom);
+    }
+    return noms;
+  });
+
+/** Un fichier de sauvegarde VRAI, fabriqué par le module que le Worker sert. */
+async function sauvegardeDuCoffre() {
+  const buffer = Buffer.from(await octetsDUneSauvegarde());
+  return { name: "coffre.rbvault", mimeType: "application/octet-stream", buffer };
+}
+
+/** Restaure, et attend la ligne d'état qui conclut. */
+async function restaurer(page, fichier) {
+  await page.setInputFiles("#archive-a-restaurer", fichier);
+  await page.click("#restaurer-le-coffre");
+  const ligne = page.locator("#portabilite-etat");
+  await expect(ligne).toHaveText(/^portabilite:restaur(ee|ation-refusee)/, { timeout: DELAI });
+  return ligne.textContent();
+}
+
+/** Une application a servi, puis son coffre a disparu : ce qu'elle a déposé est encore là. */
+async function laisserDesBrouillons(context) {
+  const page = await creerUnCoffre(context, "app-a");
+  expect((await ouvrirLApplication(page)).depot).toBe("fait");
+  await page.close();
+  await effacerLeCoffre(context);
+}
+
+test("un coffre NEUF ne trouve rien du précédent ; le même coffre, rouvert, retrouve tout", async ({
+  context,
+}, info) => {
+  const origine = await hebergeur(context);
+  const premiere = await creerUnCoffre(context, "app-a");
+  const constatA = await ouvrirLApplication(premiere);
+  expect(constatA).toMatchObject({ application: "app-a", lu: VIDE, depot: "fait" });
+  expect(constatA.apres).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
+  await premiere.close();
+
+  // Témoin : le cloisonnement du stockage est celui d'un navigateur livré, pas celui de Playwright.
+  const direct = await context.newPage();
+  await direct.goto(`${APP_ORIGIN}/src/coquille/contrat-du-vidage.mjs`);
+  expect(await direct.evaluate(() => localStorage.length), "stockage non cloisonné").toBe(0);
+  await direct.close();
+
+  // Le coffre est là : rien n'est effacé, rien n'est demandé, et le cadre naît au chargement.
+  const effacementsAvant = origine.effacements;
+  const seconde = await charger(context);
+  await expect(seconde.locator("#document-applicatif")).toHaveCount(1);
+  await deverrouiller(seconde);
+  const constatRouvert = await ouvrirLApplication(seconde);
+  expect(constatRouvert.lu).toMatchObject({ localStorage: 1, indexedDB: 1, caches: 1, opfs: 1 });
+  expect((await releve(seconde)).mesures.vidageMs).toBeUndefined();
+  expect(origine.effacements).toBe(effacementsAvant);
+  await seconde.close();
+
+  await effacerLeCoffre(context);
+  origine.application = "app-b";
+  const troisieme = await creerUnCoffre(context, "app-b");
+  const { vidageMs } = (await releve(troisieme)).mesures;
+  await info.attach(`vidage-${info.project.name}.json`, { body: JSON.stringify({ vidageMs }) });
+  expect(typeof vidageMs).toBe("number");
+  expect(await ouvrirLApplication(troisieme)).toMatchObject({ application: "app-b", lu: VIDE });
+});
+
+test("sans coffre, une VISITE n'encadre rien et n'efface rien ; le cadre naît avec le coffre", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  await laisserDesBrouillons(context);
+  const avant = origine.effacements;
+  const page = await charger(context);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(origine.effacements).toBe(avant);
+
+  await page.fill("#saisie-phrase", "court");
+  await page.click("#ouvrir-par-phrase");
+  await expect(page.locator("#parcours-refus")).not.toBeEmpty();
+  expect(origine.effacements, "une phrase trop courte ne fait rien vider").toBe(avant);
+
+  await deverrouiller(page);
+  await expect(page.locator("#document-applicatif")).toHaveCount(1);
+  expect(origine.effacements).toBe(avant + 1);
+});
+
+test("un onglet OUBLIÉ sur l'accueil n'empêche pas de créer, et n'efface plus rien ensuite", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  await laisserDesBrouillons(context);
+  const oublie = await charger(context);
+  const page = await creerUnCoffre(context, "app-a");
+  expect((await ouvrirLApplication(page)).lu).toEqual(VIDE);
+
+  // L'onglet oublié croit encore la place libre. Ses deux restaurations sont refusées : rien n'est perdu.
+  const avant = origine.effacements;
+  const fichier = await sauvegardeDuCoffre();
+  expect(await restaurer(oublie, fichier)).toMatch(/^portabilite:restauration-refusee/);
+  const autre = await charger(context);
+  expect(await restaurer(autre, fichier)).toMatch(/^portabilite:restauration-refusee/);
+  expect(origine.effacements, "une place prise ne fait rien vider").toBe(avant);
+  // Deux coffres ouverts ne se partagent pas l'adresse (CADRE_COURTIERS_MULTIPLES) : les autres se ferment.
+  await oublie.close();
+  await autre.close();
+  await page.close();
+  const rouverte = await rouvrir(context);
+  expect((await ouvrirLApplication(rouverte)).lu).toMatchObject({ localStorage: 1, indexedDB: 1 });
+});
+
+test("vidage MANQUÉ à la création : aucun coffre à moitié créé, et un nouvel essai marche", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  await laisserDesBrouillons(context);
+  origine.effacementServi = false;
+  const page = await charger(context);
+  await page.fill("#saisie-phrase", PHRASE);
+  await page.click("#ouvrir-par-phrase");
+  const refus = page.locator("#parcours-refus");
+  await expect(refus).toContainText("Votre coffre n'a pas été créé", { timeout: DELAI });
+  await expect(refus).toContainText("Fermez les autres onglets");
+  expect((await releve(page)).vidageManque.motif).toBe("effacement-refuse");
+  expect((await releve(page)).refusDeRequete[C.stockageApplicatifNonVide]).toBe(1);
+  expect(await fichiersDuCoffre(page)).toEqual([]);
+  await expect(page.locator("iframe"), "aucun cadre, ni de l'application ni du vidage").toHaveCount(
+    0,
+  );
+
+  origine.effacementServi = true;
+  await poserLeManifeste(page, "app-a", () => deverrouiller(page));
+  expect((await ouvrirLApplication(page)).lu).toEqual(VIDE);
+});
+
+test("RESTAURER : un fichier abîmé ne vide rien, un vidage manqué n'écrit rien, puis tout marche", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  await laisserDesBrouillons(context);
+  origine.application = APPLICATION_SAUVEGARDEE;
+  const avant = origine.effacements;
+  const page = await charger(context);
+  await expect(page.locator('[data-bloc="restauration"]')).toContainText(
+    "efface les brouillons que l'application n'a pas encore enregistrés",
+  );
+  const fichier = await sauvegardeDuCoffre();
+  const abime = { ...fichier, buffer: fichier.buffer.subarray(0, fichier.buffer.length - 512) };
+  expect(await restaurer(page, abime)).toMatch(/^portabilite:restauration-refusee/);
+  expect(origine.effacements, "un fichier abîmé ne fait rien vider").toBe(avant);
+
+  origine.effacementServi = false;
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  expect(await restaurer(page, fichier)).toBe(
+    `portabilite:restauration-refusee:${C.stockageApplicatifNonVide}`,
+  );
+  expect(await fichiersDuCoffre(page)).toEqual([]);
+
+  origine.effacementServi = true;
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+  expect(await restaurer(page, fichier)).toMatch(/^portabilite:restauree/);
+  await expect(page.locator("#document-applicatif")).toHaveCount(1);
+  expect(typeof (await releve(page)).mesures.vidageMs).toBe("number");
+});
+
+test("un LIEN vers une réponse réservée ne la fait pas charger : rien n'est effacé", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  const premiere = await creerUnCoffre(context, "app-a");
+  await ouvrirLApplication(premiere);
+  await premiere.close();
+  const avant = origine.effacements;
+  const page = await charger(context, "&document-applicatif=/cadre/vider.txt");
+  await expect(page.locator("#document-applicatif")).toHaveAttribute(
+    "src",
+    `${APP_ORIGIN}/document-applicatif.html`,
+  );
+  await deverrouiller(page);
+  expect((await ouvrirLApplication(page)).lu).toMatchObject({ localStorage: 1, indexedDB: 1 });
+  expect(origine.effacements).toBe(avant);
+});
+
+test("la page de vidage efface tout ce qu'un cadre de la même adresse a laissé", async ({
+  context,
+  playwright,
+  browserName,
+}) => {
+  // WebKit n'offre l'OPFS qu'à un profil sur disque : sans lui, la relecture échoue, et la page a raison
+  // de ne pas répondre « vide ».
+  const dossier = await mkdtemp(path.join(tmpdir(), "vidage-"));
+  const durable =
+    browserName === "webkit" ? await playwright.webkit.launchPersistentContext(dossier) : null;
+  const page = await (durable ?? context).newPage();
+  await page.goto(`${SHELL_ORIGIN}/index.html?vue=complete`, { waitUntil: "commit" });
+  await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: DELAI });
+
+  /** Un cadre de l'adresse applicative, sous le bac à sable du produit, où l'épreuve agit. */
+  const dansUnCadre = async (geste) => {
+    await page.evaluate(
+      (adresse) =>
+        new Promise((rendre) => {
+          const cadre = document.createElement("iframe");
+          cadre.id = "cadre-d-epreuve";
+          cadre.setAttribute("sandbox", "allow-scripts allow-same-origin");
+          cadre.addEventListener("load", rendre, { once: true });
+          cadre.src = adresse;
+          document.body.append(cadre);
+        }),
+      `${APP_ORIGIN}/index.html`,
+    );
+    const cadre = await (await page.locator("#cadre-d-epreuve").elementHandle()).contentFrame();
+    const rendu = await cadre.evaluate(geste);
+    await page.evaluate(() => document.querySelector("#cadre-d-epreuve").remove());
+    return rendu;
+  };
+  const compter = async () => ({
+    localStorage: localStorage.length,
+    sessionStorage: sessionStorage.length,
+    indexedDB: (await indexedDB.databases()).length,
+    caches: (await caches.keys()).length,
+    opfs: (await Array.fromAsync((await navigator.storage.getDirectory()).keys())).length,
+  });
+
+  await dansUnCadre(async () => {
+    localStorage.setItem("getItem", "secret");
+    sessionStorage.setItem("brouillon", "secret");
+    await new Promise((rendre) => {
+      const requete = indexedDB.open("brouillons", 1);
+      requete.onsuccess = () => {
+        requete.result.close();
+        rendre();
+      };
+    });
+    await (await caches.open("pages")).put("/note", new Response("secret"));
+    await (await navigator.storage.getDirectory()).getFileHandle("secret.txt", { create: true });
+  });
+  expect(await dansUnCadre(compter), "témoin : le dépôt est relu sans vidage").toMatchObject({
+    indexedDB: 1,
+    caches: 1,
+    opfs: 1,
+  });
+
+  const rendu = await page.evaluate(async (origineApplicative) => {
+    const { viderLAdresseApplicative } = await import("/coquille/vidage-applicatif.mjs");
+    return viderLAdresseApplicative({ origineApplicative, emplacement: document.body });
+  }, APP_ORIGIN);
+  expect(rendu).toEqual({ vide: true });
+  expect(await dansUnCadre(compter)).toEqual({
+    localStorage: 0,
+    sessionStorage: 0,
+    indexedDB: 0,
+    caches: 0,
+    opfs: 0,
+  });
+  await durable?.close();
+  await rm(dossier, { recursive: true, force: true });
+});

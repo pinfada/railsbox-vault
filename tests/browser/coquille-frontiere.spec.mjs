@@ -24,6 +24,7 @@
 // reste celui du spike, en topologie T1a — une des raisons pour lesquelles ce banc reste vivant.
 
 import { expect, test } from "../support/test.mjs";
+import { poserUnCoffreVerrouille } from "../support/coffre-pose.mjs";
 import { etatsSansVolume } from "../support/refus-de-capacite.mjs";
 
 import {
@@ -69,6 +70,8 @@ const PHRASE = "marqueur-de-phrase-de-la-frontiere-161-cheval-batterie-agrafe-co
 async function ouvrirLaCoquille(page, { documentApplicatif = null, deverrouiller = true } = {}) {
   const url = new URL("/index.html?vue=complete", SHELL_ORIGIN);
   if (documentApplicatif) url.searchParams.set("document-applicatif", documentApplicatif);
+  // Ouvrir CRÉE le coffre, puis le cadre ; sans ouvrir, il faut qu'un coffre existe déjà (ADR 0069).
+  if (!deverrouiller) await poserUnCoffreVerrouille(page);
   await page.goto(url.toString());
   // Le délai est EXPLICITE et large. Sous Firefox, et quand les quinze projets de frontière
   // tournent ensemble, les cinq secondes du défaut de Playwright mesureraient la charge de
@@ -521,6 +524,8 @@ test("mille messages hostiles ne font pas enfler le relevé de la coquille", asy
   // Constat 3 de la revue de la PR #166 : quarante messages dont le seul champ `type` faisait
   // 200 000 caractères faisaient passer `#coquille-rapport` de 606 à 8 003 678 caractères. Le
   // relevé recopiait les octets du guest et se re-sérialisait entier à chaque refus.
+  // La borne mesure un coffre ROUVERT. La séance qui le crée inscrit une étape de plus (ADR 0069).
+  await ouvrirLaCoquille(page);
   const { etat } = await ouvrirLaCoquille(page, { documentApplicatif: FIXTURE });
   // Attendre la fin des sondes AVANT de chercher le cadre : sur Firefox et WebKit, le document
   // encadré n'est pas encore chargé quand la coquille se dit prête, et `page.frames()` ne le

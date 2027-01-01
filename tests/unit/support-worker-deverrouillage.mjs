@@ -89,12 +89,13 @@ export const kekDeLaPage = (octets = KEK) => importerCleDeDeverrouillage(octets)
  * Le banc : un magasin, un Worker réduit à son état, des réponses collectées, et un point d'arrêt.
  * Plusieurs bancs peuvent partager un même `banc` : ce sont alors plusieurs onglets d'une origine.
  *
- * @param {{ banc?: object, fragment?: string, magasinDEpinglage?: Function }} options
+ * @param {{ banc?: object, fragment?: string, magasinDEpinglage?: Function, vider?: Function }} options
  */
 export async function workerDeverrouillage({
   banc = magasin(),
   fragment = "",
   magasinDEpinglage,
+  vider = async () => {},
 } = {}) {
   const {
     ajouterUnMoyen,
@@ -153,6 +154,7 @@ export async function workerDeverrouillage({
     volume: "coquille",
     ouvrirLeHandle,
     magasinDEpinglage,
+    vider,
   });
 
   const rendu = {

@@ -41,6 +41,14 @@ export function conduitesDeLInstallation(K) {
         "cliquer de nouveau sur « Démarrer l'application » ; si cela recommence, la cause ci-dessous " +
         "vient de l'application, et c'est à son éditeur de la corriger.",
     ],
+    // L'adresse applicative n'a pas été relue vide (#603, ADR 0069). Trois gestes, du plus simple au plus
+    // coûteux : Firefox figé ne s'en relève qu'en relançant le navigateur (mesuré).
+    [C.stockageApplicatifNonVide]: [
+      K.recommencer,
+      "Votre coffre n'a pas été créé : ce qu'une application a laissé dans ce navigateur n'a pas pu " +
+        "être effacé. Fermez les autres onglets de RailsBox Vault, rechargez cette page, puis " +
+        "recommencez. Si cela se répète, fermez complètement votre navigateur et rouvrez-le.",
+    ],
     // L'état AMBIGU : un disque anonyme que rien ne prouve être une installation interrompue.
     [C.volumeApplicatifSansManifeste]: [
       K.autre,

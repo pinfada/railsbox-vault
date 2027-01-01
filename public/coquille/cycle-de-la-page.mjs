@@ -20,6 +20,7 @@ import { cadreApplicatif } from "/src/coquille/origines-de-la-coquille.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "/src/coquille/refus-de-coquille.mjs";
 import { derivationsDeLaPage } from "/src/coquille/derivation-dans-la-page.mjs";
 import { RESERVE_PUBLIEE } from "./reserve-publiee.mjs";
+import { viderLAdresseApplicative as viderParLaPage } from "./vidage-applicatif.mjs";
 
 /** Paramètre du CHEMIN encadré (voir le raisonnement dans l'historique de `main.mjs` avant #175). */
 const PARAMETRE_CHEMIN = "document-applicatif";
@@ -74,6 +75,39 @@ export function creerCycle({
 
   /** Ce que la mort du Worker de confiance a fait constater, quand elle a eu lieu. */
   let mortDuWorker = null;
+
+  /** Le cadre que cette page peut créer (`null` tant que l'étape 3 n'est pas conclue, ou sans adresse). */
+  let cibleDuCadre = null;
+  let coffreConnu = false;
+  let encadre = false;
+
+  /**
+   * CRÉE l'unique cadre, dès qu'un coffre existe et que l'étape 3 est conclue (#603, ADR 0069). Sans
+   * coffre, l'adresse applicative doit rester libre : un cadre y empêcherait le vidage, ici ou ailleurs.
+   */
+  function encadrer() {
+    coffreConnu = true;
+    if (cibleDuCadre === null || encadre || mortDuWorker !== null) return;
+    encadre = true;
+    pont.frontiere.creerLeCadre(cibleDuCadre.url);
+    inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+  }
+
+  /** VIDE l'adresse applicative à la demande du Worker, juste avant qu'il écrive un coffre. */
+  async function viderLAdresseApplicative() {
+    // Sans adresse applicative, aucune application ne s'affiche ici : il n'y a rien à vider.
+    if (rapport.origineApplicative === null) return true;
+    if (encadre) return false;
+    const debut = performance.now();
+    const { vide, motif, reste } = await viderParLaPage({
+      origineApplicative: rapport.origineApplicative,
+      emplacement: document.body,
+    });
+    rapport.mesures.vidageMs = Math.round(performance.now() - debut);
+    if (!vide) rapport.vidageManque = { motif, reste };
+    publier();
+    return vide;
+  }
 
   /** La poignée de l'interface, une fois montée. Elle ne détient aucune clé. */
   let interfaceDeDeverrouillage = null;
@@ -310,8 +344,10 @@ export function creerCycle({
     if (!cycle.peutEncadrer()) {
       return terminer("erreur", `coquille:erreur:${CODES_REFUS_COQUILLE.etapeHorsOrdre}`);
     }
-    pont.frontiere.creerLeCadre(cible.url);
-    inscrire("cadreEtPort", ISSUES_DETAPE.franchie);
+    cibleDuCadre = cible;
+    // Là où le stockage n'existe pas, aucun coffre ne naîtra : l'ordre d'avant l'ADR 0069 reste entier.
+    if (coffreConnu || rapport.etat === ETATS_DU_VOLUME.indisponible) encadrer();
+    else inscrire("cadreEtPort", ISSUES_DETAPE.differee, "aucun-coffre");
     return terminer("prete", "coquille:prete");
   }
 
@@ -328,6 +364,8 @@ export function creerCycle({
     estMort,
     mortDuWorkerActuel,
     constaterLaMort,
+    encadrer,
+    viderLAdresseApplicative,
     refusDeMort,
     siVivant,
   };

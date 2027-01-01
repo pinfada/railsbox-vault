@@ -1,0 +1,1 @@
+Cette réponse demande au navigateur d'effacer le stockage de cette adresse (ADR 0069).

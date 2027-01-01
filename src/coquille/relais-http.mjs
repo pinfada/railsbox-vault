@@ -110,6 +110,16 @@ export const ENTETES_DE_REPONSE_RENDUES = Object.freeze([
   "vary",
 ]);
 
+/** Les bancs et les fixtures, servis en local seulement : aucune publication ne les emporte. */
+const CHEMINS_DES_BANCS = Object.freeze([
+  "/vm/",
+  "/compat.html",
+  "/compat.mjs",
+  "/compat-worker.mjs",
+  "/coquille-epreuve/",
+  "/spike/",
+]);
+
 /**
  * Les chemins que la COQUILLE DE CADRE occupe sur l'origine applicative, et que le relais ne
  * transmet donc jamais au guest.
@@ -151,12 +161,7 @@ export const CHEMINS_DE_LA_COQUILLE_DE_CADRE = Object.freeze([
   "/index.html",
   "/inventaire.json",
   "/_headers",
-  "/vm/",
-  "/compat.html",
-  "/compat.mjs",
-  "/compat-worker.mjs",
-  "/coquille-epreuve/",
-  "/spike/",
+  ...CHEMINS_DES_BANCS,
 ]);
 
 /**
@@ -305,11 +310,28 @@ function porteUnCaractereDeControle(texte) {
   return false;
 }
 
+const correspond = (entrees, chemin) =>
+  entrees.some((entree) => (entree.endsWith("/") ? chemin.startsWith(entree) : chemin === entree));
+
 /** @param {string} chemin */
 export function estUnCheminDeLaCoquilleDeCadre(chemin) {
-  return CHEMINS_DE_LA_COQUILLE_DE_CADRE.some((entree) =>
-    entree.endsWith("/") ? chemin.startsWith(entree) : chemin === entree,
-  );
+  return correspond(CHEMINS_DE_LA_COQUILLE_DE_CADRE, chemin);
+}
+
+/**
+ * Ce qu'un LIEN ne fait pas charger (#603, ADR 0069) : tout chemin réservé, dont la réponse qui efface le
+ * stockage. Deux exceptions : le courtier, que la coquille encadre, et les bancs, qui ne sont pas publiés.
+ * Le chemin est DÉCODÉ d'abord : `/c%61dre/…` est le même fichier pour un hébergeur.
+ */
+export function estReserveAuxLiens(chemin) {
+  let decode;
+  try {
+    decode = decodeURIComponent(chemin);
+  } catch {
+    return true;
+  }
+  if (chemin === CHEMIN_DU_COURTIER || correspond(CHEMINS_DES_BANCS, decode)) return false;
+  return estUnCheminDeLaCoquilleDeCadre(decode);
 }
 
 /**

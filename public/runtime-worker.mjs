@@ -57,6 +57,7 @@ import { refusDOuverture } from "/src/coquille/portabilite-du-coffre.mjs";
 import { capaciteInitiale, etatPublie } from "/src/coquille/capacite-du-stockage.mjs";
 import { creerLaCapaciteDuWorker } from "./capacite-du-worker.mjs";
 import { creerCourtierDeParametres } from "/src/coquille/courtier-de-parametres.mjs";
+import { creerLeVidageAvantNaissance } from "/src/coquille/vidage-avant-naissance.mjs";
 import { brancherLeRelaisDuWorker } from "./relais-du-worker.mjs";
 import { brancherLaPortabilite } from "./portabilite-du-worker.mjs";
 import { battementDuWorker } from "./battement-du-worker.mjs";
@@ -169,6 +170,10 @@ const courtierParametres = creerCourtierDeParametres({
   notifierFermeture: (id) =>
     portPrivilegie.postMessage(enveloppeDeMessage(TYPES_PRIVILEGIES.parametresFermes, { id })),
 });
+/** Le vidage de l'adresse applicative, demandé à la page avant d'écrire un coffre (#603, ADR 0069). */
+const vidage = creerLeVidageAvantNaissance((type) =>
+  portPrivilegie.postMessage(enveloppeDeMessage(type, {})),
+);
 
 /**
  * Le RELAIS HTTP (#192, ADR 0038), branché sur le second port de la MÊME poignée de main.
@@ -216,6 +221,7 @@ self.addEventListener("message", (event) => {
     // L'état ne lit que le relevé et peut doubler la file pendant un geste long (#162).
     const decode = decoderMessage(message.data);
     if (decode.ok && decode.type === TYPES_PRIVILEGIES.etat) return publierLEtat(correlation);
+    if (decode.ok && vidage.recevoir(decode)) return;
     // Cette réponse dénoue le boot qui tient la file. Elle n'autorise aucun autre geste.
     if (decode.ok && decode.type === TYPES_PRIVILEGIES.parametresSaisis) {
       const { id, annule, valeurs } = decode.message;
@@ -662,6 +668,7 @@ async function relacherTout(capturer) {
 brancherLeDeverrouillage({
   ...{ interne, support, repondre, repondreCode, repondreRefus, annoncerLaBarriere },
   ...{ exigerUnVolumeAtteignable, volume: VOLUME },
+  vider: (correlation) => enBattant(correlation, vidage.demander),
   constater: () => portabilite.constater(),
 });
 
@@ -689,5 +696,5 @@ const portabilite = brancherLaPortabilite({
     relais?.oublierLaSession();
     return application?.fermer({ capturer: true });
   },
-  oublierLeMoyenRetenu,
+  ...{ oublierLeMoyenRetenu, vider: vidage.demander },
 });
