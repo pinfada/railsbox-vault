@@ -32,6 +32,11 @@
 //  3. l'ANNONCE DE BARRIÈRE que la coquille pousse au démarrage le réveille : il repose la question,
 //     et le cadre se remplace de lui-même. Aucune horloge, aucun essai compté, aucun abandon
 //     définitif — une annonce réveille l'attente quel que soit ce qui s'est passé avant.
+//
+// Le refus et l'annonce viennent par deux canaux, donc dans un ordre ou dans l'autre (#603). UNE règle
+// tient les deux : une page d'attente AFFICHÉE est redemandée dès qu'une annonce est arrivée depuis sa
+// demande. Elle est relue aux deux seuls instants où sa réponse change : une annonce, et la fin du
+// chargement du cadre. Chaque annonce donne une redemande au plus, toujours un GET.
 
 import { CONTRAT_DU_CADRE, TYPES_DU_CADRE, origineDistincteDuParent } from "./contrat-du-cadre.mjs";
 import {
@@ -130,13 +135,25 @@ function brancherLeCourtier(port, publier) {
   let application = APPLICATION.inconnue;
   /** L'instant où l'attente a commencé, pour que la page dise depuis combien de temps. */
   let attendDepuis = null;
-  /** Ce que réveille l'annonce de barrière : la redemande de la page du cadre. */
-  let surDemarrage = () => {};
+  /** Combien d'annonces de barrière sont arrivées : chaque demande retient ce compte en partant. */
+  let annonces = 0;
+  /** La dernière page rendue « en attente » : les annonces connues à sa demande, et si elle est affichée. */
+  let pageEnAttente = null;
+  /** REDEMANDE la page du cadre. Posé quand le cadre existe. */
+  let redemanderLaPage = () => {};
 
-  const entrerEnAttente = () => {
-    if (application !== APPLICATION.enAttente) attendDepuis = performance.now();
-    application = APPLICATION.enAttente;
-    publier({ attente: "application-non-demarree" });
+  /** Rend « en attente », et retient la page que le cadre va donc afficher. */
+  const rendreLAttente = (rendre, annoncesALaDemande) => {
+    attendDepuis ??= performance.now();
+    pageEnAttente = { annoncesALaDemande, affichee: false };
+    rendre({ type: TYPES_DU_CADRE.attente, depuisMs: performance.now() - attendDepuis });
+  };
+
+  /** LA règle du réveil (en tête de fichier), relue à chaque annonce et à chaque fin de chargement. */
+  const reveiller = () => {
+    if (!pageEnAttente?.affichee || pageEnAttente.annoncesALaDemande === annonces) return;
+    pageEnAttente = null;
+    redemanderLaPage();
   };
 
   port.addEventListener("message", (event) => {
@@ -145,11 +162,9 @@ function brancherLeCourtier(port, publier) {
     // L'ANNONCE DE BARRIÈRE : le démarrage en acquitte une, et la coquille la pousse. Le courtier
     // redevient « inconnu » et redemande la page — une fois, et c'est son sort qui dira la suite.
     if (decode.type === TYPES_APPLICATIFS.barriere) {
-      if (application !== APPLICATION.demarree) {
-        application = APPLICATION.inconnue;
-        surDemarrage();
-      }
-      return;
+      annonces += 1;
+      if (application !== APPLICATION.demarree) application = APPLICATION.inconnue;
+      return reveiller();
     }
     if (
       decode.type !== TYPES_APPLICATIFS.requeteHttpReponse &&
@@ -162,17 +177,19 @@ function brancherLeCourtier(port, publier) {
     enAttente.delete(decode.message.correlation);
     if (decode.type === TYPES_APPLICATIFS.refus) {
       if (decode.message.code === CODES_REFUS_COQUILLE.applicationNonDemarree) {
-        entrerEnAttente();
-        return attente({
-          type: TYPES_DU_CADRE.attente,
-          depuisMs: performance.now() - attendDepuis,
-        });
+        // Un refus plus VIEUX que la dernière annonce ne dit rien de l'état présent : la redemande
+        // doit être relayée.
+        if (attente.annoncesALaDemande === annonces) application = APPLICATION.enAttente;
+        publier({ attente: "application-non-demarree" });
+        return rendreLAttente(attente.rendre, attente.annoncesALaDemande);
       }
-      return attente({ type: TYPES_DU_CADRE.refus, code: decode.message.code });
+      return attente.rendre({ type: TYPES_DU_CADRE.refus, code: decode.message.code });
     }
     application = APPLICATION.demarree;
+    attendDepuis = null;
+    pageEnAttente = null;
     publier({ attente: null });
-    attente({
+    attente.rendre({
       type: TYPES_DU_CADRE.reponse,
       statut: decode.message.statut,
       entetes: decode.message.entetes,
@@ -192,15 +209,15 @@ function brancherLeCourtier(port, publier) {
     // Tant que l'application ne tourne pas, RIEN ne part sur le port : ni la coquille, ni le Worker
     // de confiance, ni le guest ne voient passer une requête qui ne peut pas aboutir.
     if (application === APPLICATION.enAttente) {
-      return reponse.postMessage({
-        type: TYPES_DU_CADRE.attente,
-        depuisMs: performance.now() - attendDepuis,
-      });
+      return rendreLAttente((rendue) => reponse.postMessage(rendue), annonces);
     }
 
     correlationSuivante += 1;
     const correlation = `r${correlationSuivante}`;
-    enAttente.set(correlation, (rendue) => reponse.postMessage(rendue));
+    enAttente.set(correlation, {
+      rendre: (rendue) => reponse.postMessage(rendue),
+      annoncesALaDemande: annonces,
+    });
     publier({ relayees: correlationSuivante });
     port.postMessage(
       enveloppeDeMessage(TYPES_APPLICATIFS.requeteHttp, {
@@ -214,9 +231,16 @@ function brancherLeCourtier(port, publier) {
   });
 
   return {
-    /** Pose ce que l'annonce de démarrage réveille. */
-    surDemarrage: (reveiller) => {
-      surDemarrage = reveiller;
+    /**
+     * Suit le cadre. Une navigation demandée pendant une autre vers la même adresse peut être perdue
+     * sous Chromium : la page n'est donc redemandée qu'une fois chargée.
+     */
+    suivreLeCadre: (cadre, chemin) => {
+      redemanderLaPage = () => redemander(cadre, chemin);
+      cadre.addEventListener("load", () => {
+        if (pageEnAttente !== null) pageEnAttente.affichee = true;
+        reveiller();
+      });
     },
   };
 }
@@ -247,7 +271,7 @@ async function installerPuisEncadrer({ document, emplacement, publier, courtier 
   }
   publier({ serviceWorker: "actif" });
   const { cadre, chemin } = encadrerLApplication({ document, emplacement, publier });
-  courtier.surDemarrage(() => redemander(cadre, chemin));
+  courtier.suivreLeCadre(cadre, chemin);
 }
 
 function afficherRefusDuServiceWorker(document, emplacement, message) {
