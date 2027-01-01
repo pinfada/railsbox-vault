@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createHash } from "node:crypto";
 import { BlockJournal } from "../../src/vm/block-journal.mjs";
-import { createReferenceGuestSession } from "../../src/vm/reference-guest-session.mjs";
+import {
+  createReferenceGuestSession,
+  RestaurationInstantaneRefusee,
+} from "../../src/vm/reference-guest-session.mjs";
 import {
   creerMagasinDArtefacts,
   DOSSIER_DU_MAGASIN,
@@ -124,7 +127,7 @@ const VOLUME = "lecture-differee";
 const EMPREINTE = new Uint8Array(32).fill(3);
 const VOISIN = `${VOLUME}.instantane`;
 
-function installerOpfs(t, { fichiers = new Map(), quota = Infinity } = {}) {
+function installerOpfs(t, { fichiers = new Map(), quota = Infinity, retraits = [] } = {}) {
   const store = createSyncAccessStore();
   const dossier = {
     async getFileHandle(nom, { create }) {
@@ -135,6 +138,7 @@ function installerOpfs(t, { fichiers = new Map(), quota = Infinity } = {}) {
       };
     },
     async removeEntry(nom) {
+      retraits.push(nom);
       store.resize(nom, 0);
     },
     async getDirectoryHandle(nom) {
@@ -331,7 +335,8 @@ test("un ancien instantané qui dépasse le budget du paquet est retiré puis le
 });
 
 test("un refus de restore_state sur un instantané scellé ne bloque pas les réouvertures", async (t) => {
-  const store = installerOpfs(t);
+  const retraits = [];
+  const store = installerOpfs(t, { retraits });
   const donnees = new Uint8Array(512).fill(42);
   const initial = await ouvrirVolume(store, new BlockJournal());
   try {
@@ -344,20 +349,23 @@ test("un refus de restore_state sur un instantané scellé ne bloque pas les ré
   const volumeAvant = store.snapshot(VOLUME);
   const gestes = [];
   const octets = 2 * PAGE;
+  const refus = new Error("restore_state refuse après avoir modifié le HDA");
   const V86 = ancienEmulateur(gestes, octets, () => {
-    throw new Error("restore_state refuse après avoir modifié le HDA");
+    throw refus;
   });
 
   const ouvertures = [];
+  const echecs = [];
   for (let essai = 0; essai < 3; essai += 1) {
-    const resultat = await bootEtVerifier(optionsDeReprise(store, V86, octets)).catch(
-      (erreur) => erreur.message,
-    );
+    const resultat = await bootEtVerifier(optionsDeReprise(store, V86, octets)).catch((erreur) => {
+      echecs.push(erreur);
+      return erreur.message;
+    });
     ouvertures.push(resultat.conforming ? resultat.instantane.motif : resultat);
   }
 
   assert.deepEqual(ouvertures, [
-    "restore_state refuse après avoir modifié le HDA",
+    "La restauration a échoué. Rouvrez le coffre pour démarrer à froid.",
     "absent",
     "absent",
   ]);
@@ -375,19 +383,35 @@ test("un refus de restore_state sur un instantané scellé ne bloque pas les ré
   }
 });
 
+test("même avec un refus de budget, un HDA déjà modifié interdit le repli immédiat", async (t) => {
+  const store = installerOpfs(t);
+  await rangerAncienInstantane(store);
+  const gestes = [];
+  const octets = 2 * PAGE;
+  const V86 = ancienEmulateur(gestes, octets, () => {
+    throw Object.assign(new Error("Budget dépassé"), { code: CODE_DELTA_PAQUET_TROP_GRAND });
+  });
+  await assert.rejects(bootEtVerifier(optionsDeReprise(store, V86, octets)), /HDA.*intact/);
+  assert.deepEqual(gestes, ["restaurer"]);
+  assert.equal(store.sizeOf(VOISIN), 0);
+});
+
 async function verifierInstantaneConserve(t, code, distribue) {
   const store = installerOpfs(t);
   const voisin = Uint8Array.of(21, 42);
   const handle = await store.openHandle(VOISIN);
   handle.write(voisin);
   handle.close();
-  const cause = Object.assign(new Error("Restauration refusée"), { code });
+  const cause = Object.assign(new Error("Démarrage refusé"), { code });
+  const erreurDeBoot = distribue
+    ? new RestaurationInstantaneRefusee("Restauration refusée", { cause })
+    : cause;
   const instantane = { utilise: true, distribue, etat: Uint8Array.of(1) };
   const gestes = [];
   const session = {
     async boot(options) {
       gestes.push(options ? "restaurer" : "booter à froid");
-      if (options) throw cause;
+      if (options) throw erreurDeBoot;
     },
     async abandonnerRestauration() {
       gestes.push("abandonner");
@@ -400,8 +424,8 @@ async function verifierInstantaneConserve(t, code, distribue) {
   assert.deepEqual(gestes, ["restaurer"]);
 }
 
-test("un autre code de restauration conserve l'instantané local", (t) =>
-  verifierInstantaneConserve(t, "VAULT_STORAGE_SUPPORT_FAILURE", false));
+test("une erreur de boot avant restore_state conserve l'instantané local", (t) =>
+  verifierInstantaneConserve(t, CODE_DELTA_PAQUET_TROP_GRAND, false));
 
 test("le delta trop grand d'un instantané distribué conserve le voisin local", (t) =>
   verifierInstantaneConserve(t, CODE_DELTA_PAQUET_TROP_GRAND, true));

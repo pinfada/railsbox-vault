@@ -266,6 +266,17 @@ et la différence doit être écrite : ici le classement ne prétend pas être �
 volume ». Comme tous les écarts mènent au même remède — écarter — la nuance ne coûte aucune sûreté,
 et elle épargne de déchiffrer 250 Mio pour apprendre ce que douze octets disaient déjà.
 
+### Échec de la restauration dans v86 (#578)
+
+Une erreur pendant la lecture conserve le fichier si son contenu reste indéterminé (#494). Si le
+sceau et la liaison sont vérifiés mais que `restore_state` échoue, le coffre retire
+`<volume>.instantane` et ferme la session avant toute exécution du guest. La prochaine ouverture
+démarre à froid avec une nouvelle VM et une image système neuve, car v86 peut avoir déjà appliqué
+une partie du delta à l'image en RAM. Seul le refus du budget du delta, avant mutation du disque
+système, permet déjà un repli immédiat sur une VM neuve. Le retrait du fichier ne touche ni les
+données ni les clés du volume. Seule la reprise rapide est perdue. Si le stockage refuse le retrait,
+son erreur est signalée et la session est tout de même fermée.
+
 ## Décision 5 — La QUIESCENCE : un nouvel état de l'adaptateur (ADR 0003 amendé)
 
 L'[ADR 0003](0003-backend-de-blocs-v86.md) écrit que l'adaptateur refuse explicitement les

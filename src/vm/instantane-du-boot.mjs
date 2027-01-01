@@ -30,6 +30,7 @@ import { budgetQuiCedeLeMagasin } from "./magasin-opfs.mjs";
 import { CODE_DELTA_PAQUET_TROP_GRAND } from "./instantane/delta-paquet.mjs";
 import { solderLeJournal } from "./instantane/solde-du-journal.mjs";
 import { supportInstantaneOpfs } from "./instantane/support-opfs.mjs";
+import { RestaurationInstantaneRefusee } from "./reference-guest-session.mjs";
 import { octetsEnHex } from "./format-chiffre/octets.mjs";
 import { createSha256Stream } from "./sha256-stream.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "./storage-budget.mjs";
@@ -352,13 +353,18 @@ export async function demarrerLaSession(session, instantane, volume) {
       etatARestaurer: instantane?.utilise ? instantane.etat : null,
       retenir: instantane?.utilise === true && instantane?.distribue === true,
     });
-  } catch (cause) {
-    if (
-      !instantane?.utilise ||
-      instantane.distribue ||
-      cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND
-    )
-      throw cause;
+  } catch (erreur) {
+    if (!(erreur instanceof RestaurationInstantaneRefusee)) throw erreur;
+    const { cause } = erreur;
+    if (instantane.distribue) throw cause;
+
+    const support = supportInstantaneOpfs(volume);
+    if (cause?.code !== CODE_DELTA_PAQUET_TROP_GRAND) {
+      // Le HDA adopte son image sans copie. Une restauration peut l'avoir déjà modifiée.
+      // L'appelant ferme ce montage. La prochaine ouverture acquiert une image neuve.
+      await support.retirer();
+      throw erreur;
+    }
     Object.assign(instantane, {
       utilise: false,
       etat: null,
@@ -366,9 +372,7 @@ export async function demarrerLaSession(session, instantane, volume) {
       motif: cause.code,
       message: cause.message,
     });
-    await supportInstantaneOpfs(volume)
-      .retirer()
-      .catch(() => {});
+    await support.retirer().catch(() => {});
     await session.abandonnerRestauration();
     await session.boot();
   }
