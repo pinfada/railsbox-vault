@@ -97,7 +97,11 @@ export function creerCycle({
   async function viderLAdresseApplicative() {
     // Sans adresse applicative, aucune application ne s'affiche ici : il n'y a rien à vider.
     if (rapport.origineApplicative === null) return true;
-    if (encadre) return false;
+    if (encadre) {
+      rapport.vidageManque = { motif: "cadre-present" };
+      publier();
+      return false;
+    }
     const debut = performance.now();
     const { vide, motif, reste } = await viderParLaPage({
       origineApplicative: rapport.origineApplicative,
@@ -345,8 +349,9 @@ export function creerCycle({
       return terminer("erreur", `coquille:erreur:${CODES_REFUS_COQUILLE.etapeHorsOrdre}`);
     }
     cibleDuCadre = cible;
-    // Là où le stockage n'existe pas, aucun coffre ne naîtra : l'ordre d'avant l'ADR 0069 reste entier.
-    if (coffreConnu || rapport.etat === ETATS_DU_VOLUME.indisponible) encadrer();
+    // Seul un stockage LU dit qu'il n'y a pas de coffre. Absent ou muet, il laisse l'ordre d'avant l'ADR
+    // 0069 : s'il revient, ce cadre-ci fait refuser la naissance d'un coffre jusqu'au rechargement.
+    if (coffreConnu || rapport.etat !== ETATS_DU_VOLUME.verrouille) encadrer();
     else inscrire("cadreEtPort", ISSUES_DETAPE.differee, "aucun-coffre");
     return terminer("prete", "coquille:prete");
   }

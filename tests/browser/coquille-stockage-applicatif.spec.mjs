@@ -17,6 +17,7 @@ import path from "node:path";
 
 import { expect, test } from "../support/test.mjs";
 import { APPLICATION_SAUVEGARDEE, octetsDUneSauvegarde } from "../support/sauvegarde-de-coffre.mjs";
+import { poserLeRejetDansLeWorker } from "../support/rejet-opfs-worker.mjs";
 import { EMPREINTES_DU_BOOT_D_EPREUVE } from "../support/empreintes-du-boot.mjs";
 import { IDENTIFIANT_DU_COFFRE } from "../../src/coquille/identites-du-coffre.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
@@ -406,6 +407,54 @@ test("RESTAURER : un fichier abîmé ne vide rien, un vidage manqué n'écrit ri
   expect(await restaurer(page, fichier)).toMatch(/^portabilite:restauree/);
   await expect(page.locator("#document-applicatif")).toHaveCount(1);
   expect(typeof (await releve(page)).mesures.vidageMs).toBe("number");
+});
+
+/** Le stockage ne répond pas au chargement, puis répond : la page a déjà créé son cadre, comme avant. */
+async function ouvrirMuetPuisRevenu(context) {
+  const stockage = { rejeter: true };
+  await poserLeRejetDansLeWorker(context, stockage);
+  const page = await context.newPage();
+  await page.goto(`${SHELL_ORIGIN}/index.html`, { waitUntil: "commit" });
+  await expect(page.locator("#document-applicatif")).toHaveCount(1, { timeout: DELAI });
+  stockage.rejeter = false;
+  await bouton(page, "Réessayer").click();
+  return page;
+}
+
+const bouton = (page, nom) => page.getByRole("button", { name: nom, exact: true });
+
+test("stockage MUET puis revenu : CRÉER est refusé sans vidage, et la page dit de recharger", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  const page = await ouvrirMuetPuisRevenu(context);
+  await bouton(page, "Commencer").click();
+  await page.getByLabel("Votre phrase", { exact: true }).fill(PHRASE);
+  await bouton(page, "Créer mon coffre").click();
+  await expect(page.getByRole("alert")).toContainText("rechargez cette page", { timeout: DELAI });
+  expect((await releve(page)).vidageManque.motif).toBe("cadre-present");
+  expect(await fichiersDuCoffre(page)).toEqual([]);
+  expect(origine.effacements).toBe(0);
+});
+
+test("stockage MUET puis revenu : RESTAURER est refusé sans vidage ; rechargée, la page vide et restaure", async ({
+  context,
+}) => {
+  const origine = await hebergeur(context);
+  origine.application = APPLICATION_SAUVEGARDEE;
+  const page = await ouvrirMuetPuisRevenu(context);
+  await bouton(page, "J'ai déjà une sauvegarde").click();
+  const fichier = await sauvegardeDuCoffre();
+  expect(await restaurer(page, fichier)).toBe(
+    `portabilite:restauration-refusee:${C.stockageApplicatifNonVide}`,
+  );
+  await expect(page.getByRole("alert")).toContainText("rechargez cette page");
+  expect(await fichiersDuCoffre(page)).toEqual([]);
+  expect(origine.effacements).toBe(0);
+
+  await page.reload();
+  expect(await restaurer(page, fichier)).toMatch(/^portabilite:restauree/);
+  expect(origine.effacements).toBe(1);
 });
 
 test("un LIEN vers une réponse réservée ne la fait pas charger : rien n'est effacé", async ({

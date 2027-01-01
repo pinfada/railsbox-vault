@@ -4,6 +4,13 @@
 - Date : 2026-08-28
 - Issue : #46 · Invariant : `SEC-ORIGIN-001` · Jalon 5
 
+## Note datée du 01/01/2027 — deux applications l'une après l'autre (#603)
+
+Le stockage de l'adresse applicative est vidé avant que naisse un coffre
+([ADR 0069](0069-vider-avant-la-naissance-d-un-coffre.md)). Les mesures ci-dessous restent vraies
+pour deux applications ouvertes **en même temps**, et la règle « une origine par application » ne
+change pas.
+
 ## Contexte
 
 L'[ADR 0002](0002-topologie-origine-de-confiance.md) a fait de la frontière coquille / application
