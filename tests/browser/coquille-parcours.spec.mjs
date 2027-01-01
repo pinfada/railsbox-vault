@@ -398,10 +398,8 @@ test("#239 : un coffre d'avant la correction demande son code UNE fois, puis la 
   await ouvrirLaCoquille(page);
   await rouvrirParLaPhrase(page);
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
-  // Sous Firefox, l'étape 4 dit sa limite et n'offre aucun « Continuer » (constat 9).
-  if (browserName !== "firefox") {
-    await expect(bouton(page, "Continuer : Révoquer en urgence")).toBeVisible();
-  }
+  // Sous Firefox aussi : l'étape 4 y dit sa limite, et la visite continue (#610).
+  await expect(bouton(page, "Continuer : Révoquer en urgence")).toBeVisible();
 });
 
 test("#239 : une enveloppe pleine dit sa sortie, et la révocation fait de la place", async ({
@@ -595,8 +593,6 @@ test("#245 : après une révocation d'urgence, l'accueil permet de redonner une 
   await page.getByLabel("Code de récupération", { exact: true }).fill(code);
   await bouton(page, "Ouvrir mon coffre avec le code").click();
   await expect(ecran(page, "Travailler dans l'application")).toBeVisible({ timeout: DELAI });
-  // Firefox dit sa limite à l'étape 4, et n'offre aucun « Continuer » (constat 9 ; #610).
-  if (browserName === "firefox") return;
   await bouton(page, "Continuer : Révoquer en urgence").click();
   await expect(ecran(page, "Révoquer en urgence")).toBeVisible();
   await bouton(page, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();

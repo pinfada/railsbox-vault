@@ -328,7 +328,9 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     await champ.fill(code);
     await champ.press("Enter");
     await attendreLApplication(a);
-    await expect(a.locator("#parcours-reussite")).toContainText("Votre feuille est juste");
+    // Dit AU-DESSUS de l'application, menu « Coffre » fermé : la personne le voit.
+    await expect(a.locator("#annonce-du-geste")).toBeVisible();
+    await expect(a.locator("#annonce-du-geste")).toContainText("Votre feuille est juste");
     await aucunCodeEnClair(a, "après l'ouverture par le code");
     await expect(a.locator("#rappel-de-recuperation")).toBeHidden();
   });
@@ -364,20 +366,21 @@ test("une personne suit les neuf étapes, de la création à la révocation, par
     const telechargement = a.waitForEvent("download", { timeout: BUDGET_PORTABILITE_MS });
     await bouton(a, "Sauvegarder mon coffre").click();
     await (await telechargement).saveAs(archive);
-    // #269 (c2c2bc5, `MESSAGES.sauvegardeEnregistree`) : la sauvegarde dit sa TAILLE une fois faite ; « Sauvegarde
-    // prête. » n'est plus dite que si la taille est inconnue. Même exigence : le message de fin se voit.
-    await expect(
-      a.getByText(/^Sauvegarde de \d+ Mo enregistrée dans votre dossier de téléchargements/),
-    ).toBeVisible({
-      timeout: BUDGET_PORTABILITE_MS,
-    });
+    // Même exigence : le message de fin se voit, au-dessus de l'application qui revient (#610). Sa forme
+    // longue, avec la TAILLE (#269), se lit dans le menu « Coffre ».
+    const annonce = a.locator("#annonce-du-geste");
+    await expect(annonce).toBeVisible({ timeout: BUDGET_PORTABILITE_MS });
+    await expect(annonce).toContainText("Votre sauvegarde est faite");
   });
 
   // --- Après l'étape 6 : l'application redémarre SEULE et relit la note (#239, #610) ------------
   await chrono("6-retour-application", async () => {
     await relireLaNote(a);
-    // Le menu « Coffre » s'est ouvert sur la sauvegarde faite.
-    await expect(a.locator("#menu-du-coffre")).toHaveAttribute("open", "");
+    await expect(a.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
+    await a.locator("#menu-du-coffre > summary").click();
+    await expect(
+      a.getByText(/^Sauvegarde de \d+ Mo enregistrée dans votre dossier de téléchargements/),
+    ).toBeVisible();
     const continuer = bouton(a, "Continuer : Restaurer sur un autre appareil");
     await continuer.click();
     try {

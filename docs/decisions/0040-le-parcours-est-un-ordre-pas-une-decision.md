@@ -439,8 +439,10 @@ vers 9.
 - **Rien n'est choisi à sa place.** Si une mise à jour est proposée à l'ouverture, l'écran attend la
   réponse. Si l'application est refusée, l'écran dit le refus et offre de sauvegarder et de
   verrouiller. Un coffre sans application installée attend « Démarrer », comme avant.
-- **Une sauvegarde faite reste dite**, même si le redémarrage échoue : le menu « Coffre » s'ouvre,
-  et l'étape 4 garde le lien « Enregistrer la sauvegarde ».
+- **Une sauvegarde faite reste dite**, même si le redémarrage échoue. Une ligne, au-dessus de
+  l'application, l'annonce sans rien recouvrir, et se ferme. Le menu « Coffre » est fermé ; il garde
+  le lien « Enregistrer la sauvegarde ». « Votre application redémarre » n'est dit qu'au départ.
 - **Une sauvegarde qui attend son code** (#609) mène d'abord à « Sauvegarder votre coffre ».
-- **Firefox** garde l'écran qui dit que l'application n'y démarre pas.
+- **Firefox** garde l'écran qui dit que l'application n'y démarre pas. Cet écran offre désormais «
+  Continuer » et « Verrouiller » : la visite y va jusqu'à la révocation d'urgence.
 - Le Worker juge chaque démarrage comme avant : la page joue le bouton, elle n'autorise rien.

@@ -39,8 +39,10 @@ async function nouvellePage(contexte) {
   return page;
 }
 
-async function ouvrirLaCoquille(page) {
-  await page.goto(new URL("/index.html", SHELL_ORIGIN).toString(), { waitUntil: "commit" });
+async function ouvrirLaCoquille(page, requete = "") {
+  await page.goto(new URL(`/index.html${requete}`, SHELL_ORIGIN).toString(), {
+    waitUntil: "commit",
+  });
   await expect(page.locator("#deverrouillage-moyens")).not.toBeEmpty({ timeout: DELAI });
 }
 
@@ -151,17 +153,111 @@ test("sauvegarder : un clic, un fichier, puis l'application redémarre et la sau
   await pretASauvegarder(page);
   expect(await demarrages(page), "la sauvegarde attend son clic").toBe(0);
 
-  // Le noyau est RETENU : l'application reste « en cours de démarrage », à l'écran.
-  await context.route("**/artifacts/sauvegarde-test/k", () => {});
+  await retenirLeDemarrage(context);
   const telechargement = page.waitForEvent("download", { timeout: DELAI });
   await bouton(page, "Sauvegarder mon coffre").click();
   await telechargement;
   await exigerLeRedemarrage(page);
   await expect(page.locator("html")).toHaveAttribute("data-travail-pret", "true");
   await expect(page.locator('[data-bloc="espace-de-travail"]')).toBeVisible();
-  await expect(page.locator("#parcours-reussite")).toContainText("Sauvegarde de");
-  await expect(page.locator("#parcours-reussite")).toBeVisible();
+  await expect(page.locator("#annonce-du-geste")).toContainText("Votre sauvegarde est faite");
+  await expect(page.locator("#annonce-du-geste")).toBeVisible();
+  // Le lien qui remet le fichier est dans le menu « Coffre », que l'annonce nomme.
+  await page.locator("#menu-du-coffre > summary").click();
   await expect(page.getByRole("link", { name: "Enregistrer la sauvegarde" })).toBeVisible();
+  await expect(page.locator("#parcours-reussite")).toContainText("Votre application redémarre.");
+  await expect(page.locator("#cycle-etat")).toHaveText("cycle:demarrage-en-cours");
+});
+
+/**
+ * Aucun artefact n'arrive plus : le démarrage reste EN COURS. Le premier demandé est v86 lui-même, avant
+ * le noyau : retenir le noyau seul laissait le boot échouer aussitôt là où v86 n'est pas installé.
+ */
+async function retenirLeDemarrage(contexte) {
+  await contexte.route("**/vendor/v86/**", () => {});
+  await contexte.route("**/artifacts/sauvegarde-test/**", () => {});
+}
+
+/** L'application s'affiche : l'état du cycle est simulé, le banc n'a pas de machine virtuelle. */
+const simulerLApplicationAffichee = (page) =>
+  page.evaluate(() => {
+    document.querySelector("#cycle-etat").textContent = "cycle:application-demarree";
+  });
+
+for (const largeur of [640, 1280]) {
+  test(`après une sauvegarde, à ${largeur} px : l'application est visible, rien ne la recouvre, et la sauvegarde reste dite`, async ({
+    context,
+  }, testInfo) => {
+    await servirLApplication(context);
+    const page = await nouvellePage(context);
+    await page.setViewportSize({ width: largeur, height: 800 });
+    await pretASauvegarder(page);
+    await retenirLeDemarrage(context);
+    await bouton(page, "Sauvegarder mon coffre").click();
+    await exigerLeRedemarrage(page);
+    await simulerLApplicationAffichee(page);
+    await expect(page.locator("#menu-du-coffre")).not.toHaveAttribute("open", "");
+    const cadre = page.locator("#cadre-applicatif");
+    await expect(cadre).toBeVisible();
+    const annonce = page.locator("#annonce-du-geste");
+    await expect(annonce).toBeVisible();
+    await expect(annonce).toContainText("Votre sauvegarde est faite");
+    await page.screenshot({ path: testInfo.outputPath(`annonce-${largeur}.png`) });
+    const mesure = await cadre.evaluate((noeud) => {
+      const { left, top, width, height } = noeud.getBoundingClientRect();
+      const points = [0.02, 0.5, 0.98].flatMap((x) => [0.02, 0.5, 0.98].map((y) => [x, y]));
+      const recouverts = points.filter(
+        ([x, y]) => !noeud.contains(document.elementFromPoint(left + x * width, top + y * height)),
+      );
+      return { width, height, recouverts };
+    });
+    expect(mesure.recouverts, "points du cadre recouverts").toEqual([]);
+    expect(mesure.width).toBe(largeur);
+    expect(mesure.height).toBeGreaterThan(500);
+    await bouton(page, "Fermer l'annonce").click();
+    await expect(annonce).toBeHidden();
+  });
+}
+
+test("vue complète : rien ne redémarre seul après une sauvegarde, et rien ne l'annonce", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  const code = await pretASauvegarder(page);
+  await ouvrirLaCoquille(page, "?vue=complete");
+  await ouvrirParLeCode(page, code);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await simulerLApplicationAffichee(page);
+  await page.click("#sauvegarder-le-coffre");
+  await expect(page.locator("#portabilite-etat")).toContainText("sauvegarde-prete", {
+    timeout: DELAI,
+  });
+  await expect(page.locator("#parcours-reussite")).toContainText("L'application a été arrêtée");
+  await page.waitForTimeout(1_000);
+  await expect(page.locator("#parcours-reussite")).not.toContainText("redémarre");
+  expect(await demarrages(page)).toBe(0);
+});
+
+test("la feuille vérifiée : l'application redémarre, et la personne VOIT que sa feuille est juste", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  const page = await nouvellePage(context);
+  await coffreInstalle(page);
+  await ouvrirLaCoquille(page, "?vue=complete");
+  await ouvrirParLaPhrase(page, /^Ouvrir mon coffre$|^Créer mon coffre$/);
+  await expect(page.locator("#revoquer-en-urgence")).toBeVisible({ timeout: DELAI });
+  await page.click("#creer-recuperation");
+  await expect(page.locator("#feuille-code")).not.toBeEmpty({ timeout: DELAI });
+  const code = (await page.locator("#feuille-code").textContent()).trim();
+  await retenirLeDemarrage(context);
+  await ouvrirLaCoquille(page);
+  await expect(ecran(page, "Vérifier votre code de récupération")).toBeVisible({ timeout: DELAI });
+  await ouvrirParLeCode(page, code);
+  await exigerLeRedemarrage(page);
+  await expect(page.locator("#annonce-du-geste")).toBeVisible();
+  await expect(page.locator("#annonce-du-geste")).toContainText("Votre feuille est juste");
 });
 
 test("sauvegarder, puis un boot impossible : la cause et la sauvegarde faite sont dites toutes les deux", async ({

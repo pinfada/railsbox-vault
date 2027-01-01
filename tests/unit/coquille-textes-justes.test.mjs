@@ -69,7 +69,7 @@ test("#269 : la sauvegarde prête garde sa forme sans chiffre quand la taille es
     texteDeSauvegardePrete(false, 3 * 1024 * 1024),
     MESSAGES.sauvegardeEnregistree(3 * 1024 * 1024),
   );
-  assert.ok(texteDeSauvegardePrete(true, 1024 * 1024).endsWith(MESSAGES.redemarrerApresSauvegarde));
+  assert.ok(texteDeSauvegardePrete(true, 1024 * 1024).endsWith(MESSAGES.arreteePourLaSauvegarde));
 });
 
 test("#269 : seul un entier positif vaut annonce de taille dans la réponse d'inventaire", () => {

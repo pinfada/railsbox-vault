@@ -324,10 +324,9 @@ export const ECRANS = Object.freeze({
     titre: "Travailler dans l'application",
     ceQuiVaSePasser: LIMITE_DE_FIREFOX,
     attendu:
-      "Ouvrez RailsBox Vault dans Chrome ou Edge récents et créez-y votre coffre. Le coffre créé dans " +
-      "ce navigateur-ci est encore vide : vous pouvez l'abandonner en effaçant les données de ce site " +
-      "dans les réglages du navigateur.",
-    blocs: [],
+      "Ouvrez RailsBox Vault dans Chrome ou Edge récents, et créez-y un coffre ou restaurez-y une " +
+      "sauvegarde. Ici, votre coffre reste protégé, et « Continuer » poursuit la visite.",
+    blocs: ["verrouiller", "continuer"],
   }),
   verrouiller: ecran(5, {
     titre: "Verrouiller votre coffre",
@@ -590,7 +589,10 @@ export const MESSAGES = Object.freeze({
     `Sauvegarde de ${enMegaoctets(octets)} Mo enregistrée dans votre dossier de téléchargements, ` +
     "sous un nom qui commence par « coffre- » suivi de la date. Si rien ne s'est enregistré, " +
     "cliquez sur « Enregistrer la sauvegarde ».",
-  // Dite seulement si l'application TOURNAIT avant la sauvegarde (recette QA de la PR #249, Q7).
+  sauvegardeFaite:
+    "Votre sauvegarde est faite. Fichier absent ? Ouvrez « Coffre », puis « Enregistrer la sauvegarde ».",
+  // Dite si l'application TOURNAIT (Q7) ; « redémarre » la remplace quand le démarrage part (#610).
+  arreteePourLaSauvegarde: " L'application a été arrêtée pour la sauvegarde.",
   redemarrerApresSauvegarde: " Votre application redémarre.",
   restauree:
     "Sauvegarde restaurée et vérifiée. Ouvrez maintenant le coffre avec votre code — avec un code " +

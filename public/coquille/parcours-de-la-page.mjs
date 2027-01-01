@@ -285,7 +285,7 @@ export function creerParcoursDeLaPage({
    */
   function etapeAContinuer(ecranId) {
     const cible = etapeApres(ecranId, "continuer", etat.pointeur, etat.progression.etapeAtteinte);
-    return ecranId === "travailler" && cible !== null ? ETAPES[cible - 1] : etapeSuivante(ecranId);
+    return cible === null ? etapeSuivante(ecranId) : ETAPES[cible - 1];
   }
 
   function rendreOuSuisJe(ecranId) {

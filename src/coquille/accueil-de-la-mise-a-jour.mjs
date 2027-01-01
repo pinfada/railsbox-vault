@@ -209,7 +209,7 @@ export function annonceDeSauvegarde(rapport) {
 }
 
 /**
- * Le texte d'une sauvegarde prête : « votre application redémarre » (#610) seulement si l'application TOURNAIT (Q7).
+ * Le texte d'une sauvegarde prête : « l'application a été arrêtée » seulement si l'application TOURNAIT (Q7).
  *
  * Avec la taille de l'archive enregistrée (#269), le texte la dit ; sans elle, il garde la forme sans
  * chiffre plutôt que d'en inventer un.
@@ -220,7 +220,7 @@ export function annonceDeSauvegarde(rapport) {
 export function texteDeSauvegardePrete(etaitDemarree, taille = null) {
   const dit = Number.isSafeInteger(taille) && taille > 0 ? taille : null;
   const base = dit === null ? MESSAGES.sauvegardePrete : MESSAGES.sauvegardeEnregistree(dit);
-  return base + (etaitDemarree ? MESSAGES.redemarrerApresSauvegarde : "");
+  return base + (etaitDemarree ? MESSAGES.arreteePourLaSauvegarde : "");
 }
 
 /**

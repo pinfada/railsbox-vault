@@ -113,7 +113,8 @@ export function brancherLesObservateurs({
       eprouvee && depuis === "code-verifier" ? MESSAGES.feuilleEprouvee : MESSAGES.coffreOuvert;
     if (!(eprouvee && sauvegarde.revenir()) && (!etat.nouveauCodeDemande || eprouvee)) {
       const cible = etapeApres(depuis, "ouverture", etat.pointeur);
-      revenirALApplication(depuis, cible, { texte });
+      const annonce = texte === MESSAGES.feuilleEprouvee ? texte : "";
+      revenirALApplication(depuis, cible, { texte, annonce });
     }
     dire("parcours-attente", "");
     reussir(texte);
@@ -153,6 +154,7 @@ export function brancherLesObservateurs({
       }
       // Le démarrage a échoué, pas le geste d'avant : une sauvegarde faite reste dite (#610).
       const acquis = retour.prendreLAcquis();
+      retour.retirerLAnnonce();
       if (acquis !== "") dire("parcours-reussite", acquis);
       return undefined;
     }
@@ -192,7 +194,8 @@ export function brancherLesObservateurs({
       const ecrite = lireJson("coquille-rapport").portabilite?.sauvegarde?.taille ?? null;
       const tournait = etat.etaitDemarree === true;
       const texte = accueil.texteDeSauvegardePrete(false, ecrite);
-      revenirALApplication(etat.ecran, 4, { texte, sauvegarde: true, tournait });
+      const annonce = MESSAGES.sauvegardeFaite;
+      revenirALApplication(etat.ecran, 4, { texte, annonce, sauvegarde: true, tournait });
       reussir(accueil.texteDeSauvegardePrete(tournait, ecrite));
       // Un refus qui TIENT reste affiché après la sauvegarde (Q7) : elle ne l'a pas levé.
       const rapport = lireJson("coquille-rapport");

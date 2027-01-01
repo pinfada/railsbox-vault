@@ -470,6 +470,7 @@ export function etapeApres(ecranId, evenement, pointeur, etapeAtteinte = 4) {
     "choisir:ouverture": 4,
     "code-verifier:ouverture": 4,
     "travailler:continuer": prochaineEtapeNonJouee(etapeAtteinte),
+    "travailler-sans-application:continuer": prochaineEtapeNonJouee(etapeAtteinte),
     "rouvrir:ouverture": 4,
     "sauvegarder:continuer": 7,
     "restaurer-ailleurs:continuer": 8,

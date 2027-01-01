@@ -1544,8 +1544,8 @@ export const MUTATIONS = Object.freeze([
     nom: "#610 : une demande vaut un seul démarrage, sans boucle après un échec",
     garde: "creerLeRetourALApplication — la demande consommée",
     fichier: "public/coquille/retour-a-l-application.mjs",
-    avant: "    const { sauvegarde, tournait, texte } = attendu;\n    attendu = null;\n",
-    apres: "    const { sauvegarde, tournait, texte } = attendu;\n",
+    avant: "    const { sauvegarde, tournait, texte, annonce } = attendu;\n    attendu = null;\n",
+    apres: "    const { sauvegarde, tournait, texte, annonce } = attendu;\n",
     epreuves: ["tests/unit/coquille-retour-a-l-application.test.mjs"],
   },
   {

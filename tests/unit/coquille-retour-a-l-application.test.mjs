@@ -31,9 +31,18 @@ afterEach(() => (documentElement.dataset.vue = "parcours"));
 function banc({ issue = "ouvrir", ecran = "travailler" } = {}) {
   const b = { clics: 0, dits: [], etat: { ecran }, rapport: { dephasage: { issue } } };
   b.bouton = { disabled: false, hidden: false, click: () => (b.clics += 1) };
-  b.menu = { open: false };
+  b.menu = { open: true };
+  b.fermer = () => {};
+  b.noeuds = {
+    "demarrer-application": b.bouton,
+    "menu-du-coffre": b.menu,
+    "annonce-du-geste": { hidden: true },
+    "annonce-du-geste-texte": { textContent: "" },
+    "fermer-l-annonce": { addEventListener: (_type, reagir) => (b.fermer = reagir) },
+    "parcours-titre": { focus() {} },
+  };
   b.retour = creerLeRetourALApplication({
-    noeud: (id) => (id === "demarrer-application" ? b.bouton : b.menu),
+    noeud: (id) => b.noeuds[id],
     etat: b.etat,
     lireJson: () => b.rapport,
     reussir: (texte) => b.dits.push(texte),
@@ -92,17 +101,22 @@ test("rien ne part à la place d'un choix, sous un refus, sans application, ni e
   assert.equal(complete.clics, 0, "vue complète");
 });
 
-test("après une sauvegarde : l'application installée dans la séance, ou qui tournait, redémarre, menu ouvert", () => {
+test("après une sauvegarde : l'application installée dans la séance, ou qui tournait, redémarre, menu fermé", () => {
   for (const [issue, tournait, clics] of [
     ["installer", false, 1],
     ["mettre-a-jour", true, 1],
     ["mettre-a-jour", false, 0],
   ]) {
     const b = banc({ issue });
-    b.retour.demander({ texte: "Sauvée.", sauvegarde: true, tournait });
+    b.retour.demander({ texte: "Sauvée.", annonce: "Faite.", sauvegarde: true, tournait });
+    assert.deepEqual(b.dits, [], "rien n'est dit avant le départ");
     b.retour.tenter();
     assert.equal(b.clics, clics, `${issue}, tournait : ${tournait}`);
-    assert.equal(b.menu.open, clics === 1);
+    assert.equal(b.menu.open, clics === 0, "l'application se voit sans geste");
+    assert.deepEqual(b.dits, clics === 1 ? ["Sauvée. Votre application redémarre."] : []);
+    assert.equal(b.noeuds["annonce-du-geste"].hidden, clics === 0);
+    b.fermer();
+    assert.equal(b.noeuds["annonce-du-geste"].hidden, true);
   }
 });
 
@@ -113,9 +127,10 @@ test("un clic de la personne sur un bouton annule la demande ; un clic de la pag
     [{ isTrusted: true, target: { closest: () => null } }, 1],
   ]) {
     const b = banc();
-    b.retour.demander({ texte: "" });
+    b.retour.demander({ texte: "Sauvée.", sauvegarde: true });
     cliquer(evenement);
     b.retour.tenter();
     assert.equal(b.clics, clics);
+    assert.equal(/redémarre/.test(b.dits.join()), clics === 1, "annulée, rien n'est annoncé");
   }
 });

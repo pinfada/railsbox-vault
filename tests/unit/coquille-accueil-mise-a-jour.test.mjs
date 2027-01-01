@@ -128,8 +128,9 @@ test("Q7 : un refus qui tient retire « Démarrer », change l'attendu, et la sa
   assert.equal(demarrerEstPossible(refus), false);
   assert.equal(attenduSousLeDephasage(refus), MESSAGES.attenduSousUnRefus);
   assert.doesNotMatch(MESSAGES.attenduSousUnRefus, /Démarrer l'application/);
-  assert.doesNotMatch(texteDeSauvegardePrete(false), /redémarre/);
-  assert.match(texteDeSauvegardePrete(true), /redémarre\./);
+  assert.doesNotMatch(texteDeSauvegardePrete(false), /arrêtée/);
+  assert.match(texteDeSauvegardePrete(true), /arrêtée/);
+  assert.doesNotMatch(texteDeSauvegardePrete(true), /redémarre/, "dit au départ seulement (#610)");
 });
 
 test("#610 : une sauvegarde faite garde son bloc à l'étape 4, avec le lien qui la remet", () => {

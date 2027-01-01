@@ -427,7 +427,10 @@ Messages qui peuvent s'afficher sur cet écran :
 - Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
   par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
   sauvegarde ».
+- L'application a été arrêtée pour la sauvegarde.
 - Votre application redémarre.
+- Votre sauvegarde est faite. Fichier absent ? Ouvrez « Coffre », puis « Enregistrer la sauvegarde
+  ».
 - N autre(s) code(s) de récupération retiré(s). Votre phrase et votre passkey sont restées intactes.
   Nouveau numéro de feuille à noter sur la feuille que vous gardez : V.
 - Aucun autre code de récupération n'ouvrait ce coffre. Nouveau numéro de feuille à noter sur votre
@@ -447,9 +450,11 @@ Messages qui peuvent s'afficher sur cet écran :
 > fonctionne environ six fois plus lentement, et son démarrage n'a jamais abouti. Pour travailler
 > dans l'application, utilisez Chrome ou Edge récents.
 >
-> Ce que vous avez à faire : Ouvrez RailsBox Vault dans Chrome ou Edge récents et créez-y votre
-> coffre. Le coffre créé dans ce navigateur-ci est encore vide : vous pouvez l'abandonner en
-> effaçant les données de ce site dans les réglages du navigateur.
+> Ce que vous avez à faire : Ouvrez RailsBox Vault dans Chrome ou Edge récents, et créez-y un coffre
+> ou restaurez-y une sauvegarde. Ici, votre coffre reste protégé, et « Continuer » poursuit la
+> visite.
+
+Boutons et champs : « Verrouiller mon coffre », « Continuer : » suivi du titre de l'étape suivante.
 
 **Questions**
 
@@ -718,7 +723,10 @@ Messages qui peuvent s'afficher sur cet écran :
 - Sauvegarde de 512 Mo enregistrée dans votre dossier de téléchargements, sous un nom qui commence
   par « coffre- » suivi de la date. Si rien ne s'est enregistré, cliquez sur « Enregistrer la
   sauvegarde ».
+- L'application a été arrêtée pour la sauvegarde.
 - Votre application redémarre.
+- Votre sauvegarde est faite. Fichier absent ? Ouvrez « Coffre », puis « Enregistrer la sauvegarde
+  ».
 
 **Questions**
 

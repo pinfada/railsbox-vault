@@ -517,9 +517,11 @@ test("CONSTAT 9 : sous Firefox, l'étape 4 dit sa limite et n'offre pas « Déma
   assert.equal(limite.etape, 4);
   assert.deepEqual(
     limite.blocs,
-    [],
-    "ni Démarrer, ni Continuer vers une étape qui exige l'application",
+    ["verrouiller", "continuer"],
+    "pas de « Démarrer », mais la visite continue, révocation d'urgence comprise (#610)",
   );
+  assert.equal(etapeApres("travailler-sans-application", "continuer", 4, 9), 9);
+  assert.doesNotMatch(limite.attendu, /vide|abandonner|effaçant/, "le coffre peut être rempli");
   assert.equal(limite.attente, null, "aucune attente annoncée : il n'y en a pas");
   assert.match(LIMITE_DE_FIREFOX, /ne démarre pas dans Firefox/);
   assert.match(LIMITE_DE_FIREFOX, /Chrome ou Edge/);
@@ -571,7 +573,7 @@ test("où mènent les gestes : le chemin nominal, de A à B", () => {
   assert.equal(etapeApres("recuperer", "ouverture", 8), 4, "restaurer aussi (#610)");
   assert.equal(etapeApres("code-feuille", "ouverture", 3), null);
   assert.equal(etapeApres("code-confirmation", "code-confirme", 3), null);
-  assert.equal(etapeApres("travailler-sans-application", "continuer", 4), null);
+  assert.equal(etapeApres("travailler-sans-application", "continuer", 4), 5);
   assert.equal(etapeApres("travailler", "inconnu", 4), null);
   assert.equal(etapeApres("accueil", "continuer", 4, 9), null, "l'accueil ne continue rien");
 });
