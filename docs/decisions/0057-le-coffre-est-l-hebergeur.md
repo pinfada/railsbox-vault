@@ -55,17 +55,29 @@ ne reproduit pas l'infrastructure que l'application déclare.
    `ActiveRecord::Base`. C'est la couture que `SolidCache::Record` et `SolidQueue::Record`
    utilisent. Un `connects_to` vers une base **inconnue** n'est pas replié : Rails en dit l'absence.
 
-3. **Les coutures d'infrastructure sont mappées sur des équivalents locaux.** Ce qui est déjà local
-   dans l'application n'est pas touché. La référence garde ainsi ses jobs `:inline` et son service
-   ActiveStorage durable.
+3. **Les coutures d'infrastructure sont mappées sur des équivalents locaux.** La référence garde ses
+   jobs `:inline` et son service ActiveStorage durable. Le coffre fixe le dossier du courrier sur
+   disque.
 
-   | Couture                         | Remplacée quand l'application déclare                            | Par                               |
-   | ------------------------------- | ---------------------------------------------------------------- | --------------------------------- |
-   | `cache_store`                   | autre chose que `:memory_store`, `:file_store`, `:null_store`    | `:memory_store`, 32 Mio           |
-   | `active_job.queue_adapter`      | autre chose que `:async`, `:inline`, `:test`                     | `:async`                          |
-   | `action_mailer.delivery_method` | autre chose que `:file`, `:test` (dont `:smtp`, le défaut)       | `:file`, sous `/app/var/courrier` |
-   | `action_cable.cable`            | toujours                                                         | `async`                           |
-   | `active_storage.service`        | `S3`, `GCS`, `AzureStorage`, `Mirror`, ou un service non déclaré | `Disk` sous `/app/var/storage`    |
+   | Couture                            | Remplacée quand l'application déclare                            | Par                               |
+   | ---------------------------------- | ---------------------------------------------------------------- | --------------------------------- |
+   | `cache_store`                      | autre chose que `:memory_store`, `:file_store`, `:null_store`    | `:memory_store`, 32 Mio           |
+   | `active_job.queue_adapter`         | autre chose que `:async`, `:inline`, `:test`                     | `:async`                          |
+   | Transport choisi par Action Mailer | autre chose que `:test` (dont `:file` et `:smtp`, le défaut)     | `:file`, sous `/app/var/courrier` |
+   | `action_cable.cable`               | toujours                                                         | `async`                           |
+   | `active_storage.service`           | `S3`, `GCS`, `AzureStorage`, `Mirror`, ou un service non déclaré | `Disk` sous `/app/var/storage`    |
+
+   Pour les jobs, le coffre filtre aussi chaque affectation à `queue_adapter=` sur `ActiveJob::Base`
+   ou sur une classe de job. Les instances des trois adaptateurs locaux gardent leurs réglages. Pour
+   le courrier, le coffre impose le transport après les intercepteurs de Mail, juste avant la
+   livraison. Le réglage du coffre s'applique ainsi à un choix posé dans un initialiseur, dans une
+   classe ou sur le message, en direct et par job.
+
+   Une tentative d'écriture qui échoue remonte à Rails, même avec `raise_delivery_errors = false`.
+   Rails peut encore recevoir une consigne explicite de ne pas livrer
+   (`perform_deliveries = false`). Les crochets se branchent au chargement de chaque composant. Une
+   application sans Action Mailer ou sans Active Job peut démarrer. L'ADR 0065 prévoit la suite pour
+   lire les courriels.
 
 4. **Une base secondaire qui porte de vraies données est REFUSÉE à la fabrication.** Exemple : une
    base `analytics` déclarée en production, avec `connects_to database: { writing: :analytics }` et
@@ -105,7 +117,7 @@ ne reproduit pas l'infrastructure que l'application déclare.
 | Jobs récurrents (`config/recurring.yml` de Solid Queue) | `:async` n'a pas de planificateur.                           | Aucune pour l'instant. La perte est écrite ici. Un planificateur dans le processus Puma pourra venir plus tard, avec sa propre issue. |
 | Jobs en file au verrouillage                            | `:async` vit en mémoire. Verrouiller le coffre arrête la VM. | Les jobs d'une application de bureau sont courts. Un job perdu n'est pas rejoué. Pas de mesure de plus pour l'instant.                |
 | Persistance du cache                                    | `:memory_store` est vidé à chaque démarrage.                 | C'est un cache : l'application le recalcule. Taille plafonnée à 32 Mio dans une VM de 512 Mio.                                        |
-| Courrier                                                | Le coffre n'a pas de réseau sortant.                         | Le courrier est retenu dans un fichier sous `/app/var/courrier`, sur le disque de données. Il n'est pas perdu. Il n'est pas envoyé.   |
+| Envoi par réseau                                        | Le coffre n'a pas de réseau sortant.                         | Le courrier livré est retenu sous `/app/var/courrier`, sur le disque de données. Un échec d'écriture remonte à Rails.                 |
 | Cable entre processus                                   | `async` ne relie que le processus Puma.                      | Le guest n'a qu'un processus Puma (`WEB_CONCURRENCY=0`).                                                                              |
 
 ## Risques
@@ -121,9 +133,9 @@ ne reproduit pas l'infrastructure que l'application déclare.
   d'Upkeep) peut échouer. Le banc en fait le constat. La perte des jobs récurrents couvre le cas
   d'Upkeep.
 - **Une version de Rails qui change les coutures.** La couche dépend de `database_configuration`, de
-  `connects_to(database:, shards:)` et de l'ordre des initialiseurs (`load_environment_config` avant
-  `initialize_cache`). Le banc v86 est la preuve. Il est rejoué à chaque montée de Rails d'une
-  application de référence.
+  `connects_to(database:, shards:)`, de `queue_adapter=`, de `Mail::Message#inform_interceptors` et
+  de l'ordre des initialiseurs (`load_environment_config` avant `initialize_cache`). Les épreuves
+  avec Rails et le banc v86 suivent ces coutures.
 - **Une page qui énumère les fuseaux peut avancer leur coût à la première visite.** Reprise MVP
   relève séparément le premier fuseau et la liste complète, après la première page.
 - **Un comportement différent de la production de l'application.** Un développeur qui teste son
@@ -134,7 +146,11 @@ ne reproduit pas l'infrastructure que l'application déclare.
 
 - Épreuves unitaires : `tests/unit/environnement-hebergeur.test.mjs` (décisions de la couche, jouées
   par `ruby`, sans Rails) et `tests/unit/paquet-bases-secondaires.test.mjs` (le refus).
-- Campagne de mutation `environnement-hebergeur` : repli de `connects_to`, élagage, refus.
+- Épreuves avec Ruby 3.3.12 et Rails 8.1.4.1 : `tests/unit/environnement-hebergeur-rails.test.mjs`
+  joue les réglages de [#572](https://github.com/pinfada/railsbox-vault/issues/572), les envois
+  directs et par job, et un échec d'écriture. `VAULT_EXIGER_RAILS=1` exige les gemmes de l'essai.
+- Campagne de mutation `environnement-hebergeur` : repli de `connects_to`, élagage, refus, et
+  application des réglages locaux de courrier et de jobs.
 - Banc v86 (`tools/vm/banc-environnement-hebergeur.mjs`) : Upkeep `31019d9` et un
   `rails new -d postgresql` vierge démarrent sur une seule base PostgreSQL. Un job est exécuté. Le
   cache répond.
