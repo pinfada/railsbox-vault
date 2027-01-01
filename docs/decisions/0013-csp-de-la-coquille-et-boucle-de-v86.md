@@ -11,6 +11,10 @@ chaîne de publication, pas une signature : rien n'authentifie la coquille servi
 désormais #347, dont la conception attend une décision du mainteneur. **Ce risque n'a aujourd'hui
 aucune défense.** Le reste de cette décision ne change pas.
 
+**Décidé le 01/01/2027** ([ADR 0066](0066-la-page-du-coffre-n-est-pas-authentifiee.md)) : ce risque
+est accepté pour des données réelles non sensibles, car un site web ordinaire ne peut pas refuser
+une coquille non signée.
+
 ## Contexte
 
 L'[ADR 0002](0002-topologie-origine-de-confiance.md) sert à la coquille de confiance une CSP

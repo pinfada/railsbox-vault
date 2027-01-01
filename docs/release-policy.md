@@ -592,8 +592,10 @@ gros fichiers en conservant leurs octets.
 
 ### Ce que la chaîne ne fait pas encore
 
-La signature de la coquille et le SBOM restent à faire. Un Service Worker sert la réserve hors ligne
-depuis D1h-b
+Le SBOM reste à faire. La coquille n'est pas signée, et la signer ne suffirait pas : un site web
+ordinaire ne peut pas refuser une page non signée
+([ADR 0066](decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)). Un Service Worker sert la
+réserve hors ligne depuis D1h-b
 ([ADR 0048](decisions/0048-le-service-worker-de-la-coquille-sert-la-reserve-hors-connexion.md)) ;
 `publier.mjs` le génère (séquence monotone : par défaut le nombre de commits, `--sequence <n>` la
 fixe). La politique de cache, en revanche, n'est plus héritée :
