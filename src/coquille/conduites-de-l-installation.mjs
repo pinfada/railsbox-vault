@@ -17,6 +17,11 @@ import { CODES_REFUS_COQUILLE as C } from "./refus-de-coquille.mjs";
  */
 export function conduitesDeLInstallation(K) {
   return {
+    [C.instantaneLocalEcarte]: [
+      K.recommencer,
+      "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre " +
+        "coffre. Votre application redémarrera sans reprendre sa session précédente : ce sera plus long cette fois.",
+    ],
     // L'installation RECONNUE : la signature tient (graine) ou le volume n'a jamais démarré (boot).
     [C.installationInachevee]: [
       K.recommencer,

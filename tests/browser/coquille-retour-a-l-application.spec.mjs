@@ -443,3 +443,74 @@ test("hors connexion sans version gardée : l'écran dit ce qui manque et offre 
   await page.waitForTimeout(2_000);
   expect(await demarrages(page), "aucune boucle").toBeLessThanOrEqual(1);
 });
+
+test("#635 : le Worker publie le refus d'une reprise locale puis démarre à froid après réouverture", async ({
+  context,
+}) => {
+  await servirLApplication(context);
+  await context.route(
+    (url) => url.pathname === "/src/vm/boot-de-reference.mjs" && !url.search,
+    (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `
+import { bootEtVerifier as vraiBoot } from "/src/vm/boot-de-reference.mjs?epreuve-635";
+class Ide {}
+class V86 {
+  constructor({hdb}) { this.v86={cpu:{devices:{ide:{primary:{master:new Ide(),slave:Object.assign(new Ide(),{buffer:hdb})}}}}}; }
+  add_listener(_nom, f) { this.emettre = (texte) => { for (const o of new TextEncoder().encode(texte)) f(o); }; }
+  run() {}
+  stop() {}
+  destroy() {}
+  async save_state() { return new Uint8Array([42]).buffer; }
+  async restore_state() { throw new Error("restauration refusée par la machine d'épreuve"); }
+  serial0_send(ligne) { const [,verbe,id] = ligne.trim().split(" "); if (verbe !== "FIN") return; const http = "HTTP/1.1 200 OK\\r\\n\\r\\n{}"; this.emettre("@VLT1 RSB " + id + " " + http.length + "\\n@VLT1 DAT " + id + " " + btoa(http) + "\\n@VLT1 END " + id + "\\n"); }
+}
+export function bootEtVerifier(options) {
+  const vide = new Uint8Array();
+  const runtimeBundle = { V86, empreinteImage:new Uint8Array(32).fill(3), reserveComplete:true, artifacts:{wasm:vide,bios:vide,vgaBios:vide,kernel:vide,initrd:vide,disqueSysteme:new Uint8Array(8192),planDisqueSysteme:{octets:8192,paquet:{debut:4096,octets:4096}}} };
+  return vraiBoot({...options,runtimeBundle});
+}`,
+      }),
+  );
+  const page = await nouvellePage(context);
+  await creerUnCoffre(page);
+  await bouton(page, "Démarrer l'application").click();
+  await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree", {
+    timeout: DELAI,
+  });
+  await page.locator("#menu-du-coffre > summary").click();
+  await bouton(page, "Continuer : Verrouiller et rouvrir").click();
+  await verrouiller(page);
+  await ouvrirParLaPhrase(page);
+  if (process.env.PREUVE_ROUGE_635 === "1") {
+    await expect(page.locator("#cycle-etat")).toHaveText(
+      "cycle:demarrage-refuse:VAULT_COQUILLE_GESTE_ROMPU",
+      { timeout: DELAI },
+    );
+    await expect(page.locator("#parcours-refus")).toContainText("sans cause identifiée", {
+      timeout: DELAI,
+    });
+    return;
+  }
+  await expect(page.locator("#cycle-etat")).toHaveText(
+    "cycle:demarrage-refuse:VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE",
+    { timeout: DELAI },
+  );
+  await expect(page.locator("#parcours-refus")).toContainText(
+    "Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre. Votre application redémarrera sans reprendre sa session précédente : ce sera plus long cette fois.",
+  );
+  await page.reload();
+  await ouvrirParLaPhrase(page);
+  await expect(page.locator("#cycle-etat")).toHaveText("cycle:application-demarree", {
+    timeout: DELAI,
+  });
+  await expect
+    .poll(
+      async () =>
+        (await page.locator("#coquille-rapport").evaluate((n) => JSON.parse(n.textContent)))
+          .application?.instantaneUtilise,
+      { timeout: DELAI },
+    )
+    .toBe(false);
+});

@@ -1184,13 +1184,13 @@ faire.
   le même fichier de sauvegarde et relancez la restauration.
 - Le coffre a cessé de répondre. Par sécurité, il ne fait plus rien tant que vous ne l'avez pas
   rouvert. Ce qui a été enregistré avant reste enregistré. Cliquez sur « Rouvrir le coffre ».
-- Vos données dans le coffre n’ont pas été modifiées. Rechargez la page puis rouvrez le coffre :
-  l’application démarrera sans l’instantané et prendra plus de temps cette fois.
 - L'opération n'a pas abouti, sans cause identifiée. Rechargez la page puis réessayez. Si cela se
   reproduit, notez le détail technique ci-dessous et demandez de l'aide.
 - Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de
   l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis
   rouvrez-le. Si cela se reproduit, reconnectez-vous.
+- Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre.
+  Votre application redémarrera sans reprendre sa session précédente : ce sera plus long cette fois.
 - L'installation de votre application n'a pas pu se terminer. Rien n'est perdu : votre coffre ne
   contient encore aucune donnée de l'application. Cliquez sur « Reprendre l'installation ». Si cela
   recommence, cette adresse ne sert pas correctement l'application : vous pouvez alors verrouiller
