@@ -28,6 +28,8 @@ export const VIDER_PAR_ENTETE = "/cadre/vider-par-entete.html";
 export const VIDER_PAR_SCRIPT = "/cadre/vider-par-script.html";
 export const VIDER_PAR_LES_DEUX = "/cadre/vider-par-les-deux.html";
 const REPONSE_QUI_VIDE = "/cadre/vider.txt";
+const POULS = "/mesure/pouls";
+export const PAGE_TEMOIN = `${ORIGINE_COQUILLE}/mesure/temoin.html`;
 export const LECTURE_DIRECTE = "/cadre/lecture-directe.html";
 
 const CLEAR_SITE_DATA = '"cache", "cookies", "storage"';
@@ -57,6 +59,24 @@ parent.postMessage({ gestes, relecture: await relire() }, "*");
 `;
 
 /**
+ * La page de vidage du blocage de Firefox : chargée AVANT que l'autre onglet n'écrive, elle vide sur
+ * ordre et dit chaque étape franchie. Un battement par 200 ms dit si son fil d'exécution vit encore.
+ */
+const VIDER_SUR_ORDRE = `import { VOIES, inventaire, relire } from "/cadre/vidage.mjs";
+const dire = (etape, reste) => parent.postMessage({ gel: etape, ...reste }, "*");
+setInterval(() => dire("battement"), 200);
+addEventListener("message", async ({ data }) => {
+  if (data?.voie === "inventaire") return dire("inventaire", { vu: await inventaire() });
+  if (!(data?.voie in VOIES)) return;
+  dire("ordre-recu");
+  const gestes = await VOIES[data.voie]();
+  dire("gestes-finis", { gestes });
+  dire("relu", { relecture: await relire() });
+});
+dire("arme");
+`;
+
+/**
  * Variante du banc : le Service Worker du produit, plus une garde qui refuse le script d'un Worker
  * partagé. Elle mesure une PROPOSITION ; le fichier du produit n'est pas modifié.
  */
@@ -73,8 +93,8 @@ async function serviceWorkerQuiRefuse() {
 
 async function surcharges({ refuserLesWorkersPartages = false }) {
   const lire = (nom) => readFile(join(PAGES, nom), "utf8");
-  const [coquille, sonde, vidage, partage] = await Promise.all(
-    ["coquille.mjs", "sonde.mjs", "vidage.mjs", "worker-partage.js"].map(lire),
+  const [coquille, sonde, vidage, partage, pouls] = await Promise.all(
+    ["coquille.mjs", "sonde.mjs", "vidage.mjs", "worker-partage.js", "pouls.mjs"].map(lire),
   );
   const servir = (type, corps, entetes) => ({ statut: 200, type, corps, entetes });
   const origines = `export const ORIGINE_APPLICATION = ${JSON.stringify(ORIGINE_APPLICATION)};\n`;
@@ -82,6 +102,8 @@ async function surcharges({ refuserLesWorkersPartages = false }) {
     coquille: new Map([
       ["/mesure/coquille.html", servir(HTML, page("/mesure/coquille.mjs"))],
       ["/mesure/coquille.mjs", servir(JS, coquille)],
+      ["/mesure/pouls.mjs", servir(JS, pouls)],
+      ["/mesure/temoin.html", servir(HTML, page("/mesure/pouls.mjs"))],
       ["/mesure/origines.mjs", servir(JS, origines)],
       ["/mesure/application.html", servir(HTML, page("/sonde.mjs"))],
       ["/mesure/sonde.mjs", servir(JS, sonde)],
@@ -97,6 +119,8 @@ async function surcharges({ refuserLesWorkersPartages = false }) {
       ],
       [VIDER_PAR_SCRIPT, servir(HTML, page("/cadre/dire-script.mjs"))],
       [VIDER_PAR_LES_DEUX, servir(HTML, page("/cadre/dire-les-deux.mjs"))],
+      ["/cadre/vider-sur-ordre.html", servir(HTML, page("/cadre/vider-sur-ordre.mjs"))],
+      ["/cadre/vider-sur-ordre.mjs", servir(JS, VIDER_SUR_ORDRE)],
       ["/cadre/dire-les-deux.mjs", servir(JS, DIRE_LES_DEUX)],
       [REPONSE_QUI_VIDE, servir("text/plain", "vide", { "Clear-Site-Data": CLEAR_SITE_DATA })],
       [LECTURE_DIRECTE, servir(HTML, page("/cadre/sonde-directe.mjs"))],
@@ -161,7 +185,18 @@ export async function demarrerLeBanc(variante = {}) {
   const application = await servir("application", fichiers.application);
   const ports = { [HOTE_COQUILLE]: coquille.port, [HOTE_APPLICATION]: application.port };
 
+  /** Le pouls des pages et les ordres qui les attendent : un canal qui ne passe PAS par Playwright. */
+  const pouls = [];
+  const ordres = new Map();
   const tls = createServerTls(await certificatJetable(), (requete, reponse) => {
+    const url = new URL(requete.url, ORIGINE_COQUILLE);
+    if (requete.headers.host === HOTE_COQUILLE && url.pathname === POULS) {
+      const etat = JSON.parse(url.searchParams.get("etat"));
+      pouls.push({ recuA: Date.now(), ...etat });
+      const ordre = ordres.get(etat.qui)?.shift() ?? null;
+      reponse.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return void reponse.end(JSON.stringify(ordre));
+    }
     const port = ports[requete.headers.host];
     if (port === undefined) return void reponse.writeHead(421).end();
     const amont = request(
@@ -197,6 +232,8 @@ export async function demarrerLeBanc(variante = {}) {
     mandataire: `http://127.0.0.1:${portMandataire}`,
     /** Les chemins demandés à l'adresse APPLICATIVE, dans l'ordre. */
     journal: () => application.serveur.journal.map(({ chemin }) => chemin),
+    pouls,
+    ordonner: (qui, ordre) => ordres.set(qui, [...(ordres.get(qui) ?? []), ordre]),
     hotesRefuses: () => [...refuses],
     arreter: async () => {
       for (const serveur of [tls, mandataire]) {

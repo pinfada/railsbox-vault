@@ -287,19 +287,24 @@ const ECRITURES_REPETEES = [
  * A reste VIVANTE : connexion IndexedDB gardée ouverte, verrou tenu, diffusion, Worker partagé.
  * `recrire` ajoute une boucle qui redépose sans cesse ; `aLaFermeture` redépose dans `pagehide`.
  */
-export async function vivre({ recrire = false, aLaFermeture = false } = {}) {
+export async function vivre({
+  recrire = false,
+  aLaFermeture = false,
+  ecritures = ECRITURES_REPETEES,
+  avecWorker = true,
+} = {}) {
   await ecrireDansIndexedDB(indexedDB, { garderOuverte: true }).catch(() => {});
   navigator.locks?.request(NOM, () => new Promise(() => {}));
   const canal = new BroadcastChannel(NOM);
   canal.onmessage = () => canal.postMessage(MARQUE);
-  const partage = await demarrerLeWorkerPartage({ recrire });
+  const partage = avecWorker ? await demarrerLeWorkerPartage({ recrire }) : "sans";
   if (aLaFermeture) {
     addEventListener("pagehide", () => {
       for (const nom of ECRITURES_REPETEES) void essayer(DEPOTS[nom]);
     });
   }
   if (recrire) {
-    for (const nom of ECRITURES_REPETEES) {
+    for (const nom of ecritures) {
       (async () => {
         for (;;) {
           await essayer(DEPOTS[nom]);

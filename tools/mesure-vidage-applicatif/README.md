@@ -14,6 +14,8 @@ node tools/mesure-vidage-applicatif/mesurer.mjs --sortie=/tmp/mesure.json       
 node tools/mesure-vidage-applicatif/mesurer.mjs --moteurs=webkit --cas=deux          # une partie
 MESURE_603_SUIVI_AVANT_MS=420000 node tools/mesure-vidage-applicatif/mesurer.mjs \
   --moteurs=chromium --cas=worker-prolonge                                          # fin de vie
+node tools/mesure-vidage-applicatif/mesurer.mjs --moteurs=firefox --cas=gel-livre \
+  --repeter=3                                                                       # blocage
 ```
 
 Les trois moteurs tournent en parallèle. `openssl` est nécessaire : le certificat est fabriqué à
@@ -27,7 +29,9 @@ chaque exécution et jamais gardé.
 - **Joué** : la coquille et la machine virtuelle (`pages/coquille.mjs`), les deux applications
   (`pages/sonde.mjs`), la page de vidage (`pages/vidage.mjs`).
 - **Réglages** : Playwright coupe le cloisonnement du stockage par site dans Chromium et Firefox.
-  `mesurer.mjs` le remet. Le cas `onglet-direct` le vérifie.
+  `mesurer.mjs` le remet. Le cas `onglet-direct` le vérifie. Il coupe aussi l'isolation des sites
+  par processus dans Firefox : les cas `gel-*` la remettent, sauf `gel-playwright`. Ces cas ne
+  jouent que si on les demande par leur préfixe.
 
 Le WebKit de Playwright n'est pas Safari.
 
@@ -38,4 +42,5 @@ Le WebKit de Playwright n'est pas Safari.
 | `mesurer.mjs` | lance les moteurs et écrit le relevé JSON                                    |
 | `banc.mjs`    | sert les deux adresses et ajoute les pages de la mesure sans toucher l'arbre |
 | `cas.mjs`     | les cas, chacun avec son témoin                                              |
+| `gel.mjs`     | le blocage de Firefox : qui se fige, et s'en relève-t-on                     |
 | `pages/`      | ce qui s'exécute dans les navigateurs                                        |

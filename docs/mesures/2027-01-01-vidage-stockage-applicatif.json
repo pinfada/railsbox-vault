@@ -11358,6 +11358,5631 @@
       }
     }
   },
+  "blocageDeFirefox": {
+    "gel-livre": {
+      "date": "2027-01-01T11:09:41.808Z",
+      "dureeMs": 228994,
+      "moteurs": {
+        "firefox": {
+          "gel-livre#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 1,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56629
+          },
+          "gel-livre#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 215
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56914
+          },
+          "gel-livre#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 1,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56021
+          },
+          "gel-livre#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 219
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 471,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56491
+          },
+          "gel-livre#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 215
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5000,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56413
+          },
+          "gel-livre#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 212
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5002,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 57032
+          },
+          "gel-livre#7": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 208
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56290
+          },
+          "gel-livre#8": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 1,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56598
+          },
+          "gel-livre#9": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 208
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": 5000,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56521
+          },
+          "gel-livre#10": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 1,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5000,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56350
+          },
+          "gel-livre#11": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 216
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56268
+          },
+          "gel-livre#12": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "fait",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "aucune réponse en 10000 ms",
+            "dureeMs": 56715
+          }
+        }
+      }
+    },
+    "gel-playwright": {
+      "date": "2027-01-01T11:11:34.655Z",
+      "dureeMs": 112464,
+      "moteurs": {
+        "firefox": {
+          "gel-playwright#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 11,
+                "plusLongSilenceMs": 5853
+              },
+              "ecrivain": {
+                "battements": 1,
+                "plusLongSilenceMs": 7971
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 10,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 121,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "aucune réponse en 4000 ms",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 54958
+          },
+          "gel-playwright#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 11,
+                "plusLongSilenceMs": 5838
+              },
+              "ecrivain": {
+                "battements": 1,
+                "plusLongSilenceMs": 7969
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 10,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 120,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "aucune réponse en 4000 ms",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 55092
+          },
+          "gel-playwright#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 10,
+                "plusLongSilenceMs": 6024
+              },
+              "ecrivain": {
+                "battements": 1,
+                "plusLongSilenceMs": 7891
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              }
+            },
+            "battementsDuCadre": 9,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 109,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "aucune réponse en 4000 ms",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 55412
+          },
+          "gel-playwright#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 262
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 38,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 75,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14486
+          },
+          "gel-playwright#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 11,
+                "plusLongSilenceMs": 5806
+              },
+              "ecrivain": {
+                "battements": 1,
+                "plusLongSilenceMs": 7899
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 10,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 120,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "aucune réponse en 4000 ms",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 54918
+          },
+          "gel-playwright#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Web Content": 3,
+              "Utility Process": 1
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 11,
+                "plusLongSilenceMs": 5823
+              },
+              "ecrivain": {
+                "battements": 1,
+                "plusLongSilenceMs": 7859
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 222
+              }
+            },
+            "battementsDuCadre": 10,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 120,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "pageRechargee": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "ongletNeufOuvert": "aucune réponse en 4000 ms",
+            "ongletNeuf": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "plusTard": {
+              "abouti": false,
+              "etape": "page de vidage non chargée"
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 55364
+          }
+        }
+      }
+    },
+    "gel-apres-l-ouverture": {
+      "date": "2027-01-01T11:12:16.232Z",
+      "dureeMs": 41222,
+      "moteurs": {
+        "firefox": {
+          "gel-apres-l-ouverture#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 96,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 20464
+          },
+          "gel-apres-l-ouverture#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 213
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 38,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 260,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19628
+          },
+          "gel-apres-l-ouverture#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 219
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 481,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 176,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19060
+          },
+          "gel-apres-l-ouverture#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 211
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 112,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 18701
+          },
+          "gel-apres-l-ouverture#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 208
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 66,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 18861
+          },
+          "gel-apres-l-ouverture#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": false,
+            "vuParLeCadre": null,
+            "abouti": null,
+            "etapes": [],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 215
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 208
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 72,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19060
+          }
+        }
+      }
+    },
+    "gel-script-seul": {
+      "date": "2027-01-01T11:12:50.126Z",
+      "dureeMs": 33559,
+      "moteurs": {
+        "firefox": {
+          "gel-script-seul#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 221
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 16,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15790
+          },
+          "gel-script-seul#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 217
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 17,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15566
+          },
+          "gel-script-seul#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 223
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 122,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14993
+          },
+          "gel-script-seul#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 224
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 471,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 20,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15485
+          },
+          "gel-script-seul#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 224
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 41,
+                "plusLongSilenceMs": 214
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 192,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15437
+          },
+          "gel-script-seul#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 221
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 41,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15597
+          }
+        }
+      }
+    },
+    "gel-sans-reecriture": {
+      "date": "2027-01-01T11:13:22.526Z",
+      "dureeMs": 32059,
+      "moteurs": {
+        "firefox": {
+          "gel-sans-reecriture#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 217
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 76,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15583
+          },
+          "gel-sans-reecriture#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 225
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 213
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 471,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 36,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15159
+          },
+          "gel-sans-reecriture#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 38,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 38,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14872
+          },
+          "gel-sans-reecriture#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 49,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14957
+          },
+          "gel-sans-reecriture#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 47,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14908
+          },
+          "gel-sans-reecriture#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": true,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 70,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14734
+          }
+        }
+      }
+    },
+    "gel-par-localStorage": {
+      "date": "2027-01-01T11:14:25.193Z",
+      "dureeMs": 62325,
+      "moteurs": {
+        "firefox": {
+          "gel-par-localStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 57,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 16118
+          },
+          "gel-par-localStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 215
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 213
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 75,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14711
+          },
+          "gel-par-localStorage#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 46,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15649
+          },
+          "gel-par-localStorage#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 217
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 69,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14706
+          },
+          "gel-par-localStorage#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 213
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 52,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15510
+          },
+          "gel-par-localStorage#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 54,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14820
+          },
+          "gel-par-localStorage#7": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 214
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 215
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5000,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 34,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15192
+          },
+          "gel-par-localStorage#8": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 70,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14455
+          },
+          "gel-par-localStorage#9": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 222
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 212
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 65,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14671
+          },
+          "gel-par-localStorage#10": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 219
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 37,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14380
+          },
+          "gel-par-localStorage#11": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 222
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 45,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14527
+          },
+          "gel-par-localStorage#12": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 480,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 57,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14376
+          }
+        }
+      }
+    },
+    "gel-sans-localStorage": {
+      "date": "2027-01-01T11:15:02.521Z",
+      "dureeMs": 36988,
+      "moteurs": {
+        "firefox": {
+          "gel-sans-localStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 217
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 992,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19835
+          },
+          "gel-sans-localStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 212
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 220
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 226
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 1100,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 17890
+          },
+          "gel-sans-localStorage#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 221
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "tiers": {
+                "battements": 39,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 772,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 20092
+          },
+          "gel-sans-localStorage#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 247
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 211
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 84,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15497
+          },
+          "gel-sans-localStorage#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 216
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 53,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14877
+          },
+          "gel-sans-localStorage#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 58,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14872
+          }
+        }
+      }
+    },
+    "mise au point 1": {
+      "date": "2027-01-01T11:03:54.153Z",
+      "dureeMs": 62998,
+      "moteurs": {
+        "firefox": {
+          "gel-par-localStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 225
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 38,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 50,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15125
+          },
+          "gel-par-indexedDB#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 216
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 61,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 16008
+          },
+          "gel-par-cacheStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 52,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14849
+          },
+          "gel-par-opfsFichier#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 219
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 212
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 37,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14621
+          },
+          "gel-par-cookieIntersite#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 1,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 220
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 39,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 64,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14751
+          },
+          "gel-par-worker#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 227
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 208
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 63,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14770
+          },
+          "gel-par-localStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 217
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 51,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14957
+          },
+          "gel-par-indexedDB#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 81,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15052
+          },
+          "gel-par-cacheStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 220
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 213
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 1085,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15878
+          },
+          "gel-par-opfsFichier#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 216
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 40,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15032
+          },
+          "gel-par-cookieIntersite#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 1,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 217
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 37,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15265
+          },
+          "gel-par-worker#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 220
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 51,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14484
+          }
+        }
+      }
+    },
+    "mise au point 2": {
+      "date": "2027-01-01T11:05:06.893Z",
+      "dureeMs": 62517,
+      "moteurs": {
+        "firefox": {
+          "gel-paire-indexedDB#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 207
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 40,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14514
+          },
+          "gel-paire-cacheStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 222
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 223
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 220
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 65,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15589
+          },
+          "gel-paire-opfsFichier#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 207
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 1,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 45,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15736
+          },
+          "gel-paire-cookieIntersite#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 1,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 39,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15189
+          },
+          "gel-paire-indexedDB#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 221
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 211
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 51,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14789
+          },
+          "gel-paire-cacheStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 223
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 84,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14873
+          },
+          "gel-paire-opfsFichier#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": null,
+            "etapes": ["arme", "inventaire", "ordre-recu"],
+            "entete": null,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 211
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              }
+            },
+            "battementsDuCadre": 0,
+            "battementsDeA": 0,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": 5001,
+            "clicSurLeRefus": "fait",
+            "clicRecu": true,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 42,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15233
+          },
+          "gel-paire-cookieIntersite#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 1,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 221
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 208
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 201
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 43,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14821
+          },
+          "gel-paire-indexedDB#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 48,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14915
+          },
+          "gel-paire-cacheStorage#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 0,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 219
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 51,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14337
+          },
+          "gel-paire-opfsFichier#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 0,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 206
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 43,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14889
+          },
+          "gel-paire-cookieIntersite#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 1,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 0,
+              "cookies": 1,
+              "opfs": 0,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 218
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 210
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 52,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15069
+          }
+        }
+      }
+    },
+    "mise au point 3": {
+      "date": "2027-01-01T11:05:43.961Z",
+      "dureeMs": 36719,
+      "moteurs": {
+        "firefox": {
+          "gel-sans-localStorage#1": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 215
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 203
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 1025,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19010
+          },
+          "gel-sans-localStorage#2": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 207
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 207
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 468,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 2905,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19300
+          },
+          "gel-sans-localStorage#3": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 221
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 205
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 40,
+            "imagesDeLaCoquille": 470,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 54,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 14699
+          },
+          "gel-sans-localStorage#4": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 210
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 222
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 1238,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 19197
+          },
+          "gel-sans-localStorage#5": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 40,
+                "plusLongSilenceMs": 211
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 202
+              }
+            },
+            "battementsDuCadre": 39,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 498,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15392
+          },
+          "gel-sans-localStorage#6": {
+            "processus": {
+              "firefox": 1,
+              "forkserver": 1,
+              "Socket Process": 1,
+              "WebExtensions": 1,
+              "RDD Process": 1,
+              "Utility Process": 1,
+              "Isolated Servic": 1,
+              "Isolated Web Co": 4
+            },
+            "atteinte": true,
+            "vuParLeCadre": {
+              "localStorage": 0,
+              "sessionStorage": 0,
+              "indexedDB": 1,
+              "cacheStorage": 1,
+              "cookies": 1,
+              "opfs": 1,
+              "compartiments": "indisponible",
+              "ancienSystemeDeFichiers": "indisponible",
+              "serviceWorkersEtrangers": 0
+            },
+            "abouti": false,
+            "etapes": ["arme", "inventaire", "ordre-recu", "gestes-finis", "relu"],
+            "entete": 200,
+            "pouls": {
+              "coquille": {
+                "battements": 39,
+                "plusLongSilenceMs": 209
+              },
+              "ecrivain": {
+                "battements": 40,
+                "plusLongSilenceMs": 204
+              },
+              "tiers": {
+                "battements": 40,
+                "plusLongSilenceMs": 209
+              }
+            },
+            "battementsDuCadre": 38,
+            "battementsDeA": 39,
+            "imagesDeLaCoquille": 469,
+            "borneDeclencheeApresMs": null,
+            "fermeture": "fait",
+            "ecrivainEncoreVivant": false,
+            "memePage": {
+              "abouti": true,
+              "etape": "relu",
+              "ms": 58,
+              "relecture": {
+                "localStorage": 0,
+                "sessionStorage": 0,
+                "indexedDB": 0,
+                "cacheStorage": 0,
+                "cookies": 0,
+                "opfs": 0,
+                "compartiments": "indisponible",
+                "ancienSystemeDeFichiers": "indisponible",
+                "serviceWorkersEtrangers": 0
+              }
+            },
+            "tiersVivantALaFin": true,
+            "fermetureDuNavigateur": "fait",
+            "dureeMs": 15754
+          }
+        }
+      }
+    }
+  },
   "finDeVieDuWorker": {
     "vivante": {
       "workerPartage": "vivant"

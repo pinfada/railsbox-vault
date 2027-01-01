@@ -15,6 +15,7 @@ import { chromium, firefox, webkit } from "@playwright/test";
 
 import { construireLArbre, demarrerLeBanc } from "./banc.mjs";
 import { CAS } from "./cas.mjs";
+import { CAS_DU_GEL } from "./gel.mjs";
 
 const MOTEURS = { chromium, firefox, webkit };
 
@@ -82,6 +83,9 @@ async function jouerUnCas(moteur, jouer) {
       ignoreHTTPSErrors: true,
       proxy: { server: banc.mandataire },
       ...REGLAGES[moteur],
+      ...(moteur === "firefox" && {
+        firefoxUserPrefs: { ...REGLAGES.firefox.firefoxUserPrefs, ...jouer.prefs },
+      }),
     });
     return contexte.pages()[0] ?? contexte.newPage();
   };
@@ -92,7 +96,7 @@ async function jouerUnCas(moteur, jouer) {
   try {
     const page = await lancer();
     const rendu = await Promise.race([
-      jouer({ page, contexte, relancer: lancer, journal: banc.journal, releve }),
+      jouer({ page, contexte, relancer: lancer, journal: banc.journal, releve, banc, profil }),
       attendre(jouer.borneMs ?? BORNE_D_UN_CAS_MS).then(() => {
         throw new Error("cas interrompu : il n'a pas rendu sa mesure à temps");
       }),
@@ -120,7 +124,9 @@ async function version(moteur) {
  * quatre par moteur, Firefox manque de temps et ses bornes expirent.
  */
 async function mesurerUnMoteur(moteur, filtre, repeter) {
-  const choisis = Object.entries(CAS).filter(([nom]) => nom.startsWith(filtre));
+  // Les cas du blocage de Firefox sont longs : ils ne jouent que si on les demande par leur préfixe.
+  const connus = Object.entries(filtre.startsWith("gel") ? CAS_DU_GEL : CAS);
+  const choisis = connus.filter(([nom]) => nom.startsWith(filtre));
   const aJouer =
     repeter === 1
       ? choisis

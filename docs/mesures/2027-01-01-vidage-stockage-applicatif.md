@@ -20,6 +20,11 @@ Cette page est une mesure et une proposition. Aucun fichier du produit n'a été
    dire « vide » à tort. Le banc ferme ce trou dans le Service Worker du cadre, sans toucher au bac
    à sable.
 
+**Firefox** : si l'application écrit dans un autre onglet pendant l'en-tête, tout ce qui vient de
+l'adresse applicative se fige jusqu'au redémarrage du navigateur. La coquille reste utilisable et
+affiche son refus avec l'isolation des sites d'un Firefox de bureau ; **sans cette isolation, elle
+se fige aussi et sa borne ne se déclenche pas**. L'ordre normal du produit n'y conduit pas.
+
 « Oui » porte sur les moteurs de Playwright. **Son WebKit n'est pas Safari** : Safari n'est pas
 mesuré.
 
@@ -110,12 +115,63 @@ Le fermer : quand le Service Worker du cadre répond 403 à toute requête de de
 après le vidage (8 essais sur 8 par moteur). Mesuré avec une variante du banc ; le produit n'a pas
 cette garde. Ni Firefox ni WebKit ne prolongent ces Workers.
 
-### Firefox peut se figer si A réécrit dans un autre onglet pendant l'en-tête
+### Firefox se fige si A réécrit dans un autre onglet pendant l'en-tête
 
-Trois essais sur quatre dans les deux séries publiées : aucune réponse en 5 s, encore aucune après
-la fermeture de l'onglet de A, et le navigateur ne s'est pas fermé en 10 s. Cause non établie.
-Conséquence : il faut une borne de temps, et ne pas vider tant qu'un autre onglet du coffre montre
-une application.
+Essai dédié : trois onglets (la coquille qui vide, A qui réécrit, un témoin sans lien), chacun
+envoyant son pouls au serveur du banc cinq fois par seconde. Playwright ne sert ni à observer, ni à
+donner les ordres, car il se tait lui aussi pendant le blocage. La page de vidage est chargée
+**avant** que A s'ouvre ; c'est la seule façon de l'atteindre.
+
+**Le réglage de Playwright change la réponse.** Il met `fission.webContentIsolationStrategy` à 0 :
+la coquille et le cadre partagent alors un processus. Firefox de bureau est livré avec la valeur 1,
+un processus par site
+([source de Firefox](https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/StaticPrefList.yaml)).
+Les deux sont mesurés.
+
+| Question                                                    | Isolation d'un Firefox de bureau | Réglage de Playwright, sans isolation |
+| ----------------------------------------------------------- | -------------------------------- | ------------------------------------- |
+| Le vidage se fige                                           | 12 sur 12                        | 5 sur 6                               |
+| Les cadres de l'adresse applicative se figent (vidage et A) | 12 sur 12                        | 5 sur 6                               |
+| **La page de la coquille se fige**                          | **0 sur 12**                     | **5 sur 6**                           |
+| L'onglet témoin se fige                                     | 0 sur 12                         | 0 sur 6                               |
+| La borne de la coquille se déclenche (réglée à 5 s)         | 12 sur 12                        | **0 sur les 5 blocages**              |
+| Le refus s'affiche et reçoit un clic                        | 12 sur 12                        | 0 sur les 5 blocages                  |
+| Un nouvel essai aboutit une fois l'onglet de A fermé        | **0 sur 12**                     | 0 sur les 5 blocages                  |
+| Le navigateur se ferme en 10 s                              | 0 sur 12                         | 5 sur les 5 blocages                  |
+
+1. **Ce qui se fige** : tout ce qui vient de l'adresse applicative, dans tous les onglets, pas le
+   navigateur entier. Sans isolation des sites, la page de la coquille se fige aussi.
+2. **La borne** se déclenche à temps et la coquille reste utilisable, avec l'isolation d'un Firefox
+   de bureau. Sans isolation, elle ne se déclenche pas : rien ne s'affiche. Firefox pour Android
+   règle cette isolation autrement (même source) ; qu'il se comporte comme le second cas est
+   supposé, pas mesuré.
+3. **Après la fermeture de l'autre onglet**, le nouvel essai échoue dans la même page, dans la page
+   rechargée, dans un onglet neuf, et encore 15 s plus tard : 12 fois sur 12. Il faut relancer le
+   navigateur. Exception : quand A n'écrit que dans `localStorage`, les 3 blocages sur 12 essais se
+   sont levés à la fermeture de l'onglet.
+4. **Le stockage est bien partagé** : le cadre de vidage a vu les dépôts de l'autre onglet à chaque
+   essai (18 sur 18). Il faut deux conditions ensemble : l'en-tête, et une application vivante qui
+   écrit dans `localStorage`.
+
+| Ce qui change                                                   | Blocages  |
+| --------------------------------------------------------------- | --------- |
+| A écrit partout                                                 | 12 sur 12 |
+| A écrit partout **sauf** dans `localStorage`                    | 0 sur 12  |
+| A n'écrit que dans `localStorage`                               | 3 sur 14  |
+| A n'écrit que dans un autre mécanisme (cinq essayés, deux fois) | 0 sur 10  |
+| A est ouverte mais n'écrit pas                                  | 0 sur 6   |
+| A écrit partout, vidage par script sans en-tête                 | 0 sur 6   |
+
+Pourquoi Firefox ne s'en relève pas : **cause non établie**. Supposé : `localStorage` est le seul de
+ces stockages à bloquer la page pendant qu'il attend, et il attendrait ici un effacement qui attend
+la page.
+
+**Dans l'ordre normal, le blocage n'arrive pas.** Quand A est déjà ouverte dans un autre onglet, la
+page de vidage n'est pas atteinte (`CADRE_CHEMIN_RESERVE`), donc l'en-tête n'est jamais demandé : 6
+essais sur 6 sans blocage, borne déclenchée, et nouvel essai réussi après la fermeture de l'onglet.
+Le risque est une course : A s'ouvre dans un autre onglet après le chargement de la page de vidage.
+Le produit refuse déjà un volume tenu par un autre onglet (`VAULT_STORAGE_BUSY`, lu dans le code) :
+vider **en tenant le volume** devrait fermer cette course. À éprouver à l'étape 2.
 
 ### Un défaut du banc, trouvé et corrigé
 
@@ -182,7 +238,7 @@ publication de préversion.
 
 ## Ce qui n'est pas mesuré
 
-- **Safari**, et tout navigateur mobile.
+- **Safari**, et tout navigateur mobile, dont Firefox pour Android.
 - La coquille réelle avec un coffre et une machine virtuelle : la fausse coquille tient leur place.
 - Le cache HTTP, les abonnements aux notifications, la synchronisation en arrière-plan.
 - Ce que « Effacer les données du site » retire dans les réglages du navigateur : Playwright ne
@@ -204,11 +260,14 @@ application » : on vide.
 
 **Si le vidage échoue.** Pas de réponse à temps, ou relecture non vide : l'application n'est pas
 ouverte, rien n'est démarré, le coffre reste intact. L'écran le dit et demande de fermer les autres
-onglets du coffre, puis de réessayer. Le délai borne le blocage de Firefox.
+onglets du coffre, puis de réessayer. Si le second essai échoue aussi, il demande de relancer le
+navigateur : sous Firefox, un blocage ne se lève pas autrement. Le vidage se fait volume tenu, pour
+qu'aucun autre onglet n'ouvre l'application pendant ce temps.
 
-**Le Worker partagé, à trancher.** Le Service Worker du cadre refuse la destination `sharedworker`.
-Sans cette garde, la décision du propriétaire n'est pas tenue sous Chromium. Coût : une application
-qui emploie un Worker partagé perd cette fonction dans le coffre. Je la recommande.
+**Le Worker partagé : question posée au propriétaire.** Le Service Worker du cadre refuse la
+destination `sharedworker`. Sans cette garde, la décision du propriétaire n'est pas tenue sous
+Chromium. Coût : une application qui emploie un Worker partagé perd cette fonction dans le coffre.
+Je la recommande.
 
 **Fichiers à modifier**, et la PR qui tient déjà chacun :
 

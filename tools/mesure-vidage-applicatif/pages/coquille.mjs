@@ -11,6 +11,7 @@ import {
 } from "/src/coquille/contrat-de-messages.mjs";
 import { CODES_REFUS_COQUILLE } from "/src/coquille/refus-de-coquille.mjs";
 import { ORIGINE_APPLICATION } from "./origines.mjs";
+import "./pouls.mjs";
 
 const SANDBOX_DU_PRODUIT = "allow-scripts allow-same-origin allow-forms";
 
@@ -21,6 +22,16 @@ const RENDUS = {
   "/worker-partage.js": { type: "text/javascript", fichier: "worker-partage.js" },
 };
 
+/** Ce que A fait d'elle-même à l'ouverture, sans Playwright : des options de `sonde.vivre`, ou rien. */
+let programme = null;
+const lancer = (options) => `<script type="module">
+import { vivre } from "/sonde.mjs";
+const dire = (gel) => top.postMessage({ gel }, "*");
+setInterval(() => dire("battement"), 200);
+await vivre(${JSON.stringify(options)});
+dire("a-vivante");
+</script></body>`;
+
 let demarree = true;
 let cadre = null;
 let portDuCadre = null;
@@ -30,7 +41,8 @@ const relayes = [];
 async function rendre(chemin) {
   const rendu = RENDUS[new URL(chemin, location.origin).pathname];
   if (!rendu) return { statut: 404, entetes: { "content-type": "text/plain" }, corps: "" };
-  const texte = await (await fetch(new URL(rendu.fichier, import.meta.url))).text();
+  let texte = await (await fetch(new URL(rendu.fichier, import.meta.url))).text();
+  if (programme && chemin === "/") texte = texte.replace("</body>", lancer(programme));
   let binaire = "";
   for (const octet of new TextEncoder().encode(texte)) binaire += String.fromCharCode(octet);
   return { statut: 200, entetes: { "content-type": rendu.type }, corps: btoa(binaire) };
@@ -80,7 +92,8 @@ function encadrer(chemin, id) {
 }
 
 /** Encadre le vrai courtier. `demarree: false` : l'application n'a pas encore démarré, comme au produit. */
-function monter({ dejaDemarree = true } = {}) {
+function monter({ dejaDemarree = true, vivre = null } = {}) {
+  programme = vivre;
   demarree = dejaDemarree;
   cadre = encadrer("/document-applicatif.html", "document-applicatif");
 }
