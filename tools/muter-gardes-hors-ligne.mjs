@@ -27,6 +27,7 @@ import { campagneDeMutation } from "./moteur-de-mutation.mjs";
 
 const SCELLE = "src/coquille/descripteur-scelle.mjs";
 const HORS = "src/coquille/hors-connexion.mjs";
+const DISTRIBUTION = "src/coquille/distribution-du-demarrage.mjs";
 const APPLICATIF = "src/coquille/descripteur-applicatif.mjs";
 const PREPARATION = "src/coquille/preparation-du-demarrage.mjs";
 const ARTEFACTS = "src/vm/acquisition-des-artefacts.mjs";
@@ -48,6 +49,7 @@ const T = {
   reserve: "tests/unit/vm-reserve-complete-du-boot.test.mjs",
   cle: "tests/unit/vm-cle-du-descripteur-scelle.test.mjs",
   demarrage: "tests/unit/coquille-demarrage-hors-connexion.test.mjs",
+  distribution: "tests/unit/coquille-distribution-du-demarrage.test.mjs",
   preparation: "tests/unit/coquille-preparation-du-demarrage.test.mjs",
   petits: "tests/unit/vm-acquisition-des-petits-artefacts.test.mjs",
   disque: "tests/unit/vm-acquisition-disque-systeme.test.mjs",
@@ -673,6 +675,30 @@ export const MUTATIONS = Object.freeze([
     avant: "        (jeton) => magasin.ecrireLeDescripteurScelle(octets, jeton),\n",
     apres: "        () => magasin.ecrireLeDescripteurScelle(octets),\n",
     epreuves: [T.opfs],
+  },
+  {
+    nom: "un descripteur servi en ligne peut être remplacé par le précédent signé (#579)",
+    garde: "appliquerLaDistribution — lecture du rangé",
+    fichier: DISTRIBUTION,
+    avant: "    (lu.horsConnexion === undefined ||\n      tagAttendu !== null ||",
+    apres: "    (tagAttendu !== null ||",
+    epreuves: [T.distribution],
+  },
+  {
+    nom: "le précédent rangé peut démarrer sous le plancher signé ou déjà vu (#579)",
+    garde: "appliquerLaDistribution — plancher du paquet démarré",
+    fichier: DISTRIBUTION,
+    avant: "    comparerVersions(lu.descripteur.application.version, verdict.nouveauPlancher) < 0",
+    apres: "    false",
+    epreuves: [T.distribution],
+  },
+  {
+    nom: "le précédent rangé exige un plancher, même quand aucun n'est signé ou connu (#579)",
+    garde: "appliquerLaDistribution — absence de plancher",
+    fichier: DISTRIBUTION,
+    avant: "    verdict.nouveauPlancher !== null &&\n",
+    apres: "",
+    epreuves: [T.distribution],
   },
 ]);
 

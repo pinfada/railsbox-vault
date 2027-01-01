@@ -29,10 +29,11 @@
 //
 // Quand le coffre a un éditeur épinglé, la charge porte en plus `"distribution": { "octets": <base64>,
 // "bundle": <objet> }` : les octets EXACTS de `application.json` que la signature couvre, et le bundle
-// Sigstore. Hors connexion, la coquille REVÉRIFIE ainsi le descripteur rangé contre la racine embarquée
-// — l'objet `descripteur` seul ne suffirait pas, il est re-sérialisé. Le champ est FACULTATIF : sans
-// épinglage il n'existe pas, la charge et le format (magie « VLTDSC01 ») sont ceux d'avant, et un
-// fichier d'avant s'ouvre sans lui.
+// Sigstore. Hors connexion, la coquille REVÉRIFIE ainsi le descripteur rangé contre la racine embarquée.
+// Après « Plus tard », `descripteur` décrit le paquet précédent acquis et les octets signés portent
+// le descripteur complet. La relecture exige exactement le même précédent (#579). Le champ est
+// FACULTATIF : sans épinglage il n'existe pas, la charge et le format (magie « VLTDSC01 ») sont ceux
+// d'avant, et un fichier d'avant s'ouvre sans lui.
 //
 // ## Ce qui est refusé, jamais accepté
 //
