@@ -414,8 +414,8 @@ test(
 
 test("au démarrage seul l'ancien courrier est retiré, sans suivre les liens", () => {
   const init = readFileSync(join(GUEST, "guest-init.sh"), "utf8");
-  const commande = init.match(/rm -rf -- \/app\/var\/courrier\b/)?.[0];
-  assert.ok(commande, "le démarrage doit supprimer le chemin exact");
+  const commande = init.match(/^if ! (rm -rf -- .+); then$/m)?.[1];
+  assert.equal(commande, "rm -rf -- /app/var/courrier 2>/dev/null");
   const montage = init.indexOf("mount -t ext4 -o barrier=1");
   assert.ok(montage >= 0 && init.indexOf(commande) > montage);
   const garde = init.indexOf("if [ -L /app/var ]; then");
@@ -759,11 +759,11 @@ test(
           mailer: "",
           message_id: "",
           subject: "",
-          to: [],
+          to: ["courrier@coffre.invalid"],
           from: [],
           cc: [],
           bcc: [],
-          date: null,
+          date: "1970-01-01 00:00:00 UTC",
           perform_deliveries: true,
         },
       ],

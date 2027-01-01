@@ -323,6 +323,20 @@ const COURRIELS = [
     apres: "if false; then",
   },
   {
+    nom: "la suppression du courrier ne peut pas inclure un dossier voisin",
+    garde: "guest-init.sh — opérande voisin",
+    fichier: INIT,
+    avant: "rm -rf -- /app/var/courrier 2>/dev/null",
+    apres: "rm -rf -- /app/var/courrier /app/var/storage 2>/dev/null",
+  },
+  {
+    nom: "le chemin du courrier ne peut pas se terminer par une barre oblique",
+    garde: "guest-init.sh — barre finale",
+    fichier: INIT,
+    avant: "rm -rf -- /app/var/courrier 2>/dev/null",
+    apres: "rm -rf -- /app/var/courrier/ 2>/dev/null",
+  },
+  {
     nom: "un ancien dossier non effaçable laisse poursuivre le démarrage",
     garde: "guest-init.sh — échec du nettoyage",
     fichier: INIT,
@@ -345,6 +359,14 @@ const COURRIELS = [
     apres: "      super",
   },
   {
+    nom: "un envoi différé par ActionMailer::Base garde ses arguments hors du journal",
+    garde: "MiseEnFileSansArguments — getter de base",
+    fichier: COUCHE,
+    avant: "      singleton_class.prepend(MiseEnFileSansArguments)\n",
+    apres: "",
+    epreuves: [EPREUVE_RAILS],
+  },
+  {
     nom: "le getter redéfini par un mailer garde les arguments hors du journal",
     garde: "CourrierSansContenuDansLesJournaux — protection du getter redéfini",
     fichier: COUCHE,
@@ -356,15 +378,24 @@ const COURRIELS = [
     garde: "CourrierSansContenuDansLesJournaux — set_payload_for_mail",
     fichier: COUCHE,
     avant:
-      '      payload.merge!(mail: "", mailer: "", message_id: "", subject: "",\n                     to: [], from: [], cc: [], bcc: [], date: nil,\n                     perform_deliveries: mail.perform_deliveries)',
+      '      payload.merge!(mail: "", mailer: "", message_id: "", subject: "",\n                     to: ["courrier@coffre.invalid"], from: [], cc: [], bcc: [], date: Time.utc(1970),\n                     perform_deliveries: mail.perform_deliveries)',
     apres: "      super",
   },
   {
-    nom: "un abonné peut lire les destinataires neutralisés",
-    garde: "CourrierSansContenuDansLesJournaux — clés neutres",
+    nom: "un abonné peut lire le premier destinataire neutralisé",
+    garde: "CourrierSansContenuDansLesJournaux — destinataire neutre",
     fichier: COUCHE,
-    avant: "                     to: [], from: [], cc: [], bcc: [], date: nil,",
-    apres: "                     from: [], cc: [], bcc: [], date: nil,",
+    avant: 'to: ["courrier@coffre.invalid"]',
+    apres: "to: []",
+    epreuves: [EPREUVE_RAILS],
+  },
+  {
+    nom: "un abonné peut employer la date neutralisée",
+    garde: "CourrierSansContenuDansLesJournaux — date neutre",
+    fichier: COUCHE,
+    avant: "date: Time.utc(1970)",
+    apres: "date: nil",
+    epreuves: [EPREUVE_RAILS],
   },
   {
     nom: "une conversion HTML vide signale la perte de contenu",
@@ -373,7 +404,7 @@ const COURRIELS = [
     avant: '        retraits << "contenu" if texte.strip.empty?\n',
     apres: "",
   },
-].map((mutation) => ({ ...mutation, epreuves: [EPREUVE_COUCHE] }));
+].map((mutation) => ({ epreuves: [EPREUVE_COUCHE], ...mutation }));
 
 export const MUTATIONS = Object.freeze([...REPLI, ...ELAGAGE, ...REFUS, ...COUTURES, ...COURRIELS]);
 

@@ -252,19 +252,37 @@ test("Rails conserve les adaptateurs de jobs :inline et :test", RAILS_REEL, () =
   });
 });
 
+test("ActionMailer::Base.mail masque le code dès le premier envoi différé", RAILS_REEL, () => {
+  jouerRails({
+    code: `
+      require "stringio"
+      journal = StringIO.new
+      ActiveJob::Base.logger = ActiveSupport::Logger.new(journal)
+      ActionMailer::MailDeliveryJob.queue_adapter = :inline
+      code = "temoin-envoi-direct-584916"
+      ActionMailer::Base.mail(from: "coffre@example.invalid", to: "lecteur@example.invalid",
+                              subject: "Connexion", body: code).deliver_later
+      abort "le courriel est absent" unless courriel_retenu?(code)
+      abort "le job de livraison n’est pas journalisé" unless journal.string.include?("Performing ActionMailer::MailDeliveryJob")
+      abort "le code est dans le journal" if journal.string.include?(code)
+    `,
+  });
+});
+
 test("un abonné à deliver.action_mailer reçoit les clés usuelles sans contenu", RAILS_REEL, () => {
   jouerRails({
     code: `
       evenements = []
       ActiveSupport::Notifications.subscribe("deliver.action_mailer") do |*arguments|
         charge = arguments.last
-        charge[:to].first
+        charge[:to].first.downcase
+        charge[:date].utc
         evenements << charge
       end
       CourrierTemoin.sonde("essai abonné").deliver_now
       abort "le courriel est absent" unless courriel_retenu?("essai abonné")
-      attendu = { mail: "", mailer: "", message_id: "", subject: "", to: [], from: [],
-                  cc: [], bcc: [], date: nil, perform_deliveries: true }
+      attendu = { mail: "", mailer: "", message_id: "", subject: "", to: ["courrier@coffre.invalid"], from: [],
+                  cc: [], bcc: [], date: Time.utc(1970), perform_deliveries: true }
       abort "notification inattendue" unless evenements == [attendu]
     `,
   });

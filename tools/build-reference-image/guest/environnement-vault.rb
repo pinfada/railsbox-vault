@@ -196,7 +196,7 @@ module VaultEnvironnement
     # Conserve la forme de l'événement sans encoder le MIME ni lire les adresses.
     def set_payload_for_mail(payload, mail)
       payload.merge!(mail: "", mailer: "", message_id: "", subject: "",
-                     to: [], from: [], cc: [], bcc: [], date: nil,
+                     to: ["courrier@coffre.invalid"], from: [], cc: [], bcc: [], date: Time.utc(1970),
                      perform_deliveries: mail.perform_deliveries)
     end
   end
