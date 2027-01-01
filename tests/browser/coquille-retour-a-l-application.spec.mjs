@@ -259,6 +259,41 @@ for (const [cas, viser, attendu] of [
   });
 }
 
+for (const largeur of [640, 1280]) {
+  test(`révoquer, application affichée, à ${largeur} px : l'explication se lit sans geste, sans recouvrir les boutons`, async ({
+    context,
+  }, testInfo) => {
+    await servirLApplication(context);
+    const page = await nouvellePage(context);
+    await page.setViewportSize({ width: largeur, height: 800 });
+    const code = await pretASauvegarder(page);
+    await bouton(page, "Sauvegarder mon coffre").click();
+    await exigerLeRedemarrage(page);
+    await bootRefuse(page);
+    await bouton(page, "Continuer : Restaurer sur un autre appareil").click();
+    await bouton(page, "Continuer : Récupérer votre coffre avec le code").click();
+    await verrouiller(page);
+    await retenirLeDemarrage(context);
+    await ouvrirParLeCode(page, code);
+    await exigerLeRedemarrage(page);
+    await simulerLApplicationAffichee(page);
+    await page.locator("#menu-du-coffre > summary").click();
+    await bouton(page, "Continuer : Révoquer en urgence").click();
+    const etape = page.getByRole("region", { name: "Révoquer en urgence" });
+    const explication = etape.getByText(/sauvegardes déjà faites restent ouvrables/);
+    await expect(explication).toBeVisible();
+    await expect(explication).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`revoquer-${largeur}.png`) });
+    for (const nom of [
+      "Terminer sans révoquer",
+      "Révoquer tous les autres moyens d'ouvrir ce coffre",
+    ]) {
+      // Le clic d'essai échoue si quoi que ce soit recouvre le bouton.
+      await bouton(page, nom).click({ trial: true });
+    }
+  });
+}
+
 test("vue complète : rien ne redémarre seul après une sauvegarde, et rien ne l'annonce", async ({
   context,
 }) => {

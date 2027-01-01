@@ -138,6 +138,13 @@ for (const theme of ["light", "dark"]) {
     await expect(titre(page, "Révoquer en urgence")).toBeVisible();
     await expect(page.locator("#revocation-securite")).toHaveCount(0);
     await verifierAux(page, testInfo, "etape-9-revoquer", DEUX_LARGEURS);
+    // Application affichée (état simulé) : l'explication reste dépliée, la révocation est irréversible.
+    await simulerLigneDuCycle(page, "cycle:application-demarree");
+    await page.locator("#menu-du-coffre > summary").click();
+    await expect(page.locator("#parcours-ce-qui-va-se-passer")).toBeVisible();
+    await verifierAux(page, testInfo, "etape-9-application-affichee", DEUX_LARGEURS);
+    await page.locator("#menu-du-coffre > summary").click();
+    await simulerLigneDuCycle(page, "cycle:au-repos");
 
     await bouton(page, "Révoquer tous les autres moyens d'ouvrir ce coffre").click();
     // Deux temps (#265) : la confirmation se lit et se vérifie avant « Oui ».

@@ -340,9 +340,9 @@ export function creerParcoursDeLaPage({
 
   /**
    * L'aide est un conteneur neutre, et un repli nommé seulement quand Rails est prêt (revue de la PR
-   * #216, constat 7). Ses paragraphes sont DÉPLACÉS d'un conteneur à l'autre, jamais recréés : leurs
-   * identifiants restent ceux que `dire` écrit. Le focus posé sur le résumé qui disparaît revient au
-   * titre, pour ne pas tomber au document.
+   * #216, constat 7) — jamais à « Révoquer », irréversible : son explication se lit sans geste. Ses
+   * paragraphes sont DÉPLACÉS, jamais recréés : leurs identifiants restent ceux que `dire` écrit. Le
+   * focus posé sur le résumé qui disparaît revient au titre, pour ne pas tomber au document.
    */
   function mettreLAideEnForme(enRepli) {
     const actuelle = noeud("parcours-aide");
@@ -498,7 +498,7 @@ export function creerParcoursDeLaPage({
       doc.documentElement.dataset.travailPret = modeTravail;
       if (travailPret && focusSurDemarrage) noeud("parcours-titre").focus();
     }
-    mettreLAideEnForme(travailPret && !etat.codeDemande);
+    mettreLAideEnForme(travailPret && !etat.codeDemande && ecranId !== "revoquer");
     placerLesGestes(travailPret);
     if (!vueComplete) {
       rendreLeRappel({
