@@ -163,7 +163,10 @@ test("l'acquisition conserve seulement le préfixe HDA en RAM si le paquet est v
 
 test("une lecture OPFS suspendue expire et condamne le lecteur sans remise tardive", async () => {
   const { morceau, primitives, magasin } = await reserve();
-  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: 10 });
+  // L'ouverture garde son délai normal ; seule la lecture suspendue reçoit 10 ms.
+  let delai = 20_000;
+  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: { valueOf: () => delai } });
+  delai = 10;
   const lire = primitives.lire;
   let terminer;
   primitives.lire = (...args) =>
@@ -258,7 +261,10 @@ test("un magasin indisponible à l'ouverture et au service replie sur les octets
 
 test("l'échéance tranche une E/S qui ne répond jamais, avant le chien de garde du test", async () => {
   const { morceau, primitives, magasin } = await reserve();
-  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: 10 });
+  // L'ouverture garde son délai normal ; seule la lecture suspendue reçoit 10 ms.
+  let delai = 20_000;
+  const lecture = await magasin.ouvrirLecture(morceau, { delaiMs: { valueOf: () => delai } });
+  delai = 10;
   primitives.lire = () => new Promise(() => {});
   let minuterie;
   try {
