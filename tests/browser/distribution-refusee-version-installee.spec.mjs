@@ -1,6 +1,6 @@
 // Une version REFUSÉE n'empêche plus la version INSTALLÉE de démarrer (#563, ADR 0059 § 3).
 //
-// Le coffre est VRAI : créé par la phrase dans Chromium, épinglé par la référence signée v1.1.0 (octets
+// Le coffre est VRAI : créé par la phrase dans Chromium et Firefox, épinglé par la référence signée v1.1.0 (octets
 // et bundle Sigstore réels), dans le vrai OPFS, avec le vrai Worker de confiance. Son descripteur scellé
 // est rangé par le code de produit, dans ce Worker, sous la clé du coffre.
 //
@@ -59,6 +59,10 @@ const MACHINE_D_EPREUVE = `
 /** Le vérificateur de produit, sauf pour les bundles marqués « epreuve ». */
 const VERIFICATEUR = `
   import { verifierBundleSigstore as reel } from "/src/coquille/verificateur-sigstore.mjs?produit";
+  // Sous Firefox, un \`import()\` dynamique exécuté directement depuis \`worker.evaluate\` plante le
+  // processus de contenu (SIGSEGV) faute de script référent dans le débogueur Juggler ; appelé depuis
+  // ce module chargé par le Worker, le référent existe.
+  globalThis.importerPourEpreuve = (chemin) => import(chemin);
   export async function verifierBundleSigstore(entree) {
     const { epreuve, sha256, tag, idDepot } = entree.bundle ?? {};
     if (epreuve === undefined) return reel(entree);
@@ -146,11 +150,13 @@ async function hebergeur(context) {
 async function rangerLaVersionInstallee(page, { installee, plancher = null }) {
   await workerDeConfiance(page).evaluate(
     async ({ octets, bundle, plancher }) => {
-      const { cleDeVolume } = await import("/runtime-worker-deverrouillage.mjs");
-      const { rangerLeDescripteur } = await import("/src/coquille/hors-connexion.mjs");
-      const { lireLEtatDEpinglage, rangerLEpinglage } =
-        await import("/src/coquille/distribution-du-demarrage.mjs");
-      const { ouvrirLeMagasinOpfs } = await import("/src/vm/magasin-opfs.mjs");
+      const importer = globalThis.importerPourEpreuve;
+      const { cleDeVolume } = await importer("/runtime-worker-deverrouillage.mjs");
+      const { rangerLeDescripteur } = await importer("/src/coquille/hors-connexion.mjs");
+      const { lireLEtatDEpinglage, rangerLEpinglage } = await importer(
+        "/src/coquille/distribution-du-demarrage.mjs",
+      );
+      const { ouvrirLeMagasinOpfs } = await importer("/src/vm/magasin-opfs.mjs");
       const magasin = ouvrirLeMagasinOpfs();
       const signes = Uint8Array.from(octets);
       const range = await rangerLeDescripteur({
