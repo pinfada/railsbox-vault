@@ -13,6 +13,20 @@ import {
   refusDeDemarrage,
   refusDeLArtefactAbsent,
 } from "../../src/coquille/preparation-du-demarrage.mjs";
+import {
+  scellerEpinglageDeCreation,
+  verifierDistributionPourCreation,
+} from "../../src/coquille/creation-epinglage.mjs";
+import { verifierBundleSigstore } from "../../src/coquille/verificateur-sigstore.mjs";
+import { declarerLesProjets } from "../../src/coquille/projets-proposes.mjs";
+import {
+  DEPOT,
+  ID_DEPOT,
+  RACINE,
+  TAG,
+  ADRESSES,
+  relaisDEssai,
+} from "./support-distribution-essai.mjs";
 import { CODES_REFUS_COQUILLE as C } from "../../src/coquille/refus-de-coquille.mjs";
 import { creerMagasinDArtefacts } from "../../src/vm/magasin-d-artefacts.mjs";
 import { reserveTientTout } from "../../src/vm/acquisition-des-artefacts.mjs";
@@ -173,4 +187,70 @@ test("reserveTientTout : les cinq petits ET le rootfs ET le paquet, servis ou ad
     reserveTientTout({ complet: false }, { magasin: { rootfs: "servi", paquet: "servi" } }),
     false,
   );
+});
+
+test("un lien en variante rouvre le coffre après le premier démarrage et l'expiration de la lecture", async (t) => {
+  let temps = 0;
+  t.mock.method(performance, "now", () => temps);
+  const relais = relaisDEssai();
+  t.mock.method(globalThis, "fetch", relais.recuperer);
+  const fragment = `#ouvrir=github.com/${DEPOT.toUpperCase()}`;
+  const cleDeVolume = async () => new Uint8Array(32).fill(5);
+  const magasin = creerMagasinDArtefacts({ primitives: primitivesEnMemoire() });
+  const creation = await verifierDistributionPourCreation({
+    fragment,
+    recuperer: relais.recuperer,
+    racine: RACINE,
+    origine: null,
+    projets: declarerLesProjets([{ depot: DEPOT, idDepot: ID_DEPOT }]),
+  });
+  assert.equal(creation.ok, true);
+  await scellerEpinglageDeCreation({ creation, magasin, cleDeVolume });
+  const entrees = {
+    fragment,
+    cleDeVolume,
+    nom: "application",
+    miseAJour: false,
+    delaiMs: 1000,
+    distribution: { magasin, racine: RACINE },
+    lireManifeste: async () => ({
+      app: { id: "demo", version: "0.1.1", schema: "20261128130928" },
+    }),
+  };
+  const premier = await lireEtPreparer(entrees);
+  assert.equal(premier.rendu, undefined);
+  assert.equal(premier.lu.descripteur.application.version, "0.1.1");
+  temps = 60_001;
+  relais.demandees.length = 0;
+  const second = await lireEtPreparer(entrees);
+  assert.equal(second.rendu, undefined);
+  assert.equal(second.lu.descripteur.application.version, "0.1.1");
+  assert.deepEqual(relais.demandees, ADRESSES);
+
+  const autre = await lireEtPreparer({ ...entrees, fragment: "#ouvrir=github.com/acme/autre" });
+  assert.equal(autre.rendu.demarree, false);
+  assert.equal(relais.demandees.at(-1), "/distributions/github.com/acme/autre/latest.json");
+
+  const mauvaiseEtiquette = await lireEtPreparer({
+    ...entrees,
+    fragment: `${fragment}&tag=v9.9.9`,
+  });
+  assert.equal(mauvaiseEtiquette.rendu.code, C.editeurInattendu);
+  relais.demandees.length = 0;
+  const bonneEtiquette = await lireEtPreparer({ ...entrees, fragment: `${fragment}&tag=${TAG}` });
+  assert.equal(bonneEtiquette.rendu, undefined);
+  assert.deepEqual(relais.demandees, ADRESSES.slice(1));
+
+  const mauvaisNumero = await lireEtPreparer({
+    ...entrees,
+    distribution: {
+      magasin,
+      racine: RACINE,
+      verifierBundle: async (options) => {
+        const verdict = await verifierBundleSigstore(options);
+        return { ...verdict, certificat: { ...verdict.certificat, idDepot: "1" } };
+      },
+    },
+  });
+  assert.equal(mauvaisNumero.rendu.code, C.editeurInattendu);
 });

@@ -85,6 +85,22 @@ function M(nom, garde, fichier, avant, apres, epreuves) {
 
 /** `avant` doit apparaître EXACTEMENT UNE FOIS dans son fichier. */
 export const MUTATIONS = Object.freeze([
+  M(
+    "P627a · le nom épinglé n'est jamais repris pour une variante",
+    "fragmentEtTagEffectifs — dépôt équivalent",
+    PREPARATION,
+    "depotEpingle?.toLowerCase() === resolu.lien.depot.toLowerCase()",
+    "false",
+    ["tests/unit/coquille-preparation-du-demarrage.test.mjs"],
+  ),
+  M(
+    "P627b · un lien vers un autre dépôt reprend le nom épinglé",
+    "fragmentEtTagEffectifs — dépôt distinct",
+    PREPARATION,
+    "depotEpingle?.toLowerCase() === resolu.lien.depot.toLowerCase()",
+    "true",
+    ["tests/unit/coquille-preparation-du-demarrage.test.mjs"],
+  ),
   // --- Le substitut synchrone de node:crypto --------------------------------------------------------
   {
     nom: "S1 · ECDSA : un S haut est refusé (lowS: true)",
