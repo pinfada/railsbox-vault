@@ -86,6 +86,7 @@ function rejouer(atelier, epreuves) {
   );
   const sortie = `${resultat.stdout ?? ""}${resultat.stderr ?? ""}`;
   return {
+    sortie,
     status: resultat.status,
     signal: resultat.signal,
     memoireEpuisee: /heap out of memory|Allocation failed|FATAL ERROR/i.test(sortie),
@@ -132,7 +133,7 @@ function eprouver(atelier, mutation) {
       ...identite,
       applicable: false,
       tue: false,
-      raison: `l'épreuve ne passe pas AVANT la mutation (${decrire(base)}) : elle ne peut rien mesurer.`,
+      raison: `l'épreuve ne passe pas AVANT la mutation (${decrire(base)}) : elle ne peut rien mesurer.\n${base.sortie}`,
     };
   }
 
