@@ -187,6 +187,26 @@ test("la même signature, plus UNE trace de service, est un coffre servi : jamai
   });
 });
 
+test("un disque sans manifeste ni enveloppe reste protégé si une trace de service est vide", async () => {
+  const banc = magasin();
+  await disqueRestaureSansManifeste(banc);
+  for (const trace of ["application.gen", "application.temoin", "application.instantane"]) {
+    const etat = await constaterLEmplacement({
+      ...primitives(banc),
+      observer: (nom) => (nom === trace ? { present: true, size: 0 } : banc.stat(nom)),
+    });
+    assert.equal(refusDOuverture(etat), CODES_REFUS_COQUILLE.coffreServiSansManifeste, trace);
+    assert.deepEqual(
+      decisionDeRestauration(etat),
+      {
+        code: CODES_REFUS_COQUILLE.coffreServiSansManifeste,
+        reparer: false,
+      },
+      trace,
+    );
+  }
+});
+
 const REFUS_ENVELOPPE_MANQUANTE = CODES_REFUS_COQUILLE.enveloppeManquante;
 
 test("un manifeste valide sans enveloppe signale un coffre même si le disque a disparu", async () => {

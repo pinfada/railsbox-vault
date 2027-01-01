@@ -898,6 +898,15 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_PORTABILITE],
   },
   {
+    nom: "#487 un disque garde sa protection quand une trace de service est vide",
+    garde: "constaterSansEnveloppe — présence d'une trace de service à côté du disque",
+    fichier: PORTABILITE,
+    avant:
+      "      if ((await observer(trace)).present) return ETATS_DE_L_EMPLACEMENT.coffreServiSansManifeste;\n",
+    apres: "",
+    epreuves: [EPREUVE_PORTABILITE],
+  },
+  {
     nom: "#487 les deux volumes sans enveloppe sont conservés",
     garde: "constaterSansEnveloppe — disque et petit volume présents",
     fichier: PORTABILITE,
