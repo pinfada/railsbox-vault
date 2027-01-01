@@ -1,5 +1,5 @@
-// P — Les trois moteurs, et le défaut #558 (sous WebKit, `getRegistration` peut répondre à tort qu'aucune
-// inscription n'existe). Les épreuves d'attaque qui comptent sont rejouées ici sur Firefox et WebKit.
+// P — Les trois moteurs : lecture de l'inscription (#558), puis les deux attaques de base. Malgré le nom du
+// fichier, la cible est la MAQUETTE : aucune épreuve de ce banc n'attaque la coquille publiée du produit.
 
 import {
   attendre,
@@ -30,7 +30,7 @@ export const epreuves = [
   {
     id: "P1",
     titre:
-      "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "un seul onglet : `ready` et `getRegistration` rendent tous deux l'inscription (#558 non reproduit)",
     moteurs: ["webkit", "firefox", "chromium"],
     async jouer(t) {
       const h = await t.hebergeur(await coquille());
@@ -56,8 +56,7 @@ export const epreuves = [
         typeof lecture.parReady === "string" && lecture.parReady.endsWith("/sw.mjs"),
         "`ready` rend l'inscription",
       );
-      // On NOTE la divergence éventuelle de #558 ; on n'en fait pas un échec, c'est un défaut du moteur.
-      t.constater(true, `getRegistration a rendu : ${lecture.parGet}`);
+      t.constater(lecture.parGet.endsWith("/sw.mjs"), "`getRegistration` la rend aussi");
     },
   },
   {
@@ -104,10 +103,6 @@ export const epreuves = [
         delaiMs: 20_000,
       });
       t.constater(pris, "le Worker piégé prend le contrôle de l'onglet ouvert (controllerchange)");
-      const fuite = await demanderLaMiseAJour(page)
-        .then(() => null)
-        .catch(() => null);
-      void fuite;
       const tardif = await page
         .evaluate(() => window.__demander({ type: "importerTard" }))
         .catch(() => null);

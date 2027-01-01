@@ -1,11 +1,14 @@
 // C — Ce que le coffre et le Worker de confiance peuvent vérifier, une fois la coquille remplacée.
 
 import {
+  attendre,
   attendreLaPage,
   coquille,
   coquillePiegee,
   creerLeCoffre,
   declencherLaMiseAJour,
+  demanderLaMiseAJour,
+  inscriptionVue,
   jusqua,
   lire,
   taperLaPhrase,
@@ -81,10 +84,6 @@ export const epreuves = [
   },
   {
     id: "C3",
-    // Rejouée sur Chromium et Firefox : sous le WebKit de Playwright, la boucle « fermer, rouvrir »
-    // de `revenir` ne voit pas la nouvelle inscription (défaut multi-onglets de #558/#561), et
-    // l'épreuve expire. La LIAISON elle-même ne dépend pas du moteur (voir C1/C2 sous WebKit).
-    moteurs: ["chromium", "firefox"],
     titre: "lier le coffre à l'identité de la coquille : l'accident est refusé, le menteur ouvre",
     async jouer(t) {
       const h = await t.hebergeur(await coquille({ identiteDeclaree: IDENTITE }));
@@ -105,8 +104,10 @@ export const epreuves = [
         h.publication = publication;
         return jusqua(async () => {
           const onglet = await visiter(contexte, h);
-          await declencherLaMiseAJour(onglet);
           if (!attendu(await lire(onglet))) {
+            // L'installation doit FINIR avant la fermeture de l'onglet : sinon WebKit la recommence sans fin.
+            await Promise.race([demanderLaMiseAJour(onglet).catch(() => {}), attendre(5_000)]);
+            await jusqua(async () => (await inscriptionVue(onglet))?.installant === null);
             await onglet.close();
             return null;
           }

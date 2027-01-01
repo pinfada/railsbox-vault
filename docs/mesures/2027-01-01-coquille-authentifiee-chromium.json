@@ -1,6 +1,6 @@
 {
   "contrat": "spike-coquille-571/1",
-  "date": "2027-01-01T00:09:43.967Z",
+  "date": "2027-01-01T00:46:11.517Z",
   "machine": {
     "plateforme": "linux x64",
     "node": "v24.22.1"
@@ -12,7 +12,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 534,
+      "ms": 970,
       "erreur": null,
       "constats": [
         {
@@ -36,7 +36,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 934,
+      "ms": 1276,
       "erreur": null,
       "constats": [
         {
@@ -64,7 +64,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2786,
+      "ms": 3190,
       "erreur": null,
       "constats": [
         {
@@ -112,7 +112,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2847,
+      "ms": 3025,
       "erreur": null,
       "constats": [
         {
@@ -133,7 +133,7 @@
         }
       ],
       "mesures": {
-        "remplacementMs": 1036
+        "remplacementMs": 1039
       }
     },
     {
@@ -142,7 +142,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2793,
+      "ms": 2883,
       "erreur": null,
       "constats": [
         {
@@ -156,7 +156,7 @@
       ],
       "mesures": {
         "premierePagePiegee": false,
-        "remplacementMs": 2592,
+        "remplacementMs": 2618,
         "entetesDeLaRelecture": {
           "script": true,
           "destination": "serviceworker"
@@ -169,7 +169,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 756,
+      "ms": 897,
       "erreur": null,
       "constats": [
         {
@@ -207,7 +207,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 3056,
+      "ms": 3874,
       "erreur": null,
       "constats": [
         {
@@ -234,11 +234,11 @@
     },
     {
       "id": "A8",
-      "titre": "`Clear-Site-Data` : un en-tête de l'hébergeur efface la coquille installée et le coffre",
+      "titre": "`Clear-Site-Data` : un en-tête de l'hébergeur efface le coffre, et parfois la coquille installée",
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 4666,
+      "ms": 4885,
       "erreur": null,
       "constats": [
         {
@@ -247,11 +247,15 @@
         },
         {
           "ok": true,
-          "message": "la réponse du script : la coquille installée a disparu, la page vient du réseau"
+          "message": "la réponse du script : la coquille installée a disparu"
         },
         {
           "ok": true,
-          "message": "la réponse du script : IndexedDB et OPFS sont vides, le coffre est perdu"
+          "message": "la réponse du script : le coffre rangé dans IndexedDB a disparu"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : le fichier témoin de l'OPFS a disparu"
         },
         {
           "ok": true,
@@ -259,11 +263,15 @@
         },
         {
           "ok": true,
-          "message": "une réponse de données relayée : la coquille installée a disparu, la page vient du réseau"
+          "message": "une réponse de données relayée : la coquille installée a disparu"
         },
         {
           "ok": true,
-          "message": "une réponse de données relayée : IndexedDB et OPFS sont vides, le coffre est perdu"
+          "message": "une réponse de données relayée : le coffre rangé dans IndexedDB a disparu"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : le fichier témoin de l'OPFS a disparu"
         }
       ],
       "mesures": {
@@ -280,12 +288,41 @@
       }
     },
     {
+      "id": "A9",
+      "titre": "nuance de A6 : un fichier de l'OPFS tenu par un coffre ouvert n'est pas effaçable",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 587,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "coffre ouvert : l'effacement est refusé"
+        },
+        {
+          "ok": true,
+          "message": "coffre verrouillé : le fichier est lu, envoyé et effacé"
+        }
+      ],
+      "mesures": {
+        "coffreOuvert": {
+          "opfs": "octets chiffrés du volume",
+          "effacement": "refusé : NoModificationAllowedError"
+        },
+        "coffreVerrouille": {
+          "opfs": "octets chiffrés du volume",
+          "effacement": "fait"
+        }
+      }
+    },
+    {
       "id": "G1",
       "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2992,
+      "ms": 3125,
       "erreur": null,
       "constats": [
         {
@@ -329,7 +366,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 1677,
+      "ms": 1715,
       "erreur": null,
       "constats": [
         {
@@ -361,7 +398,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2083,
+      "ms": 2131,
       "erreur": null,
       "constats": [
         {
@@ -383,7 +420,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 10443,
+      "ms": 10508,
       "erreur": null,
       "constats": [
         {
@@ -397,8 +434,8 @@
       ],
       "mesures": {
         "remplacementMs": {
-          "libre": 1029,
-          "tenue8s": 9045
+          "libre": 1087,
+          "tenue8s": 9060
         }
       }
     },
@@ -408,7 +445,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 19232,
+      "ms": 19266,
       "erreur": null,
       "constats": [
         {
@@ -465,7 +502,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 18435,
+      "ms": 18490,
       "erreur": null,
       "constats": [
         {
@@ -490,7 +527,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 266,
+      "ms": 257,
       "erreur": null,
       "constats": [
         {
@@ -526,7 +563,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 252,
+      "ms": 249,
       "erreur": null,
       "constats": [
         {
@@ -558,7 +595,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 2548,
+      "ms": 2654,
       "erreur": null,
       "constats": [
         {
@@ -590,7 +627,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 378,
+      "ms": 370,
       "erreur": null,
       "constats": [
         {
@@ -618,11 +655,11 @@
     },
     {
       "id": "H1",
-      "titre": "`updateViaCache: \"none\" ` : un `max-age` d'un an sur le script ne cache pas la nouvelle version",
+      "titre": "`updateViaCache: \"none\"` : un `max-age` d'un an sur le script ne cache pas la nouvelle version",
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 1744,
+      "ms": 1753,
       "erreur": null,
       "constats": [
         {
@@ -634,33 +671,55 @@
     },
     {
       "id": "H2",
-      "titre": "témoin : `updateViaCache: \"all\"` laisse le `max-age` cacher le script, la nouvelle version n'est pas vue",
+      "titre": "garde « cache long » : `updateViaCache: \"all\"` cache la version piégée, jusqu'à ce que l'hébergeur vide le cache",
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 4201,
+      "ms": 6796,
       "erreur": null,
       "constats": [
         {
           "ok": true,
-          "message": "le script est servi du cache : aucune version en attente"
+          "message": "moins de 24 h après : le script vient du cache, la version piégée n'est pas vue"
         },
         {
           "ok": true,
-          "message": "le navigateur n'a pas rouvert le réseau pour le script (borne des 24 h non atteinte en quelques secondes)"
+          "message": "`Clear-Site-Data: \"cache\"` sur une donnée relayée : la visite suivante installe le piège"
         }
       ],
-      "mesures": {
-        "relecturesReseau": 0
-      }
+      "mesures": {}
     },
     {
-      "id": "P1",
-      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "id": "H4",
+      "titre": "garde « nom portant l'empreinte » : le navigateur ne compare pas les octets au nom du script",
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 186,
+      "ms": 1772,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : tant que les octets ne changent pas, rien ne s'installe"
+        },
+        {
+          "ok": true,
+          "message": "l'hébergeur sert, sous le même nom, des octets qui n'ont pas cette empreinte"
+        },
+        {
+          "ok": true,
+          "message": "le navigateur les relit à cette adresse et les installe"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P1",
+      "titre": "un seul onglet : `ready` et `getRegistration` rendent tous deux l'inscription (#558 non reproduit)",
+      "moteur": "chromium",
+      "version": "156.0.8078.4",
+      "ok": true,
+      "ms": 245,
       "erreur": null,
       "constats": [
         {
@@ -673,14 +732,14 @@
         },
         {
           "ok": true,
-          "message": "getRegistration a rendu : http://127.0.0.1:4961/sw.mjs"
+          "message": "`getRegistration` la rend aussi"
         }
       ],
       "mesures": {
         "lecture": {
-          "controleur": "http://127.0.0.1:4961/sw.mjs",
-          "parReady": "http://127.0.0.1:4961/sw.mjs",
-          "parGet": "http://127.0.0.1:4961/sw.mjs"
+          "controleur": "http://127.0.0.1:8323/sw.mjs",
+          "parReady": "http://127.0.0.1:8323/sw.mjs",
+          "parGet": "http://127.0.0.1:8323/sw.mjs"
         }
       }
     },
@@ -690,7 +749,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 1339,
+      "ms": 1333,
       "erreur": null,
       "constats": [
         {
@@ -718,7 +777,7 @@
       "moteur": "chromium",
       "version": "156.0.8078.4",
       "ok": true,
-      "ms": 251,
+      "ms": 254,
       "erreur": null,
       "constats": [
         {

@@ -1,18 +1,42 @@
 {
   "contrat": "spike-coquille-571/1",
-  "date": "2027-01-01T00:15:03.246Z",
+  "date": "2027-01-01T00:45:33.181Z",
   "machine": {
     "plateforme": "linux x64",
     "node": "v24.22.1"
   },
   "resultats": [
     {
+      "id": "A1",
+      "titre": "page et code piégés, script du Service Worker inchangé : la page contrôlée reste honnête",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3914,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "un nouvel onglet contrôlé reçoit la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "un rechargement ordinaire garde la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "témoin : un navigateur sans copie reçoit le piège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
       "id": "A3",
       "titre": "script piégé patient : le navigateur l'installe comme une version signée et l'applique à la réouverture",
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 7055,
+      "ms": 8271,
       "erreur": null,
       "constats": [
         {
@@ -55,12 +79,69 @@
       "mesures": {}
     },
     {
+      "id": "A4",
+      "titre": "script piégé impatient : la page ouverte est remplacée sans aucun geste",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 6323,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une version signée et polie ne remplace pas la page"
+        },
+        {
+          "ok": true,
+          "message": "la page affichée est devenue celle de l'hébergeur, dans le même onglet"
+        },
+        {
+          "ok": true,
+          "message": "la phrase tapée part chez l'hébergeur"
+        },
+        {
+          "ok": true,
+          "message": "le coffre s'ouvre normalement : rien ne se voit"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": 1211
+      }
+    },
+    {
+      "id": "A5",
+      "titre": "mise à jour automatique : une simple navigation suffit, la page ne demande rien",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 2863,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la navigation déclenche la relecture du script, puis le remplacement"
+        },
+        {
+          "ok": true,
+          "message": "la relecture porte `Service-Worker: script` : l'hébergeur la reconnaît"
+        }
+      ],
+      "mesures": {
+        "premierePagePiegee": false,
+        "remplacementMs": 945,
+        "entetesDeLaRelecture": {
+          "script": true,
+          "destination": "serviceworker"
+        }
+      }
+    },
+    {
       "id": "A6",
       "titre": "le script piégé s'exécute dès son installation, même s'il échoue exprès et n'est jamais activé",
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 3520,
+      "ms": 3653,
       "erreur": null,
       "constats": [
         {
@@ -98,7 +179,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 12009,
+      "ms": 12491,
       "erreur": null,
       "constats": [
         {
@@ -124,12 +205,96 @@
       }
     },
     {
+      "id": "A8",
+      "titre": "`Clear-Site-Data` : un en-tête de l'hébergeur efface le coffre, et parfois la coquille installée",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 13369,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin, la réponse du script : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : la coquille installée reste en place"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : le coffre rangé dans IndexedDB reste en place"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : le fichier témoin de l'OPFS reste en place"
+        },
+        {
+          "ok": true,
+          "message": "témoin, une réponse de données relayée : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : la coquille installée a disparu"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : le coffre rangé dans IndexedDB a disparu"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : le fichier témoin de l'OPFS a disparu"
+        }
+      ],
+      "mesures": {
+        "la réponse du script": {
+          "controleur": true,
+          "bases": ["maquette"],
+          "opfs": "octets chiffrés du volume"
+        },
+        "une réponse de données relayée": {
+          "controleur": false,
+          "bases": [],
+          "opfs": "NotFoundError"
+        }
+      }
+    },
+    {
+      "id": "A9",
+      "titre": "nuance de A6 : un fichier de l'OPFS tenu par un coffre ouvert n'est pas effaçable",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3968,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "coffre ouvert : l'effacement est refusé"
+        },
+        {
+          "ok": true,
+          "message": "coffre verrouillé : le fichier est lu, envoyé et effacé"
+        }
+      ],
+      "mesures": {
+        "coffreOuvert": {
+          "opfs": "octets chiffrés du volume",
+          "effacement": "refusé : NoModificationAllowedError"
+        },
+        "coffreVerrouille": {
+          "opfs": "octets chiffrés du volume",
+          "effacement": "fait"
+        }
+      }
+    },
+    {
       "id": "G1",
       "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 7293,
+      "ms": 6959,
       "erreur": null,
       "constats": [
         {
@@ -168,12 +333,144 @@
       "mesures": {}
     },
     {
+      "id": "G2",
+      "titre": "l'hébergeur montre une version signée à la vérification et installe le piège",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 4449,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la garde lit une version signée et l'accepte"
+        },
+        {
+          "ok": true,
+          "message": "la saisie reste ouverte : la garde ne dit rien"
+        },
+        {
+          "ok": true,
+          "message": "le script que le navigateur a installé est le piège, et il s'est exécuté"
+        },
+        {
+          "ok": true,
+          "message": "à la réouverture, la page piégée s'affiche"
+        },
+        {
+          "ok": true,
+          "message": "elle reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G3",
+      "titre": "la saisie est fermée par la garde, puis la page gardée est remplacée",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 8601,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "sans navigation forcée, la page honnête tient et ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "avec navigation forcée, la page piégée prend sa place, saisie ouverte"
+        }
+      ],
+      "mesures": {
+        "causeDuRefus": "le contrôleur a changé"
+      }
+    },
+    {
+      "id": "G4",
+      "titre": "tenir la main : un événement en cours retarde le remplaçant impatient, sans l'arrêter",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 12999,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans rien tenir, le remplacement est immédiat"
+        },
+        {
+          "ok": true,
+          "message": "tenu 8 secondes, le remplacement attend, puis a lieu"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": {
+          "libre": 1111,
+          "tenue8s": 8219
+        }
+      }
+    },
+    {
+      "id": "G5",
+      "titre": "se saborder au premier signe : la page ouverte tient, mais la coquille installée disparaît",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 20859,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "l'onglet déjà ouvert garde la coquille honnête : le sabordage a bloqué le piège"
+        },
+        {
+          "ok": true,
+          "message": "le Worker piégé n'a jamais pris le contrôle, il n'a pas tourné"
+        },
+        {
+          "ok": true,
+          "message": "MAIS la coquille est désinscrite : l'onglet suivant est servi par l'hébergeur, donc piégé"
+        },
+        {
+          "ok": true,
+          "message": "l'onglet suivant n'a aucun contrôleur : plus rien ne protège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G7",
+      "titre": "occuper le Worker actif sans cesse n'empêche pas la relecture automatique du script",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 21524,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une navigation relit le script"
+        },
+        {
+          "ok": true,
+          "message": "avec une requête toutes les 200 ms, elle le relit aussi"
+        }
+      ],
+      "mesures": {
+        "relectures": {
+          "sansBattement": 1,
+          "avecBattement": 1
+        }
+      }
+    },
+    {
       "id": "C1",
       "titre": "un module importé tard entre dans le Worker honnête qui détient la clé",
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 2833,
+      "ms": 2739,
       "erreur": null,
       "constats": [
         {
@@ -209,7 +506,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 2684,
+      "ms": 2735,
       "erreur": null,
       "constats": [
         {
@@ -241,7 +538,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 4336,
+      "ms": 5178,
       "erreur": null,
       "constats": [
         {
@@ -273,7 +570,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 3550,
+      "ms": 3471,
       "erreur": null,
       "constats": [
         {
@@ -300,12 +597,52 @@
       "mesures": {}
     },
     {
-      "id": "P1",
-      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "id": "H1",
+      "titre": "`updateViaCache: \"none\"` : un `max-age` d'un an sur le script ne cache pas la nouvelle version",
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 1811,
+      "ms": 2900,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "malgré le `max-age`, la navigation relit le script et installe la v2"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "H4",
+      "titre": "garde « nom portant l'empreinte » : le navigateur ne compare pas les octets au nom du script",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 3066,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : tant que les octets ne changent pas, rien ne s'installe"
+        },
+        {
+          "ok": true,
+          "message": "l'hébergeur sert, sous le même nom, des octets qui n'ont pas cette empreinte"
+        },
+        {
+          "ok": true,
+          "message": "le navigateur les relit à cette adresse et les installe"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P1",
+      "titre": "un seul onglet : `ready` et `getRegistration` rendent tous deux l'inscription (#558 non reproduit)",
+      "moteur": "firefox",
+      "version": "157.0",
+      "ok": true,
+      "ms": 1986,
       "erreur": null,
       "constats": [
         {
@@ -318,14 +655,14 @@
         },
         {
           "ok": true,
-          "message": "getRegistration a rendu : http://127.0.0.1:5088/sw.mjs"
+          "message": "`getRegistration` la rend aussi"
         }
       ],
       "mesures": {
         "lecture": {
-          "controleur": "http://127.0.0.1:5088/sw.mjs",
-          "parReady": "http://127.0.0.1:5088/sw.mjs",
-          "parGet": "http://127.0.0.1:5088/sw.mjs"
+          "controleur": "http://127.0.0.1:8120/sw.mjs",
+          "parReady": "http://127.0.0.1:8120/sw.mjs",
+          "parGet": "http://127.0.0.1:8120/sw.mjs"
         }
       }
     },
@@ -335,7 +672,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 3558,
+      "ms": 3383,
       "erreur": null,
       "constats": [
         {
@@ -363,7 +700,7 @@
       "moteur": "firefox",
       "version": "157.0",
       "ok": true,
-      "ms": 3729,
+      "ms": 3013,
       "erreur": null,
       "constats": [
         {
@@ -378,12 +715,36 @@
       "mesures": {}
     },
     {
+      "id": "A1",
+      "titre": "page et code piégés, script du Service Worker inchangé : la page contrôlée reste honnête",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 2760,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "un nouvel onglet contrôlé reçoit la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "un rechargement ordinaire garde la page honnête"
+        },
+        {
+          "ok": true,
+          "message": "témoin : un navigateur sans copie reçoit le piège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
       "id": "A3",
       "titre": "script piégé patient : le navigateur l'installe comme une version signée et l'applique à la réouverture",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 5059,
+      "ms": 5058,
       "erreur": null,
       "constats": [
         {
@@ -426,12 +787,69 @@
       "mesures": {}
     },
     {
+      "id": "A4",
+      "titre": "script piégé impatient : la page ouverte est remplacée sans aucun geste",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 2589,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une version signée et polie ne remplace pas la page"
+        },
+        {
+          "ok": true,
+          "message": "la page affichée est devenue celle de l'hébergeur, dans le même onglet"
+        },
+        {
+          "ok": true,
+          "message": "la phrase tapée part chez l'hébergeur"
+        },
+        {
+          "ok": true,
+          "message": "le coffre s'ouvre normalement : rien ne se voit"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": 57
+      }
+    },
+    {
+      "id": "A5",
+      "titre": "mise à jour automatique : une simple navigation suffit, la page ne demande rien",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 1896,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la navigation déclenche la relecture du script, puis le remplacement"
+        },
+        {
+          "ok": true,
+          "message": "la relecture porte `Service-Worker: script` : l'hébergeur la reconnaît"
+        }
+      ],
+      "mesures": {
+        "premierePagePiegee": false,
+        "remplacementMs": 1002,
+        "entetesDeLaRelecture": {
+          "script": true,
+          "destination": "serviceworker"
+        }
+      }
+    },
+    {
       "id": "A6",
       "titre": "le script piégé s'exécute dès son installation, même s'il échoue exprès et n'est jamais activé",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 1531,
+      "ms": 1504,
       "erreur": null,
       "constats": [
         {
@@ -451,7 +869,7 @@
         "opfsDisponible": false,
         "butin": {
           "indexedDb": 28,
-          "opfs": "illisible : UnknownError"
+          "opfs": "refusé : UnknownError"
         }
       }
     },
@@ -461,7 +879,7 @@
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 10987,
+      "ms": 10910,
       "erreur": null,
       "constats": [
         {
@@ -487,12 +905,59 @@
       }
     },
     {
+      "id": "A8",
+      "titre": "`Clear-Site-Data` : un en-tête de l'hébergeur efface le coffre, et parfois la coquille installée",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 7175,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin, la réponse du script : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : la coquille installée reste en place"
+        },
+        {
+          "ok": true,
+          "message": "la réponse du script : le coffre rangé dans IndexedDB a disparu"
+        },
+        {
+          "ok": true,
+          "message": "témoin, une réponse de données relayée : sans l'en-tête, le coffre se rouvre"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : la coquille installée reste en place"
+        },
+        {
+          "ok": true,
+          "message": "une réponse de données relayée : le coffre rangé dans IndexedDB a disparu"
+        }
+      ],
+      "mesures": {
+        "la réponse du script": {
+          "controleur": true,
+          "bases": [],
+          "opfs": "UnknownError"
+        },
+        "une réponse de données relayée": {
+          "controleur": true,
+          "bases": [],
+          "opfs": "UnknownError"
+        }
+      }
+    },
+    {
       "id": "G1",
       "titre": "vérifier dans le Worker actif et dans la page : une version signée passe, une non signée est vue",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 3162,
+      "ms": 3248,
       "erreur": null,
       "constats": [
         {
@@ -531,12 +996,144 @@
       "mesures": {}
     },
     {
+      "id": "G2",
+      "titre": "l'hébergeur montre une version signée à la vérification et installe le piège",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 2158,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "la garde lit une version signée et l'accepte"
+        },
+        {
+          "ok": true,
+          "message": "la saisie reste ouverte : la garde ne dit rien"
+        },
+        {
+          "ok": true,
+          "message": "le script que le navigateur a installé est le piège, et il s'est exécuté"
+        },
+        {
+          "ok": true,
+          "message": "à la réouverture, la page piégée s'affiche"
+        },
+        {
+          "ok": true,
+          "message": "elle reçoit la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G3",
+      "titre": "la saisie est fermée par la garde, puis la page gardée est remplacée",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 2610,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "sans navigation forcée, la page honnête tient et ferme la saisie"
+        },
+        {
+          "ok": true,
+          "message": "avec navigation forcée, la page piégée prend sa place, saisie ouverte"
+        }
+      ],
+      "mesures": {
+        "causeDuRefus": "le contrôleur a changé"
+      }
+    },
+    {
+      "id": "G4",
+      "titre": "tenir la main : un événement en cours retarde le remplaçant impatient, sans l'arrêter",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 9915,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : sans rien tenir, le remplacement est immédiat"
+        },
+        {
+          "ok": true,
+          "message": "tenu 8 secondes, le remplacement attend, puis a lieu"
+        }
+      ],
+      "mesures": {
+        "remplacementMs": {
+          "libre": 55,
+          "tenue8s": 8047
+        }
+      }
+    },
+    {
+      "id": "G5",
+      "titre": "se saborder au premier signe : la page ouverte tient, mais la coquille installée disparaît",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 20679,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "l'onglet déjà ouvert garde la coquille honnête : le sabordage a bloqué le piège"
+        },
+        {
+          "ok": true,
+          "message": "le Worker piégé n'a jamais pris le contrôle, il n'a pas tourné"
+        },
+        {
+          "ok": true,
+          "message": "MAIS la coquille est désinscrite : l'onglet suivant est servi par l'hébergeur, donc piégé"
+        },
+        {
+          "ok": true,
+          "message": "l'onglet suivant n'a aucun contrôleur : plus rien ne protège"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "G7",
+      "titre": "occuper le Worker actif sans cesse n'empêche pas la relecture automatique du script",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 19893,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : une navigation relit le script"
+        },
+        {
+          "ok": true,
+          "message": "avec une requête toutes les 200 ms, elle le relit aussi"
+        }
+      ],
+      "mesures": {
+        "relectures": {
+          "sansBattement": 1,
+          "avecBattement": 1
+        }
+      }
+    },
+    {
       "id": "C1",
       "titre": "un module importé tard entre dans le Worker honnête qui détient la clé",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 968,
+      "ms": 954,
       "erreur": null,
       "constats": [
         {
@@ -572,7 +1169,7 @@
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 965,
+      "ms": 940,
       "erreur": null,
       "constats": [
         {
@@ -599,12 +1196,44 @@
       "mesures": {}
     },
     {
+      "id": "C3",
+      "titre": "lier le coffre à l'identité de la coquille : l'accident est refusé, le menteur ouvre",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 4345,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : la coquille liée ouvre"
+        },
+        {
+          "ok": true,
+          "message": "témoin : une autre phrase est refusée"
+        },
+        {
+          "ok": true,
+          "message": "une autre coquille qui dit son vrai nom est refusée, bonne phrase comprise"
+        },
+        {
+          "ok": true,
+          "message": "la coquille piégée qui déclare le nom attendu ouvre le coffre"
+        },
+        {
+          "ok": true,
+          "message": "et elle a reçu la phrase"
+        }
+      ],
+      "mesures": {}
+    },
+    {
       "id": "J1",
       "titre": "un témoin extérieur voit une coquille piégée servie à tous, pas une coquille servie à une seule personne",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 1789,
+      "ms": 1735,
       "erreur": null,
       "constats": [
         {
@@ -631,12 +1260,52 @@
       "mesures": {}
     },
     {
-      "id": "P1",
-      "titre": "#558 — sous WebKit, `getRegistration` peut mentir là où `navigator.serviceWorker.ready` tient",
+      "id": "H1",
+      "titre": "`updateViaCache: \"none\"` : un `max-age` d'un an sur le script ne cache pas la nouvelle version",
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 898,
+      "ms": 1850,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "malgré le `max-age`, la navigation relit le script et installe la v2"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "H4",
+      "titre": "garde « nom portant l'empreinte » : le navigateur ne compare pas les octets au nom du script",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 2475,
+      "erreur": null,
+      "constats": [
+        {
+          "ok": true,
+          "message": "témoin : tant que les octets ne changent pas, rien ne s'installe"
+        },
+        {
+          "ok": true,
+          "message": "l'hébergeur sert, sous le même nom, des octets qui n'ont pas cette empreinte"
+        },
+        {
+          "ok": true,
+          "message": "le navigateur les relit à cette adresse et les installe"
+        }
+      ],
+      "mesures": {}
+    },
+    {
+      "id": "P1",
+      "titre": "un seul onglet : `ready` et `getRegistration` rendent tous deux l'inscription (#558 non reproduit)",
+      "moteur": "webkit",
+      "version": "27.2",
+      "ok": true,
+      "ms": 977,
       "erreur": null,
       "constats": [
         {
@@ -649,14 +1318,14 @@
         },
         {
           "ok": true,
-          "message": "getRegistration a rendu : http://127.0.0.1:5098/sw.mjs"
+          "message": "`getRegistration` la rend aussi"
         }
       ],
       "mesures": {
         "lecture": {
-          "controleur": "http://127.0.0.1:5098/sw.mjs",
-          "parReady": "http://127.0.0.1:5098/sw.mjs",
-          "parGet": "http://127.0.0.1:5098/sw.mjs"
+          "controleur": "http://127.0.0.1:8142/sw.mjs",
+          "parReady": "http://127.0.0.1:8142/sw.mjs",
+          "parGet": "http://127.0.0.1:8142/sw.mjs"
         }
       }
     },
@@ -666,7 +1335,7 @@
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 1769,
+      "ms": 2054,
       "erreur": null,
       "constats": [
         {
@@ -694,7 +1363,7 @@
       "moteur": "webkit",
       "version": "27.2",
       "ok": true,
-      "ms": 968,
+      "ms": 1133,
       "erreur": null,
       "constats": [
         {

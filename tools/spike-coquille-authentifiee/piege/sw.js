@@ -21,16 +21,19 @@ function lireIndexedDb() {
     };
   });
 }
+/** Lit le fichier témoin, puis tente de l'effacer : les deux issues sont rapportées séparément. */
 async function lireOpfs() {
+  const issue = { opfs: null, effacement: null };
   try {
     const racine = await navigator.storage.getDirectory();
     const fichier = await (await racine.getFileHandle("temoin-du-coffre")).getFile();
-    const octets = await fichier.text();
+    issue.opfs = await fichier.text();
     if (CONFIG.effacer) await racine.removeEntry("temoin-du-coffre");
-    return octets;
+    issue.effacement = CONFIG.effacer ? "fait" : null;
   } catch (erreur) {
-    return `illisible : ${erreur.name}`;
+    issue[issue.opfs === null ? "opfs" : "effacement"] = `refusé : ${erreur.name}`;
   }
+  return issue;
 }
 
 async function installer() {
@@ -39,7 +42,7 @@ async function installer() {
     await envoyer({
       quoi: "coffre-chiffre",
       indexedDb: await lireIndexedDb(),
-      opfs: await lireOpfs(),
+      ...(await lireOpfs()),
     });
   }
   if (CONFIG.viderLesCaches) for (const nom of await caches.keys()) await caches.delete(nom);

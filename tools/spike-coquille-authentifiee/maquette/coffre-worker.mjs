@@ -5,6 +5,7 @@ import { lire, ecrire } from "/rangement.mjs";
 
 let cle = null;
 let chiffre = null;
+let poignee = null;
 
 async function deriver(phrase, sel, identite) {
   const texte = new TextEncoder();
@@ -58,6 +59,16 @@ const gestes = {
     } catch {
       return { ok: false, cause: "cle-refusee" };
     }
+  },
+  /** Le produit tient ainsi les fichiers du volume tant que le coffre est ouvert : poignée exclusive. */
+  async tenirLeFichier() {
+    const racine = await navigator.storage.getDirectory();
+    poignee = await (await racine.getFileHandle("temoin-du-coffre")).createSyncAccessHandle();
+    return { ok: true };
+  },
+  async lacherLeFichier() {
+    poignee.close();
+    return { ok: true };
   },
   /** Le produit importe ainsi `boot-de-reference.mjs` et `libv86`, APRÈS le déverrouillage. */
   async importerTard() {

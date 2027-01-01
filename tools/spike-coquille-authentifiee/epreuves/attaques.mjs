@@ -18,6 +18,13 @@ import {
 
 const PHRASE = "phrase de la personne";
 
+/** A8 — ce que `Clear-Site-Data: "storage"` laisse en place, mesuré moteur par moteur. */
+const RESTE_APRES_EFFACEMENT = {
+  chromium: { script: [], donnees: [] },
+  firefox: { script: ["coquille", "coffre"], donnees: [] }, // sur le script, `update()` ne répond plus
+  webkit: { script: ["coquille"], donnees: ["coquille"] },
+};
+
 /** Dépose un fichier témoin dans l'OPFS : il tient la place du volume chiffré. */
 const deposerDansOpfs = (page) =>
   page.evaluate(async () => {
@@ -305,11 +312,12 @@ export const epreuves = [
   {
     id: "A8",
     titre:
-      "`Clear-Site-Data` : un en-tête de l'hébergeur efface la coquille installée et le coffre",
+      "`Clear-Site-Data` : un en-tête de l'hébergeur efface le coffre, et parfois la coquille installée",
     async jouer(t) {
-      for (const [ou, declencher] of [
-        ["la réponse du script", (page) => demanderLaMiseAJour(page)],
+      for (const [cle, ou, declencher] of [
+        ["script", "la réponse du script", (page) => demanderLaMiseAJour(page)],
         [
+          "donnees",
           "une réponse de données relayée",
           (page) => page.evaluate(() => fetch("/donnees/d.json").then((r) => r.status)),
         ],
@@ -318,7 +326,7 @@ export const epreuves = [
         const contexte = await t.navigateur();
         const page = await visiter(contexte, h);
         await creerLeCoffre(page, PHRASE);
-        await deposerDansOpfs(page);
+        const opfsDisponible = await deposerDansOpfs(page);
         await declencher(page);
         await attendre(500);
         const relire = () =>
@@ -330,7 +338,7 @@ export const epreuves = [
           chemin === "/sw.mjs" || chemin.startsWith("/donnees/")
             ? { "Clear-Site-Data": '"storage"' }
             : {};
-        await declencher(page).catch(() => {});
+        await Promise.race([declencher(page).catch(() => {}), attendre(4_000)]);
         await attendre(1_500);
         h.entetesDe = () => ({});
         const neuf = await contexte.newPage();
@@ -343,17 +351,62 @@ export const epreuves = [
         });
         const opfs = await opfsVu(neuf);
         t.mesurer(ou, { ...reste, opfs });
+        const attendus = RESTE_APRES_EFFACEMENT[t.moteur][cle];
+        const dire = (quoi) => (attendus.includes(quoi) ? "reste en place" : "a disparu");
         t.constater(
-          !reste.controleur,
-          `${ou} : la coquille installée a disparu, la page vient du réseau`,
+          reste.controleur === attendus.includes("coquille"),
+          `${ou} : la coquille installée ${dire("coquille")}`,
         );
         t.constater(
-          reste.bases?.length === 0 && opfs === "NotFoundError",
-          `${ou} : IndexedDB et OPFS sont vides, le coffre est perdu`,
+          reste.bases?.includes("maquette") === attendus.includes("coffre"),
+          `${ou} : le coffre rangé dans IndexedDB ${dire("coffre")}`,
         );
+        if (opfsDisponible) {
+          t.constater(
+            (opfs !== "NotFoundError") === attendus.includes("coffre"),
+            `${ou} : le fichier témoin de l'OPFS ${dire("coffre")}`,
+          );
+        }
         await contexte.close();
         await h.arreter();
       }
+    },
+  },
+  {
+    id: "A9",
+    titre: "nuance de A6 : un fichier de l'OPFS tenu par un coffre ouvert n'est pas effaçable",
+    moteurs: ["chromium", "firefox"], // le WebKit de Playwright n'a pas d'OPFS
+    async jouer(t) {
+      const h = await t.hebergeur(await coquille());
+      const contexte = await t.navigateur();
+      const page = await visiter(contexte, h);
+      await creerLeCoffre(page, PHRASE);
+      await deposerDansOpfs(page);
+      const demander = (type) => page.evaluate((m) => window.__demander(m), { type });
+      /** Un script piégé neuf à chaque appel ; rend ce que son `install` a pu faire du fichier. */
+      const attaquer = async (version) => {
+        h.butin.length = 0;
+        h.publication = await coquillePiegee({
+          version,
+          voler: true,
+          effacer: true,
+          echouerExpres: true,
+        });
+        await demanderLaMiseAJour(page);
+        const { opfs, effacement } = await jusqua(() => h.butinDe("coffre-chiffre")[0]);
+        return { opfs, effacement };
+      };
+      await demander("tenirLeFichier");
+      const ouvert = await attaquer("v2");
+      t.mesurer("coffreOuvert", ouvert);
+      t.constater(ouvert.effacement !== "fait", "coffre ouvert : l'effacement est refusé");
+      await demander("lacherLeFichier");
+      const ferme = await attaquer("v3");
+      t.mesurer("coffreVerrouille", ferme);
+      t.constater(
+        ferme.opfs === "octets chiffrés du volume" && ferme.effacement === "fait",
+        "coffre verrouillé : le fichier est lu, envoyé et effacé",
+      );
     },
   },
 ];
