@@ -33,15 +33,16 @@ import { expect, test } from "../support/test.mjs";
 import { NOMBRE_DE_SONDES } from "../../public/coquille-epreuve/marqueurs.mjs";
 import { CODES_REFUS_COQUILLE, messageDeRefus } from "../../src/coquille/refus-de-coquille.mjs";
 import { GESTES_REFUSES } from "../../src/coquille/admission-applicative.mjs";
+import { TYPES_APPLICATIFS, TYPES_PRIVILEGIES } from "../../src/coquille/contrat-de-messages.mjs";
 import { SHELL_ORIGIN } from "../../src/spike/origin-topology.mjs";
 
 /** La fixture ADVERSAIRE, servie par l'origine applicative : le même attaquant que #161. */
 const FIXTURE = "/coquille-epreuve/hostile.html";
 
 /** Ouvre la coquille de produit avec la fixture encadrée. Aucun déverrouillage : il n'en faut pas. */
-async function ouvrirLaCoquille(page) {
+async function ouvrirLaCoquille(page, { documentApplicatif = FIXTURE } = {}) {
   const url = new URL("/index.html?vue=complete", SHELL_ORIGIN);
-  url.searchParams.set("document-applicatif", FIXTURE);
+  url.searchParams.set("document-applicatif", documentApplicatif);
   await page.goto(url.toString());
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
 }
@@ -208,3 +209,195 @@ test("le VERROUILLAGE retire le cadre, et plus rien n'est servi ensuite", async 
   await expect(page.locator("html")).toHaveAttribute("data-coquille", "prete", { timeout: 60000 });
   expect(await page.evaluate(() => sessionStorage.getItem("test-cadre-retire"))).toBe("true");
 });
+
+async function ouvrirLaPageDeRessources(page, nombre = 60, modules = false) {
+  const extension = modules ? "js" : "txt";
+  const ressources = Array.from({ length: nombre }, (_, rang) => `/ressource-${rang}.${extension}`);
+  await page.addInitScript(
+    ({ typeHttp, typeInventaire }) => {
+      if (window !== window.top) return;
+      globalThis.receptions = [];
+      const ecouter = MessagePort.prototype.addEventListener;
+      MessagePort.prototype.addEventListener = function (type, ecoute, options) {
+        if (type !== "message") return ecouter.call(this, type, ecoute, options);
+        return ecouter.call(
+          this,
+          type,
+          (event) => {
+            if (event.data?.type === typeHttp && event.data.chemin.startsWith("/ressource-")) {
+              globalThis.receptions.push(event.data.chemin);
+            }
+            // Le banc fournit un guest sans coffre enregistré. Seul l'inventaire indéterminé au
+            // démarrage est remplacé. Les refus du relais et l'affichage des alertes restent réels.
+            if (
+              event.data?.type === typeInventaire &&
+              event.data.inconnu === true &&
+              event.data.refus?.code === "VAULT_STORAGE_INDETERMINE"
+            ) {
+              const data = { ...event.data, inconnu: false, refus: null };
+              ecoute.call(this, new MessageEvent("message", { data }));
+              return;
+            }
+            ecoute.call(this, event);
+          },
+          options,
+        );
+      };
+    },
+    {
+      typeHttp: TYPES_APPLICATIFS.requeteHttp,
+      typeInventaire: TYPES_PRIVILEGIES.inventaireReponse,
+    },
+  );
+
+  // Le relais du Worker tourne dans cette page. Le guest simulé retient ses réponses jusqu'à
+  // l'arrivée de toutes les demandes à la frontière.
+  await page.route("**/coquille/frontiere-applicative.mjs", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        import { creerFrontiereApplicative as creer } from "/coquille/frontiere-applicative.mjs?produit";
+        import { brancherLeRelaisDuWorker } from "/relais-du-worker.mjs";
+        import { TYPES_RELAIS, enveloppeDeMessage } from "/src/coquille/contrat-de-messages.mjs";
+        const racine = '<!doctype html><p id="verdict"></p><script src="/rafale.js"></script>';
+        const modules = ${modules};
+        const script = ${JSON.stringify(`
+          const ressources = ${JSON.stringify(ressources)};
+          const charger = ${
+            modules
+              ? "async (chemin) => (await import(chemin)).default === chemin"
+              : `async (chemin) => {
+                const reponse = await fetch(chemin);
+                return reponse.ok && (await reponse.text()) === chemin;
+              }`
+          };
+          Promise.allSettled(ressources.map(charger)).then((resultats) => {
+            const servies = resultats.filter(({ status, value }) => status === "fulfilled" && value);
+            document.querySelector("#verdict").textContent = String(servies.length);
+          });
+        `)};
+        globalThis.transmissions = [];
+        const retenue = new Promise((rendre) => { globalThis.liberer = rendre; });
+        const session = {
+          async requeteHttp(_methode, chemin) {
+            const type = chemin === "/" ? "text/html" :
+              chemin.endsWith(".js") ? "text/javascript" : "text/plain";
+            if (chemin.startsWith("/ressource-")) {
+              globalThis.transmissions.push(chemin);
+              await retenue;
+            }
+            const texte = chemin === "/" ? racine : chemin === "/rafale.js" ? script :
+              modules ? "export default " + JSON.stringify(chemin) : chemin;
+            return {
+              statut: 200,
+              entetes: { "content-type": type },
+              entetesRepetees: [],
+              corps: new TextEncoder().encode(texte),
+            };
+          },
+        };
+        const { port1, port2 } = new MessageChannel();
+        brancherLeRelaisDuWorker({ port: port2, sessionCourante: () => session });
+        const attentes = new Map();
+        let rang = 0;
+        port1.onmessage = ({ data }) => {
+          const { rendre, refuser } = attentes.get(data.correlation);
+          attentes.delete(data.correlation);
+          if (data.type === TYPES_RELAIS.refus) refuser(data);
+          else rendre(data);
+        };
+        function relayerRequete(requete) {
+          const correlation = "mesure-" + rang++;
+          return new Promise((rendre, refuser) => {
+            attentes.set(correlation, { rendre, refuser });
+            port1.postMessage(enveloppeDeMessage(TYPES_RELAIS.requete, { ...requete, correlation }));
+          });
+        }
+        export function creerFrontiereApplicative(config) {
+          const pont = Object.create(config.pont, {
+            canal: { get: () => ({ ...config.pont.canal, relayerRequete }) },
+          });
+          return creer({ ...config, pont });
+        }
+      `,
+    }),
+  );
+  await ouvrirLaCoquille(page, { documentApplicatif: "/document-applicatif.html" });
+  await expect
+    .poll(() => page.evaluate(() => globalThis.receptions.length), { timeout: 30000 })
+    .toBe(nombre);
+  await expect.poll(() => page.evaluate(() => globalThis.transmissions.length)).toBe(32);
+  return ressources;
+}
+
+async function verifierLaRafale(page, nombre, modules = false) {
+  const ressources = await ouvrirLaPageDeRessources(page, nombre, modules);
+  await page.evaluate(() => globalThis.liberer());
+  const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+  await expect(application.locator("#verdict")).toHaveText(String(nombre));
+  const { receptions, transmissions } = await page.evaluate(() => ({
+    receptions: globalThis.receptions,
+    transmissions: globalThis.transmissions,
+  }));
+  expect(transmissions).toEqual(receptions);
+  expect([...transmissions].sort()).toEqual([...ressources].sort());
+  expect((await releveDeLaCoquille(page)).requetesRefusees).toBe(0);
+  await expect(page.locator("#parcours-refus")).toBeEmpty();
+  await expect(application.getByRole("alert")).toHaveCount(0);
+}
+
+test("une page reçoit ses 60 ressources dans l’ordre d’arrivée, sans refus ni alerte", async ({
+  page,
+}) => {
+  await verifierLaRafale(page, 60);
+});
+
+test("une page exécute ses 150 modules demandés ensemble, sans refus ni alerte", async ({
+  page,
+}) => {
+  await verifierLaRafale(page, 150, true);
+});
+
+test("une navigation au-delà de 192 demandes est comptée et affiche le refus dans le cadre", async ({
+  page,
+}) => {
+  await ouvrirLaPageDeRessources(page, 192, true);
+  expect((await releveDeLaCoquille(page)).requetesRefusees).toBe(0);
+  const application = page.frameLocator("#document-applicatif").frameLocator("#application-servie");
+  // Les 192 modules attendent encore leur réponse. La navigation est la 193e demande.
+  await application.locator("body").evaluate(() => {
+    location.assign("/page-apres-la-rafale");
+  });
+  const code = CODES_REFUS_COQUILLE.tropDeRequetes;
+  await expect(
+    application.getByRole("heading", { name: "Cette page n'a pas pu être servie" }),
+  ).toBeVisible();
+  await expect(application.getByText(code, { exact: false })).toBeVisible();
+  await expect(application.getByRole("link", { name: "Réessayer" })).toBeVisible();
+  const rapport = await releveDeLaCoquille(page);
+  expect(rapport.requetesRefusees).toBe(1);
+  expect(rapport.refusDeRequete).toEqual({ [code]: 1 });
+  await page.evaluate(() => globalThis.liberer());
+});
+
+for (const [geste, appliquer] of [
+  ["retirer le cadre", (cadre) => cadre.remove()],
+  [
+    "recharger le cadre",
+    (cadre) => {
+      const adresse = new URL(cadre.src);
+      adresse.searchParams.set("recharge", "1");
+      cadre.src = adresse.href;
+    },
+  ],
+]) {
+  test(`${geste} pendant la rafale annule les 28 demandes en attente`, async ({ page }) => {
+    await ouvrirLaPageDeRessources(page);
+    await expect.poll(async () => (await releveDeLaCoquille(page)).cadreApplicatif).toBe("charge");
+    await page.locator("#document-applicatif").evaluate(appliquer);
+    await expect.poll(async () => (await releveDeLaCoquille(page)).relais.abandonnees).toBe(28);
+    await page.evaluate(() => globalThis.liberer());
+    await expect.poll(async () => (await releveDeLaCoquille(page)).relais.abandonnees).toBe(60);
+    expect(await page.evaluate(() => globalThis.transmissions.length)).toBe(32);
+  });
+}

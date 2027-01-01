@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { setTimeout as attendre } from "node:timers/promises";
 import test from "node:test";
@@ -8,6 +8,7 @@ import {
   creerLien,
   creerRelais,
   decomposer,
+  observerLeReseauDuCadre,
   ouvrirBanc,
   percentile,
   resumer,
@@ -32,6 +33,35 @@ test("le serveur applicatif du banc accepte la connexion interne IPv4 avec l'ori
   } finally {
     banc.fermer();
   }
+});
+
+test("le relevé attend une seconde sans demande en cours sur l'origine du cadre", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let maintenant = 0;
+  t.mock.method(performance, "now", () => maintenant);
+  const page = new EventEmitter();
+  const attendreLeCalme = observerLeReseauDuCadre(page);
+  const requete = { url: () => "http://localhost:4294/module.js" };
+  const requeteCoquille = { url: () => "http://127.0.0.1:4293/index.html" };
+  const avancer = async (ms) => {
+    maintenant += ms;
+    t.mock.timers.tick(ms);
+  };
+
+  page.emit("request", requete);
+  page.emit("request", requeteCoquille);
+  let calme = false;
+  const attente = attendreLeCalme().then(() => {
+    calme = true;
+  });
+  await avancer(2_000);
+  assert.equal(calme, false);
+  page.emit("requestfailed", requete);
+  await avancer(999);
+  assert.equal(calme, false);
+  await avancer(101);
+  await attente;
+  assert.equal(calme, true);
 });
 
 const JALONS = {
