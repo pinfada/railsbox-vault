@@ -106,6 +106,26 @@ de route.
 - Si un fournisseur est à sa limite, le dire dans le suivi et s'arrêter proprement plutôt que de
   rester en attente.
 
+## Relecture
+
+Le propriétaire doit voir dans le tableau où en est chaque relecture, sans ouvrir la PR. Tous les
+agents écrivent sous le même compte : GitHub n'enregistre donc aucune revue officielle, et seuls les
+libellés et le Statut le disent.
+
+- Quand une PR part en relecture, poser `relecture:en-cours` sur la PR et passer son ticket à « En
+  revue » dans le tableau.
+- Le relecteur écrit son verdict en commentaire sur la PR : « Relecture indépendante (outil,
+  modèle), commit `<sha>` », puis les constats bloquants ou l'approbation. Il remplace le libellé
+  par `relecture:refusée` ou `relecture:approuvée`. Une PR ne porte qu'un libellé `relecture:*` à la
+  fois.
+- Un refus remet le ticket à « En cours ». Une approbation le passe à « Recette QA » : la PR attend
+  la CI, l'accord du propriétaire s'il est requis, puis la fusion.
+- Un commit poussé après l'approbation la périme : celui qui pousse remet `relecture:en-cours` sur
+  la PR et « En revue » sur le ticket, jusqu'à ce que le relecteur confirme le dernier commit.
+- Une relecture coupée par le filtre d'un fournisseur ne vaut ni approbation ni refus : laisser
+  `relecture:en-cours`.
+- Sans droit sur le tableau, l'agent consigne le Statut à poser dans le suivi (#446).
+
 ## Fusion
 
 - Aucune fusion sans CI requise verte et relecture approuvée par un autre fournisseur.
