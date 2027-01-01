@@ -127,6 +127,11 @@ comparable. Comparer les lignes local et GitHub à machine, moteur et version de
 temps d’attente d’un runner et la fabrication de l’image ne sont pas inclus dans les temps de
 scénario.
 
+En CI, « Tests ciblés T0 et T2 » répartit les fichiers navigateur entre une à trois parts : une part
+jusqu’à quatre fichiers, puis une part supplémentaire par tranche de quatre. T0 et l’apparence ne
+tournent que sur la première part. Les artefacts `bilan-cible-<part>` et `traces-cible-<part>`
+identifient chaque exécutant ; `bilan-cible` réunit leurs historiques pour le cache suivant.
+
 Les fichiers navigateur ciblés dont le dernier résultat connu est rouge passent en premier. Les
 autres scénarios sélectionnés restent au programme si ce premier groupe réussit. Consigner la cause
 établie ou l’hypothèse, le ticket et la dernière correction dans `tools/strategie/incidents.json`.

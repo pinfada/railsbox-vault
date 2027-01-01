@@ -198,6 +198,7 @@ COPY tools/build-reference-image/guest/secret-du-coffre.sh /opt/vault/secret-du-
 COPY tools/build-reference-image/guest/durabilite-rails.rb /opt/vault/durabilite-rails.rb
 COPY tools/build-reference-image/guest/reensemencement-rails.rb /opt/vault/reensemencement-rails.rb
 COPY tools/build-reference-image/guest/environnement-vault.rb /opt/vault/environnement-vault.rb
+COPY tools/build-reference-image/guest/depot-courriels.rb /opt/vault/depot-courriels.rb
 COPY tools/build-reference-image/guest/sonde-environnement.rb /opt/vault/sonde-environnement.rb
 COPY tools/build-reference-image/guest/mesure-memoire.sh /opt/vault/mesure-memoire.sh
 COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
@@ -448,7 +449,7 @@ RUN set -eu; \
 # base, celle que `schema-du-volume.sh` migre au boot. Une base secondaire de données a été refusée
 # plus tôt, avant le premier `docker build` (`tools/paquet/bases-secondaires.mjs`).
 COPY tools/build-reference-image/guest/durabilite-rails.rb tools/build-reference-image/guest/verifier-durabilite.rb \
-  tools/build-reference-image/guest/environnement-vault.rb /opt/vault/
+  tools/build-reference-image/guest/environnement-vault.rb tools/build-reference-image/guest/depot-courriels.rb /opt/vault/
 #
 # La BASE vient de ce que l'application déclare (#343, ADR 0056) : `tools/paquet/base-de-donnees.mjs`
 # lit `adapter:` dans la production de `config/database.yml` et la passe ici. Pour `postgresql`, le
@@ -460,7 +461,7 @@ ARG BASE_DE_DONNEES=sqlite3
 COPY tools/build-reference-image/guest/postgresql.sh /opt/vault/postgresql.sh
 COPY tools/build-reference-image/guest/postgresql-vault.conf /opt/vault/postgresql.conf
 COPY tools/build-reference-image/guest/postgresql-hba.conf /opt/vault/postgresql-hba.conf
-RUN set -eu; \
+RUN --mount=type=tmpfs,target=/run/vault-courriels set -eu; \
     export SECRET_KEY_BASE_DUMMY=1; \
     SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"; \
     export SECRET_KEY_BASE; \
@@ -509,7 +510,7 @@ RUN set -eu; \
 # chauffer ne servirait à rien. Un lanceur mono-processus les y ferait entrer ;
 # #66 l'a construit et mesuré, sans pouvoir établir de gain (voir
 # `docs/quality-attributes.md`, § « Accélération du boot Rails »).
-RUN <<'CACHE_BOOTSNAP'
+RUN --mount=type=tmpfs,target=/run/vault-courriels <<'CACHE_BOOTSNAP'
 set -eu
 SECRET_KEY_BASE="$(ruby -rsecurerandom -e 'print SecureRandom.hex(64)')"
 export SECRET_KEY_BASE

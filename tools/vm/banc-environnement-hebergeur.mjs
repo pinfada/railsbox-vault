@@ -18,7 +18,7 @@
 // n'entre dans le paquet ni dans le manifeste publié.
 //
 // Verdict : code 0 si, à chaque boot, la sonde répond, ne voit qu'une base, fait l'aller-retour du
-// cache et voit le job exécuté ; code 1 sinon. Le journal du guest est écrit à côté du paquet.
+// cache, voit le job exécuté et, si Action Mailer est chargé, compte au moins un courriel ; code 1 sinon. Le journal du guest est écrit à côté du paquet.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, linkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -141,6 +141,12 @@ function verdictDeLaSonde(constat) {
   if (constat.bases?.length !== 1) ecarts.push(`bases vues : ${JSON.stringify(constat.bases)}`);
   if (constat.cache?.aller_retour !== true) ecarts.push("le cache ne fait pas l'aller-retour");
   if (!constat.jobs?.execute_par) ecarts.push(`aucun job exécuté (${constat.jobs?.adaptateur})`);
+  if (
+    constat.courrier !== null &&
+    !(constat.courrier?.retenus > 0 && constat.courrier.retenus <= 20)
+  ) {
+    ecarts.push(`nombre de courriels dans la boîte : ${constat.courrier?.retenus}`);
+  }
   return ecarts;
 }
 

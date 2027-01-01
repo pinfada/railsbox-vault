@@ -213,7 +213,200 @@ const COUTURES = [
   },
 ];
 
-export const MUTATIONS = Object.freeze([...REPLI, ...ELAGAGE, ...REFUS, ...COUTURES]);
+const DEPOT = "tools/build-reference-image/guest/depot-courriels.rb";
+const INIT = "tools/build-reference-image/guest/guest-init.sh";
+
+const COURRIELS = [
+  {
+    nom: "les destinataires au-delà du cinquième sont retirés",
+    garde: "DepotCourriels — DESTINATAIRES_MAX",
+    fichier: DEPOT,
+    avant: "    DESTINATAIRES_MAX = 5",
+    apres: "    DESTINATAIRES_MAX = 6",
+  },
+  {
+    nom: "le texte au-delà de 16 Kio est coupé",
+    garde: "DepotCourriels — TEXTE_MAX",
+    fichier: DEPOT,
+    avant: "    TEXTE_MAX = 16 * 1024",
+    apres: "    TEXTE_MAX = 32 * 1024",
+  },
+  {
+    nom: "la présence de pièces jointes retirées est signalée",
+    garde: "DepotCourriels — signal des pièces jointes",
+    fichier: DEPOT,
+    avant: '      retraits << "pieces_jointes" if message.attachments.any?\n',
+    apres: "",
+  },
+  {
+    nom: "les liens HTML gardent leur adresse en texte",
+    garde: "DepotCourriels — extraction des liens HTML",
+    fichier: DEPOT,
+    avant: 'document.css("a[href]")',
+    apres: 'document.css("a[data-href]")',
+  },
+  {
+    nom: "les caractères sont déjà décodés par Mail",
+    garde: "DepotCourriels — encodage de la partie texte",
+    fichier: DEPOT,
+    avant: "      return texte.decoded if texte",
+    apres: "      return texte.decoded.dup.force_encoding(texte.charset) if texte",
+  },
+  {
+    nom: "le vingt-et-unième message retire le plus ancien",
+    garde: "DepotCourriels — NOMBRE_MAX",
+    fichier: DEPOT,
+    avant: "    NOMBRE_MAX = 20",
+    apres: "    NOMBRE_MAX = 21",
+  },
+  {
+    nom: "le plafond s'applique aussi après l'échappement JSON",
+    garde: "DepotCourriels — ENCODAGE_MAX",
+    fichier: DEPOT,
+    avant: "    ENCODAGE_MAX = 64 * 1024",
+    apres: "    ENCODAGE_MAX = 128 * 1024",
+  },
+  {
+    nom: "un message mal formé devient un constat sans contenu",
+    garde: "DepotCourriels — repli de la projection",
+    fichier: DEPOT,
+    avant: "    rescue StandardError\n",
+    apres: "    rescue IOError\n",
+  },
+  {
+    nom: "la boîte est créée uniquement sur un tmpfs",
+    garde: "guest-init.sh — type du montage /run",
+    fichier: INIT,
+    avant: ' && $3 == "tmpfs"',
+    apres: "",
+  },
+  {
+    nom: "les dépôts concurrents tiennent le verrou de la boîte",
+    garde: "DepotCourriels — verrou exclusif",
+    fichier: DEPOT,
+    avant: "        verrou.flock(File::LOCK_EX)\n",
+    apres: "",
+  },
+  {
+    nom: "le transport de test conserve la capture de Mail",
+    garde: "DepotCourriels — capture de Mail en mode test",
+    fichier: DEPOT,
+    avant: "      Mail::TestMailer.deliveries << message if settings[:test]\n",
+    apres: "",
+  },
+  {
+    nom: "la préparation du paquet écrit le courrier sur tmpfs",
+    garde: "guest.Dockerfile — montage de db:prepare",
+    fichier: "tools/build-reference-image/guest.Dockerfile",
+    avant: "RUN --mount=type=tmpfs,target=/run/vault-courriels set -eu;",
+    apres: "RUN set -eu;",
+  },
+  {
+    nom: "le préchauffage du paquet écrit le courrier sur tmpfs",
+    garde: "guest.Dockerfile — montage de Bootsnap",
+    fichier: "tools/build-reference-image/guest.Dockerfile",
+    avant: "RUN --mount=type=tmpfs,target=/run/vault-courriels <<'CACHE_BOOTSNAP'",
+    apres: "RUN <<'CACHE_BOOTSNAP'",
+  },
+  {
+    nom: "le montage de données refuse un point de montage symbolique",
+    garde: "guest-init.sh — refus du lien /app/var",
+    fichier: INIT,
+    avant: "if [ -L /app/var ]; then",
+    apres: "if false; then",
+  },
+  {
+    nom: "le dossier de courrier restauré disparaît et ses voisins restent intacts",
+    garde: "guest-init.sh — suppression ciblée",
+    fichier: INIT,
+    avant: "if ! rm -rf -- /app/var/courrier 2>/dev/null; then",
+    apres: "if false; then",
+  },
+  {
+    nom: "la suppression du courrier ne peut pas inclure un dossier voisin",
+    garde: "guest-init.sh — opérande voisin",
+    fichier: INIT,
+    avant: "rm -rf -- /app/var/courrier 2>/dev/null",
+    apres: "rm -rf -- /app/var/courrier /app/var/storage 2>/dev/null",
+  },
+  {
+    nom: "le chemin du courrier ne peut pas se terminer par une barre oblique",
+    garde: "guest-init.sh — barre finale",
+    fichier: INIT,
+    avant: "rm -rf -- /app/var/courrier 2>/dev/null",
+    apres: "rm -rf -- /app/var/courrier/ 2>/dev/null",
+  },
+  {
+    nom: "un ancien dossier non effaçable laisse poursuivre le démarrage",
+    garde: "guest-init.sh — échec du nettoyage",
+    fichier: INIT,
+    avant:
+      'if ! rm -rf -- /app/var/courrier 2>/dev/null; then\n  echo "[init] échec de la suppression des anciens courriels"\nfi',
+    apres: "rm -rf -- /app/var/courrier",
+  },
+  {
+    nom: "une boîte impossible à créer laisse poursuivre le démarrage",
+    garde: "guest-init.sh — échec de création de la boîte",
+    fichier: INIT,
+    avant: '  echo "[init] boîte de courriels en mémoire indisponible"',
+    apres: "  exit 1",
+  },
+  {
+    nom: "un job de livraison garde ses arguments hors du journal, en lot aussi",
+    garde: "MiseEnFileSansArguments — masquage des arguments",
+    fichier: COUCHE,
+    avant: "      super.tap { |job| job.log_arguments = false }",
+    apres: "      super",
+  },
+  {
+    nom: "un envoi différé par ActionMailer::Base garde ses arguments hors du journal",
+    garde: "MiseEnFileSansArguments — getter de base",
+    fichier: COUCHE,
+    avant: "      singleton_class.prepend(MiseEnFileSansArguments)\n",
+    apres: "",
+    epreuves: [EPREUVE_RAILS],
+  },
+  {
+    nom: "le getter redéfini par un mailer garde les arguments hors du journal",
+    garde: "CourrierSansContenuDansLesJournaux — protection du getter redéfini",
+    fichier: COUCHE,
+    avant: "      mailer.singleton_class.prepend(MiseEnFileSansArguments)\n",
+    apres: "",
+  },
+  {
+    nom: "l'instrumentation Rails reçoit un constat sans contenu du courriel",
+    garde: "CourrierSansContenuDansLesJournaux — set_payload_for_mail",
+    fichier: COUCHE,
+    avant:
+      '      payload.merge!(mail: "", mailer: "", message_id: "", subject: "",\n                     to: ["courrier@coffre.invalid"], from: [], cc: [], bcc: [], date: Time.utc(1970),\n                     perform_deliveries: mail.perform_deliveries)',
+    apres: "      super",
+  },
+  {
+    nom: "un abonné peut lire le premier destinataire neutralisé",
+    garde: "CourrierSansContenuDansLesJournaux — destinataire neutre",
+    fichier: COUCHE,
+    avant: 'to: ["courrier@coffre.invalid"]',
+    apres: "to: []",
+    epreuves: [EPREUVE_RAILS],
+  },
+  {
+    nom: "un abonné peut employer la date neutralisée",
+    garde: "CourrierSansContenuDansLesJournaux — date neutre",
+    fichier: COUCHE,
+    avant: "date: Time.utc(1970)",
+    apres: "date: nil",
+    epreuves: [EPREUVE_RAILS],
+  },
+  {
+    nom: "une conversion HTML vide signale la perte de contenu",
+    garde: "DepotCourriels — perte de contenu HTML",
+    fichier: DEPOT,
+    avant: '        retraits << "contenu" if texte.strip.empty?\n',
+    apres: "",
+  },
+].map((mutation) => ({ epreuves: [EPREUVE_COUCHE], ...mutation }));
+
+export const MUTATIONS = Object.freeze([...REPLI, ...ELAGAGE, ...REFUS, ...COUTURES, ...COURRIELS]);
 
 function rapporter({ resultats }, json) {
   if (json) {
