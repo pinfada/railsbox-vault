@@ -58,7 +58,8 @@ export function planifier(fichiers, absents = []) {
     apparence = false,
     risque = false;
   for (const fichier of fichiers) {
-    if (TEXTES_CI.includes(fichier)) continue;
+    // La sélection Reprise MVP conserve sa règle documentaire, indépendamment de la voie CI.
+    if (/^(docs\/.*|[^/]+)\.md$/.test(fichier)) continue;
     if (fichier.startsWith("tools/strategie/")) {
       unitaires.add("strategie-tests");
       unitaires.add("workflows-selection-texte");

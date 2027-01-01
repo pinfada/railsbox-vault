@@ -1,7 +1,6 @@
 // Chemins relus avant admission. Les documents lus par une épreuve, utilisés pour
 // fabriquer un artefact ou servis par la coquille déclenchent la suite habituelle.
 export const TEXTES_CI = Object.freeze([
-  ".github/PULL_REQUEST_TEMPLATE.md",
   "AGENTS.md",
   "CLAUDE.md",
   "CODE_OF_CONDUCT.md",

@@ -37,7 +37,7 @@ test("les deux récapitulatifs CI reçoivent le verdict du plan sans filtre de c
 
 test("la liste texte contient uniquement des chemins Markdown de documentation", () => {
   for (const fichier of TEXTES_CI) {
-    assert.match(fichier, /^(?:docs\/(?:[\w-]+\/)*|\.github\/|)[\w-]+\.md$/u, fichier);
+    assert.match(fichier, /^(?:docs\/(?:[\w-]+\/)*)?[\w-]+\.md$/u, fichier);
     assert.equal(planifier([fichier]).texteSeul, true, fichier);
   }
   assert.equal(new Set(TEXTES_CI).size, TEXTES_CI.length);
