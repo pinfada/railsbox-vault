@@ -123,7 +123,7 @@ test("un dépôt hors liste est lu avec les majuscules du lien, et garde ses ref
   assert.equal((await creer([], { racine: null })).raison, "racine-illisible");
 });
 
-test("la distribution de référence garde son numéro connu, quoi que dise la liste", async () => {
+test("la distribution de référence se crée à l'identique avec une liste non vide", async () => {
   const lire = (nom) =>
     readFile(new URL(`../fixtures/sigstore/reference-1.1.0.${nom}.json`, import.meta.url));
   const servis = {
@@ -131,15 +131,25 @@ test("la distribution de référence garde son numéro connu, quoi que dise la l
     "application.json": await lire("application"),
     "application.json.sigstore.json": await lire("sigstore"),
   };
-  const creation = await creer(
-    declarerLesProjets([{ depot: IDENTITE_REFERENCE.depot, idDepot: "1" }]),
-    {
-      fragment: `#ouvrir=github.com/${IDENTITE_REFERENCE.depot}`,
-      relais: { recuperer: async (adresse) => new Response(servis[adresse.split("/").at(-1)]) },
-    },
-  );
+  const creation = await creer(liste(), {
+    fragment: `#ouvrir=github.com/${IDENTITE_REFERENCE.depot}`,
+    relais: { recuperer: async (adresse) => new Response(servis[adresse.split("/").at(-1)]) },
+  });
   assert.equal(creation.ok, true);
   assert.deepEqual(creation.epinglage, IDENTITE_REFERENCE);
+});
+
+test("la distribution de référence est interdite dans la liste, quelles que soient ses majuscules", () => {
+  const { depot, idDepot } = IDENTITE_REFERENCE;
+  for (const nom of [depot, "Pinfada/RailsBox-Vault", depot.toUpperCase()]) {
+    for (const numero of [idDepot, "1"]) {
+      assert.throws(
+        () => declarerLesProjets([AUTRE_PROJET, { depot: nom, idDepot: numero }]),
+        /distribution de référence/,
+        nom,
+      );
+    }
+  }
 });
 
 // --- Une panne n'est pas une absence -------------------------------------------------------------------
