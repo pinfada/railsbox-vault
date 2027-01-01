@@ -181,6 +181,7 @@ for (const [nom, code, controle, fabriquer] of [
       assert.ok(!String(cause).includes(TEMOIN_BASE64));
     }
     assert.equal(erreur.code, code);
+    assert.equal(erreur.cause, undefined);
   });
 }
 
@@ -194,4 +195,68 @@ test("un refus série pendant l'attente de l'ACK clôt aussi l'envoi du corps", 
   assert.equal(erreur?.code, "VAULT_SERIE_PONT_REFUS");
   client.ingest("@VLT1 ACK r1\n");
   assert.equal(envoyees.length, 2, "Un ACK tardif ne peut plus provoquer de FIN.");
+});
+
+for (const [motif, trames] of [
+  ["longueur de réponse mêlée à du texte", "@VLT1 RSB r1 20abc\n"],
+  ["ligne DAT trop longue", "@VLT1 RSB r1 7000\n@VLT1 DAT r1 " + "A".repeat(9000) + "\n"],
+  ["charge DAT trop longue", "@VLT1 RSB r1 7000\n@VLT1 DAT r1 " + "A".repeat(8004) + "\n"],
+  ["charge DAT vide", "@VLT1 RSB r1 20\n@VLT1 DAT r1 \n"],
+  ["charge DAT avec espaces", "@VLT1 RSB r1 20\n@VLT1 DAT r1 YQ==    \n"],
+  ["charge DAT sans remplissage", "@VLT1 RSB r1 20\n@VLT1 DAT r1 YQ\n"],
+  ["clôture avec texte", "@VLT1 RSB r1 0\n@VLT1 END r1 texte\n"],
+  ["acquittement avec texte", "@VLT1 ACK r1 texte\n"],
+]) {
+  test(`une trame mal formée est refusée immédiatement (${motif})`, async () => {
+    const client = createSerialHttpClient({ send() {} });
+    const rejet = assert.rejects(client.request("GET", "/", { timeoutMs: 40 }), {
+      code: "VAULT_SERIE_TRAME_INVALIDE",
+    });
+    client.ingest(trames);
+    assert.equal(client.pendingCount(), 0);
+    assert.equal(client.bufferedResponseBytes(), 0);
+    await rejet;
+  });
+}
+
+test("un plafond invalide est refusé et un plafond demandé supérieur reste borné", async () => {
+  const client = createSerialHttpClient({ send() {} });
+  await assert.rejects(client.request("GET", "/", { maxResponseBytes: NaN }), /plafond/i);
+  const rejet = assert.rejects(client.request("GET", "/", { maxResponseBytes: 32 * 1024 * 1024 }), {
+    code: "VAULT_COQUILLE_REPONSE_HTTP_TROP_GRANDE",
+  });
+  client.ingest("@VLT1 RSB r2 33554432\n");
+  client.ingest("@VLT1 END r2\n");
+  await rejet;
+});
+
+test("une écriture série refusée règle la demande et libère son tampon", async () => {
+  const client = createSerialHttpClient({
+    send(ligne) {
+      if (ligne.startsWith("@VLT1 FIN")) {
+        client.ingest("@VLT1 RSB r1 4096\n");
+        throw new Error(TEMOIN);
+      }
+    },
+  });
+  await assert.rejects(client.request("GET", "/", { timeoutMs: 40 }), {
+    code: "VAULT_SERIE_ENVOI_ROMPU",
+  });
+  assert.equal(client.pendingCount(), 0);
+  assert.equal(client.bufferedResponseBytes(), 0);
+});
+
+test("un délai pendant l'attente de l'ACK abandonne le reste du corps", async () => {
+  const envoyees = [];
+  const client = createSerialHttpClient({ send: (ligne) => envoyees.push(ligne) });
+  const resultat = client
+    .request("POST", "/", { timeoutMs: 5, body: new Uint8Array(8_001) })
+    .catch((erreur) => erreur);
+  const erreur = await Promise.race([resultat, new Promise((resolve) => setTimeout(resolve, 50))]);
+  assert.match(erreur?.message ?? "", /aucune réponse/);
+  assert.deepEqual(
+    envoyees.map((ligne) => ligne.split(" ")[1]),
+    ["REQ", "BOD"],
+  );
+  assert.equal(client.pendingCount(), 0);
 });

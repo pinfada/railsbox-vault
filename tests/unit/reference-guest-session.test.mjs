@@ -6,6 +6,7 @@ import { BlockJournal } from "../../src/vm/block-journal.mjs";
 import {
   PLAFOND_SERIE_DU_GUEST,
   createReferenceGuestSession,
+  serieDeDiagnostic,
 } from "../../src/vm/reference-guest-session.mjs";
 
 // La session de guest de référence exige que V86, les tampons et l'adaptateur soient INJECTÉS. Ces
@@ -183,9 +184,9 @@ test("le journal de démarrage reste borné avant la première réponse et le d�
   const { session, ecrire } = await demarrerSurSerie(t, {
     repondre: (id, emettre) => emettre(`@VLT1 ERR ${id} 7 application-injoignable\n`),
   });
-  ecrire("DEBUT DU NOYAU\n");
-  ecrire("ligne de démarrage\n".repeat(30_000));
-  ecrire("DERNIER SIGNE DE VIE\n");
+  const sortie =
+    "DEBUT DU NOYAU\n" + "ligne de démarrage\n".repeat(30_000) + "DERNIER SIGNE DE VIE\n";
+  ecrire(sortie);
   const tailleEnCours = session.transcript().length;
   await assert.rejects(
     session.awaitHealth({ totalTimeoutMs: 0, intervalMs: 0, probeTimeoutMs: 20 }),
@@ -196,6 +197,11 @@ test("le journal de démarrage reste borné avant la première réponse et le d�
       assert.match(erreur.transcript, /^DEBUT DU NOYAU/);
       assert.match(erreur.transcript, /[1-9]\d* caractères omis/);
       assert.match(erreur.transcript, /DERNIER SIGNE DE VIE/);
+      const sortieComplete = sortie + "@VLT1 ERR r1 7 application-injoignable\n";
+      assert.ok(
+        erreur.transcript === serieDeDiagnostic(sortieComplete),
+        "L'extrait et le compte des omissions doivent être exacts.",
+      );
       return true;
     },
   );

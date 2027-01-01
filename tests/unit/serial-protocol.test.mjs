@@ -100,15 +100,16 @@ test("une tranche qui déborde de la taille annoncée est refusée", () => {
   assert.equal(evenement.libelle, "reponse-plus-longue-qu-annoncee");
 });
 
-test("une trame ERR du guest est remontée avec son code et son libellé", () => {
+test("une trame ERR du guest reçoit le libellé local de son code", () => {
   const assembleur = creerAssembleurReponses();
 
-  const evenement = assembleur.traiterLigne(`${MAGIC} ERR 6 7 application-injoignable`);
+  const evenement = assembleur.traiterLigne(`${MAGIC} ERR 6 7 texte-du-guest`);
   assert.deepEqual(evenement, {
     type: "erreur",
     id: "6",
     code: 7,
     libelle: "application-injoignable",
+    refusDuPont: true,
   });
 });
 
@@ -150,4 +151,11 @@ test("une ligne trop longue est oubliée jusqu'au retour à la ligne, puis le fl
   assert.equal(assembleur.reste().length, 0);
   assembleur.ajouter("suffixe à jeter\r\n" + "retour\r\n" + "y".repeat(100_000) + "\nfin\n");
   assert.deepEqual(lignes, [trame, "retour", "fin"]);
+});
+
+test("le découpeur HTTP refuse une ligne de statut avec un message local fixe", () => {
+  assert.throws(() => decouperReponseHttp(encodeur.encode("Texte du guest\r\n\r\n")), {
+    code: "VAULT_SERIE_HTTP_INVALIDE",
+    message: "ligne de statut HTTP illisible",
+  });
 });

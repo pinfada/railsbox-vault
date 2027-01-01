@@ -62,6 +62,13 @@ const EPREUVE_ROUTAGE = "tests/unit/coquille-routage-du-cadre.test.mjs";
 const EPREUVE_FRONTIERE_APPLICATIVE = "tests/unit/coquille-frontiere-applicative.test.mjs";
 const EPREUVE_RELAIS_DU_WORKER = "tests/unit/coquille-relais-du-worker.test.mjs";
 
+const SESSION_GUEST = "src/vm/reference-guest-session.mjs";
+const PROTOCOLE_SERIE = "src/vm/serial-protocol.mjs";
+const CLIENT_SERIE = "src/vm/serial-http-client.mjs";
+const EPREUVE_SESSION_GUEST = "tests/unit/reference-guest-session.test.mjs";
+const EPREUVE_PROTOCOLE_SERIE = "tests/unit/serial-protocol.test.mjs";
+const EPREUVE_CLIENT_SERIE = "tests/unit/serial-http-client.test.mjs";
+
 /** Les gardes de #207 (ADR 0039) : sauvegarder, restaurer, révoquer depuis la coquille. */
 const PORTABILITE = "src/coquille/portabilite-du-coffre.mjs";
 const EPREUVE_PORTABILITE = "tests/unit/coquille-portabilite.test.mjs";
@@ -807,6 +814,246 @@ export const MUTATIONS = Object.freeze([
     avant: "  return abandonne === true || workerMort === true;\n",
     apres: "  return workerMort === true;\n",
     epreuves: [EPREUVE_RELAIS],
+  },
+  // --- Lecture de la série du guest (#586) -----------------------------------------------------
+  {
+    nom: "#586 : la fin du démarrage disparaît après remplissage du tampon",
+    garde: "creerTranscriptDeDemarrage — la fin revient dans le tampon borné",
+    fichier: SESSION_GUEST,
+    avant: "        if (position === PLAFOND_SERIE_DU_GUEST) position = TETE_SERIE_DU_GUEST;",
+    apres: "",
+    epreuves: [EPREUVE_SESSION_GUEST],
+  },
+  {
+    nom: "#586 : les observateurs reçoivent la série après la première réponse",
+    garde: "createReferenceGuestSession — couper la collecte à la première réponse HTTP",
+    fichier: SESSION_GUEST,
+    avant: "    onHttpResponse: demarrage.detacher,",
+    apres: "",
+    epreuves: [EPREUVE_SESSION_GUEST],
+  },
+  {
+    nom: "#586 : une ligne sans fin reste en mémoire",
+    garde: "creerAssembleurLignes — borner le tampon",
+    fichier: PROTOCOLE_SERIE,
+    avant: "if (tampon.length + fin - debut > PLAFOND_LIGNE_SERIE)",
+    apres: "if (false)",
+    epreuves: [EPREUVE_PROTOCOLE_SERIE],
+  },
+  {
+    nom: "#586 : la suite d'une ligne trop longue est lue comme une nouvelle ligne",
+    garde: "creerAssembleurLignes — jeter jusqu'au saut de ligne",
+    fichier: PROTOCOLE_SERIE,
+    avant: "            jeter = true;",
+    apres: "            jeter = false;",
+    epreuves: [EPREUVE_PROTOCOLE_SERIE],
+  },
+  {
+    nom: "#586 : une ligne trop longue laisse attendre sa demande",
+    garde: "createSerialHttpClient — rejeter la demande identifiée dans le préfixe",
+    fichier: CLIENT_SERIE,
+    avant: "    if (correspondance !== null) {",
+    apres: "    if (false) {",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : la ligne série est trop courte pour une tranche entière",
+    garde: "PLAFOND_LIGNE_SERIE — inclure toute la trame DAT maximale",
+    fichier: PROTOCOLE_SERIE,
+    avant: "const PLAFOND_LIGNE_SERIE = TAILLE_TRANCHE + MARGE_TRAME_SERIE;",
+    apres: "const PLAFOND_LIGNE_SERIE = TAILLE_TRANCHE;",
+    epreuves: [EPREUVE_PROTOCOLE_SERIE],
+  },
+  {
+    nom: "#586 : un RSB orphelin réserve de la mémoire",
+    garde: "creerAssembleurReponses — exiger une demande en vol",
+    fichier: PROTOCOLE_SERIE,
+    avant: "      if (plafond === undefined) return null;",
+    apres: "",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un RSB en double réserve un second tampon",
+    garde: "ouvrirReponse — ouvrir une seule fois",
+    fichier: PROTOCOLE_SERIE,
+    avant: "  if (enCours.has(identifiant)) {",
+    apres: "  if (false) {",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une longueur suivie de texte est acceptée",
+    garde: "ouvrirReponse — lire toute la taille décimale",
+    fichier: PROTOCOLE_SERIE,
+    avant: "  if (!/^\\d+$/.test(tailleAnnoncee)) {",
+    apres: "  if (false) {",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une annonce trop grande réserve la taille demandée",
+    garde: "ouvrirReponse — comparer au plafond avant l'allocation",
+    fichier: PROTOCOLE_SERIE,
+    avant: "  if (taille > plafond) {",
+    apres: "  if (false) {",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : le plafond d'une demande repousse celui du transport",
+    garde: "createSerialHttpClient.request — le plus petit des deux plafonds",
+    fichier: CLIENT_SERIE,
+    avant: "      const plafond = Math.min(maximum, PLAFOND_TRAME_HTTP_OCTETS);",
+    apres: "      const plafond = maximum;",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un plafond invalide désarme le contrôle de taille",
+    garde: "createSerialHttpClient.request — valider le plafond de la demande",
+    fichier: CLIENT_SERIE,
+    avant: "      if (!Number.isSafeInteger(maximum) || maximum < 0) {",
+    apres: "      if (false) {",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : les en-têtes sont comptés dans les 8 Mio du corps",
+    garde: "PLAFOND_TRAME_HTTP_OCTETS — ajouter le budget des en-têtes de réponse",
+    fichier: PROTOCOLE_SERIE,
+    avant: "const MARGE_ENTETES_HTTP_OCTETS = 13 * 1024 * 1024;",
+    apres: "const MARGE_ENTETES_HTTP_OCTETS = 0;",
+    epreuves: [EPREUVE_RELAIS_DU_WORKER],
+  },
+  {
+    nom: "#586 : après cinq échéances, les tampons sont toujours en mémoire",
+    garde: "terminer — libérer l'assemblage même quand la réponse n'a pas abouti",
+    fichier: CLIENT_SERIE,
+    avant: "    reponses.abandonner(id);",
+    apres: "",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une erreur pendant l'envoi laisse le corps attendre son ACK",
+    garde: "terminer — réveiller l'envoi suspendu à un ACK",
+    fichier: CLIENT_SERIE,
+    avant: "    attente.acquitter?.();\n    if (erreur)",
+    apres: "    if (erreur)",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un refus déclenche l'envoi de FIN après l'ACK",
+    garde: "createSerialHttpClient.request — vérifier que la demande attend toujours",
+    fichier: CLIENT_SERIE,
+    avant: "        if (enAttente.has(identifiant)) send",
+    apres: "        send",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un refus déclenche l'envoi d'une autre tranche de corps",
+    garde: "createSerialHttpClient.request — recontrôler le vol avant chaque tranche",
+    fichier: CLIENT_SERIE,
+    avant: "          if (!enAttente.has(identifiant)) return;",
+    apres: "",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une écriture série refusée laisse une demande pendante",
+    garde: "echanger — traiter l'échec de l'envoi",
+    fichier: CLIENT_SERIE,
+    avant: "        emission = emettre(attente)?.catch(echecEnvoi);",
+    apres: "        emission = emettre(attente)?.catch(() => {});",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : le texte d'un contrôle refusé ressort dans l'erreur",
+    garde: "controle — erreur fixe pour le statut de refus",
+    fichier: CLIENT_SERIE,
+    avant: 'throw erreurSerie("VAULT_SERIE_CONTROLE_REFUSE", "Le pont a refusé le contrôle.");',
+    apres:
+      'throw erreurSerie("VAULT_SERIE_CONTROLE_REFUSE", new TextDecoder().decode(reponse.corps));',
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une erreur de JSON garde sa cause native",
+    garde: "controle — remplacer l'erreur native de JSON.parse",
+    fichier: CLIENT_SERIE,
+    avant:
+      '      } catch {\n        throw erreurSerie("VAULT_SERIE_JSON_INVALIDE", "Réponse de contrôle JSON illisible.");',
+    apres:
+      '      } catch (cause) {\n        throw Object.assign(new Error("JSON illisible", { cause }), { code: "VAULT_SERIE_JSON_INVALIDE" });',
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un ERR est recopié depuis la série",
+    garde: "signalerErreurGuest — traduire le code par un libellé local",
+    fichier: PROTOCOLE_SERIE,
+    avant: '  return { type: "erreur", id: identifiant, ...motif, refusDuPont: true };',
+    apres:
+      '  return { type: "erreur", id: identifiant, ...motif, refusDuPont: true, libelle: reste.slice(1).join(" ") };',
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : la ligne de statut est recopiée dans l'erreur HTTP",
+    garde: "decouperReponseHttp — message local pour le statut illisible",
+    fichier: PROTOCOLE_SERIE,
+    avant: 'new Error("ligne de statut HTTP illisible")',
+    apres: "new Error(ligneStatut)",
+    epreuves: [EPREUVE_PROTOCOLE_SERIE],
+  },
+  {
+    nom: "#586 : la demande attend après un statut illisible",
+    garde: "lireLigne — l'erreur de décodage HTTP résout le vol",
+    fichier: CLIENT_SERIE,
+    avant:
+      '    } catch {\n      terminer(evenement.id, erreurSerie(CODE_HTTP_SERIE_INVALIDE, "Réponse HTTP mal formée."));',
+    apres: "    } catch (erreur) {\n      throw erreur;",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : une tranche série qui déborde est décodée",
+    garde: "accumulerTranche — borner une charge DAT avant le décodage",
+    fichier: PROTOCOLE_SERIE,
+    avant: "    tranche.length > TAILLE_TRANCHE ||\n",
+    apres: "",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : le décodeur de DAT jette hors de la demande",
+    garde: "accumulerTranche — traduire l'erreur native du décodeur",
+    fichier: PROTOCOLE_SERIE,
+    avant: '  } catch {\n    return trameInvalide(identifiant, "tranche-mal-encodee");',
+    apres: "  } catch (erreur) {\n    throw erreur;",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : les fragments DAT tolèrent une syntaxe que le pont n'émet jamais",
+    garde: "accumulerTranche — exiger une charge non vide, sans espaces et complète",
+    fichier: PROTOCOLE_SERIE,
+    avant: "    tranche.length === 0 ||\n    tranche.length % 4 !== 0 ||\n    /\\s/.test(tranche)",
+    apres: "    false",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un END invalide fait passer une réponse vide pour un HTTP décodable",
+    garde: "creerAssembleurReponses — la clôture se termine à l'identifiant",
+    fichier: PROTOCOLE_SERIE,
+    avant:
+      '? cloturerReponse(enCours, identifiant)\n            : trameInvalide(identifiant, "fin-invalide");',
+    apres:
+      "? cloturerReponse(enCours, identifiant)\n            : cloturerReponse(enCours, identifiant);",
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : un ACK invalide est acquitté",
+    garde: "creerAssembleurReponses — l'acquittement se termine à l'identifiant",
+    fichier: PROTOCOLE_SERIE,
+    avant: ': trameInvalide(identifiant, "ack-invalide");',
+    apres: ': { type: "ack", id: identifiant };',
+    epreuves: [EPREUVE_CLIENT_SERIE],
+  },
+  {
+    nom: "#586 : le refus série ne libère plus la place du Worker",
+    garde: "interroger — libérer une place quels que soient le verdict et le délai",
+    fichier: RELAIS_DU_WORKER,
+    avant: "      enVol -= 1;",
+    apres: "",
+    epreuves: [EPREUVE_RELAIS_DU_WORKER],
   },
   // --- File d’attente de la frontière (#442, ADR 0038) ----------------------------------------
   {

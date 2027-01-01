@@ -67,7 +67,10 @@ test("une trame de contrôle traverse la barrière, et rend le JSON du guest", a
 
 test("un contrôle refusé par le guest est une erreur, jamais un succès", async () => {
   const { client } = clientAvecGuest({ horloge: [500, { erreur: "PermissionError" }] });
-  await assert.rejects(client.controle("horloge", { epochMs: 1 }), /PermissionError/);
+  await assert.rejects(client.controle("horloge", { epochMs: 1 }), {
+    code: "VAULT_SERIE_CONTROLE_REFUSE",
+    message: "Le pont a refusé le contrôle.",
+  });
 });
 
 function sessionDouble(reponses) {
