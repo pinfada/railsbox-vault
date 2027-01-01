@@ -350,7 +350,7 @@ Chaque décision structurante est écrite, datée et numérotée.
 - [ADR 0062 — liste des moyens dans la confirmation de révocation : exactitude sans élargir le canal auxiliaire (#318)](docs/decisions/0062-liste-des-moyens-dans-la-confirmation-de-revocation.md)
 - [ADR 0063 — origines du cadre et de la CSP issues de la publication (#401)](docs/decisions/0063-origines-applicatives-de-la-publication.md)
 - [ADR 0064 — accélérer la création du disque OPFS (#347)](docs/decisions/0064-disque-opfs-rapide.md)
-- [ADR 0067 — fabriquer une application depuis le coffre, sans geste de développeur (proposé, #597)](docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md)
+- [ADR 0067 — ouvrir un projet GitHub depuis le coffre : une liste fermée de projets préparés d'avance (proposé, #597)](docs/decisions/0067-fabriquer-une-application-depuis-le-coffre.md)
 
 </details>
 

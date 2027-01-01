@@ -7,30 +7,62 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { verifierDistributionSignee } from "../../src/coquille/distribution-signee.mjs";
-import { IDENTITE_REFERENCE, verifierPlancherSigne } from "../../src/coquille/identite-editeur.mjs";
+import {
+  EMETTEUR_GITHUB_ACTIONS,
+  RUNNER_GITHUB_HEBERGE,
+  WORKFLOW_APPLICATION_TIERCE,
+} from "../../src/coquille/identite-editeur.mjs";
 import { examinerLeDepot, identifiantDeLaSource, lireLaDesignation } from "./designation.mjs";
-import { ATELIER_D_ESSAI, verifierIdentiteAtelier } from "./identite-atelier.mjs";
+import {
+  LISTE_D_ESSAI,
+  lireLeProjet,
+  refaireLeDescripteur,
+  trouverDansLaListe,
+  verifierLeProjet,
+} from "./projet-prepare.mjs";
 
-const SOURCE = Object.freeze({ depot: "compte/projet", idDepot: "101" });
+const [PROJET, AUTRE] = LISTE_D_ESSAI;
+const sourceDe = ({ depot, idDepot }) => ({ depot, idDepot, commit: "a".repeat(40) });
+const descripteurDe = (entree, version = "3.0.0") => ({
+  application: { id: identifiantDeLaSource(entree.idDepot), version },
+  source: sourceDe(entree),
+});
 
-function certificatDeLAtelier(changements = {}) {
-  const url = `https://github.com/${ATELIER_D_ESSAI.depot}`;
-  const signataire = `${url}/${ATELIER_D_ESSAI.workflow}@${ATELIER_D_ESSAI.reference}`;
-  return {
-    emetteur: "https://token.actions.githubusercontent.com",
-    runner: "github-hosted",
-    urlDepot: url,
-    idDepot: ATELIER_D_ESSAI.idDepot,
-    reference: ATELIER_D_ESSAI.reference,
-    san: signataire,
-    buildSignerUri: signataire,
-    ...changements,
-  };
+/** Le produit juge `descripteur`, signé par `signataire`, pour un coffre qui attend `attendu`. */
+async function jugerParLeProduit({ descripteur, signataire, attendu }) {
+  const tag = `v${descripteur.application.version}`;
+  const url = `https://github.com/${signataire.depot}`;
+  const uri = `${url}/${WORKFLOW_APPLICATION_TIERCE}@refs/tags/${tag}`;
+  const octets = new TextEncoder().encode(JSON.stringify(descripteur));
+  const sha256 = createHash("sha256").update(octets).digest("hex");
+  const communs = { emetteur: EMETTEUR_GITHUB_ACTIONS, runner: RUNNER_GITHUB_HEBERGE };
+  return verifierDistributionSignee(
+    {
+      bundle: {},
+      octets,
+      racine: {},
+      tag,
+      epinglage: { ...communs, ...attendu, workflow: WORKFLOW_APPLICATION_TIERCE },
+    },
+    {
+      verifierBundle: async () => ({
+        ok: true,
+        certificat: {
+          ...communs,
+          urlDepot: url,
+          idDepot: signataire.idDepot,
+          reference: `refs/tags/${tag}`,
+          san: uri,
+          buildSignerUri: uri,
+        },
+        sujets: [{ nom: "application.json", digest: { sha256 } }],
+      }),
+    },
+  );
 }
-
-const descripteurDe = (source, version = "3.0.0") => ({
-  application: { id: identifiantDeLaSource(source.idDepot), version },
-  source: { ...source, commit: "a".repeat(40) },
+const preparationDe = ({ preparation, idPreparation }) => ({
+  depot: preparation,
+  idDepot: idPreparation,
 });
 
 test("la désignation accepte ce que l'on copie dans la barre d'adresse, et rien d'autre", () => {
@@ -56,7 +88,7 @@ test("l'examen refuse un dépôt absent, sans licence, ou qui n'est pas une appl
       return Response.json(
         {
           id: 101,
-          full_name: SOURCE.depot,
+          full_name: PROJET.depot,
           default_branch: "main",
           size: 10,
           license: licence && { spdx_id: licence },
@@ -65,67 +97,111 @@ test("l'examen refuse un dépôt absent, sans licence, ou qui n'est pas une appl
       );
     };
   const examiner = (reponses) =>
-    examinerLeDepot({ depot: SOURCE.depot, recuperer: faux(reponses) });
+    examinerLeDepot({ depot: PROJET.depot, recuperer: faux(reponses) });
   assert.equal((await examiner({})).ok, true);
   assert.equal((await examiner({ statut: 404 })).raison, "introuvable-ou-prive");
   assert.equal((await examiner({ statut: 403 })).raison, "github-demande-d-attendre");
-  assert.equal((await examiner({ licence: null })).raison, "licence-absente-ou-inconnue");
-  assert.equal((await examiner({ licence: "NOASSERTION" })).raison, "licence-absente-ou-inconnue");
-  assert.equal((await examiner({ verrou: "    railties (8.1.0)\n" })).raison, "pas-rails");
+  for (const licence of [null, "NOASSERTION", "GPL-3.0"]) {
+    assert.equal((await examiner({ licence })).raison, "licence-non-admise");
+  }
+  assert.equal((await examiner({ verrou: "    railties (8.1.0)\n" })).ok, true);
+  assert.equal((await examiner({ verrou: "    sinatra (4.1.0)\n" })).raison, "pas-rails");
 });
 
-test("AUJOURD'HUI : un même signataire rend deux applications interchangeables avant l'installation", async () => {
-  const tag = "v3.0.0";
-  const uri = `https://github.com/${IDENTITE_REFERENCE.depot}/${IDENTITE_REFERENCE.workflow}@refs/tags/${tag}`;
-  const certificat = certificatDeLAtelier({
-    urlDepot: `https://github.com/${IDENTITE_REFERENCE.depot}`,
-    idDepot: IDENTITE_REFERENCE.idDepot,
-    reference: `refs/tags/${tag}`,
-    san: uri,
-    buildSignerUri: uri,
+test("AUJOURD'HUI : un dépôt commun à toutes les applications les rend interchangeables", async () => {
+  const commun = { depot: "atelier/commun", idDepot: "900" };
+  for (const entree of LISTE_D_ESSAI) {
+    const descripteur = descripteurDe(entree);
+    const verdict = await jugerParLeProduit({ descripteur, signataire: commun, attendu: commun });
+    assert.equal(verdict.ok, true, entree.depot);
+  }
+});
+
+test("AUJOURD'HUI : avec un dépôt de préparation par projet, le produit refuse l'échange", async () => {
+  const juger = (signataire) =>
+    jugerParLeProduit({
+      descripteur: descripteurDe(signataire),
+      signataire: preparationDe(signataire),
+      attendu: preparationDe(PROJET),
+    });
+  assert.equal((await juger(PROJET)).ok, true);
+  assert.equal((await juger(AUTRE)).code, "VAULT_COQUILLE_EDITEUR_INATTENDU");
+  // Un dépôt de préparation supprimé puis recréé garde son nom et change de numéro.
+  assert.equal((await juger({ ...PROJET, idPreparation: "999" })).raison, "idDepot");
+});
+
+test("le nom signé est comparé au projet demandé, pas seulement son numéro", () => {
+  assert.equal(trouverDansLaListe("Compte/PROJET", LISTE_D_ESSAI), PROJET);
+  assert.equal(trouverDansLaListe("compt/projet", LISTE_D_ESSAI), null);
+  const juger = (descripteur) => verifierLeProjet({ entree: PROJET, descripteur }).raison;
+  const bon = descripteurDe(PROJET);
+  assert.equal(juger(bon), null);
+  assert.equal(juger({ application: bon.application }), "autre-nom");
+  const source = (changement) => ({ ...bon, source: { ...bon.source, ...changement } });
+  assert.equal(juger(source({ depot: AUTRE.depot })), "autre-nom");
+  assert.equal(juger(source({ idDepot: "303" })), "autre-depot");
+  assert.equal(juger({ ...bon, application: { id: "gh-202" } }), "autre-application");
+});
+
+test("une panne ne fait jamais lire une autre adresse", async () => {
+  const lues = [];
+  const lire = async (preparation) => {
+    lues.push(preparation);
+    throw new Error("502");
+  };
+  const ouvrir = (depot) => lireLeProjet({ depot, liste: LISTE_D_ESSAI, lire });
+  assert.equal((await ouvrir(PROJET.depot)).raison, "momentanement-injoignable");
+  assert.deepEqual(lues, [PROJET.preparation]);
+  assert.equal((await ouvrir("joelgaff/home-hq")).raison, "pas-encore-propose");
+  assert.equal(lues.length, 1);
+});
+
+test("l'étape qui signe n'écrit ni plancher, ni système, ni commande venus de la fabrication", () => {
+  const cmdline = "root=/dev/sda1 init=/opt/vault/guest-init.sh";
+  const base = {
+    descripteurVersion: 3,
+    runtime: { version: "0.1.0" },
+    rootfs: { sha256: "base" },
+    boot: { cmdline },
+    prefixeDesArtefacts: "/distributions/github.com/atelier/coffre-projet/",
+  };
+  const recu = {
+    application: { id: "gh-202", version: "99.0.0", schema: "1" },
+    plancher: "99.0.0",
+    rootfs: { sha256: "piege" },
+    boot: { cmdline: "init=/bin/sh" },
+    paquet: { sha256: "paquet" },
+    graine: { sha256: "graine" },
+    instantane: { liaison: { rootfs: "base", cmdline } },
+  };
+  const refaire = (changements = {}) =>
+    refaireLeDescripteur({
+      recu,
+      base,
+      source: sourceDe(PROJET),
+      schema: "20270101000000",
+      version: "1.1.0",
+      versionPubliee: "1.0.0",
+      ...changements,
+    });
+  const { ok, descripteur } = refaire();
+  assert.equal(ok, true);
+  assert.equal("plancher" in descripteur, false);
+  assert.equal(descripteur.rootfs, base.rootfs);
+  assert.equal(descripteur.boot, base.boot);
+  assert.deepEqual(descripteur.application, {
+    id: "gh-101",
+    version: "1.1.0",
+    schema: "20270101000000",
   });
-  for (const source of [SOURCE, { depot: "pirate/projet", idDepot: "202" }]) {
-    const octets = new TextEncoder().encode(JSON.stringify(descripteurDe(source)));
-    const sha256 = createHash("sha256").update(octets).digest("hex");
-    const verdict = await verifierDistributionSignee(
-      { bundle: {}, octets, racine: {}, epinglage: IDENTITE_REFERENCE, tag },
-      {
-        verifierBundle: async () => ({
-          ok: true,
-          certificat,
-          sujets: [{ nom: "application.json", digest: { sha256 } }],
-        }),
-      },
-    );
-    assert.equal(verdict.ok, true, source.depot);
+  assert.equal(verifierLeProjet({ entree: PROJET, descripteur }).ok, true);
+
+  assert.equal(refaire({ plancher: "1.1.0" }).descripteur.plancher, "1.1.0");
+  assert.equal(refaire({ plancher: "1.2.0" }).raison, "plancher-au-dessus-de-la-version");
+  // Une relance de la même étiquette, ou d'une ancienne, après une publication.
+  for (const versionPubliee of ["1.1.0", "1.2.0"]) {
+    assert.equal(refaire({ versionPubliee }).raison, "version-deja-publiee");
   }
-});
-
-test("la règle proposée accepte l'atelier pour le dépôt épinglé, et lui seul", () => {
-  const juger = (descripteur, certificat = certificatDeLAtelier()) =>
-    verifierIdentiteAtelier({ certificat, descripteur, source: SOURCE });
-  assert.equal(juger(descripteurDe(SOURCE)).ok, true);
-
-  const recree = { ...SOURCE, idDepot: "303" };
-  assert.equal(juger(descripteurDe(recree)).raison, "source-autre-depot");
-  const melange = { ...descripteurDe(recree), source: SOURCE };
-  assert.equal(juger(melange).raison, "source-autre-application");
-
-  const signataire = certificatDeLAtelier().san;
-  for (const [champ, valeur] of [
-    ["idDepot", "1"],
-    ["runner", "self-hosted"],
-    ["reference", "refs/heads/autre"],
-    ["san", signataire.replace("fabriquer.yml", "autre.yml")],
-    ["buildSignerUri", `${signataire}-piege`],
-  ]) {
-    const verdict = juger(descripteurDe(SOURCE), certificatDeLAtelier({ [champ]: valeur }));
-    assert.equal(verdict.raison, `atelier-${champ}`);
-  }
-});
-
-test("le plancher signé garde son effet quand la version est le rang de la fabrication", () => {
-  const juger = (version) => verifierPlancherSigne({ version, plancherVu: "41.0.0" });
-  assert.equal(juger("40.0.0").ok, false);
-  assert.equal(juger("42.0.0").nouveauPlancher, "41.0.0");
+  const instantane = { liaison: { rootfs: "piege", cmdline } };
+  assert.equal(refaire({ recu: { ...recu, instantane } }).raison, "instantane-d-un-autre-systeme");
 });

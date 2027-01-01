@@ -1,4 +1,4 @@
-// Essai #597 : de ce que la personne tape à un dépôt que l'atelier accepterait de fabriquer.
+// Essai #597 : de ce que la personne tape à un dépôt que l'on accepterait de préparer.
 //
 // Tout est lu sur les adresses publiques de GitHub, SANS jeton, comme le ferait un visiteur. Rien
 // ici n'entre dans le produit : c'est l'essai de l'ADR 0067.
@@ -7,21 +7,9 @@ import { estUnDepotDeDistribution } from "../../src/coquille/lien-distribution.m
 
 const API = "https://api.github.com";
 const TAILLE_MAX_KIO = 200 * 1024;
+/** Licences permissives seulement : les licences à partage demandent un examen à part (ADR 0067). */
 const LICENCES_ADMISES = Object.freeze(
-  new Set([
-    "MIT",
-    "Apache-2.0",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "ISC",
-    "MPL-2.0",
-    "GPL-2.0",
-    "GPL-3.0",
-    "LGPL-2.1",
-    "LGPL-3.0",
-    "AGPL-3.0",
-    "Unlicense",
-  ]),
+  new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"]),
 );
 
 const refuser = (raison) => Object.freeze({ ok: false, raison });
@@ -61,7 +49,7 @@ export async function examinerLeDepot({ depot, branche, recuperer = globalThis.f
   const { id, full_name: nom, default_branch: parDefaut, license, size } = await fiche.json();
   if (size > TAILLE_MAX_KIO) return refuser("trop-gros");
   const licence = license?.spdx_id ?? null;
-  if (!LICENCES_ADMISES.has(licence)) return refuser("licence-absente-ou-inconnue");
+  if (!LICENCES_ADMISES.has(licence)) return refuser("licence-non-admise");
 
   const reference = branche ?? parDefaut;
   const tete = await recuperer(`${API}/repos/${nom}/commits/${encodeURIComponent(reference)}`);
@@ -69,6 +57,6 @@ export async function examinerLeDepot({ depot, branche, recuperer = globalThis.f
   const { sha: commit } = await tete.json();
 
   const verrou = await recuperer(`https://raw.githubusercontent.com/${nom}/${commit}/Gemfile.lock`);
-  if (!verrou.ok || !/^ {4}rails \(/m.test(await verrou.text())) return refuser("pas-rails");
+  if (!verrou.ok || !/^ {4}rail(s|ties) \(/m.test(await verrou.text())) return refuser("pas-rails");
   return Object.freeze({ ok: true, depot: nom, idDepot: String(id), commit, licence });
 }
