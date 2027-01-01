@@ -9,6 +9,7 @@ import test from "node:test";
 import {
   constaterPourLaPage,
   lireEtPreparer,
+  lireLeDescripteurVerifie,
   rangementAvantLIntention,
   refusDeDemarrage,
   refusDeLArtefactAbsent,
@@ -17,6 +18,11 @@ import {
   scellerEpinglageDeCreation,
   verifierDistributionPourCreation,
 } from "../../src/coquille/creation-epinglage.mjs";
+import { rangerLEpinglage } from "../../src/coquille/distribution-du-demarrage.mjs";
+import {
+  IDENTITE_REFERENCE,
+  WORKFLOW_APPLICATION_TIERCE,
+} from "../../src/coquille/identite-editeur.mjs";
 import { verifierBundleSigstore } from "../../src/coquille/verificateur-sigstore.mjs";
 import { declarerLesProjets } from "../../src/coquille/projets-proposes.mjs";
 import {
@@ -253,4 +259,31 @@ test("un lien en variante rouvre le coffre après le premier démarrage et l'exp
     },
   });
   assert.equal(mauvaisNumero.rendu.code, C.editeurInattendu);
+});
+
+test("un nom épinglé avec des majuscules est relu depuis un lien en minuscules", async () => {
+  const magasin = creerMagasinDArtefacts({ primitives: primitivesEnMemoire() });
+  const cleDeVolume = async () => new Uint8Array(32).fill(5);
+  await rangerLEpinglage({
+    magasin,
+    cleDeVolume,
+    epinglage: {
+      ...IDENTITE_REFERENCE,
+      depot: "Acme-K/Home_HQ",
+      workflow: WORKFLOW_APPLICATION_TIERCE,
+    },
+    plancherSigne: "1.0.0",
+  });
+  let fragmentLu;
+  const resultat = await lireLeDescripteurVerifie({
+    magasin,
+    cleDeVolume,
+    fragment: "#ouvrir=github.com/acme-k/home_hq&tag=v1.0.0",
+    lire: async ({ fragment }) => {
+      fragmentLu = fragment;
+      return { present: false };
+    },
+  });
+  assert.equal(resultat.refus, undefined);
+  assert.equal(fragmentLu, "#ouvrir=github.com/Acme-K/Home_HQ&tag=v1.0.0");
 });

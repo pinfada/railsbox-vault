@@ -101,6 +101,14 @@ export const MUTATIONS = Object.freeze([
     "true",
     ["tests/unit/coquille-preparation-du-demarrage.test.mjs"],
   ),
+  M(
+    "P627c · la casse du nom épinglé empêche sa reconnaissance",
+    "fragmentEtTagEffectifs — casse du dépôt épinglé",
+    PREPARATION,
+    "depotEpingle?.toLowerCase() === resolu.lien.depot.toLowerCase()",
+    "depotEpingle === resolu.lien.depot.toLowerCase()",
+    ["tests/unit/coquille-preparation-du-demarrage.test.mjs"],
+  ),
   // --- Le substitut synchrone de node:crypto --------------------------------------------------------
   {
     nom: "S1 · ECDSA : un S haut est refusé (lowS: true)",
