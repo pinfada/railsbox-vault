@@ -92,6 +92,7 @@ export const CODES_DU_CHEMIN = Object.freeze({
     C.installationInachevee,
     C.artefactDuDemarrageRefuse,
     C.applicationEnEchec,
+    C.instantaneLocalEcarte,
     ...CODES_DU_DEPHASAGE,
     C.gesteEnCours,
     C.volumeVerrouille,

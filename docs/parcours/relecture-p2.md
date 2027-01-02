@@ -1189,6 +1189,8 @@ faire.
 - Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de
   l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis
   rouvrez-le. Si cela se reproduit, reconnectez-vous.
+- Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre.
+  Votre application redémarrera depuis le début : ce sera plus long cette fois.
 - L'installation de votre application n'a pas pu se terminer. Rien n'est perdu : votre coffre ne
   contient encore aucune donnée de l'application. Cliquez sur « Reprendre l'installation ». Si cela
   recommence, cette adresse ne sert pas correctement l'application : vous pouvez alors verrouiller
