@@ -8,6 +8,7 @@
 
 import { ISSUES_DU_DEPHASAGE as ISSUES } from "/src/coquille/dephasage.mjs";
 import { ECRANS_DE_L_APPLICATION, MESSAGES } from "/src/coquille/parcours.mjs";
+import { COURTIER } from "./presence-du-courtier.mjs";
 
 const DELAI_DE_L_ANNONCE_MS = 100;
 
@@ -45,7 +46,10 @@ export function creerLeRetourALApplication({ noeud, etat, lireJson, reussir }) {
 
   function tenter() {
     if (attendu === null || !ECRANS_DE_L_APPLICATION.includes(etat.ecran)) return;
-    const issue = lireJson("coquille-rapport").dephasage?.issue;
+    const { dephasage, courtier } = lireJson("coquille-rapport");
+    // Sans le cadre, l'application démarrerait pour rien (#640). La demande attend une réponse tardive.
+    if (courtier === COURTIER.attendu || courtier === COURTIER.injoignable) return;
+    const issue = dephasage?.issue;
     // Le constat du Worker suit l'ouverture : l'attendre, pour ne pas choisir à la place de la personne.
     if (issue === undefined || bouton.disabled) return;
     const { sauvegarde, tournait, texte, annonce } = attendu;

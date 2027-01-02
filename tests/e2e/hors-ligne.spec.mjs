@@ -37,6 +37,7 @@ import {
   E2E_PUBLIE_APP_PORT,
   E2E_PUBLIE_PORT,
 } from "../../playwright.e2e.config.mjs";
+import { MESSAGES } from "../../src/coquille/textes-du-parcours.mjs";
 import { demarrer } from "../../tools/publier-servir.mjs";
 import { fabriquerLeScriptDeRetrait } from "../../tools/publier-reserve.mjs";
 import { artefactsV86Absents } from "../../tools/v86-paths.mjs";
@@ -319,9 +320,12 @@ test("un coffre déjà démarré redémarre ORIGINE ARRÊTÉE, depuis la réserv
     version: descripteur.application.version,
   });
   expect(Number.isInteger(horsLigne.horsConnexion.rangeLe)).toBe(true);
-  await expect(page.locator("#parcours-reussite")).toContainText(
-    /Hors connexion, version du .+\d{4}/,
-  );
+  // L'adresse applicative est coupée elle aussi : Rails répond, mais RIEN ne peut l'afficher (#640). La
+  // page le dit, masque le cadre, et ne prétend pas que l'application est démarrée.
+  expect((await releve(page)).courtier).toBe("injoignable");
+  await expect(page.locator("#cadre-injoignable")).toContainText(MESSAGES.cadreInjoignable);
+  await expect(page.locator("#cadre-applicatif")).toBeHidden();
+  await expect(page.locator("#parcours-reussite")).not.toContainText(MESSAGES.applicationDemarree);
   expect(echecs, "le descripteur n'a pas été atteint").toContain("/artifacts/application.json");
   noter("demarrage-hors-ligne", { rangeLe: horsLigne.horsConnexion.rangeLe });
 

@@ -221,7 +221,11 @@ const AVEC_CLOISONNEMENT = Object.freeze({
  * le coffre réel est créé et rouvert dans l'OPFS sous Chromium et Firefox (WebKit éphémère rejette
  * `navigator.storage.getDirectory()`, mesuré dans `coquille-stockage-indetermine.spec.mjs`).
  */
-const DISTRIBUTION_REFUSEE = ["**/distribution-refusee-version-installee.spec.mjs"];
+const DISTRIBUTION_REFUSEE = [
+  "**/distribution-refusee-version-installee.spec.mjs",
+  // L'adresse applicative arrêtée pour de vrai (#640) : même coffre réel, mêmes deux moteurs.
+  "**/coquille-cadre-injoignable.spec.mjs",
+];
 
 /**
  * PERSISTANCE de stockage : le budget (#9) et la conduite (#42), sur les trois moteurs et sur les

@@ -35,7 +35,6 @@ import {
   etapeApres,
   etapeDeLURL,
   etapeSuivante,
-  lireLigneDEtat,
   lireProgression,
   ouSuisJe,
   progressionApres,
@@ -45,6 +44,8 @@ import {
 } from "/src/coquille/parcours.mjs";
 import { creerLaBarreDuCoffre } from "./barre-du-coffre.mjs";
 import { brancherLesObservateurs } from "./observateurs-du-parcours.mjs";
+import { monterLAvisDuCadre } from "./avis-du-cadre.mjs";
+import { blocsDeLEcran } from "./blocs-de-l-ecran.mjs";
 import { garderLeFocus } from "./retour-a-l-application.mjs";
 import { memoriserLaPremiereReponse, monterLeRappel } from "./rappel-de-recuperation.mjs";
 import { surveillerLaPression } from "./pression-du-bouton.mjs";
@@ -157,6 +158,7 @@ export function creerParcoursDeLaPage({
   let ecritureEnCours = null;
   const premiereReponse = memoriserLaPremiereReponse(navigateur, vueComplete);
   const rendreLeRappel = monterLeRappel({ doc, noeud, dire, rendre, etat, allerA, revocation });
+  const ligneDuCycleOuAvis = monterLAvisDuCadre({ noeud, dire, recharger: () => loc.reload() });
 
   async function fichierDeProgression(creer) {
     const racine = await navigateur.storage.getDirectory();
@@ -227,29 +229,6 @@ export function creerParcoursDeLaPage({
   }
 
   // --- Ce qui est MONTRÉ ----------------------------------------------------------------------------
-
-  function blocsDeLEcran(ecranId, observation, rapport) {
-    const moyens = observation.moyens;
-    // Sous un refus à l'étape 4, la personne met son coffre à l'abri là où elle est : la conduite
-    // nomme « sauvegarder » et « verrouiller », l'étape les OFFRE (#252 ; #250).
-    const abri = ecranId === "travailler" ? accueil.gestesDAbri(rapport) : [];
-    return [...ECRANS[ecranId].blocs, ...abri].filter((bloc) => {
-      if (ecranId === "rouvrir" && bloc === "phrase") return moyens.includes("phrase");
-      // L'annonce n'offre de revenir, et de faire de la place par la révocation, qu'à un coffre qui
-      // porte déjà un code : celui où l'on est venu dire « je n'ai plus cette feuille » (#239).
-      if (ecranId === "code-annonce" && (bloc === "feuille-revenir" || bloc === "revocation")) {
-        return (observation.nombreDeCodes ?? 0) > 0;
-      }
-      if (bloc === "perdu") return moyens.includes("recuperation");
-      if (bloc === "retirer-codes") return (observation.nombreDeCodes ?? 0) >= 2;
-      if (bloc === "passkey") {
-        return ecranId === "choisir" ? passkeyConnue : moyens.includes("webauthn-prf");
-      }
-      if (bloc === "ajouter-phrase") return !moyens.includes("phrase");
-      if (bloc === "ajouter-passkey") return passkeyConnue && !moyens.includes("webauthn-prf");
-      return true;
-    });
-  }
 
   function montrerLesBlocs(visibles) {
     for (const element of doc.querySelectorAll("[data-bloc]")) {
@@ -428,7 +407,14 @@ export function creerParcoursDeLaPage({
         etat.changementsDepuisLaReussite = null;
       }
     }
-    const visibles = blocsDeLEcran(ecranId, observation, rapport);
+    const demarrageEnCours = etat.demarrage !== null;
+    const visibles = blocsDeLEcran({
+      ecranId,
+      observation,
+      rapport,
+      passkeyConnue,
+      demarrageEnCours,
+    });
     const rang = rangAffiche(ecranId, etat.pointeur, etat.progression);
     dire("parcours-rang", rang === null ? "" : MESSAGES.rang(rang));
     // Le rang, redit à la feuille de style : elle en tire les neuf crans de l’en-tête (ADR 0051).
@@ -470,7 +456,7 @@ export function creerParcoursDeLaPage({
     dire("sauvegarde-annonce", accueil.annonceDeSauvegarde(rapport)); // AVANT le geste (#269)
     // L'application démarrée reste à l'écran à TOUTES les étapes (ADR 0043) : l'écran d'une étape
     // qui ne la nomme pas ne la masque plus, il s'ajoute dans le panneau du coffre.
-    const ligneDuCycle = lireLigneDEtat(noeud("cycle-etat").textContent)?.evenement ?? null;
+    const ligneDuCycle = ligneDuCycleOuAvis(rapport);
     const demarree = ligneDuCycle === "application-demarree" && !etat.applicationArretee;
     etat.blocsVisibles =
       demarree && !visibles.includes("espace-de-travail")

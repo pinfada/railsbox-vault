@@ -1255,8 +1255,8 @@ export const MUTATIONS = Object.freeze([
     nom: "file d’attente : le rechargement du cadre",
     garde: "le rechargement du cadre",
     fichier: FRONTIERE_APPLICATIVE,
-    avant: "      if (!premierChargement) return cesserDeServir();\n",
-    apres: "",
+    avant: "        cesserDeServir();\n        return veille.remplacee();\n",
+    apres: "        return veille.remplacee();\n",
     epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
   },
   {

@@ -527,3 +527,47 @@ for (const [motif, trames, code] of [
     assert.equal(client.pendingCount(), RELAIS_EN_VOL_MAXIMUM);
   });
 }
+
+test("le courtier (#640) : présent dès l'octroi, et plus aucun délai ne le dément", (t) => {
+  const banc = monterLaFrontiere(t);
+  assert.equal(banc.rapport.courtier, "attendu");
+  banc.charger();
+  banc.annoncer();
+  assert.equal(banc.rapport.courtier, "present");
+  banc.avancer(60_000);
+  assert.equal(banc.rapport.courtier, "present");
+  banc.frontiere.retirerLeCadre();
+  assert.equal(banc.rapport.courtier, null);
+});
+
+test("le courtier : chargé sans annonce, injoignable après 3 s ; une page chargée ensuite ne le rend pas", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.charger();
+  banc.avancer(2_999);
+  assert.equal(banc.rapport.courtier, "attendu");
+  banc.avancer(1);
+  assert.equal(banc.rapport.courtier, "injoignable");
+  // Le courtier arrive à la place d'une page d'erreur : la frontière a cessé de servir, l'avis reste.
+  banc.annoncer();
+  banc.charger();
+  assert.equal(banc.rapport.courtier, "injoignable");
+});
+
+test("le courtier : sans chargement, 30 s ; une annonce tardive rend l'application", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.avancer(29_999);
+  assert.equal(banc.rapport.courtier, "attendu");
+  banc.avancer(1);
+  assert.equal(banc.rapport.courtier, "injoignable");
+  banc.annoncer();
+  banc.charger();
+  banc.avancer(60_000);
+  assert.equal(banc.rapport.courtier, "present");
+});
+
+test("le courtier : le cadre retiré avant la réponse n'est jamais dit injoignable", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.frontiere.retirerLeCadre();
+  banc.avancer(60_000);
+  assert.equal(banc.rapport.courtier, null);
+});

@@ -110,10 +110,15 @@ n'ôte rien à l'ordre de grandeur.
 - **Ce que l'écran ne dit pas** : ce risque précis, par décision du propriétaire pour le MVP. Il est
   écrit ici et dans [`SECURITY.md`](../SECURITY.md).
 
-## 7. Hors connexion, après un premier démarrage
+## 7. Une connexion pour ouvrir l'application
 
-- **Ce qui est dit** : le premier démarrage a besoin d'Internet ; ensuite l'application redémarre
-  sans connexion, mais elle ne peut pas savoir si une nouvelle version existe.
+- **Ce qui est dit** : il faut Internet au premier démarrage, puis à chaque réouverture de
+  l'application ; sans connexion, le coffre s'ouvre, mais l'application ne s'affiche pas.
+- **Pourquoi** : l'adresse applicative, qui sert le document du cadre, n'est pas dans la réserve
+  (ADR 0038). Rails démarre sans connexion, mais rien ne peut l'afficher. La page le constate,
+  masque le cadre et le dit avant le démarrage (#640, `public/coquille/presence-du-courtier.mjs`).
+- **Ce qui marche** : une coupure pendant l'usage ne change rien
+  (`tests/browser/coquille-cadre-injoignable.spec.mjs`).
 - **Fondement** : ADR 0046 et ADR 0048 ; scénario `tests/e2e/hors-ligne.spec.mjs` joué en CI sur
   l'arbre publié (#323). Hors connexion, un retrait de version est **invisible** (ADR 0048), et il
   n'y a aucune durée maximale, sans échéance (#347).

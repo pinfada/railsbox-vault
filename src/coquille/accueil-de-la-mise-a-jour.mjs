@@ -96,6 +96,11 @@ export function versionAffichee(rapport) {
     : "";
 }
 
+/** L'adresse applicative ne répond pas (#640) : rien ne peut s'afficher, donc rien ne se démarre. */
+export function cadreInjoignable(rapport) {
+  return rapport?.courtier === "injoignable";
+}
+
 /** Le code du REFUS de déphasage qui tient encore (Q7), ou `null`. */
 export function refusQuiTient(rapport) {
   const dephasage = rapport?.dephasage;
@@ -192,6 +197,7 @@ export function demarrerEstPossible(rapport) {
  * @param {{ dephasage?: object | null }} rapport
  */
 export function attenduSousLeDephasage(rapport) {
+  if (cadreInjoignable(rapport)) return MESSAGES.attenduSansLeCadre;
   if (refusQuiTient(rapport) !== null) return MESSAGES.attenduSousUnRefus;
   if (repriseSeule(rapport?.dephasage)) return MESSAGES.attenduDeLaReprise;
   if (installationInachevee(rapport)) return MESSAGES.attenduDeLInstallationInachevee;
@@ -232,6 +238,8 @@ export function texteDeSauvegardePrete(etaitDemarree, taille = null) {
  * @param {{ application?: object | null }} rapport
  */
 export function texteDeDemarrage(rapport, options = {}) {
+  // Démarrée derrière un cadre masqué, l'application n'est rien pour la personne (#640).
+  if (cadreInjoignable(rapport)) return "";
   const publiee = rapport?.application?.demarree === true ? rapport.application.miseAJour : null;
   const base =
     publiee?.geste === true &&
@@ -278,6 +286,7 @@ function mentionHorsConnexion(rapport, options) {
  * @param {{ dephasage?: object | null }} rapport
  */
 export function texteDeLEspaceEnAttente(rapport) {
+  if (cadreInjoignable(rapport)) return MESSAGES.applicationSansLeCadre;
   if (refusQuiTient(rapport) !== null) return MESSAGES.applicationEnAttenteSousUnRefus;
   if (repriseSeule(rapport?.dephasage)) return MESSAGES.applicationEnAttenteDeLaReprise;
   if (installationInachevee(rapport)) return MESSAGES.applicationEnAttenteDeLInstallation;

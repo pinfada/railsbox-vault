@@ -22,7 +22,8 @@ Le MVP est réussi lorsqu'un gardien peut, avec des données synthétiques :
 1. installer l'application de référence depuis une publication statique ;
 2. créer une donnée et une pièce jointe dans Rails ;
 3. fermer tous les contextes du navigateur ;
-4. rouvrir hors ligne et retrouver exactement cette mutation ;
+4. rouvrir avec une connexion et retrouver exactement cette mutation ; sans connexion, savoir avant
+   le démarrage que l'application ne s'affichera pas, et pourquoi (#640) ;
 5. exporter un point cohérent du volume ;
 6. restaurer cet export depuis une autre origine ;
 7. recevoir un refus explicite si application, runtime ou format sont incompatibles.
