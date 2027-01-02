@@ -1,0 +1,12 @@
+{
+  "secretsAssumesPublics": [
+    { "fichier": "config/locales/en.yml", "cle": "password" },
+    { "fichier": "config/locales/en.yml", "cle": "password_confirmation" },
+    { "fichier": "config/locales/en.yml", "cle": "weak_password" },
+    { "fichier": "config/locales/en.yml", "cle": "invalid_credentials" },
+    { "fichier": "db/seeds.rb", "cle": "credentials_ref" },
+    { "fichier": "db/seeds.rb", "cle": "webhook_signing_secret_ref" },
+    { "fichier": "db/seeds.rb", "cle": "password" },
+    { "fichier": "db/seeds.rb", "cle": "password_confirmation" }
+  ]
+}

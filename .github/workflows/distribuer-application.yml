@@ -133,6 +133,18 @@ jobs:
           git -C "$GITHUB_WORKSPACE/application" fetch --depth 1 -- origin "$APP_GIT_REF"
           git -C "$GITHUB_WORKSPACE/application" checkout --detach FETCH_HEAD
 
+      # BRANCHE D'ESSAI #623, jamais fusionnée : ajoute à la copie clonée ce que le propriétaire
+      # de pinfada/sharemybag devra changer chez lui.
+      - name: Préparer la copie de sharemybag (essai)
+        run: |
+          APP="$GITHUB_WORKSPACE/application"
+          cp essai/sharemybag/vault-app.json "$APP/vault-app.json"
+          git -C "$APP" rm -q config/secrets.yml
+          if [[ -f essai/sharemybag/coffre_https.rb ]]; then
+            cp essai/sharemybag/coffre_https.rb "$APP/config/initializers/coffre_https.rb"
+          fi
+          git -C "$APP" status --short
+
       - name: Fabriquer le runtime et le paquet
         env:
           APP_SOURCE: ${{ inputs.source }}
