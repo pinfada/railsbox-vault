@@ -79,6 +79,20 @@ test("la demande attend le constat du Worker, le bouton rouvert et l'écran de l
   assert.equal(b.clics, 1);
 });
 
+test("sans le cadre, rien ne démarre (#640) ; une réponse tardive laisse partir la demande", () => {
+  const b = banc();
+  b.retour.demander({ texte: "Ouvert." });
+  for (const courtier of ["attendu", "injoignable"]) {
+    b.rapport = { dephasage: { issue: "ouvrir" }, courtier };
+    b.retour.tenter();
+    assert.equal(b.clics, 0, courtier);
+  }
+  b.rapport = { dephasage: { issue: "ouvrir" }, courtier: "present" };
+  b.retour.tenter();
+  b.retour.tenter();
+  assert.equal(b.clics, 1);
+});
+
 test("rien ne part à la place d'un choix, sous un refus, sans application, ni en vue complète", () => {
   for (const issue of ["mettre-a-jour", "refus", "installer", null]) {
     const b = banc({ issue });

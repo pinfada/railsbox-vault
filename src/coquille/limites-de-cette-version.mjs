@@ -57,10 +57,10 @@ export const LIMITES = Object.freeze({
     }),
     Object.freeze({
       cle: "hors-connexion",
-      titre: "Hors connexion, après un premier démarrage",
+      titre: "Une connexion pour ouvrir l'application",
       texte:
-        "Le premier démarrage a besoin d'Internet. Ensuite, l'application redémarre sans " +
-        "connexion, mais elle ne peut pas savoir si une nouvelle version existe.",
+        "Il faut Internet au premier démarrage, puis à chaque réouverture de l'application. Sans " +
+        "connexion, votre coffre s'ouvre, mais l'application ne s'affiche pas.",
     }),
   ]),
   detail: Object.freeze({

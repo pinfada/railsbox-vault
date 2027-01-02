@@ -18,6 +18,9 @@ document suit cet objectif ; il ne remplace ni les exigences `VAULT-*`, ni les g
 | 3        | Publier une version installable et maintenable                           | Construction depuis un environnement propre, artefacts vérifiés, test sur hébergement statique, procédure de retour et de support, contrôles de publication complets                | Outillage existant ; qualification complète à réexécuter et contrôler                             |
 | 3        | Valider la compréhension par des utilisateurs                            | Sessions avec des personnes non techniques, réussites et difficultés consignées, puis corrections vérifiées                                                                         | Relecture préparée ; aucune session constatée dans le dépôt                                       |
 
+Précision sur « hors ligne » : le travail sans connexion est tenu une fois l'application ouverte ;
+la réouverture sans connexion est reportée après le MVP (#640).
+
 ## Migration sans perte : deux opérations distinctes
 
 La migration de format `migrateVolume` sait déjà convertir un v3 réel en v4, avec sauvegarde

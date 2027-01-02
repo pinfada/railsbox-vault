@@ -19,7 +19,8 @@ distribue le logiciel ; il n'héberge pas le volume personnel de l'utilisateur.
 
 La souveraineté ne se limite pas à stocker un fichier dans OPFS. L'utilisateur doit pouvoir :
 
-1. travailler sans connexion après installation ;
+1. travailler sans connexion après installation ; aujourd'hui, c'est tenu une fois l'application
+   ouverte, et la réouverture sans connexion est reportée après le MVP (#640) ;
 2. savoir quelle version du logiciel ouvre son volume ;
 3. exporter une sauvegarde complète dans un format documenté ;
 4. restaurer cette sauvegarde sur un autre appareil ou une autre origine ;

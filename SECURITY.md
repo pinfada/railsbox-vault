@@ -1387,12 +1387,14 @@ bfcache, quota réel hors Chromium, installation sous un vrai réseau lent. **Li
 livraison** : `tests/browser/reserve-messages.spec.mjs` est ignorée sous Chromium (« mesuré :
 Chromium n'expose pas `navigator.serviceWorker` aux Workers dédiés », exception déclarée par projet)
 ; le boot hors connexion n'est prouvé que sous Chromium ; l'origine **applicative** n'est pas dans
-la réserve (ADR 0038, hors périmètre) ; la **séquence** de publication est, par défaut, le nombre de
-commits de l'historique (un dépôt superficiel ou une publication de production sans `--sequence <n>`
-retombe sur 1 avec un avertissement : une séquence trop basse est annoncée « version différente ou
-plus ancienne ») ; **TOFU / origine hostile, sans défense aujourd'hui** : le bootstrap n'est pas
-vérifié, et aucune signature des versions de la coquille n'existe (#347 ; risque accepté pour des
-données non sensibles, [ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)).
+la réserve (ADR 0038, hors périmètre), donc l'application **ne s'affiche pas** sans connexion : la
+page masque le cadre et le dit avant le démarrage (#640) ; la **séquence** de publication est, par
+défaut, le nombre de commits de l'historique (un dépôt superficiel ou une publication de production
+sans `--sequence <n>` retombe sur 1 avec un avertissement : une séquence trop basse est annoncée «
+version différente ou plus ancienne ») ; **TOFU / origine hostile, sans défense aujourd'hui** : le
+bootstrap n'est pas vérifié, et aucune signature des versions de la coquille n'existe (#347 ; risque
+accepté pour des données non sensibles,
+[ADR 0066](docs/decisions/0066-la-page-du-coffre-n-est-pas-authentifiee.md)).
 
 ## Gates d'utilisation
 
@@ -1948,12 +1950,12 @@ L'[ADR 0044](docs/decisions/0044-le-magasin-d-artefacts.md) range le rootfs et l
 
 ### Le démarrage hors connexion : le descripteur scellé (#247, D1g, ADR 0046)
 
-- **(a) Démarrage hors connexion avec les en-têtes de production : il ne fonctionne PAS.** Le code
-  de la coquille est servi `no-cache` (ADR 0023) ; un Worker neuf créé réseau coupé ne peut pas
-  importer ses modules, et le démarrage échoue en `VAULT_COQUILLE_GESTE_ROMPU` avant de lire la
-  réserve. Le lot 5 vert ne l'éprouve que sous un harnais qui met le code en cache. Décision prise
-  (option b de #299 : un Service Worker de la coquille) ; livraison par la tranche D1h, pas par #298
-  ; suivi #299.
+- **(a) Historique, levé par D1h-b (#323, ADR 0048) : démarrage hors connexion avec les en-têtes de
+  production, il ne fonctionnait pas.** Le code de la coquille est servi `no-cache` (ADR 0023) ; un
+  Worker neuf créé réseau coupé ne peut pas importer ses modules, et le démarrage échoue en
+  `VAULT_COQUILLE_GESTE_ROMPU` avant de lire la réserve. Le lot 5 vert ne l'éprouve que sous un
+  harnais qui met le code en cache. Décision prise (option b de #299 : un Service Worker de la
+  coquille) ; livraison par la tranche D1h, pas par #298 ; suivi #299.
 - **(b) WebKit ignore `only-if-cached`.** Une requête réseau part ; la lecture de `libv86` n'est «
   hors réseau » que si le réseau est réellement coupé — la requête échoue alors, et le refus typé
   est le même. Chromium et Firefox ne touchent pas au réseau. Suivi #299/D1h.
@@ -2026,7 +2028,8 @@ coffre elle-même. Le démarrage a lieu après le déverrouillage : la clé est 
   par rien aujourd'hui (#347) ; et **hors de l'arbre publié** (dépôt vivant, `tools/serve.mjs`),
   `libv86` garde la confiance de l'origine, comme tout le code de la coquille. **En production, le
   démarrage hors connexion fonctionne** sous les en-têtes de production, prouvé par l'E2E sur
-  l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium).
+  l'arbre publié (`tests/e2e/hors-ligne.spec.mjs`, Chromium). Ce démarrage est celui de Rails ; son
+  affichage demande l'origine applicative, donc une connexion (#640).
 
 ## Le catalogue d'applications sur l'origine du coffre (`#ouvrir=<id>`, #368)
 

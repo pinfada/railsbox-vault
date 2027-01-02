@@ -24,7 +24,7 @@ const ATTENDUES = Object.freeze({
   memoire: /512 Mo[\s\S]*1,5 Go[\s\S]*1,2 Go/,
   donnees: /aucune donnée (réelle|sensible)/i,
   paquet: /lien de distribution signée/,
-  "hors-connexion": /premier démarrage[\s\S]*Internet/,
+  "hors-connexion": /Internet au premier démarrage[\s\S]*réouverture[\s\S]*ne s'affiche pas/,
 });
 
 const phrases = (texte) => texte.split(/(?<=[.!?])\s+/).filter(Boolean);
