@@ -40,6 +40,7 @@ const { manifesteAvecIntention, parseManifest, serializeManifest } =
   await import("../../src/vm/volume-manifest.mjs");
 const { ARCHIVE_ERROR_CODES } = await import("../../src/vm/archive-errors.mjs");
 const { STORAGE_ERROR_CODES } = await import("../../src/vm/storage-errors.mjs");
+const { PAGE_OCTETS } = await import("../../src/vm/enveloppe/fichier-enveloppe.mjs");
 const { SECTOR_SIZE } = await import("../../src/vm/block-geometry.mjs");
 const { derivateurRecuperation } =
   await import("../../src/vm/derivation/derivateur-recuperation.mjs");
@@ -409,6 +410,247 @@ test("une restauration COUPÉE avant le manifeste se RÉPARE par le même geste"
   assert.ok(secteur.every((octet) => octet === MOTIF_DE_RAILS));
 });
 
+test("#584 une reprise refusée conserve le disque, les clés, l'engagement et le stockage applicatif", async (t) => {
+  const { banc, code } = await coffreOuvert();
+  const { archive } = await sauvegarde(workerSur(banc));
+  const octets = new Uint8Array(await archive.arrayBuffer());
+  octets[octets.length - 1] ^= 1;
+  const alteree = new File([octets], "abimee.rbvault");
+
+  for (const [motif, refus, cles] of [
+    ["archive", ARCHIVE_ERROR_CODES.recuperationAlteree, "entières"],
+    ["manifeste", "VAULT_IMPORT_TARGET_NOT_EMPTY", "courtes"],
+    ["quota", "VAULT_IMPORT_SPACE_INSUFFICIENT", "courtes"],
+    ["vidage avec disque seul", CODES_REFUS_COQUILLE.effacementNonServi, "absentes"],
+    ["vidage avec clés courtes", CODES_REFUS_COQUILLE.effacementNonServi, "courtes"],
+  ]) {
+    await t.test(motif, async () => {
+      const ailleurs = magasin();
+      await restaurationCoupeeAvantLeManifeste(ailleurs, archive);
+      if (cles === "absentes") await ailleurs.retirer("coquille.cles");
+      if (cles === "courtes") await ailleurs.ecrire("coquille.cles", Uint8Array.of(1));
+      const fichiers = [
+        "application",
+        "application.manifest",
+        "application.engagement",
+        "coquille.cles",
+      ];
+      const relever = () => fichiers.map((nom) => ailleurs.lire(nom));
+      const avant = relever();
+      const manifesteTardif = Uint8Array.of(1);
+      const base = primitivesDe(ailleurs, { ouvrirLeDisque });
+      let vidages = 0;
+      const reprise = workerSur(ailleurs, {
+        etat: ETATS_DU_VOLUME.verrouille,
+        kek: null,
+        primitives: {
+          ...base,
+          cibleDImport(nom) {
+            const cible = base.cibleDImport(nom);
+            return {
+              ...cible,
+              async inspect() {
+                // Le voisin apparaît après le constat sous verrou et avant la lecture de la cible.
+                if (motif === "manifeste") {
+                  await ailleurs.ecrire("application.manifest", manifesteTardif);
+                }
+                return cible.inspect();
+              },
+            };
+          },
+          budget: () =>
+            motif === "quota"
+              ? {
+                  reserve: async () => ({
+                    state: "insuffisant",
+                    available: 0,
+                    sufficient: false,
+                  }),
+                }
+              : null,
+        },
+        vider: async () => {
+          vidages += 1;
+          assert.deepEqual(relever(), avant, "le vidage est demandé avant le retrait");
+          throw Object.assign(new Error("vidage refusé"), {
+            code: CODES_REFUS_COQUILLE.effacementNonServi,
+          });
+        },
+      });
+      await assert.rejects(
+        reprise.portabilite.servir(
+          TYPES_PRIVILEGIES.restaurer,
+          { archive: motif === "archive" ? alteree : archive },
+          "refus",
+        ),
+        { code: refus },
+      );
+      const attendu =
+        motif === "manifeste" ? [avant[0], manifesteTardif, ...avant.slice(2)] : avant;
+      assert.deepEqual(relever(), attendu, "le refus doit conserver les octets présents");
+      assert.equal(vidages, motif.startsWith("vidage") ? 1 : 0);
+
+      if (motif === "manifeste") return;
+      const suite = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+      await suite.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, "reprise");
+      assert.equal(suite.reponses.at(-1).corps.reparee, true);
+      assert.ok((await relireParLeCode(ailleurs, code)).every((octet) => octet === MOTIF_DE_RAILS));
+    });
+  }
+});
+
+test("#587 chaque coupure laisse un emplacement reprenable ou un coffre déjà complet", async (t) => {
+  const { banc } = await coffreOuvert();
+  const { archive } = await sauvegarde(workerSur(banc));
+  const alteree = new Uint8Array(await archive.arrayBuffer());
+  alteree[alteree.length - 1] ^= 1;
+  const mauvaise = new File([alteree], "abimee.rbvault");
+
+  for (const phase of [
+    "disque",
+    "avant les clés",
+    "clés vides",
+    "clés à un octet",
+    "première page des clés seule",
+    "engagement",
+    "manifeste vide",
+    "manifeste complet",
+  ]) {
+    await t.test(phase, async () => {
+      const ailleurs = magasin();
+      const base = primitivesDe(ailleurs, { ouvrirLeDisque });
+      const primitives = {
+        ...base,
+        async ecrireVoisin(nom, octets) {
+          const longueurs = {
+            "avant les clés": null,
+            "clés vides": 0,
+            "clés à un octet": 1,
+            "première page des clés seule": PAGE_OCTETS,
+          };
+          if (!Object.hasOwn(longueurs, phase)) return base.ecrireVoisin(nom, octets);
+          if (longueurs[phase] !== null) {
+            await base.ecrireVoisin(nom, octets.subarray(0, longueurs[phase]));
+          }
+          throw coupure();
+        },
+        cibleDImport(nom) {
+          const cible = base.cibleDImport(nom);
+          return {
+            ...cible,
+            async open(options) {
+              const disque = await cible.open(options);
+              if (phase !== "disque") return disque;
+              return {
+                ...disque,
+                async write(debut, octets) {
+                  await disque.write(debut, octets.subarray(0, 512));
+                  throw coupure();
+                },
+              };
+            },
+            async commitEngagement(octets) {
+              if (phase !== "engagement") return cible.commitEngagement(octets);
+              await ailleurs.ecrire("application.engagement", octets.subarray(0, 1));
+              throw coupure();
+            },
+            async commitManifest(octets) {
+              if (phase === "manifeste vide") {
+                await ailleurs.ecrire("application.manifest", new Uint8Array(0));
+              } else {
+                await cible.commitManifest(octets);
+              }
+              throw coupure();
+            },
+          };
+        },
+      };
+      const verrouille = { etat: ETATS_DU_VOLUME.verrouille, kek: null };
+      const lancer = (worker, fichier) =>
+        worker.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive: fichier }, "r");
+      await assert.rejects(lancer(workerSur(ailleurs, { ...verrouille, primitives }), archive), {
+        code: "COUPURE",
+      });
+
+      const noms = [
+        "application",
+        "application.manifest",
+        "application.engagement",
+        "coquille.cles",
+      ];
+      const relever = () => noms.map((nom) => ailleurs.lire(nom));
+      const avant = relever();
+      const reprise = workerSur(ailleurs, verrouille);
+      if (phase === "clés vides") {
+        assert.deepEqual(await ailleurs.stat("coquille.cles"), { present: true, size: 0 });
+      }
+      if (phase === "manifeste complet") {
+        assert.equal(await reprise.portabilite.constater(), "coffre");
+        for (const fichier of [mauvaise, archive]) {
+          await assert.rejects(lancer(reprise, fichier), {
+            code: CODES_REFUS_COQUILLE.emplacementOccupe,
+          });
+        }
+        assert.deepEqual(relever(), avant);
+        return;
+      }
+
+      assert.equal(await reprise.portabilite.constater(), "restauration-interrompue");
+      await assert.rejects(lancer(reprise, mauvaise), {
+        code: ARCHIVE_ERROR_CODES.recuperationAlteree,
+      });
+      assert.deepEqual(relever(), avant);
+      await lancer(reprise, archive);
+      assert.equal(reprise.reponses.at(-1).corps.reparee, true);
+      assert.equal(await reprise.portabilite.constater(), "coffre");
+    });
+  }
+});
+
+test("#587 la reprise accepte une sauvegarde plus ancienne ou plus récente du même coffre", async (t) => {
+  const { banc, code } = await coffreOuvert();
+  const ancienne = await sauvegarde(workerSur(banc));
+  const ecrireUnSecteur = async (octet) => {
+    const disque = await openOpfsVolume({
+      name: "application",
+      cle: A.DEK.slice(),
+      identifiantVolume: IDENTIFIANT_DU_COFFRE,
+      openHandle: banc.store.openHandle,
+    });
+    try {
+      await disque.write(5 * SECTOR_SIZE, new Uint8Array(SECTOR_SIZE).fill(octet));
+      await disque.flush();
+    } finally {
+      await disque.close();
+    }
+  };
+  await ecrireUnSecteur(0x66);
+  const coupee = await sauvegarde(workerSur(banc));
+  await ecrireUnSecteur(0x77);
+  const recente = await sauvegarde(workerSur(banc));
+
+  for (const [nom, sauvegardeDeReprise, octet] of [
+    ["plus ancienne", ancienne, MOTIF_DE_RAILS],
+    ["plus récente", recente, 0x77],
+  ]) {
+    await t.test(nom, async () => {
+      const ailleurs = magasin();
+      await restaurationCoupeeAvantLeManifeste(ailleurs, coupee.archive);
+      const reprise = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+      await reprise.portabilite.servir(
+        TYPES_PRIVILEGIES.restaurer,
+        { archive: sauvegardeDeReprise.archive },
+        "reprise",
+      );
+      assert.equal(reprise.reponses.at(-1).corps.reparee, true);
+      assert.deepEqual(
+        await relireParLeCode(ailleurs, code),
+        new Uint8Array(SECTOR_SIZE).fill(octet),
+      );
+    });
+  }
+});
+
 test("une RÉPARATION coupée à CHAQUE rang ne laisse jamais un coffre sans disque, et le même geste la reprend", async () => {
   // Revue de la PR #208, constat 3 : la réparation retirait `application` puis `coquille`. Coupée
   // entre les deux, elle laissait l'enveloppe du domaine `recuperation` SANS disque — un « coffre »
@@ -420,6 +662,8 @@ test("une RÉPARATION coupée à CHAQUE rang ne laisse jamais un coffre sans dis
   for (let rang = 1; rang < 100; rang += 1) {
     const ailleurs = magasin();
     await restaurationCoupeeAvantLeManifeste(ailleurs, archive);
+    await ailleurs.ecrire("coquille.cles", Uint8Array.of(1));
+    const abimee = new File([archive.slice(0, -1)], "tronquee.rbvault");
     const reparation = workerSur(ailleurs, {
       etat: ETATS_DU_VOLUME.verrouille,
       kek: null,
@@ -441,6 +685,13 @@ test("une RÉPARATION coupée à CHAQUE rang ne laisse jamais un coffre sans dis
       `rang ${rang} : la réparation coupée laisse l'état « ${etat} »`,
     );
     const reprise = workerSur(ailleurs, { etat: ETATS_DU_VOLUME.verrouille, kek: null });
+    const noms = ["application", "application.manifest", "application.engagement", "coquille.cles"];
+    const relever = () => noms.map((nom) => ailleurs.lire(nom));
+    const avant = relever();
+    await assert.rejects(
+      reprise.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive: abimee }, `refus${rang}`),
+    );
+    assert.deepEqual(relever(), avant, `rang ${rang} : le refus laisse les restes en place`);
     await reprise.portabilite.servir(TYPES_PRIVILEGIES.restaurer, { archive }, `reprise${rang}`);
     assert.equal(reprise.reponses.at(-1).corps.restauree, true, `rang ${rang}`);
     const secteur = await relireParLeCode(ailleurs, code);

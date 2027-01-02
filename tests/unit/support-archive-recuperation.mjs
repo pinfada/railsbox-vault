@@ -56,17 +56,26 @@ export function descripteurDeManifeste(identifiantVolume = VOLUME_A) {
   });
 }
 
-/**
- * Magasin de fichiers avec ses primitives de voisinage.
- *
- * `removeSidecar` RETAILLE à zéro plutôt que de supprimer : le double de #6 ne connaît pas la
- * suppression, et un fichier de taille nulle est exactement ce que `statOpfsVolume` rapporte comme
- * absent (`present: size > 0`). La distinction n'existe pas ici, et l'y inventer ferait diverger le
- * banc du support réel dans l'autre sens.
- */
+/** Le voisinage distingue les fichiers vides des fichiers absents, comme OPFS. */
 export function magasin() {
-  const store = createSyncAccessStore();
-  const stat = async (nom) => ({ present: store.sizeOf(nom) > 0, size: store.sizeOf(nom) });
+  const contenu = createSyncAccessStore();
+  const fichiers = new Set();
+  const store = {
+    ...contenu,
+    async openHandle(nom) {
+      const handle = await contenu.openHandle(nom);
+      fichiers.add(nom);
+      return handle;
+    },
+    resize(nom, taille) {
+      contenu.resize(nom, taille);
+      fichiers.add(nom);
+    },
+  };
+  const stat = async (nom) => ({
+    present: fichiers.has(nom),
+    size: fichiers.has(nom) ? contenu.sizeOf(nom) : 0,
+  });
   const ecrire = async (nom, octets) => {
     const handle = await store.openHandle(nom);
     try {
@@ -80,9 +89,9 @@ export function magasin() {
   const lire = (nom) => (store.sizeOf(nom) > 0 ? store.snapshot(nom) : null);
   const readFile = async (nom, taille) => store.snapshot(nom).subarray(0, taille);
   const retirer = async (nom) => {
-    const present = store.sizeOf(nom) > 0;
-    store.resize(nom, 0);
-    return present;
+    if (!fichiers.delete(nom)) return false;
+    contenu.resize(nom, 0);
+    return true;
   };
   return { store, stat, ecrire, lire, readFile, retirer };
 }
