@@ -76,12 +76,18 @@ function copierLeDepot(etiquette, avecModules) {
  * `NODE_TEST_CONTEXT` est retiré de l'environnement de l'enfant : hérité, il ferait sortir un
  * `node --test` avec le code 0 quoi qu'il arrive, et un mutant vivant passerait pour mort.
  */
-function rejouer(atelier, epreuves) {
+function rejouer(atelier, epreuves, filtre) {
   const environnement = { ...process.env };
   delete environnement.NODE_TEST_CONTEXT;
   const resultat = spawnSync(
     process.execPath,
-    [`--max-old-space-size=${TAS_MAXIMAL_MO}`, "--test", "--test-timeout=60000", ...epreuves],
+    [
+      `--max-old-space-size=${TAS_MAXIMAL_MO}`,
+      "--test",
+      "--test-timeout=60000",
+      ...(filtre === undefined ? [] : ["--test-reporter=tap", `--test-name-pattern=${filtre}`]),
+      ...epreuves,
+    ],
     { cwd: atelier, encoding: "utf8", env: environnement },
   );
   const sortie = `${resultat.stdout ?? ""}${resultat.stderr ?? ""}`;
@@ -127,7 +133,21 @@ function eprouver(atelier, mutation) {
     };
   }
 
-  const base = rejouer(atelier, mutation.epreuves);
+  const base = rejouer(atelier, mutation.epreuves, mutation.filtre);
+  if (
+    mutation.filtre !== undefined &&
+    base.status === 0 &&
+    ![...base.sortie.matchAll(/^ok \d+ - (.+)$/gm)].some(
+      ([, nom]) => !mutation.epreuves.includes(nom) && !/ # (?:SKIP|TODO)\b/i.test(nom),
+    )
+  ) {
+    return {
+      ...identite,
+      applicable: false,
+      tue: false,
+      raison: "aucune épreuve exécutée par le filtre.",
+    };
+  }
   if (base.status !== 0) {
     return {
       ...identite,
@@ -147,7 +167,7 @@ function eprouver(atelier, mutation) {
         raison: `le fichier muté NE SE LIT PLUS (erreur de syntaxe) : n'importe quelle épreuve le tuerait, et la garde ne serait pas mesurée pour autant.`,
       };
     }
-    const mute = rejouer(atelier, mutation.epreuves);
+    const mute = rejouer(atelier, mutation.epreuves, mutation.filtre);
     // NON CONCLUANT, et jamais « tuée ». Un enfant terminé par un SIGNAL, non démarré, ou qui a
     // épuisé son tas n'a pas rendu de verdict : il s'est arrêté. Compter cela pour une mise à mort
     // reviendrait à croire qu'une garde est éprouvée parce que la retirer fait planter le
