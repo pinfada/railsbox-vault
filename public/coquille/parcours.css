@@ -1744,6 +1744,19 @@ html[data-travail-pret="true"] #version-refusee {
   font-size: 14px;
 }
 
+/* L'avis d'un cadre masqué (#640) : un avertissement, pas un refus de la personne. */
+#cadre-injoignable:not([hidden]) {
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--laiton);
+  border-left-width: 4px;
+  border-radius: 10px;
+}
+#cadre-injoignable p {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
 #rappel-de-recuperation:not([hidden]) {
   margin: 12px 0;
   padding: 10px 12px;

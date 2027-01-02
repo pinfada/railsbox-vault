@@ -127,6 +127,14 @@
             <a id="proprietaire-indisponible-guide" rel="noopener noreferrer"></a>
           </p>
         </section>
+        <!--
+          L'ADRESSE APPLICATIVE NE RÉPOND PAS (#640) : dit dès que la page le constate, coffre fermé
+          compris, donc avant tout démarrage. Le geste RECHARGE la page ; le coffre n'est pas touché.
+        -->
+        <div id="cadre-injoignable" hidden>
+          <p id="cadre-injoignable-texte" role="alert"></p>
+          <button id="recharger-la-page" type="button">Recharger la page</button>
+        </div>
         <p id="parcours-attente" role="status" aria-live="polite"></p>
         <p id="parcours-reussite" role="status" aria-live="polite"></p>
         <p id="parcours-refus" role="alert"></p>

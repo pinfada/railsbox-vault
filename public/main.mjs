@@ -75,6 +75,8 @@ const rapport = {
   canalPrivilegie: "absent",
   cadreApplicatif: "non-cree",
   portOctroye: false,
+  /** L'adresse applicative répond-elle (#640) ? `null` sans cadre ; sinon `presence-du-courtier.mjs`. */
+  courtier: null,
   // Le JOURNAL des étapes, dans l'ordre où elles ont eu lieu. Il rend l'ordre du cycle de vie
   // OBSERVABLE plutôt que promis : l'épreuve lit une suite, pas une affirmation.
   journal: [],

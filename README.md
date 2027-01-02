@@ -44,7 +44,9 @@ Le détail est dans l'[architecture](docs/architecture.md) et le [modèle de men
   coquille : la page du banc est capturée puis fermée, et un nouveau Worker reprend l'état. Le boot
   complet de reprise prend 0,92 s sur un essai unique sous Chromium, et le p95 est de 0,84 s au
   harnais Node, dix essais sur l'environnement de référence ;
-- le démarrage hors connexion, une fois l'application installée (ADR 0046, ADR 0048).
+- l'usage sans connexion d'une application déjà ouverte. La rouvrir ou recharger la page demande une
+  connexion : Rails démarre depuis la réserve (ADR 0046, ADR 0048), mais l'adresse qui affiche
+  l'application n'y est pas, et la page le dit avant le démarrage (#640).
 
 Les mesures et leurs protocoles sont dans les [attributs de qualité](docs/quality-attributes.md).
 

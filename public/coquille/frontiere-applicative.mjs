@@ -23,6 +23,7 @@ import {
   evaluerRequeteRelayee,
   relaisAbandonne,
 } from "/src/coquille/relais-http.mjs";
+import { creerLaVeilleDuCourtier } from "./presence-du-courtier.mjs";
 
 // ADR 0038, § File d'attente. La taille d'une chaîne base64 est comptée en UTF-16.
 const REQUETES_EN_VOL_MAXIMUM = 32;
@@ -59,6 +60,8 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
    * coquille qui a cessé de servir ne recommence pas sans un rechargement.
    */
   let relaisRetire = false;
+  /** Le courtier a-t-il répondu ? Un constat pour la page (#640), jamais une condition d'octroi. */
+  const veille = creerLaVeilleDuCourtier({ rapport, publier });
 
   window.addEventListener("message", (event) => {
     // Une annonce ne TRANSFÈRE rien (voir le raisonnement dans l'historique de `main.mjs` avant
@@ -120,7 +123,7 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     ]);
     rapport.portOctroye = true;
     rapport.journal.push("port-restreint-octroye");
-    publier();
+    veille.repondue();
   }
 
   const correlationsEnVol = new Set();
@@ -384,17 +387,25 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     // Un nouveau document dans cette fenêtre n'hérite pas du port du premier.
     let premierChargement = true;
     element.addEventListener("load", () => {
-      if (!premierChargement) return cesserDeServir();
+      if (!premierChargement) {
+        cesserDeServir();
+        return veille.remplacee();
+      }
       premierChargement = false;
       rapport.cadreApplicatif = "charge";
       mesurer("cadreApplicatifMs");
+      veille.chargee();
       publier();
     });
     cadre = element;
+    veille.commencer();
     rapport.journal.push("cadre-applicatif-cree");
     emplacementDuCadre.append(element);
     observerLeCadre = new MutationObserver(() => {
-      if (element.parentNode !== emplacementDuCadre) cesserDeServir();
+      if (element.parentNode === emplacementDuCadre) return;
+      cesserDeServir();
+      // Retiré par un tiers : rien ne peut plus s'afficher, la page le dit tout de suite (#640).
+      veille.perdue();
     });
     observerLeCadre.observe(emplacementDuCadre, { childList: true });
   }
@@ -412,6 +423,7 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
   /** Au verrouillage, arrêter le relais et retirer ses pixels dans le même geste. */
   function retirerLeCadre() {
     cesserDeServir();
+    veille.cesser();
     cadre?.remove();
     cadre = null;
     rapport.cadreApplicatif = "retire";

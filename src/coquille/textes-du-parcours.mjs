@@ -6,6 +6,7 @@ import { ecran } from "./fabrique-d-ecran.mjs";
 import { ECRANS_DE_LA_REVOCATION } from "./ecrans-de-la-revocation.mjs";
 import { avertissementDeRevocation } from "./textes-de-la-revocation.mjs";
 import { enMegaoctets } from "./taille-en-clair.mjs";
+import { MESSAGES_DU_CADRE } from "./textes-du-cadre.mjs";
 import {
   ATTENTE_DE_LA_MISE_A_JOUR,
   ATTENTE_DE_LA_REPRISE,
@@ -465,9 +466,10 @@ export const PROMESSE = Object.freeze({
         "vous demandez.",
     }),
     Object.freeze({
-      titre: "Elle marche hors ligne",
+      titre: "Une fois ouverte, elle continue sans Internet",
       preuve:
-        "Une fois démarrée, elle n'a plus besoin d'Internet : vous pouvez couper la connexion.",
+        "Si la connexion se coupe, vous continuez à travailler. Pour rouvrir l'application ou " +
+        "recharger la page, il faut une connexion.",
     }),
   ]),
 });
@@ -550,6 +552,7 @@ export const MESSAGES = Object.freeze({
     "L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur « " +
     "Démarrer l'application ».",
   applicationAffichee: "L'application est affichée.",
+  ...MESSAGES_DU_CADRE,
   // La zone de l'application ne nomme jamais un bouton absent (contre-recette QA de #249, 2).
   applicationEnAttenteDeLaReprise:
     "L'application n'est pas encore démarrée : elle s'affichera ici quand vous aurez cliqué sur « " +
