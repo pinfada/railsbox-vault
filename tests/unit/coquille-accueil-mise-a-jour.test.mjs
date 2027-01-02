@@ -247,6 +247,17 @@ test("tant que l'adresse applicative n'a pas répondu (#640), la page ne dit pas
   assert.equal(attenduSousLeDephasage({ courtier: null }), null);
 });
 
+test("pendant l'attente (#640), reprise et installation inachevée ne se voient promettre aucun bouton", () => {
+  for (const cas of [
+    { dephasage: { ...proposee(), reprise: true } },
+    { application: { demarree: false, installationInterrompue: true } },
+  ]) {
+    const rapport = { courtier: "attendu", ...cas };
+    assert.equal(attenduSousLeDephasage(rapport), MESSAGES.attenduAvantLeCadre);
+    assert.doesNotMatch(attenduSousLeDephasage(rapport), /bouton|démarrer/i);
+  }
+});
+
 test("la mention n'est dite que d'une application DÉMARRÉE : un refus ne prétend rien", () => {
   const rapport = {
     application: { demarree: false, horsConnexion: { rangeLe: RANGE_LE, version: "1.0.0" } },

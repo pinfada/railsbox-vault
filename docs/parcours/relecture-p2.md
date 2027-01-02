@@ -264,8 +264,7 @@ Messages qui peuvent s'afficher sur cet écran :
 - L'application est démarrée.
 - Hors connexion, version du 7 novembre 2026.
 - L'application est affichée.
-- La page prépare l'affichage de l'application. Le bouton pour la démarrer apparaît dès que c'est
-  prêt.
+- La page prépare l'affichage de l'application. La suite apparaît ici dès que c'est prêt.
 - L'application n'est pas encore démarrée : la page prépare son affichage.
 - L'application ne peut pas s'afficher pour le moment : l'adresse dont elle a besoin ne répond pas.
   Vos données restent dans votre coffre, sur cet appareil. Vérifiez votre connexion. Quand elle est

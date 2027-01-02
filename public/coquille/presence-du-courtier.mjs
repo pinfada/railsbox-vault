@@ -71,7 +71,11 @@ export function creerLaVeilleDuCourtier({ rapport, publier }) {
     remplacee() {
       if (enErreur || rapport.courtier !== COURTIER.present) dire(COURTIER.injoignable);
     },
-    /** Le cadre est retiré : plus rien à attendre. */
+    /** Un tiers a retiré le cadre : rien ne s'affichera sans recharger la page. */
+    perdue() {
+      dire(COURTIER.injoignable);
+    },
+    /** Le cadre est retiré par la coquille : plus rien à attendre. */
     cesser() {
       desarmer();
       rapport.courtier = null;

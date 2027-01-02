@@ -23,6 +23,8 @@ registerHooks({
 const { creerFrontiereApplicative } =
   await import("../../public/coquille/frontiere-applicative.mjs");
 
+const { blocsDeLEcran } = await import("../../public/coquille/blocs-de-l-ecran.mjs");
+
 const { RELAIS_EN_VOL_MAXIMUM, brancherLeRelaisDuWorker } =
   await import("../../public/relais-du-worker.mjs");
 
@@ -572,10 +574,29 @@ test("le courtier : le cadre retiré avant la réponse n'est jamais dit injoigna
   assert.equal(banc.rapport.courtier, null);
 });
 
-test("le courtier : le cadre retiré par un TIERS n'arme plus aucune alerte", (t) => {
+const departOffert = (rapport) =>
+  blocsDeLEcran({
+    ecranId: "travailler",
+    observation: { moyens: ["phrase"] },
+    rapport,
+    passkeyConnue: false,
+    demarrageEnCours: false,
+  }).includes("application");
+
+test("le courtier : le cadre retiré par un TIERS est dit injoignable, sans démarrage offert", (t) => {
   const banc = monterLaFrontiere(t);
   banc.charger();
+  banc.annoncer();
+  assert.equal(departOffert(banc.rapport), true);
   banc.cadre.remove();
+  assert.equal(banc.rapport.courtier, "injoignable");
+  assert.equal(departOffert(banc.rapport), false);
+});
+
+test("le courtier : le retrait du VERROUILLAGE ne laisse ni avis ni alerte à venir", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.charger();
+  banc.frontiere.retirerLeCadre();
   banc.avancer(60_000);
   assert.equal(banc.rapport.courtier, null);
 });

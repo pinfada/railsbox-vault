@@ -404,9 +404,8 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     observerLeCadre = new MutationObserver(() => {
       if (element.parentNode === emplacementDuCadre) return;
       cesserDeServir();
-      // Retiré par un tiers : plus de cadre, donc plus d'alerte à venir sur son adresse (#640).
-      veille.cesser();
-      publier();
+      // Retiré par un tiers : rien ne peut plus s'afficher, la page le dit tout de suite (#640).
+      veille.perdue();
     });
     observerLeCadre.observe(emplacementDuCadre, { childList: true });
   }

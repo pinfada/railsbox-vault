@@ -3,8 +3,7 @@
 
 export const MESSAGES_DU_CADRE = Object.freeze({
   attenduAvantLeCadre:
-    "La page prépare l'affichage de l'application. Le bouton pour la démarrer apparaît dès que " +
-    "c'est prêt.",
+    "La page prépare l'affichage de l'application. La suite apparaît ici dès que c'est prêt.",
   applicationAvantLeCadre:
     "L'application n'est pas encore démarrée : la page prépare son affichage.",
   cadreInjoignable:
