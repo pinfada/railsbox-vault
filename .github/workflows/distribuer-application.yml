@@ -143,6 +143,8 @@ jobs:
           if [[ -f essai/sharemybag/coffre_https.rb ]]; then
             cp essai/sharemybag/coffre_https.rb "$APP/config/initializers/coffre_https.rb"
           fi
+          sed -i "/^  gem 'minitest'/d" "$APP/Gemfile"
+          printf "\n# Aussi une dépendance d'activesupport : hors du groupe pour le coffre.\ngem 'minitest', '~> 5.18'\n" >> "$APP/Gemfile"
           git -C "$APP" status --short
 
       - name: Fabriquer le runtime et le paquet
