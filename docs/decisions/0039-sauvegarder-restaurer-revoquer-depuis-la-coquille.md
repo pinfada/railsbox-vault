@@ -152,15 +152,18 @@ confondrait.
   n'est contournée : `assertEnveloppeDuMemeVolume` juge la page contre le manifeste de l'archive
   comme partout ailleurs. Les attentes d'application (`expectations.app`) sont celles du descripteur
   servi quand il y en a un.
-- **Une restauration coupée se RÉPARE par le même geste.** Coupée avant le manifeste, elle laisse
-  soit un disque sans enveloppe, soit un disque à côté d'une enveloppe dont la page est encore du
-  domaine `recuperation` — la page d'une archive, qu'aucune mutation n'a réécrite. Ces deux
-  signatures sont `restaurationInterrompue` (`constaterLEmplacement`). Rien ne s'y ouvre : le
-  déverrouillage et l'inventaire rendent `VAULT_COQUILLE_RESTAURATION_INTERROMPUE`, et aucun coffre
-  neuf ne peut être créé par-dessus. Restaurer de nouveau retire les volumes `application` et
-  `coquille` avec leurs voisins, puis restaure. Ce n'est pas une destruction de données : ce qui est
-  retiré ne s'ouvre par rien, et l'utilisateur tient l'archive qui le redonne. Une installation
-  coupée (enveloppe du domaine `enveloppe`) n'est pas réclamée : elle reste à la reprise de #173.
+- **Une restauration coupée se reprend avec toute sauvegarde valide de ce coffre.** Il faut un
+  disque sans manifeste lisible, sans petit volume en service et sans trace de service. Les clés
+  peuvent être absentes, plus courtes qu'une page, ou porter une page de récupération suivie de
+  zéros. Une enveloppe ordinaire peut servir à reprendre une installation (#173). Une page entière
+  illisible ou une seconde page non nulle fait conserver le coffre.
+- **Une seule séquence de reprise.** L'import vérifie l'archive entière par blocs de 4 Mio, le
+  voisin manifeste et l'espace nécessaire. Le Worker demande ensuite le vidage de l'adresse
+  applicative (ADR 0069). Après son accord, il retire les restes, en commençant par les clés, puis
+  restaure. L'écriture des voisins de restauration publie chaque fichier entier à la fermeture de
+  son flux OPFS, puis franchit sa barrière. Une coupure avant de publier le manifeste laisse donc au
+  plus un manifeste vide. Un ancien manifeste non vide et illisible reste en place et fait refuser
+  l'import.
 - **Un coffre qui a SERVI n'est jamais réparé** (revue de la PR #208, constat 6). La signature d'une
   restauration coupée vaut aussi pour un coffre restauré, ouvert, écrit, dont le manifeste s'est
   perdu : ouvrir par le code ne réécrit pas l'enveloppe. Ce qui les sépare est une **trace de

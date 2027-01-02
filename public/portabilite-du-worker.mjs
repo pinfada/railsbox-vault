@@ -58,6 +58,7 @@ import { BlockJournal } from "/src/vm/block-journal.mjs";
 import { openOpfsVolume } from "/src/vm/opfs-block-backend.mjs";
 import { ouvrirVolumeBrut } from "/src/vm/opfs-volume-brut.mjs";
 import { STORAGE_ERROR_CODES, StorageError } from "/src/vm/storage-errors.mjs";
+import { toStorageError } from "/src/vm/opfs-error-mapping.mjs";
 import { createOpfsArchiveSink } from "/src/vm/opfs-archive-sink.mjs";
 import { createOpfsImportTarget } from "/src/vm/opfs-import-target.mjs";
 import {
@@ -66,13 +67,10 @@ import {
   openOpfsVolumeFile,
   removeOpfsVolume,
   statOpfsVolume,
+  VOLUME_DIRECTORY,
   voisinsDunVolume,
 } from "/src/vm/opfs-sync-access.mjs";
-import {
-  readSidecarBytes,
-  readVolumeManifest,
-  writeSidecarBytes,
-} from "/src/vm/opfs-volume-open.mjs";
+import { readSidecarBytes, readVolumeManifest } from "/src/vm/opfs-volume-open.mjs";
 import { bindNavigatorStorage, createStorageBudget } from "/src/vm/storage-budget.mjs";
 import { budgetQuiCedeLeMagasin } from "/src/vm/magasin-opfs.mjs";
 import {
@@ -150,6 +148,31 @@ function lireVoisinSansCreer(nom) {
     : readSidecarBytes(nom, primitives);
 }
 
+/** Publie un voisin entier à la fermeture du flux, puis franchit sa barrière de durabilité. */
+async function ecrireVoisinDeRestauration(nom, octets) {
+  try {
+    const racine = await navigator.storage.getDirectory();
+    const dossier = await racine.getDirectoryHandle(VOLUME_DIRECTORY);
+    const fichier = await dossier.getFileHandle(nom, { create: true });
+    const flux = await fichier.createWritable();
+    try {
+      await flux.write(octets);
+      await flux.close();
+    } catch (cause) {
+      await flux.abort().catch(() => {});
+      throw cause;
+    }
+    const handle = await openOpfsSyncAccess(nom);
+    try {
+      handle.flush();
+    } finally {
+      handle.close();
+    }
+  } catch (cause) {
+    throw toStorageError(cause, { operation: "write-sidecar", volume: nom });
+  }
+}
+
 /** Les primitives du SUPPORT réel. Une épreuve sous Node les remplace par un magasin double. */
 export const PRIMITIVES_OPFS = Object.freeze({
   observer: statOpfsVolume,
@@ -166,14 +189,14 @@ export const PRIMITIVES_OPFS = Object.freeze({
     handle.truncate(0);
     handle.flush();
   },
-  ecrireVoisin: writeSidecarBytes,
+  ecrireVoisin: ecrireVoisinDeRestauration,
   ouvrirLeDisque,
   async ouvrirLePuits(nom) {
     const handle = await openOpfsSyncAccess(nom);
     return { handle, puits: createOpfsArchiveSink(handle, { volume: nom }) };
   },
   fichier: openOpfsVolumeFile,
-  cibleDImport: (nom) => createOpfsImportTarget(nom),
+  cibleDImport: (nom) => createOpfsImportTarget(nom, { writeManifest: ecrireVoisinDeRestauration }),
   budget: () =>
     globalThis.navigator?.storage === undefined
       ? null
@@ -426,30 +449,38 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
   try {
     const decision = decisionDeRestauration(await constaterLEmplacement(prim));
     if (decision.code !== null) throw refus(decision.code);
-    // La RÉPARATION d'une restauration coupée (ADR 0039, décision 5) : ce qu'elle a laissé ne
-    // s'ouvre par rien — aucun manifeste —, et l'utilisateur tient encore l'archive qui le redonne.
-    //
-    // L'ORDRE est la garde (revue de la PR #208, constat 3) : `coquille` d'abord, qui emporte
-    // l'enveloppe `coquille.cles`, puis le disque. Coupée entre les deux, la réparation laisse un
-    // disque SANS enveloppe — une restauration interrompue, que le même geste reprend. Dans l'ordre
-    // inverse, elle laissait une enveloppe sans disque : un « coffre » que le code ouvrait. Le fichier
-    // `coquille` étant TENU, il est vidé par son handle, après ses voisins ; un fichier vide n'est pas
-    // un volume (`constaterLEmplacement`), et il naîtra neuf au premier déverrouillage.
-    if (decision.reparer) {
-      for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);
-      await prim.viderLeVolume(verrou);
-      await prim.retirer(NOM_DU_VOLUME_APPLICATIF);
-    }
-    const cible = cibleDuCoffre(prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF), {
-      ecrireLEnveloppe: (page) =>
-        prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
-      avantDEcrire: contexte.vider,
-    });
+    const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);
+    let octetsRecuperables = 0;
+    const cible = cibleDuCoffre(
+      {
+        ...base,
+        async inspect() {
+          const etat = await base.inspect();
+          if (!decision.reparer) return etat;
+          // La réparation remplace le disque. Le voisin manifeste, lui, reste soumis au contrôle
+          // de l'import : un manifeste illisible est refusé avec les fichiers encore en place.
+          octetsRecuperables = etat.size;
+          return { ...etat, present: false, size: 0 };
+        },
+      },
+      {
+        ecrireLEnveloppe: (page) =>
+          prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
+        async avantDEcrire() {
+          // L'import a déjà vérifié l'archive entière, le manifeste local et la place disponible.
+          await contexte.vider();
+          if (decision.reparer) await retirerLesRestes(prim, verrou);
+        },
+      },
+    );
+    const budget = prim.budget();
     const rapport = await importArchive({
       source: sourceDuFichier(archive),
       target: cible,
       expectations,
-      budget: prim.budget(),
+      budget: budget && {
+        reserve: (octets) => budget.reserve(Math.max(0, octets - octetsRecuperables)),
+      },
     });
     interne.etat = ETATS_DU_VOLUME.verrouille;
     interne.kek = null;
@@ -474,6 +505,14 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
   } finally {
     verrou.close();
   }
+}
+
+async function retirerLesRestes(prim, verrou) {
+  // Retirer d'abord les clés laisse, en cas de coupure, un disque sans enveloppe et réparable
+  // (ADR 0039). Le petit volume reste sous son verrou : vider le fichier tenu libère ses octets.
+  for (const voisin of voisinsDunVolume(VOLUME_DE_LA_COQUILLE)) await prim.retirer(voisin);
+  await prim.viderLeVolume(verrou);
+  await prim.retirer(NOM_DU_VOLUME_APPLICATIF);
 }
 
 /** Les premiers octets d'une archive : le préambule, puis l'en-tête qu'il annonce, borné. */
