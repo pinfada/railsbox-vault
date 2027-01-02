@@ -57,8 +57,8 @@ reviennent pas à l'écran « Rouvrir votre coffre ».
   travail à votre place.
 - **Vos données restent ici, chiffrées.** Rien n'est lisible sans votre secret, et rien ne quitte
   l'appareil sauf la sauvegarde que vous demandez.
-- **Elle marche hors ligne.** Une fois démarrée, elle n'a plus besoin d'Internet : vous pouvez
-  couper la connexion.
+- **Une fois ouverte, elle continue sans Internet.** Si la connexion se coupe, vous continuez à
+  travailler. Pour rouvrir l'application ou recharger la page, il faut une connexion.
 
 ### Ce que cette version ne promet pas
 
@@ -75,9 +75,9 @@ reviennent pas à l'écran « Rouvrir votre coffre ».
   sert à essayer, pas à garder des secrets.
 - **Une application non signée.** Sans lien de distribution signée, rien ne prouve que le code reçu
   vient bien de son auteur. Ouvrez l'application depuis son lien signé lorsqu'il existe.
-- **Hors connexion, après un premier démarrage.** Le premier démarrage a besoin d'Internet. Ensuite,
-  l'application redémarre sans connexion, mais elle ne peut pas savoir si une nouvelle version
-  existe.
+- **Une connexion pour ouvrir l'application.** Il faut Internet au premier démarrage, puis à chaque
+  réouverture de l'application. Sans connexion, votre coffre s'ouvre, mais l'application ne
+  s'affiche pas.
 
 Lien affiché sous la liste :
 [Les chiffres et leurs sources](https://github.com/pinfada/railsbox-vault/blob/main/docs/limites-de-cette-version.md).
@@ -264,6 +264,15 @@ Messages qui peuvent s'afficher sur cet écran :
 - L'application est démarrée.
 - Hors connexion, version du 7 novembre 2026.
 - L'application est affichée.
+- La page prépare l'affichage de l'application. La suite apparaît ici dès que c'est prêt.
+- L'application n'est pas encore démarrée : la page prépare son affichage.
+- L'application ne peut pas s'afficher pour le moment : l'adresse dont elle a besoin ne répond pas.
+  Vos données restent dans votre coffre, sur cet appareil. Vérifiez votre connexion. Quand elle est
+  revenue, cliquez sur « Recharger la page », puis rouvrez votre coffre.
+- Vérifiez votre connexion, puis cliquez sur « Recharger la page ». Il est inutile de démarrer
+  l'application avant.
+- L'application ne s'affiche pas : son adresse ne répond pas. Le message affiché sur cette page dit
+  quoi faire.
 - Reprise de l'installation en cours… Ne fermez pas l'onglet.
 - Une nouvelle version de l'application est disponible : B. Votre coffre utilise la version A. La
   mise à jour transforme vos données pour la nouvelle version, au démarrage, dans votre navigateur :
@@ -1189,6 +1198,8 @@ faire.
 - Cette adresse ne répond pas, et cet appareil n'a pas pu vérifier s'il garde une version de
   l'application. Cette tentative n'a rien effacé. Réessayez : verrouillez le coffre, puis
   rouvrez-le. Si cela se reproduit, reconnectez-vous.
+- Vos données dans le coffre n'ont pas été modifiées. Rechargez la page, puis rouvrez votre coffre.
+  Votre application redémarrera depuis le début : ce sera plus long cette fois.
 - L'installation de votre application n'a pas pu se terminer. Rien n'est perdu : votre coffre ne
   contient encore aucune donnée de l'application. Cliquez sur « Reprendre l'installation ». Si cela
   recommence, cette adresse ne sert pas correctement l'application : vous pouvez alors verrouiller

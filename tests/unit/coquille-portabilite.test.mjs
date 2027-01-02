@@ -32,7 +32,11 @@ import {
 import { brancherLesGestesDePortabilite } from "../../src/coquille/gestes-de-portabilite.mjs";
 import { CODES_REFUS_COQUILLE } from "../../src/coquille/refus-de-coquille.mjs";
 import { exportVolumeToBytes } from "../../src/vm/archive-en-memoire.mjs";
-import { construireEnveloppeDeRecuperation } from "../../src/vm/enveloppe-de-recuperation.mjs";
+import {
+  construireEnveloppeDeRecuperation,
+  fichierDEnveloppeDepuisLaPage,
+} from "../../src/vm/enveloppe-de-recuperation.mjs";
+import { PAGE_OCTETS } from "../../src/vm/enveloppe/fichier-enveloppe.mjs";
 import { manifestSidecarName } from "../../src/vm/opfs-sync-access.mjs";
 import { ARCHIVE_MAGIC, PREAMBLE_BYTES } from "../../src/vm/volume-export.mjs";
 import { EN_TETE_OCTETS } from "../../src/vm/volume-chiffre-format.mjs";
@@ -100,7 +104,12 @@ test("un disque dont le manifeste déclare un AUTRE volume n'est pas un coffre a
  */
 async function disqueRestaureSansManifeste(banc) {
   await installerLeDisque(banc);
-  for (const voisin of ["application.manifest", "application.gen", "application.temoin"]) {
+  for (const voisin of [
+    "application.manifest",
+    "application.gen",
+    "application.temoin",
+    "application.instantane",
+  ]) {
     await banc.retirer(voisin);
   }
 }
@@ -116,7 +125,7 @@ test("une restauration COUPÉE est reconnue, et une installation coupée ne l'es
   const installation = magasin();
   await installerLeDisque(installation);
   await installation.retirer(manifestSidecarName("application"));
-  await poserLEnveloppe(installation);
+  await poserLEnveloppe(installation, { avecRecuperation: false });
   assert.equal(await constater(installation), ETATS_DE_L_EMPLACEMENT.coffre);
 
   // Disque sans manifeste, enveloppe du domaine `recuperation` : la page d'une archive, jamais mutée.
@@ -149,10 +158,48 @@ async function poserLaPageDeRecuperation(banc) {
     identifiantVolume: IDENTIFIANT_DU_COFFRE,
     kek: KEK,
   });
-  const fichier = new Uint8Array(4 * page.octets.byteLength);
-  fichier.set(page.octets, 0);
-  await banc.ecrire("coquille.cles", fichier);
+  await banc.ecrire("coquille.cles", fichierDEnveloppeDepuisLaPage(page.octets));
 }
+
+test("#587 une page lisible en seconde position protège les clés et le disque", async () => {
+  const banc = magasin();
+  await disqueRestaureSansManifeste(banc);
+  const autre = magasin();
+  await poserLEnveloppe(autre, { avecRecuperation: false });
+  const ordinaire = autre.lire("coquille.cles").subarray(0, PAGE_OCTETS);
+
+  await poserLaPageDeRecuperation(banc);
+  const cles = banc.lire("coquille.cles");
+  cles.set(ordinaire, PAGE_OCTETS);
+  await banc.ecrire("coquille.cles", cles);
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.coffre);
+
+  cles.fill(0, 0, PAGE_OCTETS);
+  await banc.ecrire("coquille.cles", cles);
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.coffre);
+});
+
+test("#587 les clés incomplètes d'un coffre en service interdisent la reprise", async () => {
+  const banc = magasin();
+  await disqueRestaureSansManifeste(banc);
+  await banc.ecrire("coquille.cles", Uint8Array.of(1));
+  await banc.ecrire("application.temoin", Uint8Array.of(1));
+  assert.equal(await constater(banc), ETATS_DE_L_EMPLACEMENT.enveloppeManquante);
+  assert.deepEqual(decisionDeRestauration(await constater(banc)), {
+    code: CODES_REFUS_COQUILLE.enveloppeManquante,
+    reparer: false,
+  });
+});
+
+test("#587 une page entière illisible reste en place en l'absence de preuve de coupure", async () => {
+  const banc = magasin();
+  await disqueRestaureSansManifeste(banc);
+  await banc.ecrire("coquille.cles", new Uint8Array(PAGE_OCTETS));
+  assert.deepEqual(decisionDeRestauration(await constater(banc)), {
+    code: CODES_REFUS_COQUILLE.emplacementOccupe,
+    reparer: false,
+  });
+});
 
 test("la même signature, plus UNE trace de service, est un coffre servi : jamais réparé", async () => {
   // Revue de la PR #208, constat 6. Chaque trace, seule, suffit.

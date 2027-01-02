@@ -37,7 +37,7 @@ comprendre**.
 un secret) ; quel bouton choisir quand on n'a pas de sauvegarde, et lequel quand on en a une ; **les
 limites de cette version** : Chrome ou Edge seulement, un premier démarrage long, un gros
 téléchargement, beaucoup de mémoire, des données non sensibles seulement, une application non
-signée, le hors connexion après un premier démarrage en ligne.
+signée, une connexion nécessaire à chaque réouverture de l'application.
 
 - Compréhension : ☐ sans aide ☐ avec aide ☐ bloqué
 - Temps passé : ………

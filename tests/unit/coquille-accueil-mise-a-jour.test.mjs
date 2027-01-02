@@ -219,6 +219,45 @@ test("démarré HORS CONNEXION, la ligne de réussite dit « Hors connexion, ver
   );
 });
 
+test("adresse applicative muette (#640) : la page dit quoi faire, jamais « démarrée », même après Rails", () => {
+  const rapport = {
+    courtier: "injoignable",
+    dephasage: proposee(),
+    application: { demarree: true },
+  };
+  assert.equal(texteDeDemarrage(rapport), "");
+  assert.equal(attenduSousLeDephasage(rapport), MESSAGES.attenduSansLeCadre);
+  assert.equal(texteDeLEspaceEnAttente(rapport), MESSAGES.applicationSansLeCadre);
+  for (const courtier of [undefined, null, "attendu", "present"]) {
+    const autre = { ...rapport, courtier };
+    assert.equal(texteDeDemarrage(autre), MESSAGES.applicationDemarree);
+    assert.notEqual(attenduSousLeDephasage(autre), MESSAGES.attenduSansLeCadre);
+  }
+});
+
+test("tant que l'adresse applicative n'a pas répondu (#640), la page ne dit pas de démarrer", () => {
+  const rapport = { courtier: "attendu" };
+  assert.equal(attenduSousLeDephasage(rapport), MESSAGES.attenduAvantLeCadre);
+  assert.equal(texteDeLEspaceEnAttente(rapport), MESSAGES.applicationAvantLeCadre);
+  // Un refus de version garde la parole, et une application déjà démarrée n'attend plus rien.
+  const refus = { ...rapport, dephasage: { issue: "refus", code: "X" } };
+  assert.equal(attenduSousLeDephasage(refus), MESSAGES.attenduSousUnRefus);
+  assert.equal(texteDeLEspaceEnAttente(refus), MESSAGES.applicationEnAttenteSousUnRefus);
+  assert.equal(attenduSousLeDephasage({ ...rapport, application: { demarree: true } }), null);
+  assert.equal(attenduSousLeDephasage({ courtier: null }), null);
+});
+
+test("pendant l'attente (#640), reprise et installation inachevée ne se voient promettre aucun bouton", () => {
+  for (const cas of [
+    { dephasage: { ...proposee(), reprise: true } },
+    { application: { demarree: false, installationInterrompue: true } },
+  ]) {
+    const rapport = { courtier: "attendu", ...cas };
+    assert.equal(attenduSousLeDephasage(rapport), MESSAGES.attenduAvantLeCadre);
+    assert.doesNotMatch(attenduSousLeDephasage(rapport), /bouton|démarrer/i);
+  }
+});
+
 test("la mention n'est dite que d'une application DÉMARRÉE : un refus ne prétend rien", () => {
   const rapport = {
     application: { demarree: false, horsConnexion: { rangeLe: RANGE_LE, version: "1.0.0" } },
