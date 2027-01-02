@@ -402,7 +402,11 @@ export function creerFrontiereApplicative({ rapport, publier, mesurer, emplaceme
     rapport.journal.push("cadre-applicatif-cree");
     emplacementDuCadre.append(element);
     observerLeCadre = new MutationObserver(() => {
-      if (element.parentNode !== emplacementDuCadre) cesserDeServir();
+      if (element.parentNode === emplacementDuCadre) return;
+      cesserDeServir();
+      // Retiré par un tiers : plus de cadre, donc plus d'alerte à venir sur son adresse (#640).
+      veille.cesser();
+      publier();
     });
     observerLeCadre.observe(emplacementDuCadre, { childList: true });
   }

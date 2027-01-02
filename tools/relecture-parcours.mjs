@@ -85,6 +85,8 @@ export const MESSAGES_PAR_ECRAN = Object.freeze({
     "applicationDemarree",
     "horsConnexionVersionDu",
     "applicationAffichee",
+    "attenduAvantLeCadre",
+    "applicationAvantLeCadre",
     "cadreInjoignable",
     "attenduSansLeCadre",
     "applicationSansLeCadre",

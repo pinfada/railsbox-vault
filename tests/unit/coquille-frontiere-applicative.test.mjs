@@ -571,3 +571,11 @@ test("le courtier : le cadre retiré avant la réponse n'est jamais dit injoigna
   banc.avancer(60_000);
   assert.equal(banc.rapport.courtier, null);
 });
+
+test("le courtier : le cadre retiré par un TIERS n'arme plus aucune alerte", (t) => {
+  const banc = monterLaFrontiere(t);
+  banc.charger();
+  banc.cadre.remove();
+  banc.avancer(60_000);
+  assert.equal(banc.rapport.courtier, null);
+});

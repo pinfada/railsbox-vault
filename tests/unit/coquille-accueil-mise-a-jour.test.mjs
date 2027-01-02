@@ -235,6 +235,18 @@ test("adresse applicative muette (#640) : la page dit quoi faire, jamais « dém
   }
 });
 
+test("tant que l'adresse applicative n'a pas répondu (#640), la page ne dit pas de démarrer", () => {
+  const rapport = { courtier: "attendu" };
+  assert.equal(attenduSousLeDephasage(rapport), MESSAGES.attenduAvantLeCadre);
+  assert.equal(texteDeLEspaceEnAttente(rapport), MESSAGES.applicationAvantLeCadre);
+  // Un refus de version garde la parole, et une application déjà démarrée n'attend plus rien.
+  const refus = { ...rapport, dephasage: { issue: "refus", code: "X" } };
+  assert.equal(attenduSousLeDephasage(refus), MESSAGES.attenduSousUnRefus);
+  assert.equal(texteDeLEspaceEnAttente(refus), MESSAGES.applicationEnAttenteSousUnRefus);
+  assert.equal(attenduSousLeDephasage({ ...rapport, application: { demarree: true } }), null);
+  assert.equal(attenduSousLeDephasage({ courtier: null }), null);
+});
+
 test("la mention n'est dite que d'une application DÉMARRÉE : un refus ne prétend rien", () => {
   const rapport = {
     application: { demarree: false, horsConnexion: { rangeLe: RANGE_LE, version: "1.0.0" } },

@@ -1,6 +1,6 @@
 // Les BLOCS que l'écran courant montre, selon le coffre, le relevé et le cadre. Une décision pure.
 
-import { cadreInjoignable, gestesDAbri } from "/src/coquille/accueil-de-la-mise-a-jour.mjs";
+import { courtierSansReponse, gestesDAbri } from "/src/coquille/accueil-de-la-mise-a-jour.mjs";
 import { ECRANS } from "/src/coquille/parcours.mjs";
 
 /**
@@ -14,8 +14,8 @@ export function blocsDeLEcran({ ecranId, observation, rapport, passkeyConnue, de
   // nomme « sauvegarder » et « verrouiller », l'étape les OFFRE (#252 ; #250).
   const abri = ecranId === "travailler" ? gestesDAbri(rapport) : [];
   return [...ECRANS[ecranId].blocs, ...abri].filter((bloc) => {
-    // Aucun démarrage offert vers un cadre masqué (#640) ; celui qui court garde sa progression.
-    if (bloc === "application" && cadreInjoignable(rapport)) return demarrageEnCours;
+    // Aucun démarrage offert avant la réponse du courtier (#640) ; celui qui court garde sa progression.
+    if (bloc === "application" && courtierSansReponse(rapport)) return demarrageEnCours;
     if (ecranId === "rouvrir" && bloc === "phrase") return moyens.includes("phrase");
     // L'annonce n'offre de revenir, et de faire de la place par la révocation, qu'à un coffre qui
     // porte déjà un code : celui où l'on est venu dire « je n'ai plus cette feuille » (#239).

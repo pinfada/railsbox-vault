@@ -1247,8 +1247,8 @@ export const MUTATIONS = Object.freeze([
     nom: "file d’attente : le retrait du cadre",
     garde: "le retrait du cadre",
     fichier: FRONTIERE_APPLICATIVE,
-    avant: "      if (element.parentNode !== emplacementDuCadre) cesserDeServir();\n",
-    apres: "",
+    avant: "      cesserDeServir();\n      // Retiré par un tiers",
+    apres: "      // Retiré par un tiers",
     epreuves: [EPREUVE_FRONTIERE_APPLICATIVE],
   },
   {

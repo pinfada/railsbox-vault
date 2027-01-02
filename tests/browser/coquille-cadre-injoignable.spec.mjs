@@ -162,6 +162,32 @@ test("coupure PENDANT l'usage : aucun avis, et le cadre garde son document", asy
   await expect(cadre.locator("html")).toHaveAttribute("data-document-applicatif", "servi");
 });
 
+test("adresse encore muette : aucun démarrage offert avant sa réponse, et le clavier garde sa place", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "« Démarrer » n'est offert que sous Chromium (ADR 0038)");
+  await creerUnCoffre(page);
+  await application.arreter();
+  let repondre;
+  const retenue = new Promise((liberer) => (repondre = liberer));
+  application = await servirLApplicative(async (chemin) => {
+    await retenue;
+    return open(chemin);
+  });
+  await page.reload();
+  await ouvrir(page);
+  await expect(page.getByText(MESSAGES.attendu(MESSAGES.attenduAvantLeCadre))).toBeVisible();
+  await expect(bouton(page, "Démarrer l'application")).toBeHidden();
+  expect((await releve(page)).courtier).toBe("attendu");
+  await expect(avis(page)).toBeHidden();
+  await expect(page.locator("#parcours-titre")).toBeFocused();
+  repondre();
+  await expect(bouton(page, "Démarrer l'application")).toBeVisible({ timeout: DELAI });
+  await expect(page.locator("#parcours-titre")).toBeFocused();
+  await expect(page.getByText(MESSAGES.attenduAvantLeCadre)).toHaveCount(0);
+});
+
 test("réseau lent : l'application attend son cadre, sans avis, puis redémarre seule", async ({
   page,
   browserName,

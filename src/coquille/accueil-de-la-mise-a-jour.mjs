@@ -101,6 +101,19 @@ export function cadreInjoignable(rapport) {
   return rapport?.courtier === "injoignable";
 }
 
+/**
+ * Un cadre existe et son courtier n'a pas répondu : aucun démarrage n'est offert (#640). Sans cadre
+ * (`courtier` nul ou absent), rien ne change.
+ */
+export function courtierSansReponse(rapport) {
+  return rapport?.courtier === "attendu" || cadreInjoignable(rapport);
+}
+
+/** La réponse est encore attendue, et aucune application ne tourne déjà. */
+function avantLaReponse(rapport) {
+  return rapport?.courtier === "attendu" && rapport.application?.demarree !== true;
+}
+
 /** Le code du REFUS de déphasage qui tient encore (Q7), ou `null`. */
 export function refusQuiTient(rapport) {
   const dephasage = rapport?.dephasage;
@@ -199,6 +212,7 @@ export function demarrerEstPossible(rapport) {
 export function attenduSousLeDephasage(rapport) {
   if (cadreInjoignable(rapport)) return MESSAGES.attenduSansLeCadre;
   if (refusQuiTient(rapport) !== null) return MESSAGES.attenduSousUnRefus;
+  if (avantLaReponse(rapport)) return MESSAGES.attenduAvantLeCadre;
   if (repriseSeule(rapport?.dephasage)) return MESSAGES.attenduDeLaReprise;
   if (installationInachevee(rapport)) return MESSAGES.attenduDeLInstallationInachevee;
   return null;
@@ -288,6 +302,7 @@ function mentionHorsConnexion(rapport, options) {
 export function texteDeLEspaceEnAttente(rapport) {
   if (cadreInjoignable(rapport)) return MESSAGES.applicationSansLeCadre;
   if (refusQuiTient(rapport) !== null) return MESSAGES.applicationEnAttenteSousUnRefus;
+  if (avantLaReponse(rapport)) return MESSAGES.applicationAvantLeCadre;
   if (repriseSeule(rapport?.dephasage)) return MESSAGES.applicationEnAttenteDeLaReprise;
   if (installationInachevee(rapport)) return MESSAGES.applicationEnAttenteDeLInstallation;
   return MESSAGES.applicationEnAttente;
