@@ -373,6 +373,7 @@ test("un refus de restore_state sur un instantané scellé ne bloque pas les ré
     "absent",
     "absent",
   ]);
+  assert.equal(echecs[0].code, "VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE");
   assert.equal(store.sizeOf(VOISIN), 0);
   assert.deepEqual(
     gestes.filter((geste) => geste !== "détruire"),
@@ -416,6 +417,7 @@ test("un retrait lent conserve le verrou, puis son refus ferme le volume et gard
   assert.equal(voisinRetire, VOISIN);
   assert.equal(verrouPendantRetrait, true);
   assert.equal(erreur.code, "VAULT_STORAGE_BUSY");
+  assert.notEqual(erreur.code, "VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE");
   assert.match(erreur.message, /Retrait refusé par le support/);
   assert.equal(erreur.cause, refus);
   assert.equal(store.isOpen(VOLUME), false);
@@ -460,6 +462,7 @@ async function verifierInstantaneConserve(t, code, distribue) {
   const resultat = await demarrerLaSession(session, instantane, VOLUME).catch((erreur) => erreur);
   assert.deepEqual(store.snapshot(VOISIN), voisin, "le voisin local reste intact");
   assert.equal(resultat, cause);
+  assert.notEqual(resultat.code, "VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE");
   assert.equal(instantane.utilise, true);
   assert.deepEqual(gestes, ["restaurer"]);
 }

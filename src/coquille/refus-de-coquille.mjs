@@ -140,6 +140,7 @@ export const CODES_REFUS_COQUILLE = Object.freeze({
    * sien. Le repli ne mord que sur ce qui n'en a pas.
    */
   gesteRompu: "VAULT_COQUILLE_GESTE_ROMPU",
+  instantaneLocalEcarte: "VAULT_COQUILLE_INSTANTANE_LOCAL_ECARTE",
   /**
    * Aucune application n'est servie par cette origine : il n'y a rien à démarrer.
    *
@@ -457,6 +458,8 @@ const MESSAGES = Object.freeze({
     "Le Worker de confiance ne répond plus : la coquille ne sert plus rien tant que « Rouvrir le coffre » ne l'a pas rechargée.",
   [CODES_REFUS_COQUILLE.etapeHorsOrdre]:
     "Étape du cycle de vie demandée avant celle dont elle dépend : l'ordre n'est pas une convention.",
+  [CODES_REFUS_COQUILLE.instantaneLocalEcarte]:
+    "L’instantané local n’a pas pu être restauré et a été retiré.",
   [CODES_REFUS_COQUILLE.gesteRompu]:
     "Le Worker de confiance a jeté en servant ce geste, sans refus à nommer : le geste était admis, il n'a pas abouti.",
   [CODES_REFUS_COQUILLE.applicationAbsente]:
