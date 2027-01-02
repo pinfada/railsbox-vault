@@ -40,7 +40,6 @@ import {
   constaterLEmplacement,
   decisionDeRestauration,
   enTeteDArchive,
-  porteLaPageDUneRestauration,
   refusDOuverture,
   refusPendantUnGesteLong,
 } from "/src/coquille/portabilite-du-coffre.mjs";
@@ -54,8 +53,6 @@ import { inventorierEnveloppe, revoquerToutSauf } from "/src/vm/enveloppe-de-cle
 import {
   construireEnveloppeDeRecuperation,
   fichierDEnveloppeDepuisLaPage,
-  PAGE_OCTETS,
-  TAILLE_FICHIER_ENVELOPPE,
 } from "/src/vm/enveloppe-de-recuperation.mjs";
 import { BlockJournal } from "/src/vm/block-journal.mjs";
 import { openOpfsVolume } from "/src/vm/opfs-block-backend.mjs";
@@ -453,15 +450,13 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     const decision = decisionDeRestauration(await constaterLEmplacement(prim));
     if (decision.code !== null) throw refus(decision.code);
     const base = prim.cibleDImport(NOM_DU_VOLUME_APPLICATIF);
-    const cles = decision.reparer ? await prim.lireVoisin(ENVELOPPE_DU_COFFRE) : null;
-    const garderLesCles = porteLaPageDUneRestauration(cles);
     let octetsRecuperables = 0;
     const cible = cibleDuCoffre(
       {
         ...base,
         async inspect() {
           const etat = await base.inspect();
-          if (!decision.reparer || garderLesCles) return etat;
+          if (!decision.reparer) return etat;
           // La réparation remplace le disque. Le voisin manifeste, lui, reste soumis au contrôle
           // de l'import : un manifeste illisible est refusé avec les fichiers encore en place.
           octetsRecuperables = etat.size;
@@ -469,15 +464,12 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
         },
       },
       {
-        async ecrireLEnveloppe(page) {
-          if (garderLesCles && cles.byteLength === TAILLE_FICHIER_ENVELOPPE) return;
-          await prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page));
-        },
+        ecrireLEnveloppe: (page) =>
+          prim.ecrireVoisin(ENVELOPPE_DU_COFFRE, fichierDEnveloppeDepuisLaPage(page)),
         async avantDEcrire() {
           // L'import a déjà vérifié l'archive entière, le manifeste local et la place disponible.
-          if (garderLesCles) await exigerLesMemesCles(archive, cles);
           await contexte.vider();
-          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);
+          if (decision.reparer) await retirerLesRestes(prim, verrou);
         },
       },
     );
@@ -486,7 +478,6 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
       source: sourceDuFichier(archive),
       target: cible,
       expectations,
-      overwrite: garderLesCles,
       budget: budget && {
         reserve: (octets) => budget.reserve(Math.max(0, octets - octetsRecuperables)),
       },
@@ -513,15 +504,6 @@ async function restaurerSousLeVerrou(contexte, { archive, expectations }, correl
     });
   } finally {
     verrou.close();
-  }
-}
-
-async function exigerLesMemesCles(archive, cles) {
-  // La page de récupération, validée par l'import, est en queue du fichier qu'il vient de lire.
-  const page = new Uint8Array(await archive.slice(-PAGE_OCTETS).arrayBuffer());
-  const attendues = fichierDEnveloppeDepuisLaPage(page);
-  if (!cles.every((octet, index) => octet === attendues[index])) {
-    throw refus(CODES_REFUS_COQUILLE.emplacementOccupe);
   }
 }
 

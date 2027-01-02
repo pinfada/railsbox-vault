@@ -1618,6 +1618,15 @@ export const MUTATIONS = Object.freeze([
     epreuves: [EPREUVE_PORTABILITE],
   },
   {
+    nom: "#659 un fichier de clés vide à côté du disque permet la reprise",
+    garde: "constaterLEmplacement — état des clés présentes à zéro octet",
+    fichier: PORTABILITE,
+    avant:
+      "  const octets = enveloppe.size === 0 ? new Uint8Array(0) : await lireVoisin(ENVELOPPE_DU_COFFRE);\n",
+    apres: "  const octets = await lireVoisin(ENVELOPPE_DU_COFFRE);\n",
+    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
+  },
+  {
     nom: "#587 une page entière illisible reste en place",
     garde: "constaterLEmplacement — protection en cas de doute",
     fichier: PORTABILITE,
@@ -2954,18 +2963,10 @@ export const MUTATIONS = Object.freeze([
     fichier: PORTABILITE_DU_WORKER,
     avant:
       "          await contexte.vider();\n" +
-      "          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);\n",
+      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n",
     apres:
-      "          if (decision.reparer && !garderLesCles) await retirerLesRestes(prim, verrou);\n" +
+      "          if (decision.reparer) await retirerLesRestes(prim, verrou);\n" +
       "          await contexte.vider();\n",
-    epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
-  },
-  {
-    nom: "#587 des clés lisibles ne sont jamais remplacées par une autre sauvegarde",
-    garde: "restaurerSousLeVerrou — la comparaison des clés avant le vidage",
-    fichier: PORTABILITE_DU_WORKER,
-    avant: "          if (garderLesCles) await exigerLesMemesCles(archive, cles);\n",
-    apres: "",
     epreuves: [EPREUVE_PORTABILITE_DU_WORKER],
   },
   {

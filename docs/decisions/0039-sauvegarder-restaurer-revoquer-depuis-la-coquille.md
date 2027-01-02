@@ -152,21 +152,18 @@ confondrait.
   n'est contournée : `assertEnveloppeDuMemeVolume` juge la page contre le manifeste de l'archive
   comme partout ailleurs. Les attentes d'application (`expectations.app`) sont celles du descripteur
   servi quand il y en a un.
-- **Une restauration coupée se RÉPARE par le même geste.** Un disque sans manifeste lisible, sans
-  trace de service et sans clés (ou avec un fichier des clés plus court qu'une page) peut être
-  repris. Une page de récupération lisible suivie seulement de zéros peut aussi être le signe d'une
-  coupure avant le manifeste. La reprise exige alors que les clés correspondent octet pour octet à
-  celles de la sauvegarde vérifiée. Elle conserve le fichier complet ou complète son préfixe, et
-  réécrit le disque à sa taille existante. Une enveloppe ordinaire peut servir à reprendre une
-  installation (#173). Une page entière illisible ou une seconde page non nulle fait conserver le
-  coffre.
-- **La reprise conserve les fichiers avant le verdict.** L'import vérifie l'archive entière par
-  blocs de 4 Mio, le voisin manifeste et l'espace nécessaire. Le Worker demande ensuite le vidage de
-  l'adresse applicative (ADR 0069). Après son accord, il peut retirer le disque à remplacer et les
-  clés incomplètes qui le précèdent, puis écrire. L'écriture des voisins de restauration publie
-  chaque fichier entier à la fermeture de son flux OPFS, puis franchit sa barrière. Une coupure
-  avant de publier le manifeste laisse donc au plus un manifeste vide. Un ancien manifeste non vide
-  et illisible reste en place et fait refuser l'import.
+- **Une restauration coupée se reprend avec toute sauvegarde valide de ce coffre.** Il faut un
+  disque sans manifeste lisible, sans petit volume en service et sans trace de service. Les clés
+  peuvent être absentes, plus courtes qu'une page, ou porter une page de récupération suivie de
+  zéros. Une enveloppe ordinaire peut servir à reprendre une installation (#173). Une page entière
+  illisible ou une seconde page non nulle fait conserver le coffre.
+- **Une seule séquence de reprise.** L'import vérifie l'archive entière par blocs de 4 Mio, le
+  voisin manifeste et l'espace nécessaire. Le Worker demande ensuite le vidage de l'adresse
+  applicative (ADR 0069). Après son accord, il retire les restes, en commençant par les clés, puis
+  restaure. L'écriture des voisins de restauration publie chaque fichier entier à la fermeture de
+  son flux OPFS, puis franchit sa barrière. Une coupure avant de publier le manifeste laisse donc au
+  plus un manifeste vide. Un ancien manifeste non vide et illisible reste en place et fait refuser
+  l'import.
 - **Un coffre qui a SERVI n'est jamais réparé** (revue de la PR #208, constat 6). La signature d'une
   restauration coupée vaut aussi pour un coffre restauré, ouvert, écrit, dont le manifeste s'est
   perdu : ouvrir par le code ne réécrit pas l'enveloppe. Ce qui les sépare est une **trace de

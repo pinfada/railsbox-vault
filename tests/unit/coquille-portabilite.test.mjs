@@ -104,7 +104,12 @@ test("un disque dont le manifeste déclare un AUTRE volume n'est pas un coffre a
  */
 async function disqueRestaureSansManifeste(banc) {
   await installerLeDisque(banc);
-  for (const voisin of ["application.manifest", "application.gen", "application.temoin"]) {
+  for (const voisin of [
+    "application.manifest",
+    "application.gen",
+    "application.temoin",
+    "application.instantane",
+  ]) {
     await banc.retirer(voisin);
   }
 }

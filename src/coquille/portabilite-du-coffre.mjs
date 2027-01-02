@@ -248,7 +248,7 @@ async function volumeCoquilleAnterieur(lireEnTete) {
  * mutation ultérieure (créer un moyen, révoquer) écrit une page du domaine `enveloppe`. Le moindre
  * octet dans la seconde page laisse un doute, même si la première page est celle de l'archive.
  */
-export function porteLaPageDUneRestauration(octets) {
+function porteLaPageDUneRestauration(octets) {
   if (octets === null || octets.byteLength > TAILLE_FICHIER_ENVELOPPE) return false;
   const lue = decoderPage(octets.subarray(0, PAGE_OCTETS));
   return (

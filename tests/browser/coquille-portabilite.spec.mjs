@@ -544,18 +544,21 @@ async function couperLaRestauration(context, chemin, phase) {
     signal.close();
     await new Promise(() => {});
   `;
-  const clesPartielles =
-    phase === "écriture des clés"
-      ? `
+  const restes = {
+    "écriture des clés": `
     const { writeSidecarBytes } = await import("./opfs-volume-open.mjs");
     await writeSidecarBytes("coquille.cles", verdict.recovery.octets.subarray(0, 1));
-  `
-      : "";
+  `,
+    "clés vides recréées": `
+    const { openOpfsSyncAccess } = await import("./opfs-sync-access.mjs");
+    (await openOpfsSyncAccess("coquille.cles")).close();
+  `,
+  };
   const suspendu = source.replace(
     point,
     manifeste
       ? `if (nom === "application.manifest") { ${signal} }\n${point}`
-      : `${clesPartielles}${signal}\n${point}`,
+      : `${restes[phase] ?? ""}${signal}\n${point}`,
   );
   expect(suspendu).not.toBe(source);
   const servir = (route) => route.fulfill({ contentType: "text/javascript", body: suspendu });
@@ -624,11 +627,12 @@ test("#584 une archive abîmée conserve les fichiers après une vraie coupure",
   await restaurerApresUneCoupure(ailleurs, chemin, feuille);
 });
 
-for (const [phase, nom, taille] of [
-  ["écriture des clés", "coquille.cles", 1],
-  ["publication du manifeste", "application.manifest", 0],
+for (const [ticket, phase, nom, taille] of [
+  ["#587", "écriture des clés", "coquille.cles", 1],
+  ["#587", "publication du manifeste", "application.manifest", 0],
+  ["#659", "clés vides recréées", "coquille.cles", 0],
 ]) {
-  test(`#587 une coupure pendant l'opération laisse la reprise possible (${phase})`, async ({
+  test(`${ticket} une coupure pendant l'opération laisse la reprise possible (${phase})`, async ({
     page,
     context,
   }) => {
